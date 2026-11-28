@@ -2011,21 +2011,21 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
         }
         case SPR_NPC_WITCH: {
             /* Witch Morwen: Tall Pointed Bog-Hat, Violet Mantle, Silver Hair & Lantern Charm */
-            int bob = ((frame >> 4) & 1u) ? -1 : 0;
+            int wbob = ((frame >> 4) & 1u) ? -1 : 0;
             /* Wide-brimmed pointed witch hat */
-            spr_box(ox, oy, -3, -24 + bob,  6, 4, 0xFF281C3Cu, flip, flash, sx, sy);
-            spr_box(ox, oy, -5, -20 + bob, 10, 3, 0xFF3E295Eu, flip, flash, sx, sy);
-            spr_box(ox, oy, -8, -17 + bob, 16, 2, 0xFF281C3Cu, flip, flash, sx, sy);
-            spr_box(ox, oy, -4, -18 + bob,  8, 1, 0xFFDCA638u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3, -24 + wbob,  6, 4, 0xFF281C3Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -20 + wbob, 10, 3, 0xFF3E295Eu, flip, flash, sx, sy);
+            spr_box(ox, oy, -8, -17 + wbob, 16, 2, 0xFF281C3Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -18 + wbob,  8, 1, 0xFFDCA638u, flip, flash, sx, sy);
             /* Face & silver hair wisps */
-            spr_box(ox, oy, -5, -15 + bob, 10, 4, 0xFFD8DAE6u, flip, flash, sx, sy);
-            spr_box(ox, oy, -3, -15 + bob,  6, 4, 0xFFF2D2B4u, flip, flash, sx, sy);
-            spr_box(ox, oy, -2, -14 + bob,  1, 1, 0xFF2A1838u, flip, flash, sx, sy);
-            spr_box(ox, oy,  1, -14 + bob,  1, 1, 0xFF2A1838u, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -15 + wbob, 10, 4, 0xFFD8DAE6u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3, -15 + wbob,  6, 4, 0xFFF2D2B4u, flip, flash, sx, sy);
+            spr_box(ox, oy, -2, -14 + wbob,  1, 1, 0xFF2A1838u, flip, flash, sx, sy);
+            spr_box(ox, oy,  1, -14 + wbob,  1, 1, 0xFF2A1838u, flip, flash, sx, sy);
             /* Flowing dark-plum bog cloak & gold clasp */
-            spr_box(ox, oy, -6, -11 + bob, 12, 9, 0xFF422866u, flip, flash, sx, sy);
-            spr_box(ox, oy, -4, -10 + bob,  8, 7, 0xFF5D3A8Au, flip, flash, sx, sy);
-            spr_box(ox, oy, -1, -10 + bob,  2, 2, 0xFFFFD848u, flip, flash, sx, sy);
+            spr_box(ox, oy, -6, -11 + wbob, 12, 9, 0xFF422866u, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -10 + wbob,  8, 7, 0xFF5D3A8Au, flip, flash, sx, sy);
+            spr_box(ox, oy, -1, -10 + wbob,  2, 2, 0xFFFFD848u, flip, flash, sx, sy);
             /* Boots */
             spr_box(ox, oy, -4,  -2, 3, 2, 0xFF23192Au, flip, flash, sx, sy);
             spr_box(ox, oy,  1,  -2, 3, 2, 0xFF23192Au, flip, flash, sx, sy);
@@ -2049,7 +2049,7 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
         }
         case SPR_FAUNA_DEER: {
             /* Gentle Woodland Deer with Branched Antlers & White Tail Tuft */
-            int step = ((frame >> 4) & 1u) ? 1 : 0;
+            int dstep = ((frame >> 4) & 1u) ? 1 : 0;
             /* Antlers */
             spr_box(ox, oy, -7, -18, 2, 4, 0xFF6B4828u, flip, flash, sx, sy);
             spr_box(ox, oy, -9, -17, 2, 2, 0xFF6B4828u, flip, flash, sx, sy);
@@ -2062,8 +2062,8 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
             spr_box(ox, oy, -3,  -6,  8, 2, 0xFFF2DEC0u, flip, flash, sx, sy);
             spr_box(ox, oy,  7, -10,  2, 3, 0xFFFFF8E8u, flip, flash, sx, sy);
             /* Slender legs & dark hooves */
-            spr_box(ox, oy, -4,  -4, 2, 4 - step, 0xFF965A28u, flip, flash, sx, sy);
-            spr_box(ox, oy,  4,  -4, 2, 3 + step, 0xFF965A28u, flip, flash, sx, sy);
+            spr_box(ox, oy, -4,  -4, 2, 4 - dstep, 0xFF965A28u, flip, flash, sx, sy);
+            spr_box(ox, oy,  4,  -4, 2, 3 + dstep, 0xFF965A28u, flip, flash, sx, sy);
             break;
         }
         default:
