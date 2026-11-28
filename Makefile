@@ -5,7 +5,12 @@
 #   make               -> Auto-detect host OS and build native executable
 #   make run           -> Build & launch native executable
 #   make linux         -> Native Linux amd64 executable (SDL2, zero browser)
+#   make test          -> Unified fast test suite (core-test + map-audit + wasm + TS parity/lint)
+#   make test-full     -> Full multi-target suite (test + native/SNES/Genesis/web builds + libretro smoke)
 #   make core-test     -> Zero-dependency C89 + C99 core verification suite
+#   make map-audit     -> 7-pass world, autotile, seam & console hardware audit
+#   make web-lint      -> WASM <-> TypeScript ABI parity + tsc --noEmit + WASM load check
+#   make console-test  -> Headless libretro SNES & Genesis ROM smoke tests
 #   make windows       -> Cross-compile Windows x64 .exe (auto-fetches SDL2 MinGW)
 #   make genesis       -> Build Sega Genesis .bin ROM (implicit Docker SGDK)
 #   make snes          -> Build Super Nintendo .sfc ROM (auto-fetches PVSnesLib)
@@ -111,7 +116,7 @@ NODE_IMAGE      ?= node:22-slim
 WEB_PORT        ?= 5173
 WEB_CACHE_DIR   := $(CURDIR)/$(TOOLCHAIN_DIR)/web
 
-.PHONY: all linux macos windows genesis genesis-stage snes wasm web web-run core-test map-audit map-audit-vision map-audit-bless run deps-ubuntu clean distclean help
+.PHONY: all linux macos windows genesis genesis-stage snes wasm web web-run web-lint core-test map-audit map-audit-vision map-audit-bless console-test test test-full run deps-ubuntu clean distclean help
 
 # Default target builds for the current machine
 all: $(HOST_TARGET)
@@ -213,6 +218,76 @@ map-audit-bless: $(CORE_SRCS) $(CORE_HDRS) $(TERRAIN_ROM_HDR) engine/tools/map_a
 	$(CC) $(CFLAGS_COMMON) -Wno-unused-function $(CORE_SRCS) engine/tools/map_audit_dump.c -o $(BUILD_DIR)/map_audit/map_audit_dump
 	@$(BUILD_DIR)/map_audit/map_audit_dump $(BUILD_DIR)/map_audit/raw
 	@python3 engine/tools/map_audit.py $(BUILD_DIR)/map_audit/raw $(BUILD_DIR)/map_audit --bless
+
+# ------------------------------------------------------------------------------
+# 4c. UNIFIED TEST SUITES (Fast: make test | Full + Console Emulators: make test-full)
+#     Optional: make test FULL=1
+#               make console-test REQUIRE_CORES=1
+# ------------------------------------------------------------------------------
+CONSOLE_TEST_FLAGS := $(if $(filter 1 true yes,$(REQUIRE_CORES)),--require-cores,)
+
+web-lint: wasm
+	$(call PRINT_BUILD_BANNER,web-lint)
+	@python3 engine/tools/check_wasm_ts_parity.py
+	@set -e; \
+	if [ -z "$(DOCKER_WEB)" ] && command -v npm >/dev/null 2>&1; then \
+		if [ ! -d node_modules ]; then \
+			npm install --no-audit --no-fund --no-package-lock --legacy-peer-deps; \
+		fi; \
+		npm run lint; \
+		node -e 'const fs=require("fs"); WebAssembly.instantiate(fs.readFileSync("public/hearth_core.wasm")).then(({instance})=>{ instance.exports.wasm_init(); instance.exports.wasm_step(0); console.log("[PASS] public/hearth_core.wasm instantiates and steps cleanly"); });'; \
+	else \
+		command -v docker >/dev/null 2>&1 || { \
+			echo "ERROR: Neither npm nor docker found for TypeScript lint."; \
+			exit 1; \
+		}; \
+		mkdir -p "$(WEB_CACHE_DIR)/app" "$(WEB_CACHE_DIR)/node_modules" "$(WEB_CACHE_DIR)/npm-cache"; \
+		cp package.json "$(WEB_CACHE_DIR)/package.json"; \
+		docker run --rm --user "$$(id -u):$$(id -g)" \
+			-e HOME=/tmp -e npm_config_cache=/work/npm-cache \
+			-v "$(WEB_CACHE_DIR):/work" \
+			-v "$(CURDIR):/work/app" \
+			-w /work/app \
+			$(NODE_IMAGE) sh -ec '\
+				if [ ! -f /work/node_modules/.hearth_stamp ] || ! cmp -s /work/package.json /work/node_modules/.hearth_stamp; then \
+					echo "Caching npm packages inside $(TOOLCHAIN_DIR)/web/node_modules/ (first run)..."; \
+					npm install --prefix /work --no-audit --no-fund --no-package-lock --legacy-peer-deps; \
+					cp /work/package.json /work/node_modules/.hearth_stamp; \
+				fi; \
+				/work/node_modules/.bin/tsc --noEmit; \
+				node -e '\''const fs=require("fs"); WebAssembly.instantiate(fs.readFileSync("public/hearth_core.wasm")).then(({instance})=>{ instance.exports.wasm_init(); instance.exports.wasm_step(0); console.log("[PASS] public/hearth_core.wasm instantiates and steps cleanly"); });'\'''; \
+	fi
+	@echo "[PASS] TypeScript typecheck (tsc --noEmit) clean"
+
+console-test:
+	$(call PRINT_BUILD_BANNER,console-test)
+	@python3 engine/tools/console_smoke_test.py --snes-rom "$(BUILD_DIR)/snes/$(APP_NAME).sfc" --genesis-rom "$(BUILD_DIR)/genesis/$(APP_NAME).bin" $(CONSOLE_TEST_FLAGS)
+
+test:
+ifeq ($(filter 1 true yes,$(FULL)),)
+	@$(MAKE) --no-print-directory core-test
+	@$(MAKE) --no-print-directory map-audit
+	@$(MAKE) --no-print-directory web-lint
+	@echo "========================================================================"
+	@echo "  [PASS] UNIFIED FAST TEST SUITE PASSED (core + map-audit + wasm + ts)"
+	@echo "         Run 'make test-full' (or 'make test FULL=1') for full ROM & emulator checks."
+	@echo "========================================================================"
+else
+	@$(MAKE) --no-print-directory test-full
+endif
+
+test-full:
+	@$(MAKE) --no-print-directory core-test
+	@$(MAKE) --no-print-directory map-audit
+	@$(MAKE) --no-print-directory $(HOST_TARGET)
+	@$(MAKE) --no-print-directory snes
+	@$(MAKE) --no-print-directory genesis
+	@$(MAKE) --no-print-directory web-lint
+	@$(MAKE) --no-print-directory web
+	@$(MAKE) --no-print-directory console-test
+	@echo "========================================================================"
+	@echo "  [PASS] FULL MULTI-PLATFORM TEST SUITE PASSED (core + audit + native + SNES + Genesis + web + libretro)"
+	@echo "========================================================================"
 
 # ------------------------------------------------------------------------------
 # 5. SEGA GENESIS / MEGA DRIVE ROM (Implicit Docker SGDK — Zero Manual Setup!)
@@ -485,8 +560,12 @@ help:
 	@echo "Targets:"
 	@echo "  make              Build native executable for this OS ($(HOST_BIN))"
 	@echo "  make run          Build and launch the native game window"
+	@echo "  make test         Unified fast test suite (core-test + map-audit + wasm + TS parity/lint)"
+	@echo "  make test-full    Full multi-target suite (test + native/SNES/Genesis/web + libretro smoke)"
 	@echo "  make core-test    Compile & run strict C89/C99 core verification suite"
-	@echo "  make map-audit    Run standalone 6-pass world/autotile/seam audit + annotated PNGs"
+	@echo "  make map-audit    Run standalone 7-pass world/autotile/seam/console audit + PNGs"
+	@echo "  make web-lint     Check WASM <-> TS ABI parity, tsc --noEmit, and WASM instantiation"
+	@echo "  make console-test Run headless libretro SNES & Genesis ROM smoke tests"
 	@echo "  make linux        Build Linux amd64 native SDL2 executable"
 	@echo "  make windows      Cross-compile Windows x64 .exe (auto-fetches SDL2 MinGW)"
 	@echo "  make genesis      Build Sega Genesis ROM (.bin) via Docker SGDK automatically"

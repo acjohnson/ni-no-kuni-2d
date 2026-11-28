@@ -6,9 +6,13 @@ Project Hearth is a multi-platform 16-bit JRPG built around a single portable, z
 
 ## Build, Test & Verification Commands
 
-### Core Tests & Map Audits
+### Core Tests, Audits & Unified Test Suites
+- `make test` — Unified fast verification suite: runs `core-test`, `map-audit`, `wasm`, and `web-lint` (WASM↔TS ABI parity + `tsc --noEmit` + WASM load smoke). Pass `FULL=1` to run `test-full`.
+- `make test-full` — Full multi-platform release verification: runs `make test`, builds native desktop (`$(HOST_TARGET)`), SNES (`build/snes/hearth.sfc`), Genesis (`build/genesis/hearth.bin`), and production web bundle (`dist/`), then executes `make console-test`.
 - `make core-test` — Compiles `engine/core/` under **both** strict ANSI C89 (`-std=c89 -Wall -Wextra -Werror -pedantic`, validating SNES `816-tcc` safety) and strict C99, then runs `engine/platform/headless_test.c` (checks `sizeof(HearthState) < 32768`, palette packers, story arcs, combat, shops, fishing; requires zero SDL2).
-- `make map-audit` — Runs the 6-pass world, autotile, collision, portal, canopy, and pixel-seam audit (`map_audit_dump.c` + `engine/tools/map_audit.py`), writing reports and annotated PNGs to `build/map_audit/`.
+- `make map-audit` — Runs the 7-pass world, autotile, collision, portal, canopy, pixel-seam, and console hardware audit (`map_audit_dump.c` + `engine/tools/map_audit.py`), writing reports and annotated PNGs to `build/map_audit/`.
+- `make web-lint` — Runs `make wasm`, `engine/tools/check_wasm_ts_parity.py` (version/stride/export parity), `tsc --noEmit`, and a Node `WebAssembly.instantiate` smoke check.
+- `make console-test` — Runs automated headless libretro smoke tests (`engine/tools/console_smoke_test.py`) against `build/snes/hearth.sfc` and `build/genesis/hearth.bin` (boot/title, ocean & shallow water animation, World Atlas toggle & CRAM integrity, Story Mode cottage render & Alderbrook exit; pass `REQUIRE_CORES=1` to fail if cores are absent).
 - `make map-audit-vision` — Same as `make map-audit` with the optional Gemini Vision QA pass (`VISION=1`, supports `CHANGED_ONLY=1`; requires `GEMINI_API_KEY`).
 - `make map-audit-bless` — Updates the verified pixel-diff baseline (`engine/tools/map_audit_baseline.json`).
 
@@ -110,7 +114,6 @@ src/
 ---
 
 ## Pre-Completion Verification Checklist
-- Edited `engine/core/`: run `make core-test` (and `make wasm` if browser parity is needed).
-- Edited maps, portals, collision, or tilesets: run `make map-audit` (and `make core-test`).
-- Edited `wasm_bridge.c` or `src/`: run `make wasm && npm run lint` (and `make web` for production bundle check).
-- Edited a specific platform host (`sdl2_main.c`, `genesis_main.c`, `snes_main.c`): build that target (`make linux`, `make genesis`, `make snes`).
+- Default fast check for most changes: run `make test` (`core-test` + `map-audit` + `wasm` + `web-lint`).
+- Full multi-target / console / release verification: run `make test-full` (or `make test FULL=1`).
+- Edited a specific platform host (`sdl2_main.c`, `genesis_main.c`, `snes_main.c`): build that target (`make linux`, `make genesis`, `make snes`) and run `make console-test` for SNES/Genesis changes.
