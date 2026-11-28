@@ -538,6 +538,32 @@ static int16_t *make_sfx_chime(uint32_t *out_len) {
     return p;
 }
 
+/* Polyphonic 16-bit Boot Splash Chime Arpeggio @ 8kHz (spcEffect pitch=2) matching Genesis PSG cadence! */
+static int16_t *make_sfx_splash_arp(const double *freqs, int count, uint32_t step_smp, uint32_t total_smp, uint32_t *out_len) {
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(total_smp, sizeof(int16_t));
+    double ph[4] = { 0.0, 0.0, 0.0, 0.0 };
+    for (uint32_t i = 0; i < total_smp; i++) {
+        double mix = 0.0;
+        for (int n = 0; n < count; n++) {
+            uint32_t onset = (uint32_t)n * step_smp;
+            if (i >= onset) {
+                double age = (double)(i - onset) / (double)(total_smp - onset);
+                double decay = 1.0 - age;
+                decay = decay * decay;
+                double atk = ((i - onset) < 24u) ? ((double)(i - onset) / 24.0) : 1.0;
+                ph[n] += TWO_PI * freqs[n] / 8000.0;
+                /* Shimmering 16-bit crystal bell + warm fundamental matching Genesis chime warmth */
+                double tone = 0.62 * fast_sin(ph[n]) + 0.26 * fast_sin(2.0 * ph[n]) + 0.12 * fast_sin(3.0 * ph[n]);
+                mix += tone * atk * decay * (n == count - 1 ? 0.50 : 0.36);
+            }
+        }
+        p[i] = clamp_s16(mix * 25000.0);
+    }
+    *out_len = total_smp;
+    return p;
+}
+
 /* ============================================================================
  * 4. IDENTICAL 4-TRACK JRPG SCORES SHARED WITH NATIVE SDL2 & WEB STUDIO
  * ============================================================================ */
@@ -891,28 +917,37 @@ int main(int argc, char **argv) {
     const char *outdir = (argc > 1) ? argv[1] : ".";
     char path[512];
 
-    /* 1. Synthesize 6 SFX Samples (hearth_sfx.it) */
-    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm;
+    /* 1. Synthesize 9 SFX Samples (hearth_sfx.it: 0..5 gameplay SFX + 6..8 Genesis-matched boot splash chimes!) */
+    static const double SP0_NOTES[4] = { 523.25, 659.25, 783.99, 1046.50 }; /* C5-E5-G5-C6 (Super 16-Bit) */
+    static const double SP1_NOTES[3] = { 440.00, 554.37, 659.25 };          /* A4-C#5-E5   (Hearthworks) */
+    static const double SP2_NOTES[4] = { 392.00, 493.88, 587.33, 783.99 };  /* G4-B4-D5-G5 (Project Hearth) */
+    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm, l_sp0, l_sp1, l_sp2;
     int16_t *p_cur = make_sfx_cursor(&l_cur);
     int16_t *p_cfm = make_sfx_confirm(&l_cfm);
     int16_t *p_stp = make_sfx_step(&l_stp);
     int16_t *p_hit = make_sfx_hit(&l_hit);
     int16_t *p_crt = make_sfx_crit(&l_crt);
     int16_t *p_chm = make_sfx_chime(&l_chm);
+    int16_t *p_sp0 = make_sfx_splash_arp(SP0_NOTES, 4, 800u, 3840u, &l_sp0); /* 100ms steps, 480ms @ 8kHz */
+    int16_t *p_sp1 = make_sfx_splash_arp(SP1_NOTES, 3, 1064u, 3840u, &l_sp1); /* 133ms steps, 480ms @ 8kHz */
+    int16_t *p_sp2 = make_sfx_splash_arp(SP2_NOTES, 4, 928u, 4320u, &l_sp2); /* 116ms steps, 540ms @ 8kHz */
 
-    ItSampleSpec sfx_specs[6] = {
+    ItSampleSpec sfx_specs[9] = {
         { "sfx_cursor",  p_cur, l_cur, 16000, 0, 56, 0, 64, 64, 0, 1, 2 },
         { "sfx_confirm", p_cfm, l_cfm, 16000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_step",    p_stp, l_stp, 16000, 0, 44, 0, 64, 64, 0, 1, 2 },
         { "sfx_hit",     p_hit, l_hit, 16000, 0, 62, 0, 64, 64, 0, 1, 2 },
         { "sfx_crit",    p_crt, l_crt, 16000, 0, 64, 0, 64, 64, 0, 1, 2 },
-        { "sfx_chime",   p_chm, l_chm, 16000, 0, 60, 0, 64, 64, 0, 1, 2 }
+        { "sfx_chime",   p_chm, l_chm, 16000, 0, 60, 0, 64, 64, 0, 1, 2 },
+        { "sfx_sp0",     p_sp0, l_sp0,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
+        { "sfx_sp1",     p_sp1, l_sp1,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
+        { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 0, 1, 2 }
     };
 
-    /* Minimal dummy 8-row pattern referencing all 6 SFX instruments so smconv keeps them */
+    /* Minimal dummy 12-row pattern referencing all 9 SFX instruments so smconv keeps them */
     Buf sfx_pat;
     buf_init(&sfx_pat);
-    for (uint8_t r = 0; r < 6; r++) {
+    for (uint8_t r = 0; r < 9; r++) {
         buf_u8(&sfx_pat, (uint8_t)(1u | 0x80u));
         buf_u8(&sfx_pat, 0x03u);
         buf_u8(&sfx_pat, 60u);
@@ -921,9 +956,10 @@ int main(int argc, char **argv) {
     }
     buf_u8(&sfx_pat, 0x00u);
     buf_u8(&sfx_pat, 0x00u);
+    buf_u8(&sfx_pat, 0x00u);
 
     snprintf(path, sizeof(path), "%s/hearth_sfx.it", outdir);
-    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 6, sfx_pat.data, (uint16_t)sfx_pat.len, 8);
+    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 9, sfx_pat.data, (uint16_t)sfx_pat.len, 12);
     free(sfx_pat.data);
 
     /* 2. Synthesize shared compact Music Waveforms (32-sample single-cycle @ 8372 Hz = C4!) */
@@ -1009,6 +1045,7 @@ int main(int argc, char **argv) {
     free(pat_boss.data);
 
     free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm);
+    free(p_sp0); free(p_sp1); free(p_sp2);
     free(w_flute); free(w_harp); free(w_brass); free(w_bass);
     free(w_kick); free(w_snare); free(w_hat);
 

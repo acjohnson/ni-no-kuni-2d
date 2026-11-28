@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """
 Pre-bakes the deduplicated 192x128 (24x16 tile) 4bpp Evertale World Atlas
-for Sega Genesis into engine/platform/atlas_gen_rom.h.
+for BOTH Sega Genesis (packed 4bpp) and SNES (planar 4bpp):
+  - engine/platform/atlas_gen_rom.h
+  - engine/platform/atlas_snes_rom.h
+  - engine/platform/atlas_snes_rom.asm
 
-Eliminates ~750ms of runtime 68000 pixel baking on Atlas open and shrinks the
-Atlas VRAM footprint from 384 tiles to ~138 tiles so it coexists disjointly
-with the 163-tile Alpine Parallax Vista inside the 480-tile shared block!
+Eliminates ~750ms+ of runtime 68000 / 65816 pixel baking on Atlas open and
+shrinks the Atlas VRAM footprint from 384 tiles to ~174 tiles so Genesis can
+keep it disjoint from Alpine Parallax Vista and SNES can preload it in <2ms!
 """
 import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_C = os.path.join(ROOT, "engine", "core", "hearth_data.c")
-OUT_H = os.path.join(ROOT, "engine", "platform", "atlas_gen_rom.h")
+OUT_GEN_H = os.path.join(ROOT, "engine", "platform", "atlas_gen_rom.h")
+OUT_SNES_H = os.path.join(ROOT, "engine", "platform", "atlas_snes_rom.h")
+OUT_SNES_ASM = os.path.join(ROOT, "engine", "platform", "atlas_snes_rom.asm")
 
 
 def parse_globe_data():
@@ -153,9 +158,134 @@ def bake():
     lines.append("#endif /* HEARTH_ATLAS_GEN_ROM_H */")
     lines.append("")
 
-    with open(OUT_H, "w") as f:
+    with open(OUT_GEN_H, "w") as f:
         f.write("\n".join(lines))
-    print(f"[OK] Baked Genesis World Atlas ROM: {len(tiles)} unique tiles ({len(tiles)*32} B) + 384B map -> {OUT_H}")
+    print(f"[OK] Baked Genesis World Atlas ROM: {len(tiles)} unique tiles ({len(tiles)*32} B) + 384B map -> {OUT_GEN_H}")
+
+    # --- SNES 4bpp Planar World Atlas (exact SNES_ATLAS_PAL_RGB indices!) ---
+    snes_lms = []
+    src = open(DATA_C, "r").read()
+    lm_m = re.search(
+        r"HEARTH_GLOBE_LANDMARKS\[HEARTH_GLOBE_LANDMARK_COUNT\]\s*=\s*\{(.*?)\};",
+        src,
+        re.S,
+    )
+    for line in lm_m.group(1).splitlines():
+        mm = re.search(r"\{\s*(\d+)u?,\s*(\d+)u?,.*?,\s*(\d+)u?,\s*\"", line)
+        if mm:
+            tx, ty, enterable = int(mm.group(1)), int(mm.group(2)), int(mm.group(3))
+            qy = ty >> 2
+            row3 = qy // 3
+            qrem = qy % 3
+            lpx = (tx >> 2) * 3 + 1
+            lpy = (row3 << 3) + (1 if qrem == 0 else (4 if qrem == 1 else 6))
+            snes_lms.append((lpx, lpy, 12 if enterable else 13))
+    assert len(snes_lms) == 14
+
+    snes_uniq = {}
+    snes_tiles = []
+    snes_map = []
+    for ty in range(16):
+        gy0 = ty * 8
+        ay0 = ty * 3
+        ay_next = (ay0 + 3) if (ay0 + 3 < 48) else 0
+        r3 = [[atlas_cell(rows, ax, ay0 + s) for ax in range(64)] for s in range(3)]
+        bel = [atlas_cell(rows, ax, ay_next) for ax in range(64)]
+        for tx in range(24):
+            gx0 = tx * 8
+            pix = []
+            for py in range(8):
+                gy = gy0 + py
+                sub = 0 if py < 3 else (1 if py < 6 else 2)
+                for px in range(8):
+                    gx = gx0 + px
+                    ax = min(gx // 3, 63)
+                    if gx in (0, 191) or gy in (0, 127):
+                        col = 6  # Gilded bronze outer map border
+                    else:
+                        cell = r3[sub][ax]
+                        col = cell + 2
+                        if cell >= 3 and py in (2, 5, 7):
+                            sc = r3[sub + 1][ax] if sub < 2 else bel[ax]
+                            if sc == 0:
+                                col = 1
+                        elif cell == 0:
+                            if ((gx in (48, 96, 144)) and ((gy & 1) == 0)) or (
+                                (gy in (32, 64, 96)) and ((gx & 1) == 0)
+                            ):
+                                col = 11
+                        for lpx, lpy, lcol in snes_lms:
+                            dx, dy = gx - lpx, gy - lpy
+                            if -2 <= dx <= 2 and -2 <= dy <= 2:
+                                if -1 <= dx <= 1 and -1 <= dy <= 1:
+                                    col = 15 if (dx == 0 and dy == 0) else lcol
+                                elif (dx not in (-2, 2)) or (dy not in (-2, 2)):
+                                    col = 1
+                    pix.append(col & 0x0F)
+            # Pack 8x8 pixels into 32-byte SNES 4bpp planar format
+            b32 = bytearray(32)
+            for row_i in range(8):
+                p0 = p1 = p2 = p3 = 0
+                for col_i in range(8):
+                    c = pix[row_i * 8 + col_i]
+                    bit = 7 - col_i
+                    if c & 1: p0 |= (1 << bit)
+                    if c & 2: p1 |= (1 << bit)
+                    if c & 4: p2 |= (1 << bit)
+                    if c & 8: p3 |= (1 << bit)
+                b32[row_i * 2] = p0
+                b32[row_i * 2 + 1] = p1
+                b32[16 + row_i * 2] = p2
+                b32[16 + row_i * 2 + 1] = p3
+            key = bytes(b32)
+            if key not in snes_uniq:
+                snes_uniq[key] = len(snes_tiles)
+                snes_tiles.append(key)
+            snes_map.append(snes_uniq[key])
+
+    assert len(snes_tiles) <= 255, f"SNES Atlas tile count {len(snes_tiles)} exceeds u8 map"
+
+    sh_lines = [
+        "/* Auto-generated by engine/tools/bake_atlas_rom.py — DO NOT EDIT */",
+        "/* Deduplicated 192x128 (24x16) 4bpp Evertale World Atlas map for SNES ROM */",
+        "#ifndef HEARTH_ATLAS_SNES_ROM_H",
+        "#define HEARTH_ATLAS_SNES_ROM_H",
+        "",
+        f"#define SNES_ATLAS_TILE_COUNT {len(snes_tiles)}u",
+        f"#define SNES_ATLAS_TILE_BYTES {len(snes_tiles) * 32}u",
+        "",
+        "static const uint8_t SNES_ATLAS_MAP[384u] = {",
+    ]
+    for r in range(16):
+        chunk = snes_map[r * 24 : (r + 1) * 24]
+        sep = "," if r < 15 else ""
+        sh_lines.append("    " + ", ".join(f"{v:3d}u" for v in chunk) + sep)
+    sh_lines.append("};")
+    sh_lines.append("")
+    sh_lines.append("#endif /* HEARTH_ATLAS_SNES_ROM_H */")
+    sh_lines.append("")
+    with open(OUT_SNES_H, "w") as f:
+        f.write("\n".join(sh_lines))
+
+    asm_lines = [
+        "; Auto-generated by engine/tools/bake_atlas_rom.py — DO NOT EDIT",
+        f"; Pre-baked deduplicated 4bpp SNES planar World Atlas ({len(snes_tiles)} tiles, {len(snes_tiles)*32} bytes)",
+        "",
+        '.section ".rodata_atlas" superfree',
+        "",
+        "snes_atlas_tiles:",
+    ]
+    for ti, b32 in enumerate(snes_tiles):
+        asm_lines.append(f"; Tile {ti}")
+        asm_lines.append(".db " + ",".join(f"${v:02X}" for v in b32[:16]))
+        asm_lines.append(".db " + ",".join(f"${v:02X}" for v in b32[16:]))
+    asm_lines.append("snes_atlas_tiles_end:")
+    asm_lines.append("")
+    asm_lines.append(".ends")
+    asm_lines.append("")
+    with open(OUT_SNES_ASM, "w") as f:
+        f.write("\n".join(asm_lines))
+    print(f"[OK] Baked SNES World Atlas ROM: {len(snes_tiles)} unique tiles ({len(snes_tiles)*32} B) + 384B map -> {OUT_SNES_ASM}")
 
 
 if __name__ == "__main__":

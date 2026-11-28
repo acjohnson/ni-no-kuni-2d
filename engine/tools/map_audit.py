@@ -661,7 +661,7 @@ def render_snes_zone_rgb(w, h, cells, snes_pal_rgb, snes_meta_tiles, pal_id, has
 # ============================================================================
 # PASS 7: Console Hardware, VRAM/OAM, Portrait Parity & 816-tcc/SGDK Safety Audit
 # ============================================================================
-def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_tiles, gen_tiles):
+def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_tiles, gen_tiles, gen_meta_tiles):
     """
     Verifies console-specific hardware constraints & parity invariants across SNES,
     Sega Genesis, SDL2, and Web builds so console-only regressions cannot slip through.
@@ -699,6 +699,14 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
     if len(gen_tiles) > 399:
         add("CRITICAL", "Genesis", "GEN_VRAM_OVERFLOW",
             f"Compiled Genesis 4bpp BG tilebank ({len(gen_tiles)}) exceeds 399-tile VRAM budget")
+    for target_lbl, mtiles in (("SNES", snes_meta_tiles), ("Genesis", gen_meta_tiles)):
+        for mid, mname in enumerate(meta_names):
+            if not mname.startswith("CM_OPQ_"):
+                continue
+            mt = mtiles[mid]
+            if 0 in mt.px:
+                add("ERROR", target_lbl, "CONSOLE_OPQ_TRANSPARENT_LEAK",
+                    f"{target_lbl} opaque canopy/overlay {mname} contains transparent pixel 0 (parallax shimmer)")
     if "upload_atlas_pal0_to_cram" in gen_src:
         m_ap = re.search(r"static void upload_atlas_pal0_to_cram\(.*?\n\}", gen_src, re.S)
         if m_ap and "g_prev_cram_valid = 0u" not in m_ap.group(0):
@@ -2299,7 +2307,7 @@ def main():
     CONSOLE_SHEET_ZONE_IDS = {0, 1, 2, 5, 24, 6, 9, 11, 12, 18, 20, 21}
 
     # Pass 7: Console Hardware, VRAM/OAM, Portrait Parity & 816-tcc/SGDK Safety Audit
-    console_issues = audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_tiles, gen_tiles)
+    console_issues = audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_tiles, gen_tiles, gen_meta_tiles)
     all_issues.extend(console_issues)
 
     # Build target list for Cross-Build Edge-Transition Audit (PC/Web Master + SNES BGR555 + Genesis BGR333)

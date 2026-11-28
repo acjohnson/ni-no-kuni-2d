@@ -3008,15 +3008,21 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
                 for qinfo in meta_quads[META_IDX[ename]]:
                     protected_tids.add(qinfo[0])
         active = list(range(1 + anim_count, len(static_tiles)))
+        # Never allow opaque tiles to fold into transparent tiles (or vice versa), which would punch
+        # parallax-shimmering pixel holes through CM_OPQ_* canopies & shrine arches on Genesis/SNES!
+        has_trans = [0 in q for q in static_tiles]
         # Weight 8x8 border pixels 3x higher so console tile folding preserves clean 16x16 edge seams!
         border_weights = [3 if (i < 8 or i >= 56 or (i & 7) in (0, 7)) else 1 for i in range(64)]
         # Precompute nearest neighbor (dist, other_idx) for each active tile
         def find_nearest(ti, pool):
             qi = static_tiles[ti]
+            ti_trans = has_trans[ti]
             bd = 9999
             bo = -1
             for oj in pool:
                 if oj == ti:
+                    continue
+                if has_trans[oj] != ti_trans:
                     continue
                 if oj in no_absorb_tids:
                     continue

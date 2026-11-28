@@ -29,9 +29,11 @@
 #include "hearth_terrain_rom.h"
 #define HEARTH_INCLUDE_SNES_BATTLE_BG 1
 #include "battle_bg_rom.h"
+#include "atlas_snes_rom.h"
 
 extern char SOUNDBANK__;
 extern char rowan_snes_tiles;
+extern char snes_atlas_tiles;
 extern char snes_chrono_tiles;
 extern char snes_chrono_anim_frames;
 
@@ -128,10 +130,6 @@ static u8  g_tile32[32];
 static u16 g_pal16[16];
 static char g_line[36];
 static char g_intro_buf[128];
-static u8  g_atlas_row3[3][64];
-static u8  g_atlas_below[64];
-static u8  g_lm_px[HEARTH_GLOBE_LANDMARK_COUNT];
-static u8  g_lm_py[HEARTH_GLOBE_LANDMARK_COUNT];
 
 /* Rowan 16x24 zero-CPU ROM VBlank DMA state (33 pre-baked 6-tile poses in rowan_snes_tiles):
  *   +0..+63 = top row (0x00, 0x01), +64..+127 = mid row (0x10, 0x11), +128..+191 = boot strip (0xC4, 0xC5) */
@@ -901,103 +899,10 @@ static void bake_bg0_ui_and_font(void) {
     (void)x;
 }
 
-/* Bake full-color 192x128 (24x16 tile) 4bpp Pixel-Art World Atlas into BG0 VRAM (lazy on first open!).
- * Tile-level landmark culling skips the 14-pin inner check on ~93% of tiles (~12x faster!). */
-static void bake_bg0_atlas_bitmap(void) {
-    u16 ty, tx, gx, gy, gx0, gy0, tile_idx;
-    u8 py, px, ax, ax0, rem3, rem3_0, sub, cell, col, i, ay0, ay_next, hit_cnt, h;
-    u8 hit_lm[4];
-    s16 dx, dy;
-
-    /* Precompute exact pixel coordinates of all 14 globe landmarks on the 192x128 map */
-    for (i = 0u; i < HEARTH_GLOBE_LANDMARK_COUNT; i++) {
-        u8 qy = (u8)(HEARTH_GLOBE_LANDMARKS[i].ty >> 2);
-        u8 row3 = 0u;
-        while (qy >= 3u) { qy = (u8)(qy - 3u); row3++; }
-        g_lm_px[i] = (u8)((HEARTH_GLOBE_LANDMARKS[i].tx >> 2) * 3u + 1u);
-        g_lm_py[i] = (u8)((row3 << 3) + ((qy == 0u) ? 1u : ((qy == 1u) ? 4u : 6u)));
-    }
-
-    tile_idx = SUI_ATLAS_BASE;
-    for (ty = 0u; ty < SUI_ATLAS_TH; ty++) {
-        gy0 = (u16)(ty << 3);
-        ay0 = (u8)(ty + ty + ty);
-        for (ax = 0u; ax < HEARTH_ATLAS_W; ax++) {
-            g_atlas_row3[0][ax] = hearth_globe_atlas_cell(ax, ay0);
-            g_atlas_row3[1][ax] = hearth_globe_atlas_cell(ax, (u8)(ay0 + 1u));
-            g_atlas_row3[2][ax] = hearth_globe_atlas_cell(ax, (u8)(ay0 + 2u));
-            ay_next = (u8)(ay0 + 3u);
-            if (ay_next >= HEARTH_ATLAS_H) ay_next = 0u;
-            g_atlas_below[ax] = hearth_globe_atlas_cell(ax, ay_next);
-        }
-
-        for (tx = 0u; tx < SUI_ATLAS_TW; tx++) {
-            gx0 = (u16)(tx << 3);
-            ax0 = 0u;
-            rem3_0 = (u8)gx0;
-            while (rem3_0 >= 3u) { rem3_0 = (u8)(rem3_0 - 3u); ax0++; }
-
-            /* Pre-cull landmarks to this 8x8 tile bounding box */
-            hit_cnt = 0u;
-            for (i = 0u; i < HEARTH_GLOBE_LANDMARK_COUNT; i++) {
-                dx = (s16)g_lm_px[i] - (s16)gx0;
-                if (dx < -2 || dx > 9) continue;
-                dy = (s16)g_lm_py[i] - (s16)gy0;
-                if (dy < -2 || dy > 9) continue;
-                if (hit_cnt < 4u) hit_lm[hit_cnt++] = i;
-            }
-
-            for (py = 0u; py < 8u; py++) {
-                u8 *rp = g_pix8 + ((u16)py << 3);
-                gy = (u16)(gy0 + py);
-                sub = (py < 3u) ? 0u : ((py < 6u) ? 1u : 2u);
-                gx = gx0;
-                ax = ax0;
-                rem3 = rem3_0;
-
-                for (px = 0u; px < 8u; px++) {
-                    if (gx == 0u || gx == 191u || gy == 0u || gy == 127u) {
-                        col = 6u; /* Gilded bronze outer map border */
-                    } else {
-                        cell = g_atlas_row3[sub][ax];
-                        col = (u8)(cell + 2u);
-                        /* Crisp 1px coastline shadow where land meets deep ocean to the south */
-                        if (cell >= 3u && (py == 2u || py == 5u || py == 7u)) {
-                            u8 sc = (sub < 2u) ? g_atlas_row3[(u8)(sub + 1u)][ax] : g_atlas_below[ax];
-                            if (sc == 0u) col = 1u;
-                        } else if (cell == 0u) {
-                            /* Subtle toroidal graticule ticks on deep ocean */
-                            if (((gx == 48u || gx == 96u || gx == 144u) && ((gy & 1u) == 0u)) ||
-                                ((gy == 32u || gy == 64u || gy == 96u) && ((gx & 1u) == 0u))) {
-                                col = 11u;
-                            }
-                        }
-
-                        /* Stamp framed pixel-art landmark pins (only for landmarks touching this tile!) */
-                        for (h = 0u; h < hit_cnt; h++) {
-                            i = hit_lm[h];
-                            dy = (s16)gy - (s16)g_lm_py[i];
-                            if (dy < -2 || dy > 2) continue;
-                            dx = (s16)gx - (s16)g_lm_px[i];
-                            if (dx < -2 || dx > 2) continue;
-                            if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
-                                col = (dx == 0 && dy == 0) ? 15u
-                                    : (HEARTH_GLOBE_LANDMARKS[i].enterable ? 12u : 13u);
-                            } else if ((dx != -2 && dx != 2) || (dy != -2 && dy != 2)) {
-                                col = 1u;
-                            }
-                        }
-                    }
-
-                    *rp++ = col;
-                    gx++;
-                    rem3++;
-                    if (rem3 >= 3u) { rem3 = 0u; ax++; }
-                }
-            }
-            upload_bg0_tile(tile_idx++);
-        }
-    }
+/* Instant single-DMA preload of the pre-baked deduplicated 168-tile 4bpp World Atlas from ROM (~1.5ms).
+ * Called once in force-blank right after boot splashes finish -> Atlas open is 1-frame instant with 0 hitching! */
+static void upload_bg0_atlas_rom(void) {
+    dmaCopyVram((u8 *)&snes_atlas_tiles, (u16)(VRAM_BG0_GFX + (SUI_ATLAS_BASE << 4)), SNES_ATLAS_TILE_BYTES);
 }
 
 static void bake_obj_sprites_part1(void) {
@@ -2975,7 +2880,7 @@ static void bg0_clear_all(void) {
 
 static void bg0_fill_rect(u16 x, u16 y, u16 w, u16 h, u16 entry) {
     u16 ry, rx;
-    for (ry = y; ry < (u16)(y + h) && ry < 28u; ry++) {
+    for (ry = y; ry < (u16)(y + h) && ry < 29u; ry++) {
         for (rx = x; rx < (u16)(x + w) && rx < 32u; rx++) {
             g_bg0_map[(u16)((ry << 5) + rx)] = entry;
         }
@@ -3512,15 +3417,17 @@ static void draw_atlas_ui(void) {
     static const char *VEH_LBL[6] = { "FOOT", "RAFT", "SHIP", "BALLOON", "AIRSHIP", "STARSHIP" };
     u16 rx, ry, pos, tile_idx, row_off;
 
-    bg0_draw_box(0u, 0u, 32u, 27u);
+    bg0_draw_box(0u, 0u, 32u, 28u);
+    bg0_fill_rect(0u, 28u, 32u, 1u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u)); /* Cover SNES 1px BGVOFS bottom scanline */
     bg0_text(6u, 1u, PAL_UI_GOLD, "EVERTALE WORLD ATLAS");
 
-    /* Stamp pre-baked 24x16 (192x128 px) 4bpp Pixel-Art World Map onto BG0 cols 4..27, rows 3..18 */
-    tile_idx = SUI_ATLAS_BASE;
+    /* Stamp deduplicated pre-baked 24x16 (192x128 px) 4bpp Pixel-Art World Map onto BG0 cols 4..27, rows 3..18 */
+    tile_idx = 0u;
     for (ry = 0u; ry < SUI_ATLAS_TH; ry++) {
         row_off = (u16)(((ry + 3u) << 5) + 4u);
         for (rx = 0u; rx < SUI_ATLAS_TW; rx++) {
-            g_bg0_map[(u16)(row_off + rx)] = SNES_TILE(tile_idx++, PAL_UI_ATLAS, 1u);
+            g_bg0_map[(u16)(row_off + rx)] = SNES_TILE((u16)(SUI_ATLAS_BASE + SNES_ATLAS_MAP[tile_idx]), PAL_UI_ATLAS, 1u);
+            tile_idx++;
         }
     }
 
@@ -3663,10 +3570,10 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
             bg0_clear_all();
             if (!g_atlas_baked) {
                 setScreenOff();
-                bake_bg0_atlas_bitmap();
+                upload_bg0_atlas_rom();
                 g_atlas_baked = 1u;
                 draw_atlas_ui();
-                dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 2048u);
+                dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1792u);
                 g_bg0_dirty = 0u;
                 setScreenOn();
             } else {
@@ -4235,7 +4142,7 @@ static void flush_one_vblank_dma(void) {
             g_bg0_dirty = 0u;
             return;
         } else if (g_bg0_dirty >= 3u) {
-            dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1792u);
+            dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1856u);
             g_bg0_dirty = 0u;
             return;
         }
@@ -4616,13 +4523,24 @@ static void snes_splash_anim_tick(u8 splash_id, u8 tick) {
 
 /* Execute staged cold-boot work progressively so nothing is ever skipped if player presses START */
 static void snes_run_boot_stage(u8 target_stage) {
+    u8 j;
     if (g_boot_stage < 1u && target_stage >= 1u) {
-        /* Stage 1: Windmill frames + SPC700 IPL boot (terrain metatiles are pre-baked in ROM!) */
+        /* Stage 1: Windmill frames + SPC700 IPL boot + preload Title BGM & 9 SFX (0..5 game + 6..8 splash chimes) */
         bake_env_windmill_frames();
         if (!g_spc_booted) {
             spcBoot();
             spcSetBank((u8 *)&SOUNDBANK__);
             g_spc_booted = 1u;
+        }
+        if (g_cur_bgm_mod == 0xFFFFu) {
+            g_cur_bgm_mod = (u16)MOD_HEARTH_ALDERBROOK;
+            spcStop();
+            spcLoad((u16)MOD_HEARTH_ALDERBROOK);
+            for (j = 0u; j < 9u; j++) {
+                spcLoadEffect(j);
+            }
+            spcSetModuleVolume(168u);
+            g_spc_playing = 0u;
         }
         g_boot_stage = 1u;
     }
@@ -4681,26 +4599,23 @@ static void run_snes_boot_splashes(void) {
         }
         if (skipped) break;
 
-        /* Hide heavy WRAM/SPC700 initialization while Splash 1 & Splash 2 gleam at full brightness! */
+        /* Hide SPC700 boot cleanly on Splash 0; play Genesis-matched splash chimes ONLY (no BGM until Title!) */
         if (sp == 0u) {
             snes_run_boot_stage(1u);
-        } else if (sp == 1u && g_spc_booted && g_cur_bgm_mod == 0xFFFFu) {
-            /* Preload Opening Cinema overture + 6 SFX while Hearthworks Lantern is visible! */
-            u8 j;
-            g_cur_bgm_mod = (u16)MOD_HEARTH_WONDER;
-            spcStop();
-            spcLoad((u16)MOD_HEARTH_WONDER);
-            for (j = 0u; j < 6u; j++) spcLoadEffect(j);
-            spcSetModuleVolume(168u);
-            play_snes_sfx(SFX_CONFIRM);
-        } else if (sp == 2u && g_spc_booted && !g_spc_playing) {
-            /* Gently swell the opening wonder overture on the Project Hearth card! */
-            spcPlay(0u);
-            g_spc_playing = 1u;
+            if (g_spc_booted) {
+                spcEffect(2u, 6u, 0xD8u); /* Super 16-Bit C5-E5-G5-C6 chime (8kHz) */
+            }
         }
 
         /* Hold & animate splash (~1.6s, 96 frames, instantly skippable!) */
         for (f = 0u; f < 96u; f++) {
+            if (f == 6u && g_spc_booted) {
+                if (sp == 1u) {
+                    spcEffect(2u, 7u, 0xD8u); /* Hearthworks A4-C#5-E5 warm chime (8kHz) */
+                } else if (sp == 2u) {
+                    spcEffect(2u, 8u, 0xD8u); /* Project Hearth G4-B4-D5-G5 storybook chime (8kHz) */
+                }
+            }
             if ((f & 7u) == 0u) {
                 snes_splash_anim_tick(sp, f);
             }
@@ -4769,9 +4684,11 @@ int main(void) {
     /* 2. Cycle 3 Skippable Retro 16-Bit Splash Screens (overlapping heavy asset & SPC700 boot!) */
     run_snes_boot_splashes();
 
-    /* 3. Finish any remaining boot assets (instant if all 3 splashes played, fast if skipped!) */
+    /* 3. Finish any remaining boot assets & preload deduplicated 168-tile ROM World Atlas (~1.5ms DMA!) */
     setScreenOff();
     snes_run_boot_stage(3u);
+    upload_bg0_atlas_rom();
+    g_atlas_baked = 1u;
     upload_all_palettes();
     bgSetEnable(1);
 
