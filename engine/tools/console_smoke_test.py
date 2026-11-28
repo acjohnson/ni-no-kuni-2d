@@ -281,6 +281,68 @@ def test_platform(platform, core_path, rom_path, dump_dir):
             f"atlas_open={(t_open1 - t_open0) * 1000:.1f}ms | post_drift={channel_drift:.2f}"
         )
 
+        # Genesis Soft Reset (RetroArch Restart / console RESET): verify VRAM terrain & enemy sprites re-bake!
+        if platform == "Genesis":
+            sess.lib.retro_reset()
+            rst_title_f = wait_for_title(sess, platform)
+            if rst_title_f < 0:
+                save_debug_png(dump_dir, "genesis_fail_softreset_title.png", sess.grab_rgb())
+                failures.append("Genesis: failed to reach Title Screen after soft reset")
+            else:
+                sess.tap(BTN_DOWN, 4, 14)
+                sess.tap(BTN_START, 4, 65)
+                rst_exp = sess.grab_rgb()
+                exp_play = rst_exp[24:]
+                # Dark slate VDP backdrop (PAL2[1] ~ rgb(22,19,34)) dominates if BG1 terrain wasn't re-baked
+                exp_dark = float(
+                    ((exp_play[:, :, 0] < 36) & (exp_play[:, :, 1] < 36) & (exp_play[:, :, 2] < 55)).mean()
+                )
+                if exp_dark > 0.40:
+                    save_debug_png(dump_dir, "genesis_fail_softreset_explore.png", rst_exp)
+                    failures.append(
+                        f"Genesis: soft reset Explore terrain missing/blank (dark_ratio={exp_dark * 100:.1f}%)"
+                    )
+                # Warp to Sands of Babana and enter Giant Sandworm battle to verify enemy sprites re-baked
+                sess.tap(BTN_START, 4, 25)
+                sess.tap(BTN_RIGHT, 4, 10)
+                sess.tap(BTN_Y, 4, 65)
+                btl_img = None
+                for btn, dur in [(BTN_LEFT, 90), (BTN_DOWN, 90), (BTN_LEFT, 40), (BTN_UP, 40), (BTN_DOWN, 80)]:
+                    for _ in range(dur // 10):
+                        sess.step(10, 1 << btn)
+                        r = sess.grab_rgb()
+                        top = r[2:12, 20:300]
+                        bot = r[175:215, 20:300]
+                        top_navy = ((top[:, :, 0] < 35) & (top[:, :, 1] < 45) & (top[:, :, 2] > 40) & (top[:, :, 2] < 140)).mean()
+                        bot_navy = ((bot[:, :, 0] < 35) & (bot[:, :, 1] < 45) & (bot[:, :, 2] > 40) & (bot[:, :, 2] < 140)).mean()
+                        if bot_navy > 0.50 and top_navy < 0.20:
+                            sess.step(30)
+                            btl_img = sess.grab_rgb()
+                            break
+                    if btl_img is not None:
+                        break
+                if btl_img is None:
+                    save_debug_png(dump_dir, "genesis_fail_softreset_nobattle.png", sess.grab_rgb())
+                    failures.append("Genesis: soft reset failed to enter Sands of Babana battle")
+                else:
+                    # Enemy zone on right side of isometric desert stage (rows 95..140, cols 215..265)
+                    # Giant Sandworm has dark outline + crimson/violet scales (R>120, G<65) not in sand BG!
+                    enemy_crop = btl_img[95:140, 215:265]
+                    enemy_px = int(
+                        ((enemy_crop[:, :, 0] < 24) & (enemy_crop[:, :, 1] < 24) & (enemy_crop[:, :, 2] < 36)).sum()
+                        + ((enemy_crop[:, :, 0] > 120) & (enemy_crop[:, :, 1] < 65)).sum()
+                    )
+                    if enemy_px < 40:
+                        save_debug_png(dump_dir, "genesis_fail_softreset_battle.png", btl_img)
+                        failures.append(
+                            f"Genesis: soft reset battle enemy sprite missing (enemy_px={enemy_px})"
+                        )
+                    else:
+                        print(
+                            f"  [PASS] {platform:7s} SoftReset  : title@{rst_title_f}f | "
+                            f"explore_dark={exp_dark * 100:.1f}% | battle_enemy_px={enemy_px}"
+                        )
+
     # --- Run 2: Story Mode -> Rowan's Cottage (non-black interior) -> Exit to Alderbrook ---
     with LibretroSession(core_path, rom_path) as sess:
         title_f = wait_for_title(sess, platform)

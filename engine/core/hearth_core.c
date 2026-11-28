@@ -1581,6 +1581,7 @@ void hearth_init(HearthState *st) {
     set_tod_phase_quarter(st, TOD_AFTERNOON);
     st->tod_locked = false;
     st->flag_has_wand = false;
+    g_last_region_macro = 0xFFFFu;
     hearth_enter_zone(st, ZONE_ALDERBROOK, 18, 14);
     st->zone_banner_frames = 0;
     st->mode = MODE_TITLE;

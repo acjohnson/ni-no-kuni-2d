@@ -3734,8 +3734,64 @@ static void run_genesis_boot_splashes(void) {
     gen_vdp_end_bulk();
 }
 
+static void gen_reset_host_state(void) {
+    /* SGDK's soft-reset entry (_reset_entry, hard_reset == FALSE) clears VDP VRAM via
+     * VDP_init() WITHOUT re-initializing .bss/.data in 68000 WRAM. Explicitly reset every
+     * mutable host cache/flag so RetroArch Restart, console RESET, and flashcart warm boots
+     * always re-bake terrain tiles, sprites, atlas, and VDP/PSG state cleanly! */
+    g_boot_stage = 0u;
+    g_vdp_bulk_depth = 0u;
+    hearth_memset(g_bgb_meta_used, 0, sizeof(g_bgb_meta_used));
+    g_dma_edge_slot = 0u;
+    g_dma_stage_base = 0u;
+    g_dma_stage_cnt = 0u;
+    g_last_rowan_key = 0xFFu;
+    g_last_env_frame = 255u;
+    g_atlas_baked = 0u;
+    g_vista_vram_dirty = 1u;
+    gen_invalidate_globe_cache();
+    g_last_cam_mx = -999;
+    g_last_cam_my = -999;
+    g_last_scene_mode = 255u;
+    g_last_intro_scene = 255u;
+    g_last_battle_biome = 255u;
+    g_last_battle_tod = 255u;
+    g_last_pal_id = 255u;
+    g_last_pal3_mode = 255u;
+    g_last_tod_phase = 0xFFFFu;
+    g_last_outdoor_tod = 255u;
+    g_last_portrait_id = 0u;
+    g_last_map_rev = 255u;
+    g_last_zone_id = 255u;
+    g_cinema_pals_active = 0u;
+    g_prev_cram_valid = 0u;
+    g_win_layout = 255u;
+    g_hud_tick = 0u;
+    g_last_title_cursor = 255u;
+    g_last_atlas_sig = 0xFFFFu;
+    g_last_hud_line[0] = '\0';
+    g_psg_env[0] = PSG_ENVELOPE_MIN;
+    g_psg_env[1] = PSG_ENVELOPE_MIN;
+    g_psg_env[2] = PSG_ENVELOPE_MIN;
+    g_psg_env[3] = PSG_ENVELOPE_MIN;
+    g_psg_decay[0] = 4u;
+    g_psg_decay[1] = 4u;
+    g_psg_decay[2] = 2u;
+    g_psg_decay[3] = 2u;
+    g_psg_cnt[0] = 0u;
+    g_psg_cnt[1] = 0u;
+    g_psg_cnt[2] = 0u;
+    g_psg_cnt[3] = 0u;
+    g_bgm_step = 0u;
+    g_bgm_timer = 0u;
+    g_last_bgm_id = 255u;
+}
+
 int main(bool hard_reset) {
     (void)hard_reset;
+
+    gen_reset_host_state();
+    DMA_clearQueue();
 
     /* Halt Z80 PSG bus contention before initializing SN76489 hardware! */
     Z80_loadDriver(Z80_DRIVER_NULL, TRUE);
