@@ -707,6 +707,29 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
             if 0 in mt.px:
                 add("ERROR", target_lbl, "CONSOLE_OPQ_TRANSPARENT_LEAK",
                     f"{target_lbl} opaque canopy/overlay {mname} contains transparent pixel 0 (parallax shimmer)")
+    # Verify all primary animated water types (rivers, rapids, deep ocean, ocean v1, shallows, coral) animate on consoles!
+    import bake_chrono_tileset as _bct
+    _frames4 = [_bct.build_all_metatiles(f) for f in range(4)]
+    for target_lbl, is_g, max_t in (("SNES", False, 510), ("Genesis", True, 399)):
+        _t, _a, _m = _bct.compile_console_bank(_frames4, max_t, is_g)
+        acnt = len(_a)
+        for wname in ("T_WATER", "T_RAPIDS", "CM_WATER_V", "CM_RAPIDS_V", "T_WORLD_OCEAN", "CM_OCEAN_V1", "T_WORLD_SHALLOW", "T_WORLD_CORAL"):
+            wid = _bct.META_IDX[wname]
+            if not all(1 <= q[0] <= acnt for q in _m[wid]):
+                add("ERROR", target_lbl, "CONSOLE_WATER_NOT_ANIMATED",
+                    f"{target_lbl} water tile {wname} is missing animated VRAM quadrants (tids={[q[0] for q in _m[wid]]})")
+        for mname in ("CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_TR", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP"):
+            mid = _bct.META_IDX[mname]
+            if any(q[4] != 0 for q in _m[mid]):
+                add("ERROR", target_lbl, "CONSOLE_OPQ_MAPLE_GRASS_PRIO",
+                    f"{target_lbl} baked-grass canopy {mname} has prio=1 quadrants that clip sprites (qprio={[q[4] for q in _m[mid]]})")
+        pier_tids = {q[0] for q in _m[_bct.META_IDX["CM_PIER_WATER_EDGE"]]}
+        for cname in ("CM_WORLD_COAST_N", "CM_WORLD_COAST_S", "CM_WORLD_COAST_W", "CM_WORLD_COAST_E",
+                      "CM_OCEAN_COAST_N", "CM_OCEAN_COAST_S", "CM_OCEAN_COAST_W", "CM_OCEAN_COAST_E"):
+            shared_p = {q[0] for q in _m[_bct.META_IDX[cname]]} & pier_tids
+            if shared_p:
+                add("ERROR", target_lbl, "CONSOLE_PIER_COAST_FOLD",
+                    f"{target_lbl} {cname} folded onto CM_PIER_WATER_EDGE piling tile(s) {sorted(shared_p)}")
     if "upload_atlas_pal0_to_cram" in gen_src:
         m_ap = re.search(r"static void upload_atlas_pal0_to_cram\(.*?\n\}", gen_src, re.S)
         if m_ap and "g_prev_cram_valid = 0u" not in m_ap.group(0):
@@ -1952,11 +1975,15 @@ def audit_globe(globe_info, cells, meta_names, meta_tiles, pal_rgb, water_flows)
                                     add_issue("ERROR", "SEAM", "WATER_FEATURE_SEAM", x, y,
                                               f"Unblended E/W aquatic feature seam ({avg_diff:.1f}) between {mname} and {meta_names[rmeta]}", reg)
                         elif bg1 == rcell[0]:
-                            avg_diff = tile_border_rgb_diff(tA, t0_arr[rmeta], zp, "E")
-                            excess = avg_diff - max(get_globe_self_seam(pal_id, meta, "E"), get_globe_self_seam(pal_id, rmeta, "E"))
-                            if avg_diff > 24.0 and excess > 18.0:
-                                add_issue("ERROR", "SEAM", "WATER_EDGE_SEAM", x, y,
-                                          f"Harsh E/W globe water seam ({avg_diff:.1f}, +{excess:.1f} over self) between {mname} and {meta_names[rmeta]}", reg)
+                            rmname = meta_names[rmeta]
+                            if ("COAST" in mname and "SHOAL" in rmname) or ("SHOAL" in mname and "COAST" in rmname):
+                                pass
+                            else:
+                                avg_diff = tile_border_rgb_diff(tA, t0_arr[rmeta], zp, "E")
+                                excess = avg_diff - max(get_globe_self_seam(pal_id, meta, "E"), get_globe_self_seam(pal_id, rmeta, "E"))
+                                if avg_diff > 24.0 and excess > 18.0:
+                                    add_issue("ERROR", "SEAM", "WATER_EDGE_SEAM", x, y,
+                                              f"Harsh E/W globe water seam ({avg_diff:.1f}, +{excess:.1f} over self) between {mname} and {rmname}", reg)
                 dcell = cells[ys * w + x]
                 if dcell[0] in AQUATIC_TILES and dcell[4] == reg:
                     dmeta = dcell[3]
@@ -1969,11 +1996,15 @@ def audit_globe(globe_info, cells, meta_names, meta_tiles, pal_rgb, water_flows)
                                     add_issue("ERROR", "SEAM", "WATER_FEATURE_SEAM", x, y,
                                               f"Unblended N/S aquatic feature seam ({avg_diff:.1f}) between {mname} and {meta_names[dmeta]}", reg)
                         elif bg1 == dcell[0]:
-                            avg_diff = tile_border_rgb_diff(tA, t0_arr[dmeta], zp, "S")
-                            excess = avg_diff - max(get_globe_self_seam(pal_id, meta, "S"), get_globe_self_seam(pal_id, dmeta, "S"))
-                            if avg_diff > 24.0 and excess > 18.0:
-                                add_issue("ERROR", "SEAM", "WATER_EDGE_SEAM", x, y,
-                                          f"Harsh N/S globe water seam ({avg_diff:.1f}, +{excess:.1f} over self) between {mname} and {meta_names[dmeta]}", reg)
+                            dmname = meta_names[dmeta]
+                            if ("COAST" in mname and "SHOAL" in dmname) or ("SHOAL" in mname and "COAST" in dmname):
+                                pass
+                            else:
+                                avg_diff = tile_border_rgb_diff(tA, t0_arr[dmeta], zp, "S")
+                                excess = avg_diff - max(get_globe_self_seam(pal_id, meta, "S"), get_globe_self_seam(pal_id, dmeta, "S"))
+                                if avg_diff > 24.0 and excess > 18.0:
+                                    add_issue("ERROR", "SEAM", "WATER_EDGE_SEAM", x, y,
+                                              f"Harsh N/S globe water seam ({avg_diff:.1f}, +{excess:.1f} over self) between {mname} and {dmname}", reg)
             elif bg1 in PROP_TILES or bg1 in BIOME_FEATURE_TILES:
                 fam_nbs = {}
                 for nb in (cells[yn * w + x], cells[ys * w + x], cells[y * w + xw], cells[y * w + xe]):

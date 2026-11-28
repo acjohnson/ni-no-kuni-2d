@@ -241,6 +241,14 @@ def build_zone_palettes():
         tint_pal(alder_arch, 0x1A2444, 0.52, 0.58, 0.66, 0.90, skip_glow=True),
         tint_pal(alder_acc,  0x1C2042, 0.48, 0.68, 0.66, 0.88, skip_glow=True),
     ]
+    # Lock autumn baked-canopy grass (TPAL_ACCENT[6..8]) & riverbank grass (TPAL_WATER[9..10])
+    # bit-for-bit to TPAL_FOLIAGE[3..5] across ALL 4 autumn ToD moods -> 0.0-diff grass blend!
+    for k in (1, 6, 7, 8):
+        z[k][3][6] = z[k][0][3]
+        z[k][3][7] = z[k][0][4]
+        z[k][3][8] = z[k][0][5]
+        z[k][1][9] = z[k][0][3]
+        z[k][1][10] = z[k][0][4]
 
     # 9: ZPAL_COTTAGE_INTERIOR — Cozy Honey Cedar Planks, Hearthstone, Burgundy Rug & Firelight
     z[9] = [
@@ -517,16 +525,22 @@ META_IDX = {name: i for i, name in enumerate(META_NAMES)}
 # 3. 16x16 CHRONO / MANA PIXEL ART DRAWING HELPERS
 # ==============================================================================
 class Tile16:
-    """16x16 tile with per-quadrant 4-palette assignment (SNES/Web/SDL2) and pixel matrix."""
+    """16x16 tile with per-quadrant 4-palette & priority assignment (SNES/Genesis/Web/SDL2)."""
     def __init__(self, pal=TPAL_FOLIAGE, fill=0, prio=0):
         self.px = [[fill] * 16 for _ in range(16)]
         self.qpal = [pal, pal, pal, pal]  # TL, TR, BL, BR
         self.prio = prio
+        self.qprio = [prio, prio, prio, prio]
+
+    def set_prio(self, prio):
+        self.prio = prio
+        self.qprio = [prio, prio, prio, prio]
 
     def clone(self):
         t = Tile16(self.qpal[0], 0, self.prio)
         t.px = [row[:] for row in self.px]
         t.qpal = self.qpal[:]
+        t.qprio = self.qprio[:]
         return t
 
     def p(self, x, y, c):
@@ -569,12 +583,14 @@ class Tile16:
         t = self.clone()
         t.px = [row[::-1] for row in self.px]
         t.qpal = [self.qpal[1], self.qpal[0], self.qpal[3], self.qpal[2]]
+        t.qprio = [self.qprio[1], self.qprio[0], self.qprio[3], self.qprio[2]]
         return t
 
     def flip_v(self):
         t = self.clone()
         t.px = self.px[::-1]
         t.qpal = [self.qpal[2], self.qpal[3], self.qpal[0], self.qpal[1]]
+        t.qprio = [self.qprio[2], self.qprio[3], self.qprio[0], self.qprio[1]]
         return t
 
     def overlay_from(self, src):
@@ -901,122 +917,164 @@ def make_cobble(variant=0):
 
 def make_water(frame=0, deep=False, shallow=False, rapids=False, vertical=False, ocean_v1=False):
     """
-    Rich, layered 16-bit Chrono Trigger / Trials of Mana animated water:
-      - Deep Ocean: rolling arched swells cycling abyssal cobalt (4) -> sapphire (1) ->
-        cerulean swell (2) -> sunlit wave crest (3) + delicate non-grid foam glints (14)
-      - Shallows: luminous aquamarine (12) flowing wavelets (smooth horizontal ribbons, zero polka dots!)
-      - Creek/Lake (horizontal): layered sapphire-to-aqua flowing ribbons moving West (-4px/frame)
-      - River/Rapids (vertical): downstream North->South ribbons moving South (+4px/frame) with 8px X-period
+    Rich, unified 16-bit Chrono Trigger / Trials of Mana animated water (8x8-staggered = 2 anim tiles/type!):
+      - Every water type (Deep Ocean, Ocean V1, Shallows, Creek, Rapids, Vertical River) fits inside the
+        32-tile SNES/Genesis VBlank DMA animation bank simultaneously -> 100% consistent animation everywhere!
+      - Clean layered horizontal wave crests with zero chunky white starbursts, zero mushroom blobs, and
+        zero frozen single-pixel white dot grids.
     """
     t = Tile16(TPAL_WATER, 1 if deep else (12 if shallow else 2))
     shift = (frame * 4) & 15
     for y in range(16):
+        y8 = y & 7
+        row_phase = 8 if (y >= 8) else 0
         for x in range(16):
             if vertical:
-                # Downstream N->S flowing river/rapids (features advance +4px in +Y per frame!)
-                # 8px horizontal symmetry ensures TL==TR & BL==BR (only 2 animated 8x8 tiles on SNES/Genesis!)
+                # Downstream N->S flowing river/rapids (8px X-period -> 2 animated 8x8 tiles: [a,a,b,b])
                 py = (y - shift) & 15
                 xh = x & 7
-                rib = math.sin(py * (math.pi / 8.0) + math.sin(xh * (math.pi / 4.0)) * 0.75) + math.sin(xh * (math.pi / 4.0)) * 0.45
+                wave = math.sin(py * (math.pi / 8.0) + math.sin(xh * (math.pi / 4.0)) * 0.65)
+                crest = math.sin(xh * (math.pi / 4.0) + math.cos(py * (math.pi / 8.0)) * 0.5)
+                val = wave * 0.68 + crest * 0.32
                 if rapids:
-                    if rib < -0.78:
+                    if val < -0.68:
                         t.p(x, y, 1)
-                    elif rib > 0.88:
-                        t.p(x, y, 15 if ((xh + py) & 1) else 14)
-                    elif rib > 0.36:
-                        t.p(x, y, 13 if ((xh + py) & 1) else 12)
-                    else:
-                        t.p(x, y, 2)
-                    wy = (py + (xh // 4) * 6) & 15
-                    if (xh == 2 and wy in (4, 5, 6)) or (xh == 6 and wy in (11, 12)):
-                        t.p(x, y, 15 if (wy == 5 or wy == 11) else 14)
-                else:
-                    if rib < -0.80:
-                        t.p(x, y, 1)
-                    elif rib > 1.02:
-                        t.p(x, y, 14 if ((xh + py) & 1) else 13)
-                    elif rib > 0.34:
-                        t.p(x, y, 12 if ((xh + py) & 1) else 3)
+                    elif val > 0.72:
+                        t.p(x, y, 13)
+                    elif val > 0.28:
+                        t.p(x, y, 12)
                     else:
                         t.p(x, y, 2)
                     wy = (py + (xh // 4) * 7) & 15
-                    if (xh == 3 and wy == 5) or (xh == 7 and wy == 12):
+                    if (xh == 2 and wy in (4, 5, 6)) or (xh == 6 and wy in (11, 12)):
                         t.p(x, y, 14)
-            elif rapids:
-                # Flowing horizontal cerulean mountain brook with gentle sunlit riffles (seamless with T_WATER!)
-                px = (x + shift) & 15
-                rib = math.sin(px * (math.pi / 8.0) + math.sin(y * (math.pi / 4.0)) * 0.7) + math.sin(y * (math.pi / 4.0)) * 0.5
-                if rib < -0.78:
-                    t.p(x, y, 1)
-                elif rib > 0.92:
-                    t.p(x, y, 15 if ((px + y) & 1) else 14)
-                elif rib > 0.42:
-                    t.p(x, y, 13 if ((px + y) & 1) else 12)
                 else:
-                    t.p(x, y, 2)
-                wx = (px + (y // 4) * 5) & 15
-                if (y in (3, 11) and wx in (4, 5, 6)) or (y in (7, 15) and wx in (11, 12)):
-                    t.p(x, y, 15 if (wx == 5 or wx == 11) else 14)
-            elif deep:
-                # Sweeping seamless 16x16 ocean swells (curved wave arcs, 0.0-diff tile borders!)
-                px = (x + shift) & 15
-                swell = math.sin(px * (math.pi / 8.0) + math.sin(y * (math.pi / 4.0)) * 0.7)
-                band  = math.sin((y + 0.5) * (math.pi / 4.0) + math.cos(px * (math.pi / 8.0)) * 0.85)
-                val   = swell * 0.45 + band * 0.55
-                if val < -0.58:
-                    t.p(x, y, 4)          # deep abyssal cobalt wave trough
-                elif val > 0.74:
-                    t.p(x, y, 3)          # sunlit cerulean wave ridge
-                elif val > 0.22:
-                    t.p(x, y, 2)          # rolling mid-ocean swell
-                else:
-                    t.p(x, y, 1)          # rich sapphire body
-                # Delicate arched sunlight glints along wave peaks (ocean_v1 varies interior glints only!)
-                if ocean_v1:
-                    if 3 <= x <= 12:
-                        wx = (px + (y // 8) * 5 + 3) & 15
-                        if (y == 3 and wx in (5, 6)) or (y == 11 and wx in (9, 10)):
-                            t.p(x, y, 14 if (wx == (5 if y == 3 else 9)) else 3)
-                        elif (y == 6 and wx == 7) or (y == 14 and wx == 11):
-                            t.p(x, y, 3)
-                else:
-                    wx = (px + (y // 8) * 7) & 15
-                    if (y == 2 and wx in (3, 4)) or (y == 10 and wx in (11, 12)):
-                        t.p(x, y, 14 if (wx == (3 if y == 2 else 11)) else 3)
-                    elif (y == 3 and wx == 2) or (y == 11 and wx == 10):
+                    if val < -0.72:
+                        t.p(x, y, 1)
+                    elif val > 0.68:
+                        t.p(x, y, 3)
+                    elif val > 0.30:
+                        t.p(x, y, 12)
+                    else:
                         t.p(x, y, 2)
-            elif shallow:
-                # Translucent tropical turquoise lagoon with gentle horizontal sunlit wavelets (ZERO vertical stripes!)
-                px = (x + shift) & 15
-                band  = math.sin((y + 0.5) * (math.pi / 4.0) + math.sin(px * (math.pi / 8.0)) * 0.75)
-                swell = math.sin(px * (math.pi / 8.0) + math.cos(y * (math.pi / 4.0)) * 0.65)
-                val   = band * 0.72 + swell * 0.28
-                if val > 0.78:
-                    t.p(x, y, 13)         # crisp sunlit aqua wavelet crest
-                elif val > 0.42 and ((px + y) & 1):
-                    t.p(x, y, 13)         # soft dithered shimmer shoulder
-                elif val < -0.74:
-                    t.p(x, y, 3)          # gentle mid-cerulean ripple trough
+                    wy = (py + (xh // 4) * 7) & 15
+                    if (xh == 2 and wy in (5, 6)) or (xh == 6 and wy == 12):
+                        t.p(x, y, 13)
+            elif rapids:
+                # Brisk horizontal mountain brook (8x8 staggered [a,b,b,a] -> 2 animated 8x8 tiles!)
+                px = (x + shift + row_phase) & 15
+                if y8 in (1, 2):
+                    if 2 <= px <= 6:
+                        t.p(x, y, 13 if (y8 == 1 and 3 <= px <= 5) else 12)
+                    elif 10 <= px <= 13:
+                        t.p(x, y, 1)
+                    else:
+                        t.p(x, y, 2)
+                    if y8 == 1 and px in (4, 5):
+                        t.p(x, y, 14)
+                elif y8 in (5, 6):
+                    if 9 <= px <= 13:
+                        t.p(x, y, 13 if (y8 == 5 and 10 <= px <= 12) else 12)
+                    elif 1 <= px <= 4:
+                        t.p(x, y, 1)
+                    else:
+                        t.p(x, y, 2)
+                    if y8 == 5 and px in (11, 12):
+                        t.p(x, y, 14)
                 else:
-                    t.p(x, y, 12)         # vivid translucent turquoise lagoon body
-                wx = (px + (y // 8) * 7) & 15
-                if (y == 3 and wx in (4, 5)) or (y == 11 and wx in (11, 12)):
-                    t.p(x, y, 14 if (wx == (4 if y == 3 else 11)) else 13)
+                    t.p(x, y, 3 if ((y8 == 0 and 3 <= px <= 5) or (y8 == 4 and 10 <= px <= 12)) else 2)
+            elif deep:
+                # Classic 16-bit JRPG deep ocean rolling horizontal wavelets (8x8 staggered -> 2 anim tiles!)
+                # ocean_v1 uses +8px phase offset so it shares the EXACT same 2 animated tiles (0 extra slots!)
+                px = (x + shift + row_phase + (8 if ocean_v1 else 0)) & 15
+                if y8 == 1:
+                    if 3 <= px <= 6:
+                        t.p(x, y, 3 if px in (4, 5) else 2)
+                    elif 11 <= px <= 14:
+                        t.p(x, y, 4)
+                    else:
+                        t.p(x, y, 1)
+                elif y8 == 2:
+                    if 2 <= px <= 7:
+                        t.p(x, y, 2)
+                    elif 10 <= px <= 13:
+                        t.p(x, y, 4)
+                    elif px in (0, 15):
+                        t.p(x, y, 2)
+                    else:
+                        t.p(x, y, 1)
+                elif y8 == 5:
+                    if 10 <= px <= 13:
+                        t.p(x, y, 3 if px in (11, 12) else 2)
+                    elif 2 <= px <= 5:
+                        t.p(x, y, 4)
+                    else:
+                        t.p(x, y, 1)
+                elif y8 == 6:
+                    if 9 <= px <= 14:
+                        t.p(x, y, 2)
+                    elif 1 <= px <= 4:
+                        t.p(x, y, 4)
+                    elif px in (7, 8):
+                        t.p(x, y, 2)
+                    else:
+                        t.p(x, y, 1)
+                elif y8 in (0, 4):
+                    t.p(x, y, 1)
+                else:
+                    t.p(x, y, 2 if ((y8 == 3 and 3 <= px <= 5) or (y8 == 7 and 10 <= px <= 12)) else 1)
+            elif shallow:
+                # Translucent tropical turquoise lagoon wavelets (8x8 staggered -> 2 anim tiles! Zero white dots!)
+                px = (x + shift + row_phase) & 15
+                if y8 == 1:
+                    if 2 <= px <= 5:
+                        t.p(x, y, 13)
+                    elif 10 <= px <= 13:
+                        t.p(x, y, 3)
+                    else:
+                        t.p(x, y, 12)
+                elif y8 == 2:
+                    t.p(x, y, 3 if (11 <= px <= 12) else 12)
+                elif y8 == 5:
+                    if 10 <= px <= 13:
+                        t.p(x, y, 13)
+                    elif 2 <= px <= 5:
+                        t.p(x, y, 3)
+                    else:
+                        t.p(x, y, 12)
+                elif y8 == 6:
+                    t.p(x, y, 3 if (3 <= px <= 4) else 12)
+                else:
+                    t.p(x, y, 12)
             else:
-                # Vivid creek/lake water with flowing S-curved ribbons & sunlit dapples
-                px = (x + shift) & 15
-                rib = math.sin(px * (math.pi / 8.0) + math.sin(y * (math.pi / 4.0)) * 0.8) + math.sin(y * (math.pi / 4.0)) * 0.6
-                if rib < -0.82:
-                    t.p(x, y, 1)          # cool deep creek current
-                elif rib > 1.05:
-                    t.p(x, y, 14 if ((px + y) & 1) else 13)
-                elif rib > 0.35:
-                    t.p(x, y, 12 if ((px + y) & 1) else 3)
+                # Calm sunlit creek/lake water with sleek flowing ribbons (8x8 staggered -> 2 anim tiles!)
+                px = (x + shift + row_phase) & 15
+                if y8 == 1:
+                    if 2 <= px <= 6:
+                        t.p(x, y, 13 if px in (3, 4) else 3)
+                    elif 10 <= px <= 13:
+                        t.p(x, y, 1)
+                    else:
+                        t.p(x, y, 2)
+                elif y8 == 2:
+                    if 1 <= px <= 5:
+                        t.p(x, y, 12 if px in (2, 3) else 3)
+                    else:
+                        t.p(x, y, 2)
+                elif y8 == 5:
+                    if 9 <= px <= 13:
+                        t.p(x, y, 13 if px in (10, 11) else 3)
+                    elif 1 <= px <= 4:
+                        t.p(x, y, 1)
+                    else:
+                        t.p(x, y, 2)
+                elif y8 == 6:
+                    if 8 <= px <= 12:
+                        t.p(x, y, 12 if px in (9, 10) else 3)
+                    else:
+                        t.p(x, y, 2)
                 else:
                     t.p(x, y, 2)
-                wx = (px + (y // 8) * 6) & 15
-                if (y == 4 and wx == 5) or (y == 12 and wx == 13):
-                    t.p(x, y, 14)
     return t
 
 def make_shore(edge, frame=0, vertical=False):
@@ -1036,17 +1094,20 @@ def make_shore(edge, frame=0, vertical=False):
     }.get(edge, edge)
 
     def paint_shore_d(x, y, d, north_drop=False, south_edge=False):
-        if d < -2.0:
-            t.p(x, y, 10 if ((x * 3 + y * 5) & 3) else 9)
-        elif d < -0.9:
+        if d < -1.8:
+            # Organic meadow turf matching T_GRASS/T_AUTUMN_GRASS (zero harsh diagonal stripes!)
+            tuft = ((x == 3 and y == 3) or (x == 12 and y == 8) or (x == 6 and y == 13) or
+                    (x == 13 and y == 2) or (x == 2 and y == 11))
+            t.p(x, y, 9 if tuft else 10)
+        elif d < -0.8:
             t.p(x, y, 10 if (south_edge and ((x + y) & 1)) else 9)
         elif d < 0.0:
-            t.p(x, y, 5 if (north_drop and ((x + y) & 1)) else 5)
+            t.p(x, y, 5)
         elif north_drop and d < 0.9:
             t.p(x, y, 4)
-        elif d < (1.9 if north_drop else 1.2) + foam:
+        elif d < (1.8 if north_drop else 1.1) + foam:
             t.p(x, y, 15 if ((x + y + frame) & 1) else 14)
-        elif d < (3.4 if north_drop else 2.8) + foam * 0.5:
+        elif d < (3.0 if north_drop else 2.4) + foam * 0.4:
             t.p(x, y, 12 if ((x + y) & 1) else 13)
 
     if base_e == 'N':
@@ -1100,7 +1161,8 @@ def make_shore(edge, frame=0, vertical=False):
             for x in range(16):
                 d = min(x - w, (15 - x) - w)
                 if d < -1.2:
-                    t.p(x, y, 10 if ((x * 3 + y * 5) & 3) else 9)
+                    tuft = ((x == 2 and (y & 7) == 3) or (x == 13 and (y & 7) == 6))
+                    t.p(x, y, 9 if tuft else 10)
                 elif d < -0.3:
                     t.p(x, y, 9)
                 elif d < 0.5:
@@ -1119,7 +1181,8 @@ def make_shore(edge, frame=0, vertical=False):
                 ds = (15 - y) - h
                 d = min(dn, ds)
                 if d < -1.2:
-                    t.p(x, y, 10 if ((x * 3 + y * 5) & 3) else 9)
+                    tuft = ((y == 2 and (x & 7) == 3) or (y == 13 and (x & 7) == 6))
+                    t.p(x, y, 9 if tuft else 10)
                 elif d < -0.3:
                     t.p(x, y, 9 if dn <= ds else 10)
                 elif d < 0.5:
@@ -2753,7 +2816,6 @@ def build_all_metatiles(frame=0):
     # Opaque-backed overhead canopies & eaves (for SNES BG1 & Genesis Parallax mode!)
     def make_opq_canopy(ov_tile, bg_tile, prio=1):
         out_t = bg_tile.clone()
-        out_t.prio = prio
         if ov_tile.qpal[0] == out_t.qpal[0]:
             out_t.overlay_from(ov_tile)
         else:
@@ -2764,6 +2826,13 @@ def build_all_metatiles(frame=0):
                     bc = bg_tile.px[y][x]
                     out_t.p(x, y, 6 if bc <= 3 else (8 if bc >= 5 else 7))
             out_t.overlay_from(ov_tile)
+        # Per-quadrant priority: ONLY 100%-solid canopy quadrants (zero baked grass pixels!) draw in front
+        # of character sprites; quadrants with curved leaf edges over baked grass stay prio=0 so square
+        # grass boxes NEVER clip Rowan or NPCs when walking behind trees on SNES/Genesis!
+        out_t.prio = prio
+        for qidx in range(4):
+            ov_q8 = extract_quad8(ov_tile, qidx)
+            out_t.qprio[qidx] = prio if (0 not in ov_q8) else 0
         return out_t
 
     dapple_g = make_grass(0); dapple_g.dapple_canopy()
@@ -2772,9 +2841,9 @@ def build_all_metatiles(frame=0):
     M["CM_OPQ_CANOPY_TR"]   = M["CM_OPQ_CANOPY_TL"].flip_h()
     M["CM_OPQ_CANOPY_BL"]   = make_opq_canopy(M["CM_OV_CANOPY_BL"], dapple_g)
     M["CM_OPQ_CANOPY_BR"]   = M["CM_OPQ_CANOPY_BL"].flip_h()
-    eave_bg = make_wall_wood(); eave_bg.overlay_from(M["CM_OV_ROOF_EAVE"]); eave_bg.prio = 1
+    eave_bg = make_wall_wood(); eave_bg.overlay_from(M["CM_OV_ROOF_EAVE"]); eave_bg.set_prio(1)
     M["CM_OPQ_ROOF_EAVE"]   = eave_bg
-    arch_bg = make_shrine_floor(0); arch_bg.overlay_from(M["CM_OV_SHRINE_ARCH"]); arch_bg.prio = 1
+    arch_bg = make_shrine_floor(0); arch_bg.overlay_from(M["CM_OV_SHRINE_ARCH"]); arch_bg.set_prio(1)
     M["CM_OPQ_SHRINE_ARCH"] = arch_bg
     # Autumn Maples & Alpine Pines blend seamlessly onto exact T_AUTUMN_GRASS (no dark-green box halo!)
     M["CM_OPQ_MAPLE_TL"]    = make_opq_canopy(M["CM_OV_MAPLE_TL"], autumn_bg)
@@ -2797,7 +2866,7 @@ def build_all_metatiles(frame=0):
 GEN_MAP_FOLIAGE_TO_P0 = [0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 14, 13, 15, 14, 2]
 GEN_MAP_ARCH_TO_P0    = [0, 1, 6, 7, 8, 9, 6, 7, 8, 9, 10, 11, 12, 13, 14, 3]
 GEN_MAP_ARCH_TO_P3    = [0, 1, 6, 7, 8, 9, 1, 6, 8, 9, 11, 12, 13, 14, 15, 10]
-GEN_MAP_WATER_TO_P3   = [0, 2, 3, 4, 2, 6, 7, 9, 2, 10, 10, 14, 3, 4, 15, 5]
+GEN_MAP_WATER_TO_P3   = [0, 2, 3, 4, 2, 6, 7, 9, 2, 10, 10, 14, 4, 15, 15, 5]
 GEN_MAP_ACCENT_TO_P3  = [0, 1, 11, 12, 13, 14, 2, 3, 4, 5, 6, 7, 14, 14, 15, 5]
 # Maple canopies (CM_OPQ_MAPLE_* / CM_OV_MAPLE_*) use GEN PAL0: crimson/gold arch[10..13] + exact fol[3..5] turf!
 GEN_MAP_MAPLE_TO_P0   = [0, 1, 10, 11, 12, 13, 3, 4, 5, 5, 6, 7, 13, 12, 13, 14]
@@ -2883,9 +2952,10 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
     static_map = {tuple([0] * 64): (0, 0, 0)}
 
     # Keep animated bank compact (<= 32 tiles -> <= 1024 B VBlank DMA on SNES & Genesis!)
+    # Every water/ocean/shallow/rapids type uses 2 staggered 8x8 tiles so ALL water animates consistently!
     CORE_ANIM = [
-        "T_WATER", "T_FORD", "T_RAPIDS", "T_WORLD_OCEAN",
-        "CM_WATER_V", "CM_RAPIDS_V",
+        "T_WATER", "T_RAPIDS", "CM_WATER_V", "CM_RAPIDS_V",
+        "T_WORLD_OCEAN", "T_WORLD_SHALLOW", "T_WORLD_CORAL", "T_FORD",
         "T_FLOWERS", "T_TALL_GRASS", "T_SHRINE_RUNE",
     ]
     CORE_ANIM_SET = set(CORE_ANIM)
@@ -2896,7 +2966,7 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
         pal = t.qpal[qidx]
         if is_genesis:
             q8, pal = remap_quad_for_genesis(q8, pal, META_NAMES[meta_id])
-        return q8, pal, t.prio
+        return q8, pal, t.qprio[qidx]
 
     # Register animated sequences first (indices 1..K)
     for mname in CORE_ANIM:
@@ -2987,9 +3057,12 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
                     base_ground_tids.add(qinfo[0])
 
         protected_tids = set(base_ground_tids)
-        # Foreground prop tiles must never be dropped AND must never absorb generic ground tiles!
+        # Foreground prop tiles must never be dropped AND must never absorb generic ground/water tiles!
         no_absorb_tids = set()
-        for pname in ("CM_LAMP_UNLIT", "CM_LAMP_COBBLE"):
+        for pname in (
+            "CM_LAMP_UNLIT", "CM_LAMP_COBBLE", "CM_PIER_WATER_EDGE",
+            "T_DOCK_PIER", "T_SIGNPOST", "T_LANTERN_POST", "T_BOULDER",
+        ):
             if pname in META_IDX:
                 for qinfo in meta_quads[META_IDX[pname]]:
                     protected_tids.add(qinfo[0])
@@ -3003,6 +3076,10 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
             "CM_SHOAL_N", "CM_SHOAL_S", "CM_SHOAL_W", "CM_SHOAL_E",
             "CM_SHOAL_NW", "CM_SHOAL_NE", "CM_SHOAL_SW", "CM_SHOAL_SE",
             "CM_SHOAL_INW", "CM_SHOAL_INE", "CM_SHOAL_ISW", "CM_SHOAL_ISE",
+            "CM_SHORE_N", "CM_SHORE_S", "CM_SHORE_W", "CM_SHORE_E",
+            "CM_SHORE_NW", "CM_SHORE_NE", "CM_SHORE_SW", "CM_SHORE_SE",
+            "CM_WORLD_COAST_N", "CM_WORLD_COAST_S", "CM_WORLD_COAST_W", "CM_WORLD_COAST_E",
+            "CM_OCEAN_COAST_N", "CM_OCEAN_COAST_S", "CM_OCEAN_COAST_W", "CM_OCEAN_COAST_E",
         ):
             if ename in META_IDX:
                 for qinfo in meta_quads[META_IDX[ename]]:
@@ -3217,38 +3294,45 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("    return 1u;")
     out.append("}")
     out.append("")
-    out.append("/* Compute local-zone directional flags: bit1=N-S vertical river, bit2=N-S bridge */")
+    out.append("/* Compute local-zone directional flags: bit1=N-S vertical river, bit2=N-S bridge (16-bit fast!) */")
     out.append("static uint8_t hearth_local_tile_flags(const uint8_t *bg1, uint16_t mx, uint16_t my, uint16_t mw, uint16_t mh) {")
-    out.append("    uint8_t t = bg1[(uint32_t)my * mw + mx];")
+    out.append("    uint16_t row_off = (uint16_t)(my * mw);")
+    out.append("    uint8_t t = bg1[(uint16_t)(row_off + mx)];")
     out.append("    uint8_t flags = 0u;")
-    out.append("    uint16_t d;")
+    out.append("    uint16_t d, off;")
     out.append("    if (t == T_WATER || t == T_FORD || t == T_RAPIDS) {")
     out.append("        uint8_t land_w = 0u, land_e = 0u;")
     out.append("        uint8_t run_n = 0u, run_s = 0u;")
+    out.append("        off = (uint16_t)(row_off + mx);")
     out.append("        for (d = 1u; d <= 4u; d++) {")
     out.append("            if (my >= d) {")
-    out.append("                uint8_t c = bg1[(uint32_t)(my - d) * mw + mx];")
+    out.append("                uint8_t c;")
+    out.append("                off = (uint16_t)(off - mw);")
+    out.append("                c = bg1[off];")
     out.append("                if (hearth_is_water_like(c) || c == T_BRIDGE || c == T_BRIDGE_RAIL_N || c == T_BRIDGE_RAIL_S) run_n++;")
     out.append("                else break;")
     out.append("            }")
     out.append("        }")
+    out.append("        off = (uint16_t)(row_off + mx);")
     out.append("        for (d = 1u; d <= 4u; d++) {")
     out.append("            if (my + d < mh) {")
-    out.append("                uint8_t c = bg1[(uint32_t)(my + d) * mw + mx];")
+    out.append("                uint8_t c;")
+    out.append("                off = (uint16_t)(off + mw);")
+    out.append("                c = bg1[off];")
     out.append("                if (hearth_is_water_like(c) || c == T_BRIDGE || c == T_BRIDGE_RAIL_N || c == T_BRIDGE_RAIL_S) run_s++;")
     out.append("                else break;")
     out.append("            }")
     out.append("        }")
     out.append("        for (d = 1u; d <= 4u; d++) {")
-    out.append("            if (mx >= d && hearth_is_shore_land(bg1[(uint32_t)my * mw + (mx - d)], 0u)) land_w = 1u;")
-    out.append("            if (mx + d < mw && hearth_is_shore_land(bg1[(uint32_t)my * mw + (mx + d)], 0u)) land_e = 1u;")
+    out.append("            if (mx >= d && hearth_is_shore_land(bg1[(uint16_t)(row_off + mx - d)], 0u)) land_w = 1u;")
+    out.append("            if (mx + d < mw && hearth_is_shore_land(bg1[(uint16_t)(row_off + mx + d)], 0u)) land_e = 1u;")
     out.append("        }")
     out.append("        if (land_w && land_e && (uint8_t)(run_n + 1u + run_s) >= 5u) {")
     out.append("            flags |= 2u;")
     out.append("        }")
     out.append("    } else if (t == T_BRIDGE) {")
-    out.append("        uint8_t tn = (my >= 1u) ? bg1[(uint32_t)(my - 1u) * mw + mx] : t;")
-    out.append("        uint8_t ts = (my + 1u < mh) ? bg1[(uint32_t)(my + 1u) * mw + mx] : t;")
+    out.append("        uint8_t tn = (my >= 1u) ? bg1[(uint16_t)(row_off - mw + mx)] : t;")
+    out.append("        uint8_t ts = (my + 1u < mh) ? bg1[(uint16_t)(row_off + mw + mx)] : t;")
     out.append("        uint8_t wn = (my >= 1u && hearth_is_water_like(tn)) ? 1u : 0u;")
     out.append("        uint8_t ws = (my + 1u < mh && hearth_is_water_like(ts)) ? 1u : 0u;")
     out.append("        uint8_t rail_ns = (tn == T_BRIDGE_RAIL_N || tn == T_BRIDGE_RAIL_S || ts == T_BRIDGE_RAIL_N || ts == T_BRIDGE_RAIL_S) ? 1u : 0u;")
@@ -3259,19 +3343,19 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("        if (!rail_ns) {")
     out.append("            if (ws && !wn) {")
     out.append("                flags |= 4u;")
-    out.append("            } else if (!wn && ts == T_BRIDGE && my + 2u < mh && hearth_is_water_like(bg1[(uint32_t)(my + 2u) * mw + mx])) {")
+    out.append("            } else if (!wn && ts == T_BRIDGE && my + 2u < mh && hearth_is_water_like(bg1[(uint16_t)(row_off + mw + mw + mx)])) {")
     out.append("                flags |= 4u;")
     out.append("            } else if (road_ns) {")
     out.append("                for (d = 1u; d <= 4u; d++) {")
     out.append("                    if (mx >= d) {")
-    out.append("                        uint8_t c = bg1[(uint32_t)my * mw + (mx - d)];")
+    out.append("                        uint8_t c = bg1[(uint16_t)(row_off + mx - d)];")
     out.append("                        if (hearth_is_water_like(c)) { ww = 1u; break; }")
     out.append("                        if (c != T_BRIDGE) break;")
     out.append("                    }")
     out.append("                }")
     out.append("                for (d = 1u; d <= 4u; d++) {")
     out.append("                    if (mx + d < mw) {")
-    out.append("                        uint8_t c = bg1[(uint32_t)my * mw + (mx + d)];")
+    out.append("                        uint8_t c = bg1[(uint16_t)(row_off + mx + d)];")
     out.append("                        if (hearth_is_water_like(c)) { we = 1u; break; }")
     out.append("                        if (c != T_BRIDGE) break;")
     out.append("                    }")

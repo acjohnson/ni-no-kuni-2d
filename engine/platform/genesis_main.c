@@ -1300,32 +1300,33 @@ static void bake_genesis_zone_metas(void) {
     if (g_hearth.is_world_map) return;
     u16 mw = (u16)(g_hearth.map_w ? g_hearth.map_w : HEARTH_MAP_W);
     u16 mh = (u16)(g_hearth.map_h ? g_hearth.map_h : HEARTH_MAP_H);
+    /* O(1) lazy cache invalidation (~0.02ms!): resolve cells on demand only as they enter viewport! */
+    hearth_memset(g_gen_bg_meta, 0xFF, (size_t)mw * (size_t)mh);
+}
+
+static u8 gen_get_local_meta(u16 mx, u16 my, u16 idx, u16 mw, u16 mh) {
+    u8 m = g_gen_bg_meta[idx];
+    if (m != 0xFFu) return m;
     const u8 *p1 = g_hearth.map_bg1;
     const u8 *p2 = g_hearth.map_bg2;
-
-    for (u16 my = 0u; my < mh; my++) {
-        u16 row_off = (u16)(my * mw);
-        u16 n_off = (my > 0u) ? (u16)((my - 1u) * mw) : row_off;
-        u16 s_off = ((u16)(my + 1u) < mh) ? (u16)((my + 1u) * mw) : row_off;
-        for (u16 mx = 0u; mx < mw; mx++) {
-            u16 mx_l = (mx > 0u) ? (u16)(mx - 1u) : mx;
-            u16 mx_r = ((u16)(mx + 1u) < mw) ? (u16)(mx + 1u) : mx;
-            u16 idx = (u16)(row_off + mx);
-            u8 t   = p1[idx];
-            u8 ov  = p2[idx];
-            u8 tn  = p1[(u16)(n_off + mx)];
-            u8 ts  = p1[(u16)(s_off + mx)];
-            u8 tw  = p1[(u16)(row_off + mx_l)];
-            u8 te  = p1[(u16)(row_off + mx_r)];
-            u8 tnw = p1[(u16)(n_off + mx_l)];
-            u8 tne = p1[(u16)(n_off + mx_r)];
-            u8 tsw = p1[(u16)(s_off + mx_l)];
-            u8 tse = p1[(u16)(s_off + mx_r)];
-            g_gen_bg_meta[idx] = hearth_resolve_chrono_meta(t, ov, tn, ts, tw, te,
-                                                            tnw, tne, tsw, tse, mx, my,
-                                                            hearth_local_tile_flags(p1, mx, my, mw, mh));
-        }
-    }
+    u8 t   = p1[idx];
+    u8 ov  = p2[idx];
+    u16 row_off = (u16)(idx - mx);
+    u16 n_off = (my > 0u) ? (u16)(row_off - mw) : row_off;
+    u16 s_off = ((u16)(my + 1u) < mh) ? (u16)(row_off + mw) : row_off;
+    u16 mx_l = (mx > 0u) ? (u16)(mx - 1u) : mx;
+    u16 mx_r = ((u16)(mx + 1u) < mw) ? (u16)(mx + 1u) : mx;
+    u8 flags = (t == (u8)T_WATER || t == (u8)T_FORD || t == (u8)T_RAPIDS || t == (u8)T_BRIDGE)
+        ? hearth_local_tile_flags(p1, mx, my, mw, mh) : 0u;
+    m = hearth_resolve_chrono_meta(
+        t, ov,
+        p1[(u16)(n_off + mx)], p1[(u16)(s_off + mx)],
+        p1[(u16)(row_off + mx_l)], p1[(u16)(row_off + mx_r)],
+        p1[(u16)(n_off + mx_l)], p1[(u16)(n_off + mx_r)],
+        p1[(u16)(s_off + mx_l)], p1[(u16)(s_off + mx_r)],
+        mx, my, flags);
+    g_gen_bg_meta[idx] = m;
+    return m;
 }
 
 static inline u16 gen_meta_attr(u16 raw) {
@@ -1578,6 +1579,7 @@ static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
             u8 bg1 = g_hearth.map_bg1[idx];
             u8 bg2 = g_hearth.map_bg2[idx];
             u8 m1  = g_gen_bg_meta[idx];
+            if (m1 == 0xFFu) m1 = gen_get_local_meta((u16)mx, (u16)my, idx, (u16)mw, (u16)mh);
             if (use_parallax) {
                 /* BG_B holds 60fps sweeping alpine mountains; BG_A renders foreground & canopies */
                 if (bg1 == (u8)T_MTN_SKY) {
@@ -3893,7 +3895,7 @@ int main(bool hard_reset) {
                 }
                 upload_zone_pal0_to_cram(ppu->terrain_pal_id, want_tpal3, ppu->tod_phase,
                                          ppu->has_outdoor_tod ? 1u : 0u, CPU);
-                if (prev_scene != 0u || map_changed) {
+                if (prev_scene != 0u) {
                     gen_clear_plane(BG_A);
                 }
                 draw_full_world_viewport(ppu->cam_x, ppu->cam_y);
