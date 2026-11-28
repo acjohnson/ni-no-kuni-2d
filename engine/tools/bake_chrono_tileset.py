@@ -2384,12 +2384,16 @@ def make_world_town():
     return t
 
 def make_world_ruins():
-    """Moss-draped broken stone watchtower & ancient columns."""
-    t = Tile16(TPAL_WATER, 10)
+    """Weathered stone watchtower & ancient basalt columns on a stone flagstone plinth."""
+    t = Tile16(TPAL_WATER, 5)
+    for y in range(16):
+        for x in range(16):
+            if ((x + y) & 3) == 0:
+                t.p(x, y, 6)
     t.hline(2, 14, 12, 8)
-    t.rect(3, 4, 4, 10, 6); t.vline(3, 4, 10, 7); t.p(4, 3, 5); t.p(6, 5, 9)
-    t.rect(9, 6, 4, 8, 5); t.vline(9, 6, 8, 6); t.p(10, 5, 7); t.p(11, 7, 10)
-    t.hline(5, 11, 6, 5); t.p(7, 10, 12)
+    t.rect(3, 4, 4, 10, 6); t.vline(3, 4, 10, 7); t.p(4, 3, 5); t.p(6, 5, 8)
+    t.rect(9, 6, 4, 8, 6); t.vline(9, 6, 8, 7); t.p(10, 5, 7); t.p(11, 7, 8)
+    t.hline(5, 11, 6, 8); t.p(7, 10, 12)
     return t
 
 def make_world_sand(variant=0):
@@ -2899,7 +2903,7 @@ def build_all_metatiles(frame=0):
 GEN_MAP_FOLIAGE_TO_P0 = [0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 14, 13, 15, 14, 2]
 GEN_MAP_ARCH_TO_P0    = [0, 1, 6, 7, 8, 9, 6, 7, 8, 9, 10, 11, 12, 13, 14, 3]
 GEN_MAP_ARCH_TO_P3    = [0, 1, 6, 7, 8, 9, 1, 6, 8, 9, 11, 12, 13, 14, 15, 10]
-GEN_MAP_WATER_TO_P3   = [0, 2, 3, 4, 2, 6, 7, 9, 2, 10, 10, 14, 4, 15, 15, 5]
+GEN_MAP_WATER_TO_P3   = [0, 2, 3, 4, 2, 6, 7, 9, 1, 10, 10, 14, 4, 15, 15, 5]
 GEN_MAP_ACCENT_TO_P3  = [0, 1, 11, 12, 13, 14, 2, 3, 4, 5, 6, 7, 14, 14, 15, 5]
 # Maple canopies (CM_OPQ_MAPLE_* / CM_OV_MAPLE_*) use GEN PAL0: crimson/gold arch[10..13] + exact fol[3..5] turf!
 GEN_MAP_MAPLE_TO_P0   = [0, 1, 10, 11, 12, 13, 3, 4, 5, 5, 6, 7, 13, 12, 13, 14]
@@ -3114,6 +3118,7 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
             "CM_WORLD_COAST_N", "CM_WORLD_COAST_S", "CM_WORLD_COAST_W", "CM_WORLD_COAST_E",
             "CM_OCEAN_COAST_N", "CM_OCEAN_COAST_S", "CM_OCEAN_COAST_W", "CM_OCEAN_COAST_E",
             "CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_MID", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP",
+            "CM_BOULDER_COBBLE", "CM_BOULDER_SAND", "CM_PEAK_VOLCANO", "CM_PEAK_SNOW",
         ):
             if ename in META_IDX:
                 for qinfo in meta_quads[META_IDX[ename]]:

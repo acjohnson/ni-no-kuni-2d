@@ -730,6 +730,38 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
             if shared_p:
                 add("ERROR", target_lbl, "CONSOLE_PIER_COAST_FOLD",
                     f"{target_lbl} {cname} folded onto CM_PIER_WATER_EDGE piling tile(s) {sorted(shared_p)}")
+        if is_g:
+            pv_idx = _bct.META_IDX["CM_PEAK_VOLCANO"]
+            for qi, qinfo in enumerate(_m[pv_idx]):
+                if 2 in _t[qinfo[0]]:
+                    add("ERROR", "Genesis", "GEN_PEAK_VOLCANO_OCEAN_BLUE",
+                        f"Genesis CM_PEAK_VOLCANO q{qi} (tid={qinfo[0]}) uses PAL3[2] deep-ocean blue!")
+            bc_tids = {q[0] for q in _m[_bct.META_IDX["CM_BOULDER_COBBLE"]]}
+            tb_tids = {q[0] for q in _m[_bct.META_IDX["T_BOULDER"]]}
+            if bc_tids & tb_tids:
+                add("ERROR", "Genesis", "GEN_BOULDER_BIOME_FOLD",
+                    f"Genesis CM_BOULDER_COBBLE shares green-grass tile(s) {sorted(bc_tids & tb_tids)} with T_BOULDER")
+
+    # 7a-2. World Map 7-Island Sprite & Prop Uniqueness Audit (no shared fauna across islands, no robots on Volcano!)
+    m_fauna = re.search(r"HEARTH_GLOBE_FAUNA\[[^\]]+\]\s*=\s*\{(.*?)\};", data_src, re.S)
+    if m_fauna:
+        spr_to_regions = {}
+        for spr_name, reg_name in re.findall(r"(SPR_[A-Z0-9_]+)\s*,\s*(REGION_[A-Z0-9_]+)", m_fauna.group(1)):
+            spr_to_regions.setdefault(spr_name, set()).add(reg_name)
+            if reg_name == "REGION_VOLCANO" and spr_name == "SPR_FAUNA_ROBOT":
+                add("ERROR", "WorldMap", "GLOBE_VOLCANO_ROBOT",
+                    "Cinderpeak Caldera (REGION_VOLCANO) must not spawn SPR_FAUNA_ROBOT")
+        for spr_name, regs in sorted(spr_to_regions.items()):
+            if len(regs) > 1:
+                add("ERROR", "WorldMap", "GLOBE_FAUNA_SHARED_ACROSS_ISLANDS",
+                    f"World map fauna sprite {spr_name} is shared across multiple islands: {sorted(regs)} (each island must have unique sprites)")
+    m_gen_res = re.search(r"static void resolve_metatile_attrs\(.*?\n\}", gen_src, re.S)
+    if m_gen_res:
+        gen_res_body = m_gen_res.group(0)
+        for req_tile in ("T_BOULDER", "T_WORLD_PEAK", "T_PALM_TREE", "T_DOCK_PIER"):
+            if req_tile not in gen_res_body:
+                add("ERROR", "Genesis", "GEN_WORLD_PROP_NEIGHBOR_MISSING",
+                    f"genesis_main.c resolve_metatile_attrs() must fetch world neighbors for {req_tile} so biome-matched props resolve cleanly")
     if "upload_atlas_pal0_to_cram" in gen_src:
         m_ap = re.search(r"static void upload_atlas_pal0_to_cram\(.*?\n\}", gen_src, re.S)
         if m_ap and "g_prev_cram_valid = 0u" not in m_ap.group(0):
@@ -2042,7 +2074,7 @@ def audit_globe(globe_info, cells, meta_names, meta_tiles, pal_rgb, water_flows)
                             gnd_rgb = get_globe_mean_rgb(pal_id, top_list[0][3], 0)
                             cdiff = (abs(prop_rgb[0] - gnd_rgb[0]) + abs(prop_rgb[1] - gnd_rgb[1]) + abs(prop_rgb[2] - gnd_rgb[2])) / 3.0
                             if cdiff > 45.0:
-                                add_issue("WARNING", "SEAM", "PROP_BORDER_SEAM", x, y,
+                                add_issue("ERROR", "SEAM", "PROP_BORDER_SEAM", x, y,
                                           f"Globe prop {mname} outer corner RGB differs from surrounding {top_fam} ({T_NAMES[top_list[0][0]]}) by {cdiff:.1f}", reg)
 
             # Pass 5: BG2 Overlay Anchor on Globe
@@ -2051,6 +2083,27 @@ def audit_globe(globe_info, cells, meta_names, meta_tiles, pal_rgb, water_flows)
                 if not found:
                     add_issue("ERROR", "OVERLAY", "FLOATING_OAK_CROWN", x, y,
                               "Globe O_OAK_CROWN has no T_HOLLOW_OAK anchor below", reg)
+
+    # Pass 6: Cross-island biome prop uniqueness (no prop/peak metatile shared across mismatched island ground families!)
+    prop_meta_fams = {}
+    for y in range(h):
+        yn, ys = (y - 1) % h, (y + 1) % h
+        for x in range(w):
+            bg1, _bg2, _col, meta, reg = cells[y * w + x]
+            if bg1 not in (T_BOULDER, T_WORLD_PEAK, T_PALM_TREE):
+                continue
+            xw, xe = (x - 1) % w, (x + 1) % w
+            fams = [ground_family(cells[ny * w + nx][0]) for nx, ny in ((x, yn), (x, ys), (xw, y), (xe, y)) if cells[ny * w + nx][4] == reg]
+            fams = [f for f in fams if f is not None]
+            if len(fams) >= 2:
+                top_f = max(set(fams), key=fams.count)
+                if fams.count(top_f) >= 2:
+                    prop_meta_fams.setdefault(meta_names[meta], {}).setdefault(top_f, (x, y, reg))
+    for pm_name, fam_map in sorted(prop_meta_fams.items()):
+        if len(fam_map) > 1:
+            sample = next(iter(fam_map.values()))
+            add_issue("ERROR", "SEAM", "GLOBE_PROP_SHARED_ACROSS_BIOMES", sample[0], sample[1],
+                      f"Globe prop metatile {pm_name} is shared across mismatched ground families {sorted(fam_map.keys())}", sample[2])
 
     return issues
 

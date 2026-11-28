@@ -1165,11 +1165,11 @@ const HearthGlobeFauna HEARTH_GLOBE_FAUNA[HEARTH_GLOBE_FAUNA_COUNT] = {
     { 144u, 150u, SPR_FAUNA_CAMEL,   REGION_DESERT,   12u },
     { 118u, 160u, SPR_FAUNA_CAMEL,   REGION_DESERT,   24u },
     { 152u, 142u, SPR_FAUNA_CAMEL,   REGION_DESERT,   36u },
-    /* Suncrest Paradise — Tropical Monkeys & Camels/Pirates */
-    {  36u, 144u, SPR_FAUNA_MONKEY,  REGION_PARADISE,  4u },
-    {  64u, 154u, SPR_FAUNA_MONKEY,  REGION_PARADISE, 18u },
-    {  46u, 136u, SPR_FAUNA_MONKEY,  REGION_PARADISE, 30u },
-    {  62u, 138u, SPR_FAUNA_MONKEY,  REGION_PARADISE, 42u },
+    /* Suncrest Paradise — Glowing Coral Reef Wisps (unique to Paradise!) */
+    {  36u, 144u, SPR_FAMILIAR_LUMINA, REGION_PARADISE,  4u },
+    {  64u, 154u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 18u },
+    {  46u, 136u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 30u },
+    {  62u, 138u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 42u },
     /* Frostmere North — Penguins */
     { 100u,  18u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE, 2u },
     { 116u,  24u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,14u },
@@ -1187,9 +1187,9 @@ const HearthGlobeFauna HEARTH_GLOBE_FAUNA[HEARTH_GLOBE_FAUNA_COUNT] = {
     { 232u,  56u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 16u },
     { 212u,  70u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 32u },
     { 230u,  68u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 44u },
-    /* Cinderpeak Caldera — Obsidian Scouts */
-    {  24u,  54u, SPR_FAUNA_ROBOT,   REGION_VOLCANO,  10u },
-    {  40u,  70u, SPR_FAUNA_ROBOT,   REGION_VOLCANO,  28u }
+    /* Cinderpeak Caldera — Ancient Obsidian Sentinels (Death Mountain guardians, zero robots!) */
+    {  24u,  54u, SPR_NPC_SENTINEL,  REGION_VOLCANO,  10u },
+    {  40u,  70u, SPR_NPC_SENTINEL,  REGION_VOLCANO,  28u }
 };
 
 static uint8_t macro_char_to_region(char c, uint8_t mx, uint8_t my) {

@@ -2564,21 +2564,23 @@ static void step_battle_command(HearthState *st, uint16_t just_pressed) {
 
     if (!b->enemies[b->selected_enemy].alive) b->selected_enemy = first_alive_enemy(b);
 
-    if (just_pressed & (PAD_L | PAD_R)) {
-        uint8_t next = (just_pressed & PAD_L)
-            ? (uint8_t)((b->active_slot + 2) % 3)
-            : (uint8_t)((b->active_slot + 1) % 3);
-        if (st->party[next].hp > 0 && next != b->active_slot) {
-            b->prev_slot = b->active_slot;
-            b->active_slot = next;
-            st->active_slot = next;
-            b->phase = BPHASE_SWAP_ARC;
-            b->phase_timer = 0;
-            b->swap_arc_fp = 0;
-            b->hero_guarding = false;
-            push_sfx(st, SFX_SUMMON_ARC);
-            spawn_burst(st, 3, (int16_t)(b->wizard_back_x + 6), (int16_t)(b->wizard_back_y - 12), 10, 3, 11, true);
-            return;
+    if (just_pressed & (PAD_L | PAD_R | PAD_B | PAD_START)) {
+        uint8_t dir = (just_pressed & PAD_L) ? 2u : 1u;
+        uint8_t step_i;
+        for (step_i = 1u; step_i <= 2u; step_i++) {
+            uint8_t next = (uint8_t)((b->active_slot + (uint8_t)(dir * step_i)) % 3u);
+            if (st->party[next].hp > 0 && next != b->active_slot) {
+                b->prev_slot = b->active_slot;
+                b->active_slot = next;
+                st->active_slot = next;
+                b->phase = BPHASE_SWAP_ARC;
+                b->phase_timer = 0;
+                b->swap_arc_fp = 0;
+                b->hero_guarding = false;
+                push_sfx(st, SFX_SUMMON_ARC);
+                spawn_burst(st, 3, (int16_t)(b->wizard_back_x + 6), (int16_t)(b->wizard_back_y - 12), 10, 3, 11, true);
+                return;
+            }
         }
     }
 

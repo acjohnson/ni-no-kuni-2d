@@ -1531,7 +1531,8 @@ static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
             bg1 == (u8)T_WORLD_CORAL || bg1 == (u8)T_WORLD_BEACH ||
             bg1 == (u8)T_WORLD_SAND || bg1 == (u8)T_WATER ||
             bg1 == (u8)T_FORD || bg1 == (u8)T_PALM_TREE ||
-            bg1 == (u8)T_DOCK_PIER) {
+            bg1 == (u8)T_DOCK_PIER || bg1 == (u8)T_BOULDER ||
+            bg1 == (u8)T_WORLD_PEAK) {
             u16 wx_w = (u16)((wx - 1u) & 255u);
             u16 wx_e = (u16)((wx + 1u) & 255u);
             u16 wy_n = (wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(wy - 1u);
@@ -2056,7 +2057,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             win_text(8,  6,  PAL2, "16-BIT JRPG CORE (GENESIS)");
             win_text(5,  9,  PAL2, "DPAD  : MOVE    B : DASH");
             win_text(5,  11, PAL2, "A / C : ACT / TIMED HIT / PARRY");
-            win_text(5,  13, PAL2, "START : WORLD ATLAS  X/Z: SWAP");
+            win_text(5,  13, PAL2, "START : ATLAS  B/X/Z: SWAP(BTL)");
             draw_genesis_title_cursor();
             win_text(7,  23, PAL3, "DPAD:PICK  START OR A:BEGIN");
             win_text(30, 24, PAL2, HEARTH_VERSION_STR);
@@ -2329,7 +2330,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                 win_text_n((u16)(cx + 1u), cy, cpal, opt, 17u);
             }
         }
-        win_text(2, 26, PAL2, "DPAD:PICK  A:ACT  X/Z:SWAP FAMILIAR");
+        win_text(2, 26, PAL2, "DPAD:PICK  A/C:ACT  B/X/Z:SWAP");
     } else if (want_layout == 5) {
         /* Interactive Merchant Shop (Buy Supplies / Sell Caught Fish) */
         const HearthShopState *sh = &g_hearth.shop;
