@@ -310,8 +310,30 @@ def test_platform(platform, core_path, rom_path, dump_dir):
                 f"{platform}: Rowan's Cottage interior looks blank/corrupted (wood_floor={wood_ratio * 100:.1f}%)"
             )
 
-        # Navigate cleanly out the front door: walk right to doorway center between the two lanterns, then south
-        sess.step(44 if platform == "SNES" else 34, 1 << BTN_RIGHT)
+        # Verify inline character portrait in dialogue box (talk to Grandma Mara in cottage!)
+        up_f = 36 if platform == "SNES" else 22
+        sess.step(up_f, 1 << BTN_UP)
+        sess.step(28 if platform == "SNES" else 20, 1 << BTN_RIGHT)
+        # In PicoDrive libretro, Genesis A=BTN_Y(1) and C=BTN_A(8); wait 75f past Mara's 28f heart emote!
+        sess.tap(BTN_A if platform == "SNES" else BTN_Y, 4, 75)
+        dlg_img = sess.grab_rgb()
+        # Portrait box sits on the left inside the bottom dialogue box (rows 168..207, cols 16..55)
+        port_crop = dlg_img[168:208, 16:56]
+        # Non-navy pixels (warm skin/gold frame/clothing) verify the 32x32 portrait actually rendered!
+        port_warm = float(
+            ((port_crop[:, :, 0] > 90) & (port_crop[:, :, 1] > 60)).mean()
+        )
+        if port_warm < 0.15:
+            save_debug_png(dump_dir, f"{platform.lower()}_fail_portrait.png", dlg_img)
+            failures.append(
+                f"{platform}: inline dialogue portrait missing for Grandma Mara (warm_px={port_warm * 100:.1f}%)"
+            )
+        # Dismiss dialogue cutscene cleanly before walking out the front door
+        for _ in range(14):
+            sess.tap(BTN_A, 3, 10)
+        # Walk back down to center-room height, then right to doorway center, then out into Alderbrook
+        sess.step(up_f, 1 << BTN_DOWN)
+        sess.step(14 if platform == "SNES" else 14, 1 << BTN_RIGHT)
         t_exit0 = time.perf_counter()
         sess.step(125, 1 << BTN_DOWN)
         t_exit1 = time.perf_counter()

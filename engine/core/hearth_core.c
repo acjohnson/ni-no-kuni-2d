@@ -3496,10 +3496,13 @@ static void open_dialogue(
 ) {
     HearthDialogue *d = &st->dialogue;
     uint8_t i;
+    uint8_t pid;
+    /* Evaluate into a local before LHS struct store: avoids 816-tcc saveregging stack-offset bug! */
+    pid = infer_portrait_id(st, speaker);
     d->active = true;
     d->speaker = speaker;
     d->voice_sfx = voice;
-    d->portrait_id = infer_portrait_id(st, speaker);
+    d->portrait_id = pid;
     d->choice_count = choice_count;
     d->selected_choice = 0;
     for (i = 0; i < choice_count && i < HEARTH_MAX_CHOICES; i++) {
