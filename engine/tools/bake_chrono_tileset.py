@@ -79,7 +79,7 @@ ZPAL_NAMES = [
     "ZPAL_BOARHOLD", "ZPAL_SHADOW", "ZPAL_AUTUMN_MORNING", "ZPAL_AUTUMN_DUSK",
     "ZPAL_AUTUMN_NIGHT", "ZPAL_COTTAGE_INTERIOR", "ZPAL_EVERTALE_WORLD",
     "ZPAL_SUNHILL_MARKET", "ZPAL_DESERT", "ZPAL_PARADISE", "ZPAL_FROST",
-    "ZPAL_JUNGLE", "ZPAL_VOLCANO", "ZPAL_TECH",
+    "ZPAL_JUNGLE", "ZPAL_VOLCANO", "ZPAL_TECH", "ZPAL_SWAMP",
 ]
 
 # Base Pastoral Chrono/Mana 4-Palette Set (Windmill Hamlet)
@@ -394,7 +394,30 @@ def build_zone_palettes():
          0xB8F8FF, 0xFFFFFF],
     ]
 
-    return [z[i] for i in range(18)]
+    # 18: ZPAL_SWAMP — Briarmire Swamp (Peat Moss, Bubbling Teal-Emerald Bog, Muddy Reeds & Witch Lanterns)
+    swamp_fol = [
+        0x000000, 0x121C1A, 0x1E362A, 0x325838, 0x507E44, 0x7CA854, 0xB4D678,
+        0x36241B, 0x5A3D2C, 0x846044, 0xB48E68, 0xDCE0C8, 0xB6EE5C, 0xD86C4A,
+        0x66C4A8, 0x244230,
+    ]
+    swamp_wat = [
+        0x000000, 0x143836, 0x225E52, 0x4C9878, 0x0B2224, 0x343A40, 0x5E686C,
+        0xB6C4BC, 0x182428, 0x325838, 0x507E44, 0x4C5C56, 0x3C8668, 0x7EC090,
+        0xB8E6A4, 0xE8FCDC,
+    ]
+    swamp_arch = [
+        0x000000, 0x18161E, 0x363A44, 0x5A606A, 0x868C90, 0xB8C0BC, 0x36241C,
+        0x5E402E, 0x886248, 0xBA9874, 0x3A2444, 0x5E3C6C, 0x8C629C, 0xF4B844,
+        0xFFEE96, 0x4E7842,
+    ]
+    swamp_acc = [
+        0x000000, 0x181422, 0x422456, 0x72428E, 0xA470C2, 0xD8B4EC, 0x325838,
+        0x507E44, 0x7CA854, 0xB8E67E, 0x3C3644, 0x706A7C, 0xE4BC54, 0xF49638,
+        0xFFE478, 0xFFF8D8,
+    ]
+    z[18] = [swamp_fol, swamp_wat, swamp_arch, swamp_acc]
+
+    return [z[i] for i in range(19)]
 
 def build_genesis_palettes(zone_pals):
     """

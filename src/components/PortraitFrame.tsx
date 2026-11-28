@@ -11,6 +11,8 @@ import portraitTessa from '../assets/images/portrait_tessa_1795319779391.jpg';
 import portraitCorin from '../assets/images/portrait_corin_1795319780579.jpg';
 import portraitSentinel from '../assets/images/portrait_sentinel_1795319781052.jpg';
 import portraitElder from '../assets/images/portrait_villager_elder_1794938563121.jpg';
+import portraitMorwen from '../assets/images/portrait_morwen_1795877306773.jpg';
+import portraitSterling from '../assets/images/portrait_sterling_1795877308311.jpg';
 
 const PAINTED_PORTRAITS_BY_ID: Record<number, string> = {
   1: portraitRowan,
@@ -24,6 +26,8 @@ const PAINTED_PORTRAITS_BY_ID: Record<number, string> = {
   9: portraitCorin,
   10: portraitSentinel,
   11: portraitElder,
+  12: portraitMorwen,
+  13: portraitSterling,
 };
 
 const GENERATED_PORTRAITS: Partial<Record<PortraitId, string>> = {

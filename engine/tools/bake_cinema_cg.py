@@ -34,6 +34,10 @@ SDL_PLATES = [
     ("PIP_DREAM_RETURN",     "cg_pip_dream_return_gnome_1795450641504.jpg"),
     ("HOLLOW_OAK_AWAKENS",   "cg_hollow_oak_awakens_gnome_1795450642131.jpg"),
     ("EVERTALE_WORLD_VISTA", "cg_evertale_world_vista_1795319776319.jpg"),
+    ("ALDER_GRAND_STATION",  "cg_alder_grand_station_1795877301364.jpg"),
+    ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
+    ("SILVERFALL_WOODS",     "cg_silverfall_woods_1795877303799.jpg"),
+    ("WITCH_SWAMP_HUT",      "cg_witch_swamp_hut_1795877305901.jpg"),
 ]
 
 # Dedicated Pier Solar-style crisp 16-bit pixel-art plates for SNES (60-color) & Genesis (45-color)
@@ -48,6 +52,10 @@ ROM_PLATES = [
     ("PIP_DREAM_RETURN",     "pixel_cg_pip_dream_sill_1795526954906.jpg"),
     ("HOLLOW_OAK_AWAKENS",   "pixel_cg_oak_wake_v2_1795404236718.jpg"),
     ("EVERTALE_WORLD_VISTA", "pixel_cg_world_vista_1795404215399.jpg"),
+    ("ALDER_GRAND_STATION",  "cg_alder_grand_station_1795877301364.jpg"),
+    ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
+    ("SILVERFALL_WOODS",     "cg_silverfall_woods_1795877303799.jpg"),
+    ("WITCH_SWAMP_HUT",      "cg_witch_swamp_hut_1795877305901.jpg"),
 ]
 
 PORTRAITS = [
@@ -62,6 +70,8 @@ PORTRAITS = [
     ("CORIN",        "portrait_corin_1795319780579.jpg"),
     ("SENTINEL",     "portrait_sentinel_1795319781052.jpg"),
     ("ELDER_WREN",   "portrait_villager_elder_1794938563121.jpg"),
+    ("MORWEN",       "portrait_morwen_1795877306773.jpg"),
+    ("STERLING",     "portrait_sterling_1795877308311.jpg"),
 ]
 
 SDL_W, SDL_H = 340, 156

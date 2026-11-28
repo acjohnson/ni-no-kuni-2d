@@ -203,11 +203,19 @@ void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col);
 #define HEARTH_CG_DREAM_COUNT       4u
 #define HEARTH_CG_OAK_COUNT         5u
 #define HEARTH_CG_WORLD_ARRIVAL_CNT 4u
+#define HEARTH_CG_STATION_COUNT     4u
+#define HEARTH_CG_GRAVEYARD_COUNT   4u
+#define HEARTH_CG_SILVERFALL_COUNT  4u
+#define HEARTH_CG_SWAMP_WITCH_COUNT 4u
 extern const HearthCinemaBeat HEARTH_CINEMA_SCRIPT[HEARTH_CINEMA_BEAT_COUNT];
 extern const HearthCinemaBeat HEARTH_CG_ATTIC_SCRIPT[HEARTH_CG_ATTIC_COUNT];
 extern const HearthCinemaBeat HEARTH_CG_DREAM_SCRIPT[HEARTH_CG_DREAM_COUNT];
 extern const HearthCinemaBeat HEARTH_CG_OAK_SCRIPT[HEARTH_CG_OAK_COUNT];
 extern const HearthCinemaBeat HEARTH_CG_WORLD_ARRIVAL_SCRIPT[HEARTH_CG_WORLD_ARRIVAL_CNT];
+extern const HearthCinemaBeat HEARTH_CG_STATION_SCRIPT[HEARTH_CG_STATION_COUNT];
+extern const HearthCinemaBeat HEARTH_CG_GRAVEYARD_SCRIPT[HEARTH_CG_GRAVEYARD_COUNT];
+extern const HearthCinemaBeat HEARTH_CG_SILVERFALL_SCRIPT[HEARTH_CG_SILVERFALL_COUNT];
+extern const HearthCinemaBeat HEARTH_CG_SWAMP_WITCH_SCRIPT[HEARTH_CG_SWAMP_WITCH_COUNT];
 
 /* Cutscene ROM Bytecode Scripts */
 extern const HearthCutsceneOp CUTSCENE_INTRO_DEMO[];

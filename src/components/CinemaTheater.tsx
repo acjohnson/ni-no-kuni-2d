@@ -10,6 +10,10 @@ import cgAtticKeepsake from '../assets/images/cg_attic_keepsake_1795315522510.jp
 import cgPipDreamReturn from '../assets/images/cg_pip_dream_return_gnome_1795450641504.jpg';
 import cgHollowOakAwakens from '../assets/images/cg_hollow_oak_awakens_gnome_1795450642131.jpg';
 import cgEvertaleWorldVista from '../assets/images/cg_evertale_world_vista_1795319776319.jpg';
+import cgAlderGrandStation from '../assets/images/cg_alder_grand_station_1795877301364.jpg';
+import cgAlderGraveyard from '../assets/images/cg_alder_graveyard_1795877304785.jpg';
+import cgSilverfallWoods from '../assets/images/cg_silverfall_woods_1795877303799.jpg';
+import cgWitchSwampHut from '../assets/images/cg_witch_swamp_hut_1795877305901.jpg';
 
 const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
   {
@@ -61,6 +65,26 @@ const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
     src: cgEvertaleWorldVista,
     alt: 'Sweeping sunlit panorama of the Evertale Continent with hilltop Sunhill Market, white spires of Castle Aurelia, and winding rivers',
     fallbackBg: 'linear-gradient(180deg, #1d5794 0%, #6eb5d8 48%, #4b8644 100%)',
+  },
+  {
+    src: cgAlderGrandStation,
+    alt: 'Alderbrook Grand Terminal with soaring timber-and-marble vaults, golden sunbeams, four-faced brass clock, and idling mountain steam locomotive',
+    fallbackBg: 'linear-gradient(180deg, #2b2218 0%, #6a4c2d 52%, #241d16 100%)',
+  },
+  {
+    src: cgAlderGraveyard,
+    alt: 'Peaceful autumn Memorial Hill graveyard overlooking snow-capped alpine peaks, mossy stone headstones, and a flower-ringed cenotaph',
+    fallbackBg: 'linear-gradient(180deg, #273352 0%, #7d5342 52%, #272420 100%)',
+  },
+  {
+    src: cgSilverfallWoods,
+    alt: 'Expansive Silverfall Deepwood alpine forest with twin cascading waterfalls, timber bridges, woodland deer, and glowing autumn sunbeams',
+    fallbackBg: 'linear-gradient(180deg, #1b3838 0%, #3a6e54 52%, #1d2d22 100%)',
+  },
+  {
+    src: cgWitchSwampHut,
+    alt: 'Mysterious Briarmire Swamp at twilight with cattails, bubbling mud pools, glowing fireflies, and Witch Morwen’s creaky stilt-house cottage',
+    fallbackBg: 'linear-gradient(180deg, #141c2c 0%, #264742 52%, #121c18 100%)',
   },
 ];
 

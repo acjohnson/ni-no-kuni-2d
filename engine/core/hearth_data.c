@@ -189,6 +189,13 @@ const uint32_t HEARTH_ZONE_PALETTES_RGB[ZPAL_COUNT][16] = {
         0x5E88B8u, 0xA8D4F4u, 0x48526Cu, 0x7C8CA8u,
         0xDCE6F4u, 0x2A3248u, 0x627494u, 0xF2F7FFu,
         0x16568Au, 0x24B4DCu, 0x8EF6FFu, 0xD858E0u
+    },
+    /* ZPAL_SWAMP (18): Briarmire Swamp — Peat Moss, Bubbling Teal Bog & Witch Lanterns */
+    {
+        0x000000u, 0x121C1Au, 0x1E362Au, 0x325838u,
+        0x507E44u, 0x7CA854u, 0x5A3D2Cu, 0x846044u,
+        0xB48E68u, 0x363A44u, 0x5A606Au, 0xB8C0BCu,
+        0x143836u, 0x225E52u, 0x7EC090u, 0xF4B844u
     }
 };
 
@@ -217,7 +224,12 @@ const char * const HEARTH_ZONE_NAMES[ZONE_COUNT] = {
     "Corin's Archive Hall",
     "Whiskerburgh Guildhall",
     "Babana Caravanserai",
-    "Mara's Bedroom"
+    "Mara's Bedroom",
+    "Alderbrook Grand Terminal",
+    "Memorial Hill Graveyard",
+    "Silverfall Deepwood",
+    "Briarmire Swamp",
+    "Morwen's Bog Cottage"
 };
 
 const char * const HEARTH_REGION_NAMES[REGION_COUNT] = {
@@ -455,15 +467,15 @@ static void build_zone_alderbrook(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     int x, y, hash, sy;
     uint16_t i;
     static const int8_t maples[][2] = {
-        {4, 11}, {18, 11}, {31, 11}, {36, 18}, {38, 17},
-        {6, 17}, {26, 18}, {37, 8}, {8, 24}, {10, 18}
+        {4, 11}, {18, 11}, {34, 11}, {36, 18}, {38, 17},
+        {5, 18}, {26, 18}, {37, 8}, {8, 24}, {10, 18}
     };
     static const int8_t pines[][2] = {
-        {3, 7}, {3, 15}, {3, 23}, {20, 10}, {29, 10},
-        {34, 7}, {39, 15}, {41, 16}, {10, 25}, {38, 25}, {40, 24}
+        {3, 7}, {3, 18}, {3, 23}, {20, 10}, {29, 10},
+        {36, 7}, {39, 15}, {41, 16}, {10, 25}, {38, 25}, {40, 24}
     };
     static const int8_t boulders[][2] = {
-        {6, 15}, {14, 17}, {20, 17}, {27, 17}, {33, 15},
+        {7, 17}, {14, 17}, {20, 17}, {27, 17}, {33, 15},
         {5, 22}, {12, 22}, {25, 23}, {35, 20}, {38, 13}, {36, 10}
     };
 
@@ -499,25 +511,48 @@ static void build_zone_alderbrook(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     }
 
     /* Upper Mountain Rail Shelf: Iron Railway Tracks (y=5) & Station Platform (y=6..7) */
-    fill_rect(bg1, col, 2, 5, 33, 1, T_RAIL_TRACK, COL_WALKABLE);
-    fill_rect(bg1, col, 4, 6, 30, 2, T_ROCKY_PATH, COL_WALKABLE);
-    /* Granite Retain Wall separating Rail Shelf from Pine Square, with 2 Stone Stairways */
+    fill_rect(bg1, col, 2, 5, 26, 1, T_RAIL_TRACK, COL_WALKABLE);
+    fill_rect(bg1, col, 4, 6, 31, 2, T_ROCKY_PATH, COL_WALKABLE);
+    /* Granite Retain Wall separating Rail Shelf from Pine Square, with 3 Stone Stairways */
     fill_rect(bg1, col, 2, 8, 33, 1, T_CLIFF_LEDGE, COL_SOLID);
     set_bg1(bg1, col, 14, 8, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 15, 8, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 25, 8, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 26, 8, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 30, 8, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 31, 8, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 32, 8, T_STONE_STAIRS, COL_WALKABLE);
 
     /* Alderbrook Station Master Booth (west end of platform) */
     place_cottage(bg1, bg2, col, 4, 6);
     set_bg1(bg1, col, 10, 7, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 24, 7, T_LANTERN_POST, COL_SOLID);
 
+    /* Alderbrook Grand Terminal Alpine Portico (east end of rail shelf, carved into mountain face!) */
+    fill_rect(bg1, col, 28, 4, 7, 1, T_ROOF_TOP,  COL_SOLID);
+    fill_rect(bg1, col, 28, 5, 7, 1, T_ROOF_BODY, COL_SOLID);
+    for (x = 28; x <= 34; x++) set_bg2(bg2, x, 5, O_ROOF_EAVE);
+    set_bg1(bg1, col, 28, 6, T_WALL_WOOD,     COL_SOLID);
+    set_bg1(bg1, col, 29, 6, T_WALL_WINDOW,   COL_SOLID);
+    set_bg1(bg1, col, 30, 6, T_SHRINE_PILLAR, COL_SOLID);
+    set_bg1(bg1, col, 31, 6, T_WALL_DOOR,     COL_SOLID);
+    set_bg1(bg1, col, 32, 6, T_SHRINE_PILLAR, COL_SOLID);
+    set_bg1(bg1, col, 33, 6, T_WALL_WINDOW,   COL_SOLID);
+    set_bg1(bg1, col, 34, 6, T_WALL_WOOD,     COL_SOLID);
+    set_bg1(bg1, col, 29, 12, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 33, 12, T_LANTERN_POST, COL_SOLID);
+
     /* Central Pine Square & Rocky Mountain Lanes */
     fill_rect(bg1, col, 6, 9,  2, 5, T_ROCKY_PATH, COL_WALKABLE); /* Front walk to Barnaby's Depot */
+    fill_rect(bg1, col, 0, 14, 8, 2, T_ROCKY_PATH, COL_WALKABLE); /* West Hillside Trail to Memorial Hill */
+    set_bg1(bg1, col, 0, 16, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 1, 16, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 3, 13, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 3, 16, T_LANTERN_POST, COL_SOLID);
     fill_rect(bg1, col, 7, 13, 28, 3, T_ROCKY_PATH, COL_WALKABLE);
     fill_rect(bg1, col, 14, 9, 2, 5, T_ROCKY_PATH, COL_WALKABLE);
     fill_rect(bg1, col, 25, 9, 2, 5, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 30, 9, 3, 4, T_ROCKY_PATH, COL_WALKABLE); /* Grand Terminal Avenue */
     fill_rect(bg1, col, 15, 16, 2, 9, T_ROCKY_PATH, COL_WALKABLE);
     fill_rect(bg1, col, 29, 16, 2, 9, T_ROCKY_PATH, COL_WALKABLE);
     fill_rect(bg1, col, 11, 24, 21, 2, T_ROCKY_PATH, COL_WALKABLE);
@@ -653,6 +688,11 @@ static void build_zone_whispering_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col
     fill_rect(bg1, col, 10, 10,  5, 6, T_ROCKY_PATH, COL_WALKABLE); /* Jasper's Camp Clearing */
     fill_rect(bg1, col, 15, 15, 19, 2, T_ROCKY_PATH, COL_WALKABLE); /* Rapids Log Bridge Crossing */
     fill_rect(bg1, col, 32,  9,  6, 8, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 36, 14,  8, 3, T_ROCKY_PATH, COL_WALKABLE); /* East Forest Fork to Silverfall Deepwood */
+    set_bg1(bg1, col, 42, 17, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 43, 17, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 40, 13, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 40, 17, T_LANTERN_POST, COL_SOLID);
     fill_rect(bg1, col, 36,  4,  3, 6, T_ROCKY_PATH, COL_WALKABLE); /* High Pass to Hollow Glade */
     set_bg1(bg1, col, 37, 4, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 37, 5, T_STONE_STAIRS, COL_WALKABLE);
@@ -2262,6 +2302,486 @@ static void build_zone_town_interior(uint8_t zone_id, uint8_t *bg1, uint8_t *bg2
     set_bg1(bg1, col, 21, 20, T_WOOD_FLOOR, COL_WALKABLE);
 }
 
+/* ============================================================================
+ * ZONE 25: ALDERBROOK GRAND TERMINAL (Vaulted Alpine Grand Central Station!)
+ * ============================================================================ */
+static void build_zone_alder_station(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
+    int x, y;
+
+    hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
+    fill_rect(bg1, col, 0, 0, HEARTH_MAP_W, HEARTH_MAP_H, T_INTERIOR_WALL, COL_SOLID);
+
+    /* Vaulted Alpine Stone Back Wall with Tall Arched Windows */
+    fill_rect(bg1, col, 4, 3, 36, 1, T_CLIFF_LEDGE, COL_SOLID);
+    fill_rect(bg1, col, 4, 4, 36, 1, T_CLIFF_WALL,  COL_SOLID);
+    for (x = 8; x <= 36; x += 4) {
+        set_bg1(bg1, col, x, 4, T_WALL_WINDOW, COL_SOLID);
+    }
+
+    /* Indoor Recessed Mountain Rail Bay (y=5..6) & Granite Departure Platform (y=7..8) */
+    fill_rect(bg1, col, 4, 5, 36, 2, T_RAIL_TRACK, COL_SOLID);
+    fill_rect(bg1, col, 4, 7, 36, 2, T_COBBLE,     COL_WALKABLE);
+    set_bg1(bg1, col, 6,  7, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 21, 7, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 37, 7, T_LANTERN_POST, COL_SOLID);
+
+    /* Granite Platform Balustrade with 3 Wide Grand Stairways down to Main Concourse */
+    fill_rect(bg1, col, 4, 9, 36, 1, T_CLIFF_LEDGE, COL_SOLID);
+    set_bg1(bg1, col, 11, 9, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 12, 9, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 21, 9, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 22, 9, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 31, 9, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 32, 9, T_STONE_STAIRS, COL_WALKABLE);
+
+    /* Main Vaulted Marble Concourse (x=4..39, y=10..23) */
+    fill_rect(bg1, col, 4, 10, 36, 14, T_SHRINE_FLOOR, COL_WALKABLE);
+    fill_rect(bg1, col, 4, 10, 36,  2, T_COBBLE,       COL_WALKABLE);
+    fill_rect(bg1, col, 4, 21, 36,  3, T_COBBLE,       COL_WALKABLE);
+    fill_rect(bg1, col, 19, 10, 5, 14, T_COBBLE,       COL_WALKABLE);
+
+    /* Colonnade Marble Pillars & Hanging Brass Lamps */
+    for (y = 12; y <= 19; y += 7) {
+        set_bg1(bg1, col, 9,  y, T_SHRINE_PILLAR, COL_SOLID);
+        set_bg1(bg1, col, 15, y, T_SHRINE_PILLAR, COL_SOLID);
+        set_bg1(bg1, col, 28, y, T_SHRINE_PILLAR, COL_SOLID);
+        set_bg1(bg1, col, 34, y, T_SHRINE_PILLAR, COL_SOLID);
+        set_bg1(bg1, col, 12, y, T_LANTERN_POST,  COL_SOLID);
+        set_bg1(bg1, col, 31, y, T_LANTERN_POST,  COL_SOLID);
+    }
+
+    /* Central Grand Brass Four-Faced Clock & Departure Kiosk */
+    fill_rect(bg1, col, 19, 14, 5, 4, T_HEARTH_RUG, COL_WALKABLE);
+    set_bg1(bg1, col, 19, 15, T_SHRINE_RUNE,  COL_WALKABLE);
+    set_bg1(bg1, col, 21, 15, T_SIGNPOST,     COL_SOLID);
+    set_bg1(bg1, col, 23, 15, T_SHRINE_RUNE,  COL_WALKABLE);
+    set_bg1(bg1, col, 21, 16, T_LANTERN_POST, COL_SOLID);
+
+    /* West Ticket Office Counter & Luggage Vault */
+    fill_rect(bg1, col, 4, 12, 5, 8, T_WOOD_FLOOR, COL_WALKABLE);
+    fill_rect(bg1, col, 9, 13, 1, 6, T_WOOD_FLOOR, COL_WALKABLE);
+    for (y = 13; y <= 18; y++) {
+        set_bg1(bg1, col, 8, y, T_FENCE, COL_SOLID);
+    }
+    set_bg1(bg1, col, 5, 14, T_ATTIC_CHEST, COL_SOLID);
+    set_bg1(bg1, col, 5, 18, T_ATTIC_CHEST, COL_SOLID);
+
+    /* East Alpine Waiting Lounge with Fireplace & Planters */
+    fill_rect(bg1, col, 35, 13, 5, 7, T_WOOD_FLOOR, COL_WALKABLE);
+    fill_rect(bg1, col, 36, 15, 3, 3, T_HEARTH_RUG, COL_WALKABLE);
+    set_bg1(bg1, col, 39, 16, T_FIREPLACE,   COL_SOLID);
+    set_bg1(bg1, col, 35, 13, T_FLOWER_BED,  COL_SOLID);
+    set_bg1(bg1, col, 35, 19, T_FLOWER_BED,  COL_SOLID);
+    set_bg1(bg1, col, 38, 19, T_ATTIC_CHEST, COL_SOLID);
+
+    /* South Grand Archway Exit (x=20..22, y=24) -> Alderbrook Rail Platform */
+    set_bg1(bg1, col, 19, 23, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 23, 23, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 20, 24, T_COBBLE,       COL_WALKABLE);
+    set_bg1(bg1, col, 21, 24, T_COBBLE,       COL_WALKABLE);
+    set_bg1(bg1, col, 22, 24, T_COBBLE,       COL_WALKABLE);
+}
+
+/* ============================================================================
+ * ZONE 26: ALDERBROOK MEMORIAL HILL (Terraced Cliffside Autumn Graveyard)
+ * ============================================================================ */
+static void build_zone_alder_graveyard(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
+    int x, y, hash;
+    uint16_t i;
+    static const int8_t maples[][2] = {
+        {6, 9}, {15, 8}, {27, 8}, {36, 9},
+        {5, 17}, {37, 21}, {13, 24}, {36, 24}
+    };
+    static const int8_t pines[][2] = {
+        {3, 7}, {10, 7}, {32, 7}, {40, 7},
+        {3, 22}, {40, 19}, {40, 24}
+    };
+    static const int8_t graves[][2] = {
+        {16, 17}, {19, 17}, {23, 17}, {26, 17}, {31, 17}, {34, 17},
+        {16, 20}, {19, 20}, {23, 20}, {26, 20}, {31, 20}, {34, 20},
+        {16, 23}, {20, 23}, {24, 23}, {32, 23}
+    };
+
+    hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
+    for (y = 0; y < HEARTH_MAP_H; y++) {
+        for (x = 0; x < HEARTH_MAP_W; x++) {
+            hash = (x * 29 + y * 43) & 15;
+            if (hash == 12 && y > 5 && y < 25 && x > 3 && x < 40) {
+                set_bg1(bg1, col, x, y, T_FLOWERS, COL_WALKABLE);
+            } else {
+                set_bg1(bg1, col, x, y, T_AUTUMN_GRASS, COL_WALKABLE);
+            }
+        }
+    }
+
+    /* Distant Snow-Dusted Alpine Horizon & Perimeter Granite Cliffs */
+    fill_rect(bg1, col, 0, 0, HEARTH_MAP_W, 3, T_MTN_SKY,     COL_SOLID);
+    fill_rect(bg1, col, 0, 3, HEARTH_MAP_W, 1, T_CLIFF_LEDGE, COL_SOLID);
+    fill_rect(bg1, col, 0, 4, HEARTH_MAP_W, 1, T_CLIFF_WALL,  COL_SOLID);
+    for (y = 5; y < HEARTH_MAP_H; y++) {
+        set_bg1(bg1, col, 0, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, 1, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, HEARTH_MAP_W - 1, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, HEARTH_MAP_W - 2, y, T_CLIFF_WALL, COL_SOLID);
+    }
+    for (x = 0; x < HEARTH_MAP_W; x++) {
+        set_bg1(bg1, col, x, HEARTH_MAP_H - 1, T_CLIFF_WALL,  COL_SOLID);
+        set_bg1(bg1, col, x, HEARTH_MAP_H - 2, T_CLIFF_LEDGE, COL_SOLID);
+    }
+
+    /* Terraced Retaining Wall Separating Upper Cenotaph Ridge (y=5..11) from Lower Yard */
+    fill_rect(bg1, col, 2, 12, 40, 1, T_CLIFF_LEDGE, COL_SOLID);
+    set_bg1(bg1, col, 12, 12, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 13, 12, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 29, 12, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 30, 12, T_STONE_STAIRS, COL_WALKABLE);
+
+    /* Walkways: East Entry from Alderbrook (x=36..43, y=14..15) -> Main Avenue -> Upper Ridge */
+    fill_rect(bg1, col, 11, 14, 33, 2, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 12, 10,  2, 5, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 29, 10,  2, 5, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 12, 10, 19, 2, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 21, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 28, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 12, 18, 25, 1, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 12, 21, 25, 1, T_ROCKY_PATH, COL_WALKABLE);
+
+    /* East Gate Vigil Lanterns & Southern Cliff Ledge Cap */
+    set_bg1(bg1, col, 42, 16, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 43, 16, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 39, 13, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 39, 16, T_LANTERN_POST, COL_SOLID);
+
+    /* Rowan's Parents' Flower-Ringed Cenotaph on the Upper Scenic Ridge */
+    fill_rect(bg1, col, 18, 6, 7, 4, T_SHRINE_FLOOR, COL_WALKABLE);
+    set_bg1(bg1, col, 19, 7, T_FLOWER_BED,    COL_SOLID);
+    set_bg1(bg1, col, 20, 7, T_SHRINE_PILLAR, COL_SOLID);
+    set_bg1(bg1, col, 21, 7, T_SIGNPOST,      COL_SOLID);
+    set_bg1(bg1, col, 22, 7, T_SHRINE_PILLAR, COL_SOLID);
+    set_bg1(bg1, col, 23, 7, T_FLOWER_BED,    COL_SOLID);
+    set_bg1(bg1, col, 21, 8, T_SHRINE_RUNE,   COL_WALKABLE);
+    set_bg1(bg1, col, 18, 8, T_LANTERN_POST,  COL_SOLID);
+    set_bg1(bg1, col, 24, 8, T_LANTERN_POST,  COL_SOLID);
+
+    /* Quiet Southwest Reflecting Spring */
+    fill_rect(bg1, col, 5, 19, 5, 4, T_WATER, COL_WATER);
+    set_bg1(bg1, col, 10, 19, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 10, 22, T_FLOWER_BED,   COL_SOLID);
+
+    /* Mossy Stone Headstones & Low Graveyard Fencing */
+    for (x = 14; x <= 36; x++) {
+        if (x != 21 && x != 22 && x != 28 && x != 29) {
+            set_bg1(bg1, col, x, 16, T_FENCE, COL_SOLID);
+        }
+    }
+    for (i = 0; i < sizeof(graves) / sizeof(graves[0]); i++) {
+        set_bg1(bg1, col, graves[i][0], graves[i][1],
+                ((i & 1u) == 0u) ? T_SHRINE_PILLAR : T_BOULDER, COL_SOLID);
+        if ((i % 3u) == 0u) {
+            set_bg1(bg1, col, graves[i][0] + 1, graves[i][1], T_FLOWER_BED, COL_SOLID);
+        }
+    }
+    set_bg1(bg1, col, 21, 13, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 28, 24, T_LANTERN_POST, COL_SOLID);
+
+    for (i = 0; i < sizeof(maples) / sizeof(maples[0]); i++) {
+        place_autumn_maple(bg1, bg2, col, maples[i][0], maples[i][1]);
+    }
+    for (i = 0; i < sizeof(pines) / sizeof(pines[0]); i++) {
+        place_alpine_pine(bg1, bg2, col, pines[i][0], pines[i][1]);
+    }
+}
+
+/* ============================================================================
+ * ZONE 27: SILVERFALL DEEPWOOD (Multi-Trail Alpine Forest, Twin Waterfalls & Wildlife)
+ * ============================================================================ */
+static void build_zone_deep_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
+    int x, y, hash;
+    uint16_t i;
+    static const int8_t maples[][2] = {
+        {5, 8}, {5, 19}, {29, 24}, {38, 8},
+        {6, 22}, {11, 23}, {30, 18}, {37, 16}, {35, 24}
+    };
+    static const int8_t pines[][2] = {
+        {3, 7}, {3, 12}, {3, 24}, {13, 13}, {31, 13},
+        {40, 7}, {40, 14}, {40, 24}, {17, 24}, {26, 24}
+    };
+    static const int8_t boulders[][2] = {
+        {8, 13}, {12, 18}, {15, 22}, {27, 22}, {32, 16}, {36, 13}, {23, 8}
+    };
+
+    hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
+    for (y = 0; y < HEARTH_MAP_H; y++) {
+        for (x = 0; x < HEARTH_MAP_W; x++) {
+            hash = (x * 19 + y * 53) & 15;
+            if (hash == 10 && y > 5 && y < 25 && x > 3 && x < 40) {
+                set_bg1(bg1, col, x, y, T_FLOWERS, COL_WALKABLE);
+            } else if ((hash == 3 || hash == 7) && y > 16 && y < 24 && x > 28 && x < 39) {
+                set_bg1(bg1, col, x, y, T_TALL_GRASS, COL_TALL_GRASS);
+            } else {
+                set_bg1(bg1, col, x, y, T_AUTUMN_GRASS, COL_WALKABLE);
+            }
+        }
+    }
+
+    /* Alpine Peaks Horizon & Outer Mountain Rim */
+    fill_rect(bg1, col, 0, 0, HEARTH_MAP_W, 3, T_MTN_SKY,     COL_SOLID);
+    fill_rect(bg1, col, 0, 3, HEARTH_MAP_W, 1, T_CLIFF_LEDGE, COL_SOLID);
+    fill_rect(bg1, col, 0, 4, HEARTH_MAP_W, 1, T_CLIFF_WALL,  COL_SOLID);
+    for (y = 5; y < HEARTH_MAP_H; y++) {
+        set_bg1(bg1, col, 0, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, 1, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, HEARTH_MAP_W - 1, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, HEARTH_MAP_W - 2, y, T_CLIFF_WALL, COL_SOLID);
+    }
+    for (x = 0; x < HEARTH_MAP_W; x++) {
+        set_bg1(bg1, col, x, HEARTH_MAP_H - 1, T_CLIFF_WALL,  COL_SOLID);
+        set_bg1(bg1, col, x, HEARTH_MAP_H - 2, T_CLIFF_LEDGE, COL_SOLID);
+    }
+
+    /* Mid-Forest Granite Cliff Terrace Separating High Ridge Overlook from Cascade Valley */
+    fill_rect(bg1, col, 2, 10, 40, 1, T_CLIFF_LEDGE, COL_SOLID);
+    fill_rect(bg1, col, 2, 11, 40, 1, T_CLIFF_WALL,  COL_SOLID);
+    /* Two Stone Stairways connecting Upper & Lower Trails */
+    fill_rect(bg1, col, 9,  10, 2, 2, T_STONE_STAIRS, COL_WALKABLE);
+    fill_rect(bg1, col, 33, 10, 2, 2, T_STONE_STAIRS, COL_WALKABLE);
+
+    /* Twin Cascading Silverfall Waterfalls (West x=16..18, East x=26..28) & Plunge Basin! */
+    for (y = 4; y <= 12; y++) {
+        set_bg1(bg1, col, 16, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
+        set_bg1(bg1, col, 17, y, ((y & 1) != 0) ? T_RAPIDS : T_WATER, COL_WATER);
+        set_bg1(bg1, col, 18, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
+        set_bg1(bg1, col, 26, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
+        set_bg1(bg1, col, 27, y, ((y & 1) != 0) ? T_RAPIDS : T_WATER, COL_WATER);
+        set_bg1(bg1, col, 28, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
+    }
+    /* Crystal Plunge Pool Basin (x=15..29, y=13..15 + cliff base x=19..25, y=12) */
+    fill_rect(bg1, col, 19, 12,  7, 1, T_WATER, COL_WATER);
+    fill_rect(bg1, col, 15, 13, 15, 3, T_WATER, COL_WATER);
+    fill_rect(bg1, col, 16, 13,  3, 2, T_RAPIDS, COL_WATER);
+    fill_rect(bg1, col, 26, 13,  3, 2, T_RAPIDS, COL_WATER);
+    for (y = 16; y < HEARTH_MAP_H - 2; y++) {
+        set_bg1(bg1, col, 21, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
+        set_bg1(bg1, col, 22, y, ((y & 1) != 0) ? T_RAPIDS : T_WATER, COL_WATER);
+        set_bg1(bg1, col, 23, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
+    }
+
+    /* TRAIL 1: High Ridge Overlook (y=6..8, crosses both waterfall crests via timber bridges!) */
+    fill_rect(bg1, col, 7, 7, 29, 2, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 9, 8,  2, 2, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 33, 8, 2, 2, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 20, 5, 5, 4, T_SHRINE_FLOOR, COL_WALKABLE); /* Overlook Sanctuary Niche */
+    for (x = 15; x <= 19; x++) {
+        set_bg1(bg1, col, x, 6, T_BRIDGE_RAIL_N, COL_SOLID);
+        set_bg1(bg1, col, x, 7, T_BRIDGE,        COL_WALKABLE);
+        set_bg1(bg1, col, x, 8, T_BRIDGE,        COL_WALKABLE);
+        set_bg1(bg1, col, x, 9, T_BRIDGE_RAIL_S, COL_SOLID);
+    }
+    for (x = 25; x <= 29; x++) {
+        set_bg1(bg1, col, x, 6, T_BRIDGE_RAIL_N, COL_SOLID);
+        set_bg1(bg1, col, x, 7, T_BRIDGE,        COL_WALKABLE);
+        set_bg1(bg1, col, x, 8, T_BRIDGE,        COL_WALKABLE);
+        set_bg1(bg1, col, x, 9, T_BRIDGE_RAIL_S, COL_SOLID);
+    }
+
+    /* TRAIL 2: Cascade Riverbend (West Entry x=0..12, y=14..16 -> South Bend -> Main Bridge) */
+    fill_rect(bg1, col, 0,  14, 12, 3, T_ROCKY_PATH, COL_WALKABLE);
+    set_bg1(bg1, col, 0, 17, T_CLIFF_LEDGE, COL_SOLID);
+    set_bg1(bg1, col, 1, 17, T_CLIFF_LEDGE, COL_SOLID);
+    fill_rect(bg1, col, 9,  12,  3, 8, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 9,  19, 26, 2, T_ROCKY_PATH, COL_WALKABLE);
+    for (x = 20; x <= 24; x++) {
+        set_bg1(bg1, col, x, 18, T_BRIDGE_RAIL_N, COL_SOLID);
+        set_bg1(bg1, col, x, 19, T_BRIDGE,        COL_WALKABLE);
+        set_bg1(bg1, col, x, 20, T_BRIDGE,        COL_WALKABLE);
+        set_bg1(bg1, col, x, 21, T_BRIDGE_RAIL_S, COL_SOLID);
+    }
+    /* Trout Fishing Deck jutting into the clear plunge outflow at (20, 17) */
+    set_bg1(bg1, col, 19, 17, T_ROCKY_PATH,   COL_WALKABLE);
+    set_bg1(bg1, col, 20, 17, T_BRIDGE,       COL_WALKABLE);
+    set_bg1(bg1, col, 18, 17, T_LANTERN_POST, COL_SOLID);
+
+    /* TRAIL 3: Sunken Hollow East Path leading into Briarmire Swamp (x=33..43, y=19..21) */
+    fill_rect(bg1, col, 33, 12,  3, 9, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 34, 19, 10, 3, T_ROCKY_PATH, COL_WALKABLE);
+    set_bg1(bg1, col, 42, 22, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 43, 22, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 39, 18, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 39, 22, T_LANTERN_POST, COL_SOLID);
+
+    /* Trailhead Signpost & Mossy Lanterns */
+    set_bg1(bg1, col, 6,  14, T_SIGNPOST,     COL_SOLID);
+    set_bg1(bg1, col, 11, 16, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 20,  5, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 24,  5, T_LANTERN_POST, COL_SOLID);
+
+    for (i = 0; i < sizeof(boulders) / sizeof(boulders[0]); i++) {
+        set_bg1(bg1, col, boulders[i][0], boulders[i][1], T_BOULDER, COL_SOLID);
+    }
+    for (i = 0; i < sizeof(maples) / sizeof(maples[0]); i++) {
+        place_autumn_maple(bg1, bg2, col, maples[i][0], maples[i][1]);
+    }
+    for (i = 0; i < sizeof(pines) / sizeof(pines[0]); i++) {
+        place_alpine_pine(bg1, bg2, col, pines[i][0], pines[i][1]);
+    }
+}
+
+/* ============================================================================
+ * ZONE 28: BRIARMIRE SWAMP (Cattails, Tall Grass, Bubbling Mud, Frogs & Witch House)
+ * ============================================================================ */
+static void build_zone_misty_swamp(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
+    int x, y, hash;
+    uint16_t i;
+    static const int8_t trees[][2] = {
+        {4, 7}, {4, 11}, {10, 6}, {39, 7}, {39, 13},
+        {4, 25}, {8, 25}, {17, 25}, {39, 25}
+    };
+    static const int8_t cattails[][2] = {
+        {6, 9}, {7, 11}, {12, 6}, {14, 9}, {14, 11},
+        {14, 20}, {14, 24}, {23, 20}, {23, 24},
+        {32, 19}, {32, 23}, {39, 19}, {36, 24},
+        {28, 6}, {36, 7}, {37, 11}, {6, 18}, {10, 24}
+    };
+
+    hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
+
+    /* Base Murky Emerald-Teal Swamp Bog Lagoon */
+    for (y = 0; y < HEARTH_MAP_H; y++) {
+        for (x = 0; x < HEARTH_MAP_W; x++) {
+            hash = (x * 17 + y * 37) & 15;
+            /* Bubbling bog pockets scattered through deep mire */
+            set_bg1(bg1, col, x, y, (hash == 5 || hash == 12) ? T_RAPIDS : T_WATER, COL_WATER);
+        }
+    }
+
+    /* Perimeter Peat Embankments */
+    fill_rect(bg1, col, 0, 0, HEARTH_MAP_W, 3, T_CLIFF_WALL,  COL_SOLID);
+    fill_rect(bg1, col, 0, 3, HEARTH_MAP_W, 1, T_CLIFF_LEDGE, COL_SOLID);
+    for (y = 4; y < HEARTH_MAP_H; y++) {
+        set_bg1(bg1, col, 0, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, 1, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, HEARTH_MAP_W - 1, y, T_CLIFF_WALL, COL_SOLID);
+        set_bg1(bg1, col, HEARTH_MAP_W - 2, y, T_CLIFF_WALL, COL_SOLID);
+    }
+    for (x = 0; x < HEARTH_MAP_W; x++) {
+        set_bg1(bg1, col, x, HEARTH_MAP_H - 1, T_CLIFF_WALL,  COL_SOLID);
+        set_bg1(bg1, col, x, HEARTH_MAP_H - 2, T_CLIFF_LEDGE, COL_SOLID);
+    }
+
+    /* 1. West Entry Mud Bank from Silverfall Deepwood (flush with west & south peat cliffs) */
+    fill_rect(bg1, col, 2, 17, 9, 9, T_GRASS_ALT, COL_WALKABLE);
+    fill_rect(bg1, col, 0, 19, 9, 3, T_DIRT,      COL_WALKABLE);
+    set_bg1(bg1, col, 0, 22, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 1, 22, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 4, 18, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 4, 22, T_LANTERN_POST, COL_SOLID);
+
+    /* 2. Northwest Cattail Reed Shoal (flush with north & west cliffs) — Moon-Reed #0 */
+    fill_rect(bg1, col, 2, 4, 14, 9, T_GRASS_ALT, COL_WALKABLE);
+    fill_rect(bg1, col, 7, 7,  5, 4, T_DIRT,      COL_WALKABLE);
+    fill_rect(bg1, col, 6, 6,  3, 2, T_TALL_GRASS, COL_TALL_GRASS);
+    fill_rect(bg1, col, 11, 8, 3, 3, T_TALL_GRASS, COL_TALL_GRASS);
+    set_bg1(bg1, col, 9, 8, T_SHRINE_RUNE, COL_WALKABLE); /* Glowing Moon-Reed #0 */
+
+    /* 3. South Mud-Bubble Clearing (flush with south cliff) — Moon-Reed #1 + Bog Fishing Pier */
+    fill_rect(bg1, col, 13, 19, 12, 7, T_GRASS_ALT, COL_WALKABLE);
+    fill_rect(bg1, col, 15, 20,  8, 3, T_DIRT,      COL_WALKABLE);
+    fill_rect(bg1, col, 14, 21,  2, 3, T_TALL_GRASS, COL_TALL_GRASS);
+    fill_rect(bg1, col, 21, 21,  3, 3, T_TALL_GRASS, COL_TALL_GRASS);
+    set_bg1(bg1, col, 19, 22, T_SHRINE_RUNE, COL_WALKABLE); /* Glowing Moon-Reed #1 */
+    /* Bog Fishing Pier jutting north into the central lagoon */
+    set_bg1(bg1, col, 18, 18, T_DOCK_PIER,    COL_WALKABLE);
+    set_bg1(bg1, col, 18, 17, T_DOCK_PIER,    COL_WALKABLE);
+    set_bg1(bg1, col, 17, 19, T_LANTERN_POST, COL_SOLID);
+
+    /* 4. Southeast Mossy Fen Bank (flush with south & east cliffs) — Moon-Reed #2 */
+    fill_rect(bg1, col, 31, 18, 11, 8, T_GRASS_ALT, COL_WALKABLE);
+    fill_rect(bg1, col, 33, 19,  6, 4, T_DIRT,      COL_WALKABLE);
+    fill_rect(bg1, col, 32, 20,  2, 3, T_TALL_GRASS, COL_TALL_GRASS);
+    fill_rect(bg1, col, 37, 20,  2, 3, T_TALL_GRASS, COL_TALL_GRASS);
+    set_bg1(bg1, col, 36, 21, T_SHRINE_RUNE, COL_WALKABLE); /* Glowing Moon-Reed #2 */
+
+    /* 5. Northeast Stilt-House Island — Witch Morwen's Creaky Bog Cottage! (flush with N & E cliffs) */
+    fill_rect(bg1, col, 27, 4, 15, 11, T_GRASS_ALT, COL_WALKABLE);
+    fill_rect(bg1, col, 29, 9,  8,  5, T_DIRT,      COL_WALKABLE);
+    place_cottage(bg1, bg2, col, 30, 7); /* Roof y=7..8, walls y=9, door (32,9), portal (32,10) */
+    set_bg1(bg1, col, 29, 10, T_FLOWER_BED,   COL_SOLID);
+    set_bg1(bg1, col, 35, 10, T_FLOWER_BED,   COL_SOLID);
+    set_bg1(bg1, col, 28, 11, T_SIGNPOST,     COL_SOLID);
+    set_bg1(bg1, col, 28, 13, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 36, 13, T_LANTERN_POST, COL_SOLID);
+
+    /* Creaky Mossy Timber Boardwalks Bridging All 5 Swamp Banks! */
+    /* West Bank -> Northwest Reed Shoal (x=8..9, y=12..17) */
+    fill_rect(bg1, col, 8, 12, 2, 6, T_BRIDGE, COL_WALKABLE);
+    /* West Bank -> South Mud Clearing (x=9..13, y=20..21) */
+    fill_rect(bg1, col, 9, 20, 5, 2, T_BRIDGE, COL_WALKABLE);
+    /* Northwest Shoal -> Witch's Island (x=15..27, y=10..11) */
+    fill_rect(bg1, col, 15, 10, 13, 2, T_BRIDGE, COL_WALKABLE);
+    /* South Mud Clearing -> Southeast Mossy Fen (x=24..31, y=20..21) */
+    fill_rect(bg1, col, 24, 20, 8, 2, T_BRIDGE, COL_WALKABLE);
+    /* Southeast Fen -> Witch's Island (x=33..34, y=14..18) */
+    fill_rect(bg1, col, 33, 14, 2, 5, T_BRIDGE, COL_WALKABLE);
+
+    /* Tall Cattail Reeds, Bog Bushes & Gnarled Swamp Trees */
+    for (i = 0; i < sizeof(cattails) / sizeof(cattails[0]); i++) {
+        set_bg1(bg1, col, cattails[i][0], cattails[i][1], T_BUSH, COL_SOLID);
+    }
+    for (i = 0; i < sizeof(trees) / sizeof(trees[0]); i++) {
+        place_tree(bg1, bg2, col, trees[i][0], trees[i][1]);
+    }
+}
+
+/* ============================================================================
+ * ZONE 29: MORWEN'S BOG COTTAGE (Creaky Candlelit Swamp Witch Interior)
+ * ============================================================================ */
+static void build_zone_witch_house(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
+    int x;
+
+    hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
+    fill_rect(bg1, col, 0, 0, HEARTH_MAP_W, HEARTH_MAP_H, T_INTERIOR_WALL, COL_SOLID);
+    fill_rect(bg1, col, 13, 8, 17, 12, T_WOOD_FLOOR, COL_WALKABLE);
+
+    /* Back Wall with Foggy Swamp Windows & Central Cauldron Hearth */
+    for (x = 13; x <= 29; x++) {
+        set_bg1(bg1, col, x, 7, T_INTERIOR_WALL, COL_SOLID);
+    }
+    set_bg1(bg1, col, 16, 7, T_WALL_WINDOW, COL_SOLID);
+    set_bg1(bg1, col, 26, 7, T_WALL_WINDOW, COL_SOLID);
+    set_bg1(bg1, col, 21, 7, T_FIREPLACE,   COL_SOLID);
+
+    /* Central Bubbling Arcane Cauldron & Woven Rug Circle */
+    fill_rect(bg1, col, 19, 10, 5, 4, T_HEARTH_RUG, COL_WALKABLE);
+    set_bg1(bg1, col, 20, 11, T_SHRINE_RUNE, COL_WALKABLE);
+    set_bg1(bg1, col, 21, 11, T_FIREPLACE,   COL_SOLID);
+    set_bg1(bg1, col, 22, 11, T_SHRINE_RUNE, COL_WALKABLE);
+    set_bg1(bg1, col, 21, 12, T_SHRINE_RUNE, COL_WALKABLE);
+
+    /* West Apothecary Bench, Potion Chests & Potted Marsh Herbs */
+    set_bg1(bg1, col, 14, 9,  T_ATTIC_CHEST, COL_SOLID);
+    set_bg1(bg1, col, 16, 9,  T_ATTIC_CHEST, COL_SOLID);
+    set_bg1(bg1, col, 14, 12, T_FENCE,       COL_SOLID);
+    set_bg1(bg1, col, 15, 12, T_FENCE,       COL_SOLID);
+    set_bg1(bg1, col, 16, 12, T_FENCE,       COL_SOLID);
+    set_bg1(bg1, col, 14, 15, T_FLOWER_BED,  COL_SOLID);
+    set_bg1(bg1, col, 14, 17, T_FLOWER_BED,  COL_SOLID);
+
+    /* East Grimoire Lectern, Herb Trunks & Patchwork Cot */
+    set_bg1(bg1, col, 26, 9,  T_ATTIC_CHEST, COL_SOLID);
+    set_bg1(bg1, col, 28, 9,  T_ATTIC_CHEST, COL_SOLID);
+    set_bg1(bg1, col, 26, 12, T_SIGNPOST,    COL_SOLID);
+    set_bg1(bg1, col, 28, 14, T_BED_QUILT,   COL_SOLID);
+    set_bg1(bg1, col, 28, 16, T_FLOWER_BED,  COL_SOLID);
+
+    /* Flickering Candle Lanterns & Creaky South Doorway Exit (20..21, 20) */
+    set_bg1(bg1, col, 15, 18, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 27, 18, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 19, 19, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 22, 19, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 20, 20, T_WOOD_FLOOR,   COL_WALKABLE);
+    set_bg1(bg1, col, 21, 20, T_WOOD_FLOOR,   COL_WALKABLE);
+}
+
 void hearth_build_zone_map(uint8_t zone_id, uint8_t *bg1, uint8_t *bg2, uint8_t *col, uint8_t *out_w, uint8_t *out_h) {
     if (zone_id == ZONE_EVERTALE_WORLD) {
         /* 256x192 Globe streams directly from ROM via hearth_globe_cell() — zero RAM fill needed! */
@@ -2303,6 +2823,16 @@ void hearth_build_zone_map(uint8_t zone_id, uint8_t *bg1, uint8_t *bg2, uint8_t 
         build_zone_babana_oasis(bg1, bg2, col);
     } else if (zone_id >= ZONE_ALDER_DEPOT && zone_id <= ZONE_BABANA_TENT) {
         build_zone_town_interior(zone_id, bg1, bg2, col);
+    } else if (zone_id == ZONE_ALDER_STATION) {
+        build_zone_alder_station(bg1, bg2, col);
+    } else if (zone_id == ZONE_ALDER_GRAVEYARD) {
+        build_zone_alder_graveyard(bg1, bg2, col);
+    } else if (zone_id == ZONE_DEEP_WOODS) {
+        build_zone_deep_woods(bg1, bg2, col);
+    } else if (zone_id == ZONE_MISTY_SWAMP) {
+        build_zone_misty_swamp(bg1, bg2, col);
+    } else if (zone_id == ZONE_WITCH_HOUSE) {
+        build_zone_witch_house(bg1, bg2, col);
     } else {
         hearth_build_sandbox_map(bg1, bg2, col);
     }
@@ -2490,6 +3020,83 @@ const HearthCinemaBeat HEARTH_CG_WORLD_ARRIVAL_SCRIPT[HEARTH_CG_WORLD_ARRIVAL_CN
       "CHAPTER II - THE REALM OF EVERTALE", "",
       "Roads wound toward a lakeside mill, a hilltop",
       "market town, deep woods, and the distant castle..." }
+};
+
+/* Alderbrook Expansion Painted Story Cutscenes (4 Full-Screen CG Vignettes!) */
+const HearthCinemaBeat HEARTH_CG_STATION_SCRIPT[HEARTH_CG_STATION_COUNT] = {
+    { 1u, CG_ALDER_GRAND_STATION, BGM_ALDERBROOK, CIN_CAM_PAN_RIGHT, CIN_FX_STEAM_DUSK, SFX_TEXT_ELDER,
+      "ALDERBROOK GRAND TERMINAL", "",
+      "Carved straight into the granite heart of the",
+      "timberline ridge rises a vaulted brass cathedral." },
+    { 1u, CG_ALDER_GRAND_STATION, BGM_ALDERBROOK, CIN_CAM_ZOOM_IN, CIN_FX_STEAM_DUSK, SFX_TEXT_ELDER,
+      "ALDERBROOK GRAND TERMINAL", "STERLING",
+      "Welcome to the summit crossroads, young Rowan!",
+      "Every trans-alpine express stops under this clock." },
+    { 1u, CG_ALDER_GRAND_STATION, BGM_ALDERBROOK, CIN_CAM_PAN_LEFT, CIN_FX_STEAM_DUSK, SFX_TEXT_HERO,
+      "ALDERBROOK GRAND TERMINAL", "ROWAN",
+      "Whoa... the ceiling arches are taller than the",
+      "pines! And the trains roll right into the hall!" },
+    { 1u, CG_ALDER_GRAND_STATION, BGM_ALDERBROOK, CIN_CAM_STILL_DAWN, CIN_FX_STEAM_DUSK, SFX_TEXT_ELDER,
+      "ALDERBROOK GRAND TERMINAL", "STERLING",
+      "Your parents boarded the twilight line right here.",
+      "Whenever you return home, this hall will wait." }
+};
+
+const HearthCinemaBeat HEARTH_CG_GRAVEYARD_SCRIPT[HEARTH_CG_GRAVEYARD_COUNT] = {
+    { 1u, CG_ALDER_GRAVEYARD, BGM_CINEMA_LULLABY, CIN_CAM_PAN_RIGHT, CIN_FX_FOREST_POLLEN, SFX_TEXT_ELDER,
+      "ALDERBROOK MEMORIAL HILL", "",
+      "West of Pine Square, autumn maples shelter",
+      "terraced mossy stones overlooking the misty ridge." },
+    { 1u, CG_ALDER_GRAVEYARD, BGM_CINEMA_LULLABY, CIN_CAM_ZOOM_IN, CIN_FX_FOREST_POLLEN, SFX_TEXT_ELDER,
+      "ALDERBROOK MEMORIAL HILL", "",
+      "At the crest stands a flower-ringed cenotaph",
+      "where Grandma Mara leaves fresh asters each week." },
+    { 1u, CG_ALDER_GRAVEYARD, BGM_CINEMA_LULLABY, CIN_CAM_STILL_DAWN, CIN_FX_FOREST_POLLEN, SFX_TEXT_HERO,
+      "ALDERBROOK MEMORIAL HILL", "ROWAN",
+      "Hi Mom, hi Dad... Grandma says you loved watching",
+      "the mountain trains from up here at sunset." },
+    { 1u, CG_ALDER_GRAVEYARD, BGM_CINEMA_LULLABY, CIN_CAM_PAN_LEFT, CIN_FX_FOREST_POLLEN, SFX_TEXT_ELDER,
+      "ALDERBROOK MEMORIAL HILL", "",
+      "A warm gust swirled crimson leaves around Rowan,",
+      "as if the quiet hillside remembered his name." }
+};
+
+const HearthCinemaBeat HEARTH_CG_SILVERFALL_SCRIPT[HEARTH_CG_SILVERFALL_COUNT] = {
+    { 1u, CG_SILVERFALL_WOODS, BGM_CINEMA_WONDER, CIN_CAM_PAN_RIGHT, CIN_FX_FOREST_POLLEN, SFX_TEXT_ELDER,
+      "SILVERFALL DEEPWOOD", "",
+      "Beyond the east fork of Whispering Woods, twin",
+      "silver waterfalls thunder down moss-draped cliffs." },
+    { 1u, CG_SILVERFALL_WOODS, BGM_CINEMA_WONDER, CIN_CAM_ZOOM_IN, CIN_FX_FOREST_POLLEN, SFX_TEXT_HERO,
+      "SILVERFALL DEEPWOOD", "ROWAN",
+      "Look! A deer drinking right by the plunge pool!",
+      "And there are wooden bridges way up on the ridge!" },
+    { 1u, CG_SILVERFALL_WOODS, BGM_CINEMA_WONDER, CIN_CAM_PAN_LEFT, CIN_FX_FOREST_POLLEN, SFX_TEXT_ELDER,
+      "SILVERFALL DEEPWOOD", "",
+      "Three winding trails weave past trout riffles,",
+      "high overlooks, and wild sunlit fern hollows." },
+    { 1u, CG_SILVERFALL_WOODS, BGM_CINEMA_WONDER, CIN_CAM_STILL_DAWN, CIN_FX_FOREST_POLLEN, SFX_TEXT_ELDER,
+      "SILVERFALL DEEPWOOD", "",
+      "Far to the southeast, the clear brook darkens",
+      "where mist drifts up from Briarmire Swamp..." }
+};
+
+const HearthCinemaBeat HEARTH_CG_SWAMP_WITCH_SCRIPT[HEARTH_CG_SWAMP_WITCH_COUNT] = {
+    { 1u, CG_WITCH_SWAMP_HUT, BGM_SEWERS, CIN_CAM_PAN_RIGHT, CIN_FX_MOON_FIREFLIES, SFX_TEXT_ELDER,
+      "BRIARMIRE SWAMP", "",
+      "Tall cattails and tangled marsh reeds sway above",
+      "bubbling peat pools lit by drifting fireflies." },
+    { 1u, CG_WITCH_SWAMP_HUT, BGM_SEWERS, CIN_CAM_ZOOM_IN, CIN_FX_MOON_FIREFLIES, SFX_TEXT_HERO,
+      "BRIARMIRE SWAMP", "ROWAN",
+      "Whoa... listen to all those frogs croaking!",
+      "And look across the boardwalk - a crooked house!" },
+    { 1u, CG_WITCH_SWAMP_HUT, BGM_SEWERS, CIN_CAM_PAN_LEFT, CIN_FX_MOON_FIREFLIES, SFX_TEXT_ELDER,
+      "BRIARMIRE SWAMP", "",
+      "Balanced on mossy stilts above the bog, amber",
+      "candlelight flickers behind its sagging shutters." },
+    { 1u, CG_WITCH_SWAMP_HUT, BGM_SEWERS, CIN_CAM_STILL_DAWN, CIN_FX_MOON_FIREFLIES, SFX_TEXT_ELDER,
+      "BRIARMIRE SWAMP", "MORWEN",
+      "Heh-heh... another curious traveler on my planks?",
+      "Step inside if your boots aren't afraid of mud!" }
 };
 
 /* ============================================================================

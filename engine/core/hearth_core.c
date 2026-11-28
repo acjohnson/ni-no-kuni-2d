@@ -22,8 +22,12 @@ enum {
     ACT_START_FISHING = 8,
     ACT_OPEN_SHOP_2   = 9,
     ACT_REST_BED      = 10,
-    ACT_OPEN_SHOP_3   = 11,
-    ACT_OPEN_SHOP_4   = 12
+    ACT_OPEN_SHOP_3        = 11,
+    ACT_OPEN_SHOP_4        = 12,
+    ACT_REPLAY_CG_STATION  = 13,
+    ACT_REPLAY_CG_GRAVEYARD = 14,
+    ACT_REPLAY_CG_SILVERFALL = 15,
+    ACT_REPLAY_CG_SWAMP    = 16
 };
 
 /* Forward declarations */
@@ -548,18 +552,22 @@ bool hearth_tod_is_emissive_4pal(uint8_t pal_id, uint8_t sub_pal, uint8_t idx) {
         if (sub_pal == 0u && idx == 13u) return true;
         if (sub_pal == 3u && (idx == 4u || idx == 5u)) return true;
     }
+    /* Briarmire Swamp: keep lantern fireflies, cottage windows & moon-reed runes glowing at dusk/night */
+    if (pal_id == ZPAL_SWAMP) {
+        if (sub_pal == 3u && (idx >= 12u && idx <= 15u)) return true;
+    }
     return false;
 }
 
 bool hearth_tod_is_emissive_gen(uint8_t pal_id, uint8_t gen_pal_slot, uint8_t idx) {
     if (gen_pal_slot == 0u) {
         if (idx == 13u) return true; /* Lit windows, lanterns & tech glow */
-        if ((pal_id == ZPAL_VOLCANO || pal_id == ZPAL_TECH) && idx == 15u) return true;
+        if ((pal_id == ZPAL_VOLCANO || pal_id == ZPAL_TECH || pal_id == ZPAL_SWAMP) && idx == 15u) return true;
     } else {
         /* PAL3[1] & PAL3[15] double as HUD UI colors; PAL3[14] is warm lantern/emote gold */
         if (idx == 1u || idx == 14u || idx == 15u) return true;
         if (pal_id == ZPAL_VOLCANO && (idx >= 11u && idx <= 13u)) return true;
-        if (pal_id == ZPAL_TECH && idx == 13u) return true;
+        if ((pal_id == ZPAL_TECH || pal_id == ZPAL_SWAMP) && idx == 13u) return true;
     }
     return false;
 }
@@ -651,6 +659,8 @@ static void populate_zone_alderbrook(HearthState *st) {
     set_portal(&st->portals[1], 41,  9, ZONE_WHISPERING_WOODS,  3, 21, 0, "Whispering Woods");
     set_portal(&st->portals[2],  6,  9, ZONE_ALDER_DEPOT,      20, 19, 0, "Barnaby's Depot");
     set_portal(&st->portals[3], 24, 13, ZONE_ALDER_BAKERY,     20, 19, 0, "Maple's Bakery");
+    set_portal(&st->portals[4], 31,  7, ZONE_ALDER_STATION,    21, 22, 0, "Grand Terminal");
+    set_portal(&st->portals[5],  2, 14, ZONE_ALDER_GRAVEYARD,  40, 14, 0, "Memorial Hill");
 }
 
 static void populate_zone_whispering_woods(HearthState *st) {
@@ -686,6 +696,118 @@ static void populate_zone_whispering_woods(HearthState *st) {
 
     set_portal(&st->portals[0],  2, 21, ZONE_ALDERBROOK,   39,  9, 0, "To Alderbrook");
     set_portal(&st->portals[1], 37,  4, ZONE_HOLLOW_GLADE, 21, 23, 0, "Hollow Glade");
+    set_portal(&st->portals[2], 41, 15, ZONE_DEEP_WOODS,    3, 15, 0, "Silverfall Woods");
+}
+
+static void populate_zone_alder_station(HearthState *st) {
+    st->terrain_pal_id = ZPAL_COTTAGE_INTERIOR;
+    st->bgm_id = BGM_ALDERBROOK;
+    st->zone_is_dark = false;
+    st->has_locomotive = true;
+    st->loco_tx = 14;
+    st->loco_ty = 6;
+    st->pip_visible = (st->ch2_step >= 3u || st->flag_has_familiar);
+    st->has_sign = true;
+    st->sign_tx = 21;
+    st->sign_ty = 15;
+
+    set_npc(&st->npcs[0], 0, "Stationmaster Sterling", SPR_NPC_CORIN,     21, 12, DIR_DOWN,  AURA_NONE);
+    set_npc(&st->npcs[1], 1, "Clerk Clara",            SPR_NPC_CLARA,      7, 16, DIR_RIGHT, AURA_NONE);
+    set_npc(&st->npcs[2], 2, "Botanist Arthur",        SPR_NPC_TOWNSFOLK, 36, 16, DIR_LEFT,  AURA_NONE);
+    set_npc(&st->npcs[3], 3, "Porter Hugo",            SPR_NPC_BARNABY,   14,  8, DIR_DOWN,  AURA_NONE);
+
+    set_portal(&st->portals[0], 20, 24, ZONE_ALDERBROOK, 31, 8, 0, "To Alderbrook");
+    set_portal(&st->portals[1], 21, 24, ZONE_ALDERBROOK, 31, 8, 0, "To Alderbrook");
+    set_portal(&st->portals[2], 22, 24, ZONE_ALDERBROOK, 31, 8, 0, "To Alderbrook");
+}
+
+static void populate_zone_alder_graveyard(HearthState *st) {
+    st->terrain_pal_id = tod_to_mountain_pal(st->time_of_day);
+    st->bgm_id = BGM_CINEMA_LULLABY;
+    st->zone_is_dark = tod_phase_is_dark(st->tod_phase);
+    st->has_mountain_vista = true;
+    st->has_outdoor_tod = true;
+    st->pip_visible = (st->ch2_step >= 3u || st->flag_has_familiar);
+    st->has_sign = true;
+    st->sign_tx = 21;
+    st->sign_ty = 7;
+
+    set_npc(&st->npcs[0], 0, "Caretaker Oswin", SPR_NPC_ELDER, 24, 14, DIR_LEFT, AURA_NONE);
+
+    set_portal(&st->portals[0], 41, 14, ZONE_ALDERBROOK, 4, 14, 0, "To Alderbrook");
+}
+
+static void populate_zone_deep_woods(HearthState *st) {
+    st->terrain_pal_id = tod_to_mountain_pal(st->time_of_day);
+    st->bgm_id = (st->time_of_day == TOD_NIGHT) ? (uint8_t)BGM_CINEMA_LULLABY : (uint8_t)BGM_ALDERBROOK;
+    st->zone_is_dark = tod_phase_is_dark(st->tod_phase);
+    st->has_mountain_vista = true;
+    st->has_outdoor_tod = true;
+    st->pip_visible = (st->ch2_step >= 3u || st->flag_has_familiar);
+    st->has_sign = true;
+    st->sign_tx = 6;
+    st->sign_ty = 14;
+
+    st->fish_spot.active = true;
+    st->fish_spot.tx = 20;
+    st->fish_spot.ty = 17;
+    st->fish_spot.cast_dx = 2;
+    st->fish_spot.cast_dy = 0;
+
+    st->chest.active = true;
+    st->chest.tx = 22;
+    st->chest.ty = 6;
+    st->chest.chest_bit = 6;
+    st->chest.reward_kind = 2;
+
+    set_npc(&st->npcs[0], 0, "Ranger Fern",    SPR_NPC_JASPER, 10, 16, DIR_RIGHT, AURA_NONE);
+    set_npc(&st->npcs[1], 1, "Woodland Deer",  SPR_FAUNA_DEER, 13, 16, DIR_LEFT,  AURA_NONE);
+    set_npc(&st->npcs[2], 2, "Woodland Fawn",  SPR_FAUNA_DEER, 31, 15, DIR_LEFT,  AURA_NONE);
+    set_npc(&st->npcs[3], 3, "Waterfall Frog", SPR_FAUNA_FROG, 16, 16, DIR_RIGHT, AURA_NONE);
+
+    set_portal(&st->portals[0],  2, 15, ZONE_WHISPERING_WOODS, 39, 15, 0, "Whispering Woods");
+    set_portal(&st->portals[1], 41, 20, ZONE_MISTY_SWAMP,       3, 20, 0, "Briarmire Swamp");
+}
+
+static void populate_zone_misty_swamp(HearthState *st) {
+    st->terrain_pal_id = ZPAL_SWAMP;
+    st->bgm_id = BGM_SEWERS;
+    st->zone_is_dark = tod_phase_is_dark(st->tod_phase);
+    st->has_outdoor_tod = true;
+    st->pip_visible = (st->ch2_step >= 3u || st->flag_has_familiar);
+    st->has_sign = true;
+    st->sign_tx = 28;
+    st->sign_ty = 11;
+
+    st->fish_spot.active = true;
+    st->fish_spot.tx = 18;
+    st->fish_spot.ty = 17;
+    st->fish_spot.cast_dx = 0;
+    st->fish_spot.cast_dy = -2;
+
+    set_npc(&st->npcs[0], 0, "Swamp Frog",  SPR_FAUNA_FROG, 13,  6, DIR_LEFT,  AURA_NONE);
+    set_npc(&st->npcs[1], 1, "Mud Toad",    SPR_FAUNA_FROG, 16, 20, DIR_RIGHT, AURA_NONE);
+    set_npc(&st->npcs[2], 2, "Reed Hopper", SPR_FAUNA_FROG, 33, 21, DIR_RIGHT, AURA_NONE);
+    set_npc(&st->npcs[3], 3, "Bog Frog",    SPR_FAUNA_FROG, 30, 12, DIR_DOWN,  AURA_NONE);
+
+    set_portal(&st->portals[0],  2, 20, ZONE_DEEP_WOODS,  39, 20, 0, "Silverfall Woods");
+    set_portal(&st->portals[1], 32, 10, ZONE_WITCH_HOUSE, 20, 18, 0, "Morwen's Cottage");
+}
+
+static void populate_zone_witch_house(HearthState *st) {
+    st->terrain_pal_id = ZPAL_COTTAGE_INTERIOR;
+    st->bgm_id = BGM_SEWERS;
+    st->zone_is_dark = true;
+    st->pip_visible = false;
+    st->has_sign = true;
+    st->sign_tx = 26;
+    st->sign_ty = 12;
+
+    set_npc(&st->npcs[0], 0, "Witch Morwen", SPR_NPC_WITCH,  21, 13, DIR_DOWN,  AURA_NONE);
+    set_npc(&st->npcs[1], 1, "Puddle",       SPR_FAUNA_FROG, 18, 14, DIR_RIGHT, AURA_NONE);
+
+    set_portal(&st->portals[0], 20, 20, ZONE_MISTY_SWAMP, 32, 11, 0, "Step Outside");
+    set_portal(&st->portals[1], 21, 20, ZONE_MISTY_SWAMP, 32, 11, 0, "Step Outside");
 }
 
 static void populate_zone_hollow_glade(HearthState *st) {
@@ -1229,6 +1351,11 @@ void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t t
     else if (zone_id == ZONE_BOARHOLD)         populate_zone_boarhold(st);
     else if (zone_id >= ZONE_ALDER_DEPOT && zone_id <= ZONE_BABANA_TENT)
                                                populate_zone_town_interior(st, zone_id);
+    else if (zone_id == ZONE_ALDER_STATION)    populate_zone_alder_station(st);
+    else if (zone_id == ZONE_ALDER_GRAVEYARD)  populate_zone_alder_graveyard(st);
+    else if (zone_id == ZONE_DEEP_WOODS)       populate_zone_deep_woods(st);
+    else if (zone_id == ZONE_MISTY_SWAMP)      populate_zone_misty_swamp(st);
+    else if (zone_id == ZONE_WITCH_HOUSE)      populate_zone_witch_house(st);
     else                                       populate_zone_hamlet(st);
 
     reset_trail_to_hero(st);
@@ -1269,6 +1396,10 @@ static const HearthCinemaBeat *get_cinema_script(uint8_t script_id, uint8_t *out
     if (script_id == 2u) { *out_count = (uint8_t)HEARTH_CG_DREAM_COUNT;         return HEARTH_CG_DREAM_SCRIPT; }
     if (script_id == 3u) { *out_count = (uint8_t)HEARTH_CG_OAK_COUNT;           return HEARTH_CG_OAK_SCRIPT; }
     if (script_id == 4u) { *out_count = (uint8_t)HEARTH_CG_WORLD_ARRIVAL_CNT;   return HEARTH_CG_WORLD_ARRIVAL_SCRIPT; }
+    if (script_id == 5u) { *out_count = (uint8_t)HEARTH_CG_STATION_COUNT;       return HEARTH_CG_STATION_SCRIPT; }
+    if (script_id == 6u) { *out_count = (uint8_t)HEARTH_CG_GRAVEYARD_COUNT;     return HEARTH_CG_GRAVEYARD_SCRIPT; }
+    if (script_id == 7u) { *out_count = (uint8_t)HEARTH_CG_SILVERFALL_COUNT;    return HEARTH_CG_SILVERFALL_SCRIPT; }
+    if (script_id == 8u) { *out_count = (uint8_t)HEARTH_CG_SWAMP_WITCH_COUNT;   return HEARTH_CG_SWAMP_WITCH_SCRIPT; }
     *out_count = (uint8_t)HEARTH_CINEMA_BEAT_COUNT;
     return HEARTH_CINEMA_SCRIPT;
 }
@@ -1399,6 +1530,15 @@ static void finish_cinema_mode(HearthState *st, bool play_sfx) {
         build_ppu_packet(st);
         return;
     }
+    if (sid >= 5u && sid <= 8u) {
+        /* Alderbrook Expansion Painted Vista CG finished -> return smoothly to explore in current zone! */
+        st->alder_cg_seen_mask |= (uint8_t)(1u << (sid - 5u));
+        st->mode = MODE_EXPLORE;
+        st->warp_fade = 12;
+        if (play_sfx) push_sfx(st, SFX_CONFIRM);
+        build_ppu_packet(st);
+        return;
+    }
 
     if (st->intro.launch_story) {
         /* Opening Cinema -> Chapter 1 Dawn inside Rowan & Grandma Mara's Cottage! */
@@ -1410,6 +1550,8 @@ static void finish_cinema_mode(HearthState *st, bool play_sfx) {
         st->ch1_errands_mask = 0u;
         st->woods_shrines_mask = 0u;
         st->planks_found_mask = 0u;
+        st->alder_cg_seen_mask = 0u;
+        st->swamp_herbs_mask = 0u;
         st->active_vehicle = VEH_FOOT;
         st->vehicle_unlocked_mask = 0u;
         st->atlas_open = false;
@@ -2271,6 +2413,7 @@ uint8_t hearth_resolve_battle_biome(const HearthState *st) {
         return (uint8_t)BIOME_MEADOW;
     }
     if (z == ZONE_ROWAN_HOME || z == ZONE_ROWAN_UPSTAIRS ||
+        z == ZONE_ALDER_STATION || z == ZONE_WITCH_HOUSE ||
         (z >= ZONE_ALDER_DEPOT && z <= ZONE_BABANA_TENT)) {
         return (uint8_t)BIOME_INTERIOR;
     }
@@ -2278,11 +2421,11 @@ uint8_t hearth_resolve_battle_biome(const HearthState *st) {
         z == ZONE_WHISKERBURGH || z == ZONE_CASTLE_GATE) {
         return (uint8_t)BIOME_TOWN;
     }
-    if (z == ZONE_WHISPERING_WOODS || z == ZONE_BRAMBLE_EDGE) {
+    if (z == ZONE_WHISPERING_WOODS || z == ZONE_BRAMBLE_EDGE || z == ZONE_DEEP_WOODS) {
         return (uint8_t)BIOME_FOREST;
     }
-    if (z == ZONE_HOLLOW_GLADE) return (uint8_t)BIOME_SHRINE;
-    if (z == ZONE_SEWERS)       return (uint8_t)BIOME_SEWER;
+    if (z == ZONE_HOLLOW_GLADE || z == ZONE_ALDER_GRAVEYARD) return (uint8_t)BIOME_SHRINE;
+    if (z == ZONE_SEWERS || z == ZONE_MISTY_SWAMP)           return (uint8_t)BIOME_SEWER;
     if (z == ZONE_BOARHOLD)     return (uint8_t)BIOME_BOARHOLD;
     if (z == ZONE_BABANA_OASIS) return (uint8_t)BIOME_DESERT;
     if (z == ZONE_CORAL_COVE || z == ZONE_TIMBER_PIER) return (uint8_t)BIOME_PARADISE;
@@ -3436,12 +3579,26 @@ static uint8_t infer_portrait_id(const HearthState *st, const char *speaker) {
         return (uint8_t)PORTRAIT_SENTINEL;
     }
     if ((speaker[0] == 'E' && speaker[1] == 'l' && speaker[2] == 'd') ||
-        (speaker[0] == 'W' && speaker[1] == 'r' && speaker[2] == 'e')) {
+        (speaker[0] == 'W' && speaker[1] == 'r' && speaker[2] == 'e') ||
+        (speaker[0] == 'C' && speaker[1] == 'a' && speaker[2] == 'r')) {
         return (uint8_t)PORTRAIT_ELDER;
+    }
+    if ((speaker[0] == 'W' && speaker[1] == 'i' && speaker[2] == 't') ||
+        (speaker[0] == 'M' && speaker[1] == 'o' && speaker[2] == 'r')) {
+        return (uint8_t)PORTRAIT_MORWEN;
+    }
+    if (speaker[0] == 'S' && speaker[1] == 't' && speaker[2] == 'a') {
+        return (uint8_t)PORTRAIT_STERLING;
+    }
+    if (speaker[0] == 'R' && speaker[1] == 'a' && speaker[2] == 'n') {
+        return (uint8_t)PORTRAIT_JASPER;
+    }
+    if (speaker[0] == 'P' && speaker[1] == 'o' && speaker[2] == 'r') {
+        return (uint8_t)PORTRAIT_BARNABY;
     }
     if (speaker[0] == 'B' && speaker[1] == 'a' && speaker[2] == 'r' &&
         (st->zone_id == ZONE_ALDERBROOK || st->zone_id == ZONE_ROWAN_HOME ||
-         st->zone_id == ZONE_ROWAN_UPSTAIRS ||
+         st->zone_id == ZONE_ROWAN_UPSTAIRS || st->zone_id == ZONE_ALDER_STATION ||
          st->zone_id == ZONE_WHISPERING_WOODS || st->zone_id == ZONE_HOLLOW_GLADE)) {
         return (uint8_t)PORTRAIT_BARNABY;
     }
@@ -3551,6 +3708,10 @@ static void confirm_dialogue_choice(HearthState *st) {
             hearth_heal_party(st);
         }
     }
+    else if (act == ACT_REPLAY_CG_STATION)    hearth_start_story_cg(st, 5u);
+    else if (act == ACT_REPLAY_CG_GRAVEYARD)  hearth_start_story_cg(st, 6u);
+    else if (act == ACT_REPLAY_CG_SILVERFALL) hearth_start_story_cg(st, 7u);
+    else if (act == ACT_REPLAY_CG_SWAMP)      hearth_start_story_cg(st, 8u);
 }
 
 static void step_dialogue(HearthState *st, uint16_t just_pressed) {
@@ -4082,6 +4243,18 @@ static int find_ch1_prop_interactable(const HearthState *st, int16_t hx, int16_t
             *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Golden Babana";
             return 35;
         }
+    } else if (HS.zone_id == ZONE_MISTY_SWAMP && HS.side_quests[5] == 1u) {
+        static const uint8_t r_tx[3] = { 9u, 19u, 36u };
+        static const uint8_t r_ty[3] = { 8u, 22u, 21u };
+        for (i = 0; i < 3; i++) {
+            if ((HS.swamp_herbs_mask & (uint8_t)(1u << i)) != 0u) continue;
+            nx = (int16_t)((int16_t)r_tx[i] * 16 + 8);
+            ny = (int16_t)((int16_t)r_ty[i] * 16 + 8);
+            if (near_point_px(hx, hy, nx, ny, 24)) {
+                *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Moon-Reed";
+                return 37 + (int)i;
+            }
+        }
     }
     return -1;
 }
@@ -4208,10 +4381,30 @@ static void interact_signpost(HearthState *st) {
     push_sfx(st, SFX_CONFIRM);
     if (st->zone_id == ZONE_ALDERBROOK) {
         open_dialogue(st, "Alderbrook Sign", SFX_TEXT_ELDER,
-            "NORTH: Steam Rail Station | WEST: Rowan's Cottage | EAST: Maple's Bakery & Whispering Woods | SOUTH: Mountain Brook Pier.", 0, NULL);
+            "NORTH: Grand Terminal & Rail | WEST: Rowan's Cottage & Memorial Hill | EAST: Maple's Bakery & Whispering Woods | SOUTH: Mountain Brook Pier.", 0, NULL);
     } else if (st->zone_id == ZONE_WHISPERING_WOODS) {
         open_dialogue(st, "Trail Marker", SFX_TEXT_ELDER,
-            "WHISPERING WOODS | Follow the 3 ancient stone lanterns across the rapids bridge to reach Hollow Glade atop the ridge.", 0, NULL);
+            "WHISPERING WOODS | NORTH: 3 Stone Lanterns & Hollow Glade | EAST FORK: Silverfall Deepwood & Briarmire Swamp.", 0, NULL);
+    } else if (st->zone_id == ZONE_ALDER_STATION) {
+        open_dialogue(st, "Departure Board", SFX_TEXT_ELDER,
+            "ALDERBROOK GRAND TERMINAL | TRACK 1: Alpine Summit Express (No. 7) | TRACK 2: Timberline Mail | WEST: Ticket Counter | EAST: Alpine Lounge.", 0, NULL);
+    } else if (st->zone_id == ZONE_ALDER_GRAVEYARD) {
+        static const HearthChoice ceno_opts[2] = {
+            { "Pause in Memory", ACT_REPLAY_CG_GRAVEYARD },
+            { "Step Softly",     ACT_CLOSE }
+        };
+        open_dialogue(st, "Parents' Cenotaph", SFX_TEXT_ELDER,
+            "IN LOVING MEMORY OF ELENA & THOMAS - Two bright hearts who crossed the ridge mist and never stopped guiding their son home.",
+            2, ceno_opts);
+    } else if (st->zone_id == ZONE_DEEP_WOODS) {
+        open_dialogue(st, "Silverfall Marker", SFX_TEXT_ELDER,
+            "SILVERFALL DEEPWOOD | NORTH STEPS: High Ridge Overlook & Twin Waterfall Bridges | CENTER: Trout Plunge Pool | EAST HOLLOW: Briarmire Swamp.", 0, NULL);
+    } else if (st->zone_id == ZONE_MISTY_SWAMP) {
+        open_dialogue(st, "Crooked Sign", SFX_TEXT_ELDER,
+            "BRIARMIRE BOG | MIND THE BUBBLING MUD & BOARDWALKS! Trespassers will be turned into slightly damp frogs. - M. of the Stilt-House", 0, NULL);
+    } else if (st->zone_id == ZONE_WITCH_HOUSE) {
+        open_dialogue(st, "Morwen's Grimoire", SFX_TEXT_ELDER,
+            "RECIPES OF THE BOG: 3 Moon-Reeds + 1 pinch silverfall dew + 1 croak from Puddle = Hearth-Warming Remedy against ridge chills and dark mist.", 0, NULL);
     } else if (st->zone_id == ZONE_SUNHILL_MARKET) {
         open_dialogue(st, "Sunhill Sign", SFX_TEXT_ELDER,
             "SUNHILL MARKET | WEST: Tessa's Bakery | UP STAIRS: Sunlit Fountain & Archivist Corin | NORTH RIDGE: Castle Aurelia.", 0, NULL);
@@ -4356,6 +4549,12 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
             } else if (st->ch1_step == 5u) {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
                     "Go crawl under your patchwork quilt, Rowan. A good night's sleep will settle your heart.", 0, NULL);
+            } else if (st->flag_ironfang_defeated) {
+                open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
+                    "Home again, my brave boy! The whole valley from Grand Terminal to Silverfall Woods is ringing with tales of your kindness. Sit by the fire whenever you need rest!", 0, NULL);
+            } else if (st->story_stage >= STORY_EVERTALE_AWAKENED) {
+                open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
+                    "Welcome back to Alderbrook, Rowan! You look taller already! Have you visited your parents' stone on Memorial Hill or checked on the Grand Terminal lately?", 0, NULL);
             } else {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
                     "Grandma is fast asleep by the embers... Rowan gently pulls on his autumn scarf and slips quietly toward the door.", 0, NULL);
@@ -4374,9 +4573,15 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
         } else if (hit == 0) {
             if (st->ch1_step == 1u && (st->ch1_errands_mask & 2u) == 0u) {
                 hearth_start_cutscene(st, CUTSCENE_CH1_BARNABY_THERMOS);
+            } else if (st->flag_ironfang_defeated) {
+                open_dialogue(st, "Barnaby", SFX_TEXT_ELDER,
+                    "Look who's back in Alderbrook! Stationmaster Sterling inside Grand Terminal just polished the brass bell in your honor, Rowan!", 0, NULL);
+            } else if (st->story_stage >= STORY_EVERTALE_AWAKENED) {
+                open_dialogue(st, "Barnaby", SFX_TEXT_ELDER,
+                    "Back from beyond the mist, lad? Step through the arched portico east of the tracks to see Stationmaster Sterling in Grand Terminal!", 0, NULL);
             } else {
                 open_dialogue(st, "Barnaby", SFX_TEXT_ELDER,
-                    "Old No. 7's brass boiler is purring sweet today! Nothing beats watching the autumn fog drift past those snow peaks.", 0, NULL);
+                    "Old No. 7's brass boiler is purring sweet today! Step inside the arched Grand Terminal east of my platform if you want to see the great brass clock!", 0, NULL);
             }
         } else if (hit == 1) {
             if (st->ch1_step == 1u && (st->ch1_errands_mask & 1u) == 0u) {
@@ -4387,13 +4592,17 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
                     { "Just Visiting",       ACT_CLOSE }
                 };
                 open_dialogue(st, "Baker Maple", SFX_TEXT_PIP,
-                    "Fresh ginger loaves, fishing lures, and top Guilders for mountain brook trout! Want to browse my counter, Rowan?",
+                    (st->story_stage >= STORY_EVERTALE_AWAKENED)
+                        ? "Rowan, you're home! I'm baking extra cinnamon rolls for the Grand Terminal travelers - care to stock up on tonics or trade fresh trout?"
+                        : "Fresh ginger loaves, fishing lures, and top Guilders for mountain brook trout! Want to browse my counter, Rowan?",
                     2, shop2_opts);
             }
         } else if (hit == 2) {
             st->ch1_errands_mask |= 4u;
             open_dialogue(st, "Jasper", SFX_TEXT_ELDER,
-                "Hear that whitewater rushing over the granite, boy? Follow the northeast steps into Whispering Woods sometime - the old Hollow Oak still hums when the wind turns silver.", 0, NULL);
+                (st->story_stage >= STORY_EVERTALE_AWAKENED)
+                    ? "The river sings louder since you returned, lad! Ranger Fern over in Silverfall Deepwood says the swamp reeds beyond the falls are glowing again."
+                    : "Hear that whitewater rushing over the granite, boy? West lies quiet Memorial Hill, and east past Whispering Woods sit the twin falls of Silverfall Deepwood.", 0, NULL);
         } else {
             open_dialogue(st, "Mido", SFX_TEXT_PIP,
                 "Yip! Mido pounces on a falling crimson maple leaf and glances eagerly toward the mountain brook.", 0, NULL);
@@ -4403,7 +4612,7 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
             open_dialogue(st, "Jasper", SFX_TEXT_ELDER,
                 (st->time_of_day == TOD_NIGHT)
                     ? "Out under the harvest moon, Rowan? Light all three ancient stone lanterns along this trail and the mist over Hollow Glade will part for you."
-                    : "Careful on the wet granite by the rapids, lad. Three stone lanterns mark the old lumber trail up to Hollow Glade.", 0, NULL);
+                    : "North leads up the three lanterns to Hollow Glade, while the eastern trail fork drops into Silverfall Deepwood - watch for deer by the twin falls!", 0, NULL);
         } else {
             open_dialogue(st, "Mido", SFX_TEXT_PIP,
                 "Yip! Mido bounds across the timber bridge, glancing back to make sure Rowan is following!", 0, NULL);
@@ -4411,6 +4620,104 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
     } else if (st->zone_id == ZONE_HOLLOW_GLADE) {
         open_dialogue(st, "Mido", SFX_TEXT_PIP,
             "Mido sits beneath the monumental roots of the Hollow Oak, his brass bell chiming softly toward the glowing archway!", 0, NULL);
+    } else if (st->zone_id == ZONE_ALDER_STATION) {
+        if (hit == 0) {
+            static const HearthChoice sterling_opts[2] = {
+                { "Admire the Grand Hall", ACT_REPLAY_CG_STATION },
+                { "Keep Exploring",        ACT_CLOSE }
+            };
+            open_dialogue(st, "Stationmaster Sterling", SFX_TEXT_ELDER,
+                (st->flag_ironfang_defeated)
+                    ? "Ah, Rowan! Word of your courage reached even the trans-alpine railmen! When the mountain pass clears, a sleeper car will be yours anytime. Care to admire the vaulted hall?"
+                    : (st->story_stage >= STORY_EVERTALE_AWAKENED)
+                        ? "Welcome home, young traveler! Folks ask why we carved a grand vaulted terminal right into the timberline cliffs - because every great journey needs a warm lantern to return to."
+                        : "Welcome to Alderbrook Grand Terminal, Rowan! They called my grandfather mad for carving a Grand Central hall into these peaks, yet every mountain mail train meets beneath our brass clock!",
+                2, sterling_opts);
+        } else if (hit == 1) {
+            open_dialogue(st, "Clerk Clara", SFX_TEXT_PIP,
+                (st->story_stage >= STORY_EVERTALE_AWAKENED)
+                    ? "Tickets to Highridge, Cedar Pass, and the Cloudline Loop! Your parents used to buy two window seats on the autumn express every October, Rowan."
+                    : "Next departure on Track 1 is the Alpine Summit Express! Stamp your stub at the brass clock kiosk and stay clear of the steam pistons!", 0, NULL);
+        } else if (hit == 2) {
+            open_dialogue(st, "Botanist Arthur", SFX_TEXT_ELDER,
+                "I rode the mountain rail all the way up here chasing rumors of a bioluminescent bog beyond Silverfall Deepwood! Locals whisper a sharp-tongued witch brews remedies in a stilt-house there.", 0, NULL);
+        } else {
+            open_dialogue(st, "Porter Hugo", SFX_TEXT_ELDER,
+                "Heave-ho! Loading cedar crates, maple cider, and brass lanterns aboard Old No. 7! Barnaby keeps her boiler shining like a crown!", 0, NULL);
+        }
+    } else if (st->zone_id == ZONE_ALDER_GRAVEYARD) {
+        static const HearthChoice oswin_opts[2] = {
+            { "Look Out Over the Ridge", ACT_REPLAY_CG_GRAVEYARD },
+            { "Thank You, Oswin",        ACT_CLOSE }
+        };
+        open_dialogue(st, "Caretaker Oswin", SFX_TEXT_ELDER,
+            (st->flag_ironfang_defeated)
+                ? "I swept the maple leaves off Elena and Thomas's stone this morning, Rowan. Somehow the ridge breeze felt lighter - as if they're proud of the light you carried home."
+                : (st->story_stage >= STORY_EVERTALE_AWAKENED)
+                    ? "You've walked far since I last saw you, boy. Your parents' cenotaph up on the upper terrace still has fresh bluebells - Grandma Mara climbs up every dawn."
+                    : "Peace to you, Rowan. Climb the stone steps to the upper ridge whenever you wish to visit your parents' cenotaph. I keep their vigil lanterns trimmed through every season.",
+            2, oswin_opts);
+    } else if (st->zone_id == ZONE_DEEP_WOODS) {
+        if (hit == 0) {
+            static const HearthChoice fern_opts[2] = {
+                { "Gaze at Twin Falls", ACT_REPLAY_CG_SILVERFALL },
+                { "Explore the Trails", ACT_CLOSE }
+            };
+            open_dialogue(st, "Ranger Fern", SFX_TEXT_ELDER,
+                (st->story_stage >= STORY_EVERTALE_AWAKENED)
+                    ? "Back in Silverfall Deepwood, Rowan? Take the high stairs for the twin waterfall bridges, cast a line off the trout deck, or head east into Briarmire Swamp if you dare visit Witch Morwen!"
+                    : "Careful on the moss, youngster! Three trails weave through Silverfall Deepwood: the High Ridge Overlook above the twin falls, the Cascade Riverbend, and the Sunken Hollow east toward Briarmire Swamp.",
+                2, fern_opts);
+        } else if (hit == 1 || hit == 2) {
+            open_dialogue(st, (hit == 1) ? "Woodland Deer" : "Woodland Fawn", SFX_TEXT_PIP,
+                "The gentle woodland deer flicks its ears toward the silver waterfall mist, bows its antlered head peacefully, and nibbles a patch of autumn clover.", 0, NULL);
+        } else {
+            open_dialogue(st, "Waterfall Frog", SFX_TEXT_PIP,
+                "Ribbit! The bright emerald frog puffs its throat beside the cool plunge pool, sending ripples dancing across the mountain stream.", 0, NULL);
+        }
+    } else if (st->zone_id == ZONE_MISTY_SWAMP) {
+        if (hit == 0 || hit == 1) {
+            open_dialogue(st, (hit == 0) ? "Swamp Frog" : "Mud Toad", SFX_TEXT_PIP,
+                "Croak-blub! A plump bog frog hops onto a mossy root beside the bubbling mud pit, blinking golden eyes at the drifting swamp fireflies.", 0, NULL);
+        } else {
+            open_dialogue(st, (hit == 2) ? "Reed Hopper" : "Bog Frog", SFX_TEXT_PIP,
+                "Rrr-ibbit! The cheeky swamp frog croaks loudly toward the creaky stilt-house on the northeast island, as if announcing a visitor to Witch Morwen!", 0, NULL);
+        }
+    } else if (st->zone_id == ZONE_WITCH_HOUSE) {
+        if (hit == 0) {
+            if (st->side_quests[5] == 0u) {
+                st->side_quests[5] = 1u;
+                push_sfx(st, SFX_CONFIRM);
+                open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
+                    "Heh-heh! A real Alderbrook sprout braved my creaky floorboards! My cauldron's short 3 Glowing Moon-Reeds from the briarmire islands outside - fetch 'em and I'll brew you something worthy of a hero!", 0, NULL);
+            } else if (st->side_quests[5] == 1u) {
+                open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
+                    "Keep your boots on the mossy boardwalks, sprout! Search the northwest cattail shoal, the south mud clearing, and the southeast fen for all 3 Glowing Moon-Reeds!", 0, NULL);
+            } else if (st->side_quests[5] == 2u) {
+                st->side_quests[5] = 3u;
+                st->guilders = (uint16_t)(st->guilders + 120u);
+                if (st->star_drops < 98u) st->star_drops = (uint8_t)(st->star_drops + 2u);
+                if (st->potions < 98u) st->potions = (uint8_t)(st->potions + 2u);
+                push_sfx(st, SFX_VICTORY_FANFARE);
+                spawn_burst(st, 3, FP_PX(st->hero_fx), FP_PX(st->hero_fy), 14, 3, 15, false);
+                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+120G +2 STARS!", 3, 15, true);
+                open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
+                    "Splendid! Fresh Moon-Reeds still shimmering with bog-dew! Toss 'em in - FZZZT! Take 120 Guilders, 2 Star Drops, and 2 Sun Tonics! Come visit old Morwen whenever Alderbrook calls you home!", 0, NULL);
+            } else {
+                static const HearthChoice morwen_opts[2] = {
+                    { "Peer Into Swamp Mist", ACT_REPLAY_CG_SWAMP },
+                    { "Mind the Cauldron",    ACT_CLOSE }
+                };
+                open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
+                    (st->flag_ironfang_defeated)
+                        ? "Even my bog-toads heard you humbled Ironfang, sprout! Mara raised a true heart-mender. Care to peer through my swamp scrying mist?"
+                        : "The Moon-Reed brew is simmering sweet as starlight! Keep your lantern bright out in the wider world, Alderbrook sprout.",
+                    2, morwen_opts);
+            }
+        } else {
+            open_dialogue(st, "Puddle", SFX_TEXT_PIP,
+                "BRRR-OAK! Morwen's oversized emerald toad familiar wears a tiny purple ribbon and watches the bubbling cauldron with solemn pride.", 0, NULL);
+        }
     }
 }
 
@@ -4722,7 +5029,10 @@ static void interact_npc_other_zones(HearthState *st, int hit) {
         interact_npc_town_interior(st, hit);
     } else if (st->zone_id == ZONE_ROWAN_HOME || st->zone_id == ZONE_ROWAN_UPSTAIRS ||
         st->zone_id == ZONE_ALDERBROOK ||
-        st->zone_id == ZONE_WHISPERING_WOODS || st->zone_id == ZONE_HOLLOW_GLADE) {
+        st->zone_id == ZONE_WHISPERING_WOODS || st->zone_id == ZONE_HOLLOW_GLADE ||
+        st->zone_id == ZONE_ALDER_STATION || st->zone_id == ZONE_ALDER_GRAVEYARD ||
+        st->zone_id == ZONE_DEEP_WOODS || st->zone_id == ZONE_MISTY_SWAMP ||
+        st->zone_id == ZONE_WITCH_HOUSE) {
         interact_npc_chapter1(st, hit);
     } else if (st->zone_id == ZONE_SUNHILL_MARKET || st->zone_id == ZONE_CASTLE_GATE ||
                st->zone_id == ZONE_BRAMBLE_EDGE || st->zone_id == ZONE_SUNKEN_RUINS ||
@@ -4909,6 +5219,29 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
         spawn_ftext(st, ox, oy, "OASIS BABANA!", 3, 11, true);
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
             "Plucked a sweet Sun-Ripened Oasis Babana! Master Tariq inside the Golden Babana Caravanserai will be thrilled!", 0, NULL);
+    } else if (hit >= 37 && hit <= 39) {
+        uint8_t bit = (uint8_t)(1u << (hit - 37));
+        uint8_t cnt = 0u;
+        st->swamp_herbs_mask |= bit;
+        if (st->swamp_herbs_mask & 1u) cnt++;
+        if (st->swamp_herbs_mask & 2u) cnt++;
+        if (st->swamp_herbs_mask & 4u) cnt++;
+        push_sfx(st, SFX_HEART_GIVE);
+        spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 15, false);
+        if (cnt == 3u) {
+            st->side_quests[5] = 2u;
+            spawn_ftext(st, ox, oy, "3/3 MOON-REEDS!", 3, 15, true);
+            open_dialogue(st, "Rowan", SFX_TEXT_HERO,
+                "That's all 3 Glowing Moon-Reeds! They hum with cool emerald light - let's bring them back to Witch Morwen inside her stilt-house!", 0, NULL);
+        } else if (cnt == 2u) {
+            spawn_ftext(st, ox, oy, "2/3 MOON-REEDS", 3, 15, true);
+            open_dialogue(st, "Rowan", SFX_TEXT_HERO,
+                "Gathered a luminous Moon-Reed from the cattails! Just one more glowing reed left in Briarmire Swamp.", 0, NULL);
+        } else {
+            spawn_ftext(st, ox, oy, "1/3 MOON-REEDS", 3, 15, true);
+            open_dialogue(st, "Rowan", SFX_TEXT_HERO,
+                "Plucked a shimmering Moon-Reed beside the bubbling bog! Two more islands left to check for Witch Morwen.", 0, NULL);
+        }
     }
 }
 
@@ -4958,7 +5291,7 @@ static void try_interact(HearthState *st) {
         open_dialogue(st, "Fishing Pier", SFX_TEXT_PIP,
             "Ripples dance on the water! Cast your line and keep the fish inside the reel bar?",
             2, fish_opts);
-    } else if ((hit >= 14 && hit <= 19) || (hit >= 30 && hit <= 35)) {
+    } else if ((hit >= 14 && hit <= 19) || (hit >= 30 && hit <= 39)) {
         interact_ch1_prop(st, hit, ox, oy);
     } else if (hit >= 20 && hit < 20 + HEARTH_MAX_PORTALS) {
         interact_portal(st, hit - 20);
@@ -5052,6 +5385,31 @@ static bool step_zone_warp(HearthState *st) {
             st->warp_pending = false;
             st->warp_fade = 0;
             hearth_start_cutscene(st, CUTSCENE_PIP_REUNION);
+            return true;
+        }
+        /* First-visit full-screen painted CG vistas for expanded Alderbrook landmarks! */
+        if (st->zone_id == ZONE_ALDER_STATION && (st->alder_cg_seen_mask & 1u) == 0u) {
+            st->warp_pending = false;
+            st->warp_fade = 0;
+            hearth_start_story_cg(st, 5u);
+            return true;
+        }
+        if (st->zone_id == ZONE_ALDER_GRAVEYARD && (st->alder_cg_seen_mask & 2u) == 0u) {
+            st->warp_pending = false;
+            st->warp_fade = 0;
+            hearth_start_story_cg(st, 6u);
+            return true;
+        }
+        if (st->zone_id == ZONE_DEEP_WOODS && (st->alder_cg_seen_mask & 4u) == 0u) {
+            st->warp_pending = false;
+            st->warp_fade = 0;
+            hearth_start_story_cg(st, 7u);
+            return true;
+        }
+        if (st->zone_id == ZONE_MISTY_SWAMP && (st->alder_cg_seen_mask & 8u) == 0u) {
+            st->warp_pending = false;
+            st->warp_fade = 0;
+            hearth_start_story_cg(st, 8u);
             return true;
         }
         st->warp_pending = false;
@@ -5914,7 +6272,9 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                             HS.time_of_day = (uint8_t)(HS.tod_phase >> 8);
                             if (HS.zone_id == ZONE_ALDERBROOK ||
                                 HS.zone_id == ZONE_WHISPERING_WOODS ||
-                                HS.zone_id == ZONE_HOLLOW_GLADE) {
+                                HS.zone_id == ZONE_HOLLOW_GLADE ||
+                                HS.zone_id == ZONE_ALDER_GRAVEYARD ||
+                                HS.zone_id == ZONE_DEEP_WOODS) {
                                 HS.terrain_pal_id = tod_to_mountain_pal(HS.time_of_day);
                             }
                             HS.zone_is_dark = tod_phase_is_dark(HS.tod_phase);
@@ -5923,7 +6283,32 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                 }
             }
 #if !defined(HEARTH_TARGET_SNES)
-            if (HS.has_mountain_vista && ((HS.frame_count & 31u) == 0u)) {
+            if (HS.zone_id == ZONE_MISTY_SWAMP && ((HS.frame_count & 15u) == 0u)) {
+                /* Swamp fireflies & rising bubbling-mud ripples */
+                int16_t px = (int16_t)(FP_PX(HS.cam_fx) + hearth_prng_range(&HS.prng, 16, 304));
+                int16_t py = (int16_t)(FP_PX(HS.cam_fy) + hearth_prng_range(&HS.prng, 28, 200));
+                if ((HS.frame_count & 16u) == 0u) {
+                    spawn_particle(st, 3, px, py, hearth_prng_range(&HS.prng, -18, 18),
+                        hearth_prng_range(&HS.prng, -26, -8), 52, 2, 3, 15, false);
+                } else {
+                    spawn_particle(st, 0, px, py, hearth_prng_range(&HS.prng, -6, 6),
+                        hearth_prng_range(&HS.prng, -20, -10), 26, 2, 0, 12, false);
+                }
+            } else if (HS.zone_id == ZONE_DEEP_WOODS && ((HS.frame_count & 15u) == 0u)) {
+                /* Twin Silverfall waterfall mist sparkles + autumn leaves */
+                if ((HS.frame_count & 16u) == 0u) {
+                    int16_t wx = ((HS.frame_count & 32u) == 0u) ? 280 : 440;
+                    int16_t wy = (int16_t)(13 * 16 + hearth_prng_range(&HS.prng, -12, 16));
+                    spawn_particle(st, 3, (int16_t)(wx + hearth_prng_range(&HS.prng, -20, 20)), wy,
+                        hearth_prng_range(&HS.prng, -18, 18), hearth_prng_range(&HS.prng, -34, -14),
+                        34, 2, 3, 12, false);
+                } else {
+                    int16_t px = (int16_t)(FP_PX(HS.cam_fx) + hearth_prng_range(&HS.prng, 16, 304));
+                    int16_t py = (int16_t)(FP_PX(HS.cam_fy) + hearth_prng_range(&HS.prng, 40, 200));
+                    spawn_particle(st, 0, px, py, hearth_prng_range(&HS.prng, -40, -14),
+                        hearth_prng_range(&HS.prng, 28, 60), 58, 2, 0, 5, false);
+                }
+            } else if (HS.has_mountain_vista && ((HS.frame_count & 31u) == 0u)) {
                 int16_t px = (int16_t)(FP_PX(HS.cam_fx) + hearth_prng_range(&HS.prng, 16, 304));
                 int16_t py = (int16_t)(FP_PX(HS.cam_fy) + hearth_prng_range(&HS.prng, 40, 200));
                 if (HS.time_of_day == TOD_NIGHT) {

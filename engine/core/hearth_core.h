@@ -55,6 +55,8 @@ typedef struct {
     uint8_t      ch2_step;        /* 0..7 Chapter 2 Evertale Globe, Sunhill & Raft Expedition */
     uint8_t      ch1_errands_mask;/* bit0=Maple Loaf, bit1=Barnaby Thermos, bit2=Jasper Met */
     uint8_t      woods_shrines_mask; /* bits 0..2: 3 lantern markers in Whispering Woods */
+    uint8_t      alder_cg_seen_mask; /* bits 0..3: Station, Graveyard, Silverfall, Briarmire CGs */
+    uint8_t      swamp_herbs_mask;   /* bits 0..2: 3 Glowing Moon-Reeds in Briarmire Swamp */
     bool         has_milo_bell;   /* Mido's heirloom brass bell & pressed oak leaf */
     uint8_t      map_revision;
     uint8_t      dirty_tx;        /* In-place single-tile edit X (e.g. shrine lantern lit) */
@@ -138,8 +140,8 @@ typedef struct {
     bool     flag_captain_mended;
     bool     flag_muckmaw_defeated;
     bool     flag_ironfang_defeated;
-    /* Milestone 5: 5 Side Quests (0=Unstarted, 1=Active, 2=Item Ready, 3=Complete) */
-    uint8_t  side_quests[5];     /* 0=Whistle, 1=Flour, 2=Tart, 3=MoonBrie, 4=Babanas */
+    /* Milestone 5 + Alderbrook Expansion: 6 Side Quests (0=Unstarted, 1=Active, 2=Item Ready, 3=Complete) */
+    uint8_t  side_quests[6];     /* 0=Whistle, 1=Flour, 2=Tart, 3=MoonBrie, 4=Babanas, 5=MoonReeds */
     bool     has_master_lure;    /* Awarded by Whiskerburgh Moon-Brie quest (+7 fishing bar width!) */
 
     /* World Actors */

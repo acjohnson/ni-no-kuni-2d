@@ -2009,6 +2009,63 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
             spr_box(ox, oy,  -3, -11,  6,  2, 0xFFFFF07Cu, flip, flash, sx, sy);
             break;
         }
+        case SPR_NPC_WITCH: {
+            /* Witch Morwen: Tall Pointed Bog-Hat, Violet Mantle, Silver Hair & Lantern Charm */
+            int bob = ((frame >> 4) & 1u) ? -1 : 0;
+            /* Wide-brimmed pointed witch hat */
+            spr_box(ox, oy, -3, -24 + bob,  6, 4, 0xFF281C3Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -20 + bob, 10, 3, 0xFF3E295Eu, flip, flash, sx, sy);
+            spr_box(ox, oy, -8, -17 + bob, 16, 2, 0xFF281C3Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -18 + bob,  8, 1, 0xFFDCA638u, flip, flash, sx, sy);
+            /* Face & silver hair wisps */
+            spr_box(ox, oy, -5, -15 + bob, 10, 4, 0xFFD8DAE6u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3, -15 + bob,  6, 4, 0xFFF2D2B4u, flip, flash, sx, sy);
+            spr_box(ox, oy, -2, -14 + bob,  1, 1, 0xFF2A1838u, flip, flash, sx, sy);
+            spr_box(ox, oy,  1, -14 + bob,  1, 1, 0xFF2A1838u, flip, flash, sx, sy);
+            /* Flowing dark-plum bog cloak & gold clasp */
+            spr_box(ox, oy, -6, -11 + bob, 12, 9, 0xFF422866u, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -10 + bob,  8, 7, 0xFF5D3A8Au, flip, flash, sx, sy);
+            spr_box(ox, oy, -1, -10 + bob,  2, 2, 0xFFFFD848u, flip, flash, sx, sy);
+            /* Boots */
+            spr_box(ox, oy, -4,  -2, 3, 2, 0xFF23192Au, flip, flash, sx, sy);
+            spr_box(ox, oy,  1,  -2, 3, 2, 0xFF23192Au, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_FAUNA_FROG: {
+            /* Bright Emerald Swamp Frog / Bog Toad with Hopping Animation & Gold Eyes */
+            int hop = ((frame >> 3) & 3u) == 1u ? -3 : 0;
+            spr_box(ox, oy, -6,  -5 + hop, 12, 4, 0xFF2D8C42u, flip, flash, sx, sy);
+            spr_box(ox, oy, -5,  -8 + hop, 10, 4, 0xFF4AC458u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3,  -4 + hop,  6, 3, 0xFFD8F0A8u, flip, flash, sx, sy);
+            /* Bulging golden frog eyes */
+            spr_box(ox, oy, -4, -10 + hop,  3, 3, 0xFF3AAE4Eu, flip, flash, sx, sy);
+            spr_box(ox, oy,  1, -10 + hop,  3, 3, 0xFF3AAE4Eu, flip, flash, sx, sy);
+            spr_box(ox, oy, -3,  -9 + hop,  2, 2, 0xFFFFE448u, flip, flash, sx, sy);
+            spr_box(ox, oy,  2,  -9 + hop,  2, 2, 0xFFFFE448u, flip, flash, sx, sy);
+            /* Hind webbed feet */
+            spr_box(ox, oy, -7,  -2 + hop,  3, 2, 0xFF206830u, flip, flash, sx, sy);
+            spr_box(ox, oy,  4,  -2 + hop,  3, 2, 0xFF206830u, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_FAUNA_DEER: {
+            /* Gentle Woodland Deer with Branched Antlers & White Tail Tuft */
+            int step = ((frame >> 4) & 1u) ? 1 : 0;
+            /* Antlers */
+            spr_box(ox, oy, -7, -18, 2, 4, 0xFF6B4828u, flip, flash, sx, sy);
+            spr_box(ox, oy, -9, -17, 2, 2, 0xFF6B4828u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3, -18, 2, 4, 0xFF6B4828u, flip, flash, sx, sy);
+            /* Head & ear */
+            spr_box(ox, oy, -8, -14, 6, 4, 0xFFC88648u, flip, flash, sx, sy);
+            spr_box(ox, oy, -7, -13, 1, 1, 0xFF1A1410u, flip, flash, sx, sy);
+            /* Body, pale belly & white tail */
+            spr_box(ox, oy, -5, -10, 12, 6, 0xFFB87438u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3,  -6,  8, 2, 0xFFF2DEC0u, flip, flash, sx, sy);
+            spr_box(ox, oy,  7, -10,  2, 3, 0xFFFFF8E8u, flip, flash, sx, sy);
+            /* Slender legs & dark hooves */
+            spr_box(ox, oy, -4,  -4, 2, 4 - step, 0xFF965A28u, flip, flash, sx, sy);
+            spr_box(ox, oy,  4,  -4, 2, 3 + step, 0xFF965A28u, flip, flash, sx, sy);
+            break;
+        }
         default:
             break;
     }
@@ -3485,7 +3542,10 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
                 snprintf(hud, sizeof(hud), "%s  %uG  [M] ATLAS", vtag, (unsigned)st->guilders);
             } else if (ppu->objective_text && ppu->objective_text[0] != '\0' &&
                 (st->zone_id == ZONE_ROWAN_HOME || st->zone_id == ZONE_ALDERBROOK ||
-                 st->zone_id == ZONE_WHISPERING_WOODS || st->zone_id == ZONE_HOLLOW_GLADE)) {
+                 st->zone_id == ZONE_WHISPERING_WOODS || st->zone_id == ZONE_HOLLOW_GLADE ||
+                 st->zone_id == ZONE_ALDER_STATION || st->zone_id == ZONE_ALDER_GRAVEYARD ||
+                 st->zone_id == ZONE_DEEP_WOODS || st->zone_id == ZONE_MISTY_SWAMP ||
+                 st->zone_id == ZONE_WITCH_HOUSE)) {
                 const char *tod_lbl = HEARTH_TOD_NAMES[ppu->time_of_day & 3u];
                 snprintf(hud, sizeof(hud), "%s - %.26s", tod_lbl, ppu->objective_text);
             } else {

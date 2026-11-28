@@ -107,6 +107,9 @@ function isEmissive4Pal(palId: number, subPal: number, idx: number): boolean {
     if (subPal === 0 && idx === 13) return true;
     if (subPal === 3 && (idx === 4 || idx === 5)) return true;
   }
+  if (palId === 18) {
+    if (subPal === 3 && idx >= 12 && idx <= 15) return true;
+  }
   return false;
 }
 
@@ -1991,6 +1994,115 @@ export class PixelAtlas {
       ctx.fillRect(10, 9, 5, 4);
       ctx.fillRect(16, 10, 4, 3);
       register('babana_stall', 0, f, c);
+    }
+
+    // Witch Morwen (16x24 tall pointed witch hat, violet bog-cloak, silver hair wisps & golden brooch)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(16, 24);
+      const ctx = c.getContext('2d')!;
+      const bob = f === 1 ? -1 : 0;
+      // Pointed crooked witch hat + gold band
+      ctx.fillStyle = '#181022';
+      ctx.fillRect(6, 0 + bob, 4, 3);
+      ctx.fillRect(5, 3 + bob, 6, 3);
+      ctx.fillRect(3, 6 + bob, 10, 3);
+      ctx.fillRect(0, 8 + bob, 16, 3);
+      ctx.fillStyle = '#3E275E';
+      ctx.fillRect(6, 1 + bob, 3, 2);
+      ctx.fillRect(5, 3 + bob, 5, 3);
+      ctx.fillRect(4, 6 + bob, 8, 2);
+      ctx.fillStyle = '#E5B440';
+      ctx.fillRect(4, 7 + bob, 8, 1);
+      // Silver hair & warm expressive face
+      ctx.fillStyle = '#181022';
+      ctx.fillRect(3, 11 + bob, 10, 4);
+      ctx.fillStyle = '#CFD3E2';
+      ctx.fillRect(4, 11 + bob, 8, 4);
+      ctx.fillStyle = '#F2D2B4';
+      ctx.fillRect(5, 11 + bob, 6, 4);
+      ctx.fillStyle = '#241432';
+      ctx.fillRect(6, 12 + bob, 1, 1);
+      ctx.fillRect(9, 12 + bob, 1, 1);
+      // Flowing deep-violet cloak with emerald & gold clasp
+      ctx.fillStyle = '#181022';
+      ctx.fillRect(2, 15 + bob, 12, 7);
+      ctx.fillStyle = '#4B2E74';
+      ctx.fillRect(3, 15 + bob, 10, 6);
+      ctx.fillStyle = '#68439C';
+      ctx.fillRect(5, 16 + bob, 6, 5);
+      ctx.fillStyle = '#FFD858';
+      ctx.fillRect(7, 16 + bob, 2, 2);
+      // Dark boots
+      ctx.fillStyle = '#181022';
+      ctx.fillRect(4, 22, 3, 2);
+      ctx.fillRect(9, 22, 3, 2);
+      register('npc_witch', 0, f, c);
+    }
+
+    // Swamp Frog / Puddle (16x16 bright emerald bog frog with golden eyes & spring hop!)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(16, 16);
+      const ctx = c.getContext('2d')!;
+      const hop = f === 1 ? -2 : 0;
+      ctx.fillStyle = '#142418';
+      ctx.fillRect(2, 6 + hop, 12, 7);
+      ctx.fillRect(3, 4 + hop, 3, 3);
+      ctx.fillRect(10, 4 + hop, 3, 3);
+      ctx.fillRect(1, 12 + hop, 4, 2);
+      ctx.fillRect(11, 12 + hop, 4, 2);
+      // Emerald body & lime highlights
+      ctx.fillStyle = '#38A84C';
+      ctx.fillRect(3, 7 + hop, 10, 5);
+      ctx.fillStyle = '#5AD468';
+      ctx.fillRect(4, 6 + hop, 8, 3);
+      // Cream belly
+      ctx.fillStyle = '#E0F5B0';
+      ctx.fillRect(5, 10 + hop, 6, 2);
+      // Bulging golden frog eyes
+      ctx.fillStyle = '#FFE44C';
+      ctx.fillRect(4, 5 + hop, 2, 2);
+      ctx.fillRect(10, 5 + hop, 2, 2);
+      ctx.fillStyle = '#142418';
+      ctx.fillRect(4, 5 + hop, 1, 1);
+      ctx.fillRect(11, 5 + hop, 1, 1);
+      register('fauna_frog', 0, f, c);
+    }
+
+    // Woodland Deer (18x20 chestnut stag with branched antlers, pale belly & white tail)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(18, 20);
+      const ctx = c.getContext('2d')!;
+      const step = f === 1 ? 1 : 0;
+      // Branched antlers
+      ctx.fillStyle = '#5C3C22';
+      ctx.fillRect(2, 1, 2, 4);
+      ctx.fillRect(0, 2, 2, 2);
+      ctx.fillRect(6, 1, 2, 4);
+      ctx.fillRect(8, 2, 2, 1);
+      // Outlined head & snout
+      ctx.fillStyle = '#1E1410';
+      ctx.fillRect(1, 5, 8, 5);
+      ctx.fillStyle = '#C98546';
+      ctx.fillRect(2, 6, 6, 3);
+      ctx.fillStyle = '#1E1410';
+      ctx.fillRect(3, 7, 1, 1);
+      // Graceful chestnut body & white tail tuft
+      ctx.fillStyle = '#1E1410';
+      ctx.fillRect(4, 9, 12, 7);
+      ctx.fillStyle = '#BA7236';
+      ctx.fillRect(5, 10, 10, 5);
+      ctx.fillStyle = '#F4DFC0';
+      ctx.fillRect(6, 13, 7, 2);
+      ctx.fillStyle = '#FFF8EC';
+      ctx.fillRect(15, 9, 2, 3);
+      // Slender legs & hooves
+      ctx.fillStyle = '#1E1410';
+      ctx.fillRect(5 + step, 15, 3, 5);
+      ctx.fillRect(12 - step, 15, 3, 5);
+      ctx.fillStyle = '#9C5C2A';
+      ctx.fillRect(6 + step, 15, 1, 4);
+      ctx.fillRect(13 - step, 15, 1, 4);
+      register('fauna_deer', 0, f, c);
     }
   }
 }

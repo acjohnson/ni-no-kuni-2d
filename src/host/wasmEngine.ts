@@ -240,6 +240,9 @@ const SPRITE_MAP: readonly SpriteId[] = [
   'fauna_robot',
   'npc_shipwright',
   'babana_stall',
+  'npc_witch',
+  'fauna_frog',
+  'fauna_deer',
 ];
 
 const TOD_NAMES: readonly string[] = ['Morning', 'Afternoon', 'Dusk', 'Moonlit Night'];
@@ -397,10 +400,10 @@ export class WasmHearthEngine {
     }
     this.palettes = loadedPalettes;
 
-    // Load all 18 x 16-color per-zone & per-continent terrain palettes from HEARTH_ZONE_PALETTES_RGB
+    // Load all 19 x 16-color per-zone & per-continent terrain palettes from HEARTH_ZONE_PALETTES_RGB
     const zpalBase = (wasm.wasm_get_zone_palettes_ptr() >>> 0) >> 2;
     const loadedZonePals: string[][] = [];
-    for (let z = 0; z < 18; z++) {
+    for (let z = 0; z < 19; z++) {
       const row: string[] = [];
       for (let c = 0; c < 16; c++) {
         const rgb = u32[zpalBase + z * 16 + c] & 0xffffff;

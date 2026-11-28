@@ -158,6 +158,7 @@ static u8  g_last_pal_id       = 255;
 static u16 g_last_tod_phase    = 0xFFFFu;
 static u8  g_last_outdoor_tod  = 255;
 static u8  g_pal_dirty         = 0;
+static u8  g_snes_alder_fauna  = 0u; /* 0 = Globe Fauna (slots 43..45), 1 = Witch/Frog/Deer */
 static u8  g_last_portrait_id  = 0;
 static u8  g_portrait_dma_dirty = 0;
 static u8  g_pal7_is_portrait  = 0;
@@ -219,7 +220,7 @@ static u8 g_anim_windmill[4][4][32];
 
 /* Boot-strip left 8x8 OBJ tile index for tall 16x24 sprites (0 = standard 16x16 sprite).
  * Packed into freed 16x16 slots 50..54 & 61..62 (2 horizontal 16x8 strips per slot, all <= 0xFD). */
-static const u8 SPR_BOOT_TILE_LUT[49] = {
+static const u8 SPR_BOOT_TILE_LUT[52] = {
     0xC4u, 0x00u, 0x00u, 0x00u, /* 0..3: Hero, Pip, Bramble, Lumina */
     0xC6u, 0xD6u, 0xC8u,        /* 4..6: Elder, Clara, Guard */
     0x00u, 0x00u, 0x00u, 0x00u, /* 7..10: Enemies */
@@ -237,7 +238,8 @@ static const u8 SPR_BOOT_TILE_LUT[49] = {
     0x00u,                      /* 40: Raft */
     0x00u, 0x00u,               /* 41..42: Desert Enemies */
     0x00u, 0x00u, 0x00u, 0x00u, /* 43..46: Fauna */
-    0xFCu, 0x00u                /* 47..48: Shipwright Orin, Babana Stall */
+    0xFCu, 0x00u,               /* 47..48: Shipwright Orin, Babana Stall */
+    0x00u, 0x00u, 0x00u         /* 49..51: Witch Morwen, Swamp Frog, Woodland Deer (bank-swapped slots 43..45) */
 };
 
 /* ============================================================================
@@ -1398,6 +1400,8 @@ static void bake_obj_sprites_part7(void) {
         "....111.111....."
         "................");
     upload_obj_sprite16(SPR_FAUNA_MONKEY);
+
+    g_snes_alder_fauna = 0u;
 
     /* 46: SPR_FAUNA_ROBOT (Aetheris Automaton - PAL2) */
     p16_art(
@@ -2813,48 +2817,185 @@ static void build_battle_bg1(u8 biome) {
     g_bg1_row_dirty = 0u;
 }
 
+/* Zero-collision dynamic bank swap for OBJ slots 43..45 (Globe Fauna <-> Witch Morwen / Frog / Deer) */
+static void snes_upload_fauna_bank(u8 alder_bank) {
+    if (alder_bank == g_snes_alder_fauna) return;
+    g_snes_alder_fauna = alder_bank;
+    if (alder_bank) {
+        /* Slot 43 (0xA6): SPR_NPC_WITCH (Witch Morwen - pointed hat, violet cloak, gold buckle - PAL2) */
+        p16_art(
+            "......111......."
+            ".....18851......"
+            "....1885581....."
+            "...185577581...."
+            ".11188877888111."
+            "1888888888888881"
+            ".111f222222f111."
+            "...1f212212f1..."
+            "...1f222222f1..."
+            "..188557755881.."
+            ".18858877885881."
+            ".18588555588581."
+            ".18585555558581."
+            "..188885588881.."
+            "...1881..1881..."
+            "...1111..1111...");
+        upload_obj_sprite16(SPR_FAUNA_CAMEL);
+
+        /* Slot 44 (0xA8): SPR_FAUNA_FROG (Swamp Frog / Puddle - bright green & gold eyes - PAL1) */
+        p16_art(
+            "................"
+            "................"
+            "................"
+            "...111....111..."
+            "..17b111111b71.."
+            "..171f7777f171.."
+            ".16777777777761."
+            ".16677777777661."
+            "1666772222776661"
+            "1676622222266761"
+            "1666622222266661"
+            ".16666222266661."
+            ".16166666666161."
+            "1771161111611771"
+            "111..11..11..111"
+            "................");
+        upload_obj_sprite16(SPR_FAUNA_PENGUIN);
+
+        /* Slot 45 (0xAA): SPR_FAUNA_DEER (Woodland Stag / Deer with antlers - PAL2) */
+        p16_art(
+            "..1.1....1.1...."
+            "...1b1..1b1....."
+            "....1b11b1......"
+            "...1bb77bb1....."
+            "..1b1b77b1b1...."
+            "..1bb7777bb1...."
+            "...11777711111.."
+            "....177777777b1."
+            "...1777777777bb1"
+            "...1772222777bb1"
+            "...177777777711."
+            "....171..171...."
+            "....1b1..1b1...."
+            "....1b1..1b1...."
+            "....181..181...."
+            "....111..111....");
+        upload_obj_sprite16(SPR_FAUNA_MONKEY);
+    } else {
+        /* Restore Globe Fauna (Camel, Penguin, Monkey) into slots 43..45 */
+        p16_art(
+            "................"
+            ".....1111....11."
+            "....177761..1771"
+            "...177a7761.1711"
+            "..177aaa77611761"
+            ".17777777777761."
+            "16777777777761.."
+            "1166777777661..."
+            "..1666666661...."
+            "..1166116611...."
+            "...161..161....."
+            "...161..161....."
+            "...161..161....."
+            "...1b1..1b1....."
+            "...111..111....."
+            "................");
+        upload_obj_sprite16(SPR_FAUNA_CAMEL);
+
+        p16_art(
+            "................"
+            ".....111111....."
+            "....18888881...."
+            "...188f18f181..."
+            "...1881177181..."
+            "...1888777881..."
+            "..18814ff41881.."
+            ".18814ffff41881."
+            ".18114ffff41181."
+            ".11.14ffff41.11."
+            "....14ffff41...."
+            "....184ff481...."
+            "....11888811...."
+            "...1771111771..."
+            "...1111..1111..."
+            "................");
+        upload_obj_sprite16(SPR_FAUNA_PENGUIN);
+
+        p16_art(
+            "................"
+            "....1111111....."
+            ".111bcbbbcb111.."
+            "12b1b22b22b1b21."
+            "11b121222121b11."
+            "..11222322211..."
+            "...112222211..11"
+            "...1bcbbbcb1.1b1"
+            "..1b2c222c2b11b1"
+            "..1b1b222b1b111."
+            "..11.1bbb1.11..."
+            ".....1b1b1......"
+            "....1b1.1b1....."
+            "....121.121....."
+            "....111.111....."
+            "................");
+        upload_obj_sprite16(SPR_FAUNA_MONKEY);
+    }
+}
+
 static u8 *snes_cg_tiles_ptr(u8 p) {
     switch (p) {
-        case 1u: return (u8 *)&cg_plate1_tiles;
-        case 2u: return (u8 *)&cg_plate2_tiles;
-        case 3u: return (u8 *)&cg_plate3_tiles;
-        case 4u: return (u8 *)&cg_plate4_tiles;
-        case 5u: return (u8 *)&cg_plate5_tiles;
-        case 6u: return (u8 *)&cg_plate6_tiles;
-        case 7u: return (u8 *)&cg_plate7_tiles;
-        case 8u: return (u8 *)&cg_plate8_tiles;
-        case 9u: return (u8 *)&cg_plate9_tiles;
-        default: return (u8 *)&cg_plate0_tiles;
+        case 1u:  return (u8 *)&cg_plate1_tiles;
+        case 2u:  return (u8 *)&cg_plate2_tiles;
+        case 3u:  return (u8 *)&cg_plate3_tiles;
+        case 4u:  return (u8 *)&cg_plate4_tiles;
+        case 5u:  return (u8 *)&cg_plate5_tiles;
+        case 6u:  return (u8 *)&cg_plate6_tiles;
+        case 7u:  return (u8 *)&cg_plate7_tiles;
+        case 8u:  return (u8 *)&cg_plate8_tiles;
+        case 9u:  return (u8 *)&cg_plate9_tiles;
+        case 10u: return (u8 *)&cg_plate10_tiles;
+        case 11u: return (u8 *)&cg_plate11_tiles;
+        case 12u: return (u8 *)&cg_plate12_tiles;
+        case 13u: return (u8 *)&cg_plate13_tiles;
+        default:  return (u8 *)&cg_plate0_tiles;
     }
 }
 
 static const u16 *snes_cg_map_ptr(u8 p) {
     switch (p) {
-        case 1u: return (const u16 *)&cg_plate1_map;
-        case 2u: return (const u16 *)&cg_plate2_map;
-        case 3u: return (const u16 *)&cg_plate3_map;
-        case 4u: return (const u16 *)&cg_plate4_map;
-        case 5u: return (const u16 *)&cg_plate5_map;
-        case 6u: return (const u16 *)&cg_plate6_map;
-        case 7u: return (const u16 *)&cg_plate7_map;
-        case 8u: return (const u16 *)&cg_plate8_map;
-        case 9u: return (const u16 *)&cg_plate9_map;
-        default: return (const u16 *)&cg_plate0_map;
+        case 1u:  return (const u16 *)&cg_plate1_map;
+        case 2u:  return (const u16 *)&cg_plate2_map;
+        case 3u:  return (const u16 *)&cg_plate3_map;
+        case 4u:  return (const u16 *)&cg_plate4_map;
+        case 5u:  return (const u16 *)&cg_plate5_map;
+        case 6u:  return (const u16 *)&cg_plate6_map;
+        case 7u:  return (const u16 *)&cg_plate7_map;
+        case 8u:  return (const u16 *)&cg_plate8_map;
+        case 9u:  return (const u16 *)&cg_plate9_map;
+        case 10u: return (const u16 *)&cg_plate10_map;
+        case 11u: return (const u16 *)&cg_plate11_map;
+        case 12u: return (const u16 *)&cg_plate12_map;
+        case 13u: return (const u16 *)&cg_plate13_map;
+        default:  return (const u16 *)&cg_plate0_map;
     }
 }
 
 static u8 *snes_cg_pal_ptr(u8 p) {
     switch (p) {
-        case 1u: return (u8 *)&cg_plate1_pal;
-        case 2u: return (u8 *)&cg_plate2_pal;
-        case 3u: return (u8 *)&cg_plate3_pal;
-        case 4u: return (u8 *)&cg_plate4_pal;
-        case 5u: return (u8 *)&cg_plate5_pal;
-        case 6u: return (u8 *)&cg_plate6_pal;
-        case 7u: return (u8 *)&cg_plate7_pal;
-        case 8u: return (u8 *)&cg_plate8_pal;
-        case 9u: return (u8 *)&cg_plate9_pal;
-        default: return (u8 *)&cg_plate0_pal;
+        case 1u:  return (u8 *)&cg_plate1_pal;
+        case 2u:  return (u8 *)&cg_plate2_pal;
+        case 3u:  return (u8 *)&cg_plate3_pal;
+        case 4u:  return (u8 *)&cg_plate4_pal;
+        case 5u:  return (u8 *)&cg_plate5_pal;
+        case 6u:  return (u8 *)&cg_plate6_pal;
+        case 7u:  return (u8 *)&cg_plate7_pal;
+        case 8u:  return (u8 *)&cg_plate8_pal;
+        case 9u:  return (u8 *)&cg_plate9_pal;
+        case 10u: return (u8 *)&cg_plate10_pal;
+        case 11u: return (u8 *)&cg_plate11_pal;
+        case 12u: return (u8 *)&cg_plate12_pal;
+        case 13u: return (u8 *)&cg_plate13_pal;
+        default:  return (u8 *)&cg_plate0_pal;
     }
 }
 
@@ -3646,8 +3787,8 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
 /* ============================================================================
  * 8. SNES HARDWARE OAM SPRITE RENDERER (Direct oamMemory[] Shadow Writes)
  * ============================================================================ */
-/* Pre-combined 16-bit word: ((0x20 | (pal << 1)) << 8) | tile (49 core sprites) */
-static const u16 SPR_TILE_ATTR_LUT[49] = {
+/* Pre-combined 16-bit word: ((0x20 | (pal << 1)) << 8) | tile (52 core sprites) */
+static const u16 SPR_TILE_ATTR_LUT[52] = {
     0x2200u, 0x2202u, 0x2204u, 0x2206u, /* 0..3: Hero, Pip, Bramble, Lumina (PAL1) */
     0x2408u, 0x240Au, 0x240Cu,          /* 4..6: Elder, Clara, Guard (PAL2) */
     0x260Eu, 0x2620u, 0x2622u, 0x2624u, /* 7..10: Gloomcap, Thornling, DuskMoth, Briar (PAL3) */
@@ -3665,7 +3806,8 @@ static const u16 SPR_TILE_ATTR_LUT[49] = {
     0x22A0u,                            /* 40: Cedar Raft (PAL1) */
     0x26A2u, 0x26A4u,                   /* 41..42: Dune Scorpion, Giant Sandworm (PAL3) */
     0x24A6u, 0x24A8u, 0x24AAu, 0x24ACu, /* 43..46: Camel, Penguin, Monkey, Robot (PAL2) */
-    0x24AEu, 0x24C0u                    /* 47..48: Shipwright Orin, Babana Stall (PAL2) */
+    0x24AEu, 0x24C0u,                   /* 47..48: Shipwright Orin, Babana Stall (PAL2) */
+    0x24A6u, 0x22A8u, 0x24AAu           /* 49..51: Witch Morwen (PAL2), Swamp Frog (PAL1), Woodland Deer (PAL2) */
 };
 
 static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
@@ -3739,7 +3881,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
             idx = (u16)(i - 1u);
             flg = (u16)g_hearth.ppu.oam[idx].flags;
             sid = (u16)g_hearth.ppu.oam[idx].sprite_id;
-            if (sid >= 49u) sid = 0u;
+            if (sid >= SPR_COUNT) sid = 0u;
             boot_tile = SPR_BOOT_TILE_LUT[sid];
 
             if (boot_tile != 0u) {
@@ -3884,6 +4026,8 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                 is_interior = (u8)((pid == ZPAL_COTTAGE_INTERIOR ||
                     g_hearth.zone_id == ZONE_ROWAN_HOME ||
                     g_hearth.zone_id == ZONE_ROWAN_UPSTAIRS ||
+                    g_hearth.zone_id == ZONE_ALDER_STATION ||
+                    g_hearth.zone_id == ZONE_WITCH_HOUSE ||
                     (g_hearth.zone_id >= ZONE_ALDER_DEPOT && g_hearth.zone_id <= ZONE_BABANA_TENT)) ? 1u : 0u);
                 if (!is_interior) {
                     cam_hx = (u16)(ppu->cam_x >> 1);
@@ -3891,7 +4035,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                     if (pid == ZPAL_VOLCANO) {
                         p_tile = OBJ_TILE_AMBIENT_EMBER; p_pal = 0x36u;
                     } else if (pid == ZPAL_AUTUMN_DUSK || pid == ZPAL_AUTUMN_NIGHT ||
-                               pid == ZPAL_SEWERS || pid == ZPAL_SHADOW) {
+                               pid == ZPAL_SEWERS || pid == ZPAL_SHADOW || pid == ZPAL_SWAMP) {
                         p_tile = OBJ_TILE_AMBIENT_MOTE;  p_pal = 0x36u;
                     } else if (pid == ZPAL_FROST || pid == ZPAL_EVERTALE_WORLD || pid == ZPAL_PARADISE) {
                         p_tile = OBJ_TILE_AMBIENT_SNOW;  p_pal = 0x32u;
@@ -4894,6 +5038,12 @@ int main(void) {
             if (g_pal7_dma_dirty) {
                 upload_pal7_atlas_or_portrait(g_pal7_is_portrait);
                 g_pal7_dma_dirty = 0u;
+            }
+            if (scene_kind == 0u) {
+                u8 want_alder_fauna = (u8)((g_hearth.zone_id == ZONE_DEEP_WOODS ||
+                                            g_hearth.zone_id == ZONE_MISTY_SWAMP ||
+                                            g_hearth.zone_id == ZONE_WITCH_HOUSE) ? 1u : 0u);
+                snes_upload_fauna_bank(want_alder_fauna);
             }
             if (g_portrait_dma_dirty) {
                 flush_portrait_vblank_dma();

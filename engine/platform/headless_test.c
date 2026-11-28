@@ -848,6 +848,100 @@ int main(void) {
         printf("[PASS] Milestone 7: Shared World Map & Outdoor Town Time-of-Day Color Grading\n");
     }
 
+    /* 13. Milestone 8: Alderbrook Grand Expansion (5 Zones, 4 Painted CGs, 2 Portraits, Moon-Reed Quest) */
+    {
+        /* 13a. Enter Grand Terminal, Memorial Hill, Silverfall Deepwood, Briarmire Swamp & Witch Cottage */
+        g_st.mode = MODE_EXPLORE;
+        g_st.alder_cg_seen_mask = 0u;
+        g_st.swamp_herbs_mask = 0u;
+        g_st.side_quests[5] = 0u;
+
+        hearth_enter_zone(&g_st, ZONE_ALDER_STATION, 21, 22);
+        CHECK(g_st.zone_id == ZONE_ALDER_STATION && g_st.has_locomotive && !g_st.has_outdoor_tod,
+              "Alderbrook Grand Terminal loads indoors with idling mountain locomotive");
+        /* Talk to Stationmaster Sterling -> PORTRAIT_STERLING */
+        g_st.hero_fx = TO_FP(21 * 16 + 8);
+        g_st.hero_fy = TO_FP(13 * 16 + 8);
+        g_st.hero_dir = DIR_UP;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.dialogue.active && g_st.dialogue.portrait_id == PORTRAIT_STERLING,
+              "Stationmaster Sterling displays painted PORTRAIT_STERLING");
+        /* Finish text pages, select choice 1 ("Keep Exploring") and close dialogue cleanly */
+        for (int f = 0; f < 40 && g_st.dialogue.active && (!g_st.dialogue.finished || g_st.dialogue.next_text != NULL); f++) {
+            hearth_step_60hz(&g_st, ((f & 1) == 0) ? PAD_A : 0);
+        }
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_DOWN);
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(!g_st.dialogue.active && g_st.mode == MODE_EXPLORE,
+              "Closing Sterling choice menu returns to MODE_EXPLORE");
+
+        hearth_enter_zone(&g_st, ZONE_ALDER_GRAVEYARD, 40, 14);
+        CHECK(g_st.zone_id == ZONE_ALDER_GRAVEYARD && g_st.has_outdoor_tod && g_st.has_mountain_vista,
+              "Memorial Hill Graveyard enables mountain vista and shared outdoor TOD");
+
+        hearth_enter_zone(&g_st, ZONE_DEEP_WOODS, 3, 15);
+        CHECK(g_st.zone_id == ZONE_DEEP_WOODS && g_st.fish_spot.active && g_st.chest.active &&
+              g_st.npcs[1].sprite_id == SPR_FAUNA_DEER && g_st.npcs[3].sprite_id == SPR_FAUNA_FROG,
+              "Silverfall Deepwood spawns deer, waterfall frog, trout spot, and ridge chest");
+
+        hearth_enter_zone(&g_st, ZONE_MISTY_SWAMP, 3, 20);
+        CHECK(g_st.zone_id == ZONE_MISTY_SWAMP && g_st.ppu.terrain_pal_id == ZPAL_SWAMP &&
+              g_st.has_outdoor_tod && g_st.npcs[0].sprite_id == SPR_FAUNA_FROG,
+              "Briarmire Swamp loads with ZPAL_SWAMP, outdoor TOD, and hopping swamp frogs");
+
+        /* 13b. Witch Morwen's Moon-Reed Remedy Side Quest (side_quests[5]) */
+        hearth_enter_zone(&g_st, ZONE_WITCH_HOUSE, 20, 18);
+        CHECK(g_st.zone_id == ZONE_WITCH_HOUSE && g_st.npcs[0].sprite_id == SPR_NPC_WITCH &&
+              g_st.npcs[1].sprite_id == SPR_FAUNA_FROG,
+              "Morwen's Bog Cottage spawns Witch Morwen and toad familiar Puddle");
+        g_st.hero_fx = TO_FP(21 * 16 + 8);
+        g_st.hero_fy = TO_FP(14 * 16 + 8);
+        g_st.hero_dir = DIR_UP;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.dialogue.active && g_st.dialogue.portrait_id == PORTRAIT_MORWEN && g_st.side_quests[5] == 1u,
+              "Witch Morwen displays PORTRAIT_MORWEN and starts Side Quest 5 (Moon-Reeds)");
+        for (int f = 0; f < 80 && g_st.dialogue.active; f++) hearth_step_60hz(&g_st, ((f & 3) == 0) ? PAD_A : 0);
+
+        /* Gather all 3 Glowing Moon-Reeds in Briarmire Swamp */
+        hearth_enter_zone(&g_st, ZONE_MISTY_SWAMP, 9, 9);
+        static const uint16_t REED_POS[3][2] = { { 9u, 9u }, { 19u, 21u }, { 36u, 20u } };
+        for (int r = 0; r < 3; r++) {
+            g_st.hero_fx = TO_FP((int)REED_POS[r][0] * 16 + 8);
+            g_st.hero_fy = TO_FP((int)REED_POS[r][1] * 16 + 8);
+            g_st.hero_dir = (r == 0) ? DIR_UP : DIR_DOWN;
+            hearth_step_60hz(&g_st, 0);
+            hearth_step_60hz(&g_st, PAD_A);
+            for (int f = 0; f < 80 && g_st.dialogue.active; f++) hearth_step_60hz(&g_st, ((f & 3) == 0) ? PAD_A : 0);
+        }
+        CHECK(g_st.swamp_herbs_mask == 7u && g_st.side_quests[5] == 2u,
+              "Gathering all 3 Glowing Moon-Reeds advances Side Quest 5 to ready-to-turn-in");
+
+        /* Return to Witch Morwen -> +120G & completion! */
+        uint16_t g_before_w = g_st.guilders;
+        hearth_enter_zone(&g_st, ZONE_WITCH_HOUSE, 21, 14);
+        g_st.hero_dir = DIR_UP;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        for (int f = 0; f < 80 && g_st.dialogue.active; f++) hearth_step_60hz(&g_st, ((f & 3) == 0) ? PAD_A : 0);
+        CHECK(g_st.side_quests[5] == 3u && g_st.guilders == (uint16_t)(g_before_w + 120u),
+              "Returning Moon-Reeds completes Morwen's side quest and awards +120G");
+
+        /* 13c. Verify all 4 new painted CG scripts (script_id 5..8 -> plates 10..13) */
+        for (uint8_t sid = 5u; sid <= 8u; sid++) {
+            hearth_start_story_cg(&g_st, sid);
+            CHECK(g_st.mode == MODE_INTRO && g_st.intro.scene == (uint8_t)(CG_ALDER_GRAND_STATION + (sid - 5u)),
+                  "Alderbrook expansion painted CG script launches correct plate");
+            hearth_skip_intro(&g_st);
+            CHECK(g_st.mode == MODE_EXPLORE && ((g_st.alder_cg_seen_mask & (uint8_t)(1u << (sid - 5u))) != 0u),
+                  "Completing Alderbrook CG sets alder_cg_seen_mask bit and returns to explore");
+        }
+        printf("[PASS] Milestone 8: Alderbrook Expansion (5 zones, 4 CGs, 2 portraits, Moon-Reed quest)\n");
+    }
+
     printf("ALL PURE C99 CORE TESTS PASSED!\n");
     return 0;
 }

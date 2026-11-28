@@ -169,7 +169,13 @@ typedef enum {
     ZONE_WHISKER_GUILD    = 22, /* Whiskerburgh: Cheddar & Whiskers Mouse Guildhall */
     ZONE_BABANA_TENT      = 23, /* Oasis of Babana: Golden Babana Silk Caravanserai */
     ZONE_ROWAN_UPSTAIRS   = 24, /* Chapter 1: Grandma Mara's Upstairs Bedroom & Keepsake Loft */
-    ZONE_COUNT            = 25
+    /* Alderbrook Grand Expansion (5 Hand-Crafted Mountain, Forest & Swamp Zones) */
+    ZONE_ALDER_STATION    = 25, /* Alderbrook: Grand Mountain Rail Terminal (Vaulted Alpine Concourse) */
+    ZONE_ALDER_GRAVEYARD  = 26, /* Alderbrook: Memorial Hill Cliffside Autumn Graveyard */
+    ZONE_DEEP_WOODS       = 27, /* Alderbrook: Silverfall Deepwood (Multi-Trail Waterfalls & Wildlife) */
+    ZONE_MISTY_SWAMP      = 28, /* Alderbrook: Briarmire Swamp (Cattails, Frogs, Bubbling Mud & Witch Hut) */
+    ZONE_WITCH_HOUSE      = 29, /* Alderbrook: Morwen's Creaky Bog Cottage Interior */
+    ZONE_COUNT            = 30
 } HearthZoneId;
 
 /* 7 Seamless Continents on the 256x192 Evertale Toroidal Globe */
@@ -234,7 +240,8 @@ typedef enum {
     ZPAL_JUNGLE           = 15, /* Canopy Wilds: Deep Emerald Rainforest, Jade River & Cedar Bridges */
     ZPAL_VOLCANO          = 16, /* Cinderpeak Caldera: Basalt Charcoal, Crimson Magma & Ash */
     ZPAL_TECH             = 17, /* Aetheris Citadel: Ivory Alloy, Cobalt Steel & Electric Cyan */
-    ZPAL_COUNT            = 18
+    ZPAL_SWAMP            = 18, /* Briarmire Swamp: Peat Moss, Bubbling Teal Bog & Witch Lanterns */
+    ZPAL_COUNT            = 19
 } HearthZonePalId;
 
 /* Music Track IDs (Consumed by Web Audio, SDL2 Synth, Genesis PSG, SNES SPC700) */
@@ -271,7 +278,11 @@ typedef enum {
     CG_PIP_DREAM_RETURN     = 7,
     CG_HOLLOW_OAK_AWAKENS   = 8,
     CG_EVERTALE_WORLD_VISTA = 9,
-    CG_PLATE_COUNT          = 10
+    CG_ALDER_GRAND_STATION  = 10,
+    CG_ALDER_GRAVEYARD      = 11,
+    CG_SILVERFALL_WOODS     = 12,
+    CG_WITCH_SWAMP_HUT      = 13,
+    CG_PLATE_COUNT          = 14
 } HearthCinemaPlate;
 
 /* Expressive Character Dialogue Portraits (1:1 Painted Busts on Web/PC) */
@@ -288,7 +299,9 @@ typedef enum {
     PORTRAIT_CORIN    = 9,
     PORTRAIT_SENTINEL = 10,
     PORTRAIT_ELDER    = 11,
-    PORTRAIT_COUNT    = 12
+    PORTRAIT_MORWEN   = 12,
+    PORTRAIT_STERLING = 13,
+    PORTRAIT_COUNT    = 14
 } HearthPortraitId;
 
 typedef enum {
@@ -413,7 +426,10 @@ typedef enum {
     SPR_FAUNA_ROBOT      = 46,
     SPR_NPC_SHIPWRIGHT   = 47,
     SPR_BABANA_STALL     = 48,
-    SPR_COUNT            = 49
+    SPR_NPC_WITCH        = 49,
+    SPR_FAUNA_FROG       = 50,
+    SPR_FAUNA_DEER       = 51,
+    SPR_COUNT            = 52
 } HearthSpriteId;
 
 /* Abstract Sound Driver Command IDs (SDL2 Synth / Genesis PSG / SNES SPC700 / Web Audio) */

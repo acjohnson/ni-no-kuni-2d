@@ -121,13 +121,8 @@ enum {
     GUI_LOCK_BROKEN
 };
 
-/* Sprite VRAM Slots (49 core sprites + 12 host internal slots = 61 x 4 = 244 tiles) */
-#define SPR_TIMED_RING_SLOT    49u
-#define SPR_HERO_DOWN_1        50u
-#define SPR_HERO_UP_0          51u
-#define SPR_HERO_UP_1          52u
-#define SPR_HERO_SIDE_0        53u
-#define SPR_HERO_SIDE_1        54u
+/* Sprite VRAM Slots (52 core sprites + 9 host internal slots = 61 x 4 = 244 tiles) */
+#define SPR_TIMED_RING_SLOT    52u
 #define SPR_BATTLE_VFX_SLOT    55u
 #define SPR_ATLAS_HERO_SLOT    56u
 #define SPR_ATLAS_RETICLE_SLOT 57u
@@ -1106,62 +1101,72 @@ static void bake_all_sprites(void) {
     p16_rect(1, 9, 14, 5, 11); p16_rect(4, 7, 8, 3, 7);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BABANA_STALL * 4);
 
-    /* 49: Timed-Hit / Parry Ring Marker (PAL3) */
+    /* 49: SPR_NPC_WITCH (Witch Morwen - pointed hat, violet cloak, gold buckle - PAL2) */
+    p16_art(
+        "......111......."
+        ".....18851......"
+        "....1885581....."
+        "...185577581...."
+        ".11188877888111."
+        "1888888888888881"
+        ".111f222222f111."
+        "...1f212212f1..."
+        "...1f222222f1..."
+        "..188557755881.."
+        ".18858877885881."
+        ".18588555588581."
+        ".18585555558581."
+        "..188885588881.."
+        "...1881..1881..."
+        "...1111..1111...");
+    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_WITCH * 4);
+
+    /* 50: SPR_FAUNA_FROG (Swamp Frog / Puddle - bright emerald & gold eyes - PAL1) */
+    p16_art(
+        "................"
+        "................"
+        "................"
+        "...111....111..."
+        "..17b111111b71.."
+        "..171f7777f171.."
+        ".16777777777761."
+        ".16677777777661."
+        "1666772222776661"
+        "1676622222266761"
+        "1666622222266661"
+        ".16666222266661."
+        ".16166666666161."
+        "1771161111611771"
+        "111..11..11..111"
+        "................");
+    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_FAUNA_FROG * 4);
+
+    /* 51: SPR_FAUNA_DEER (Woodland Stag / Deer with antlers - PAL2) */
+    p16_art(
+        "..1.1....1.1...."
+        "...1b1..1b1....."
+        "....1b11b1......"
+        "...1bb77bb1....."
+        "..1b1b77b1b1...."
+        "..1bb7777bb1...."
+        "...11777711111.."
+        "....177777777b1."
+        "...1777777777bb1"
+        "...1772222777bb1"
+        "...177777777711."
+        "....171..171...."
+        "....1b1..1b1...."
+        "....1b1..1b1...."
+        "....181..181...."
+        "....111..111....");
+    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_FAUNA_DEER * 4);
+
+    /* 52: Timed-Hit / Parry Ring Marker (PAL3) */
     p16_clear();
     p16_rect(3, 1, 10, 2, 11); p16_rect(3, 13, 10, 2, 11);
     p16_rect(1, 3, 2, 10, 11); p16_rect(13, 3, 2, 10, 11);
     p16_rect(6, 6, 4, 4, 15);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_TIMED_RING_SLOT * 4);
-
-    /* 20: SPR_HERO_DOWN_1 (Rowan facing DOWN walking stride - PAL1) */
-    p16_clear();
-    p16_rect(4, 0, 8, 4, 4); p16_rect(5, 0, 6, 2, 5);
-    p16_rect(4, 3, 8, 4, 2); g_pix16[4*16+6]=1; g_pix16[4*16+9]=1;
-    p16_rect(4, 7, 8, 2, 9); p16_rect(2, 8, 2, 3, 8);
-    p16_rect(3, 9, 10, 4, 6); p16_rect(5, 9, 6, 3, 7);
-    g_pix16[11*16+3]=2; g_pix16[12*16+12]=2;
-    p16_rect(4, 13, 3, 3, 4); p16_rect(10, 13, 2, 2, 4);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_HERO_DOWN_1 * 4);
-
-    /* 21: SPR_HERO_UP_0 (Rowan facing UP idle - back of hair & red scarf - PAL1) */
-    p16_clear();
-    p16_rect(4, 1, 8, 6, 4); p16_rect(5, 1, 6, 3, 5);      /* Back of hair */
-    p16_rect(4, 7, 8, 2, 9); p16_rect(6, 9, 4, 3, 8);      /* Scarf tail on back */
-    p16_rect(3, 9, 10, 5, 6); p16_rect(5, 9, 6, 3, 7);     /* Green tunic back */
-    p16_rect(6, 9, 4, 3, 8);                               /* Scarf over tunic */
-    p16_rect(5, 14, 2, 2, 4); p16_rect(9, 14, 2, 2, 4);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_HERO_UP_0 * 4);
-
-    /* 22: SPR_HERO_UP_1 (Rowan facing UP walking stride - PAL1) */
-    p16_clear();
-    p16_rect(4, 0, 8, 6, 4); p16_rect(5, 0, 6, 3, 5);
-    p16_rect(4, 6, 8, 2, 9);
-    p16_rect(3, 8, 10, 5, 6); p16_rect(5, 8, 6, 3, 7);
-    p16_rect(7, 8, 3, 4, 8);                               /* Swaying scarf */
-    p16_rect(4, 13, 2, 2, 4); p16_rect(9, 13, 3, 3, 4);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_HERO_UP_1 * 4);
-
-    /* 23: SPR_HERO_SIDE_0 (Rowan facing RIGHT idle; hardware H-flipped for LEFT - PAL1) */
-    p16_clear();
-    p16_rect(4, 1, 8, 4, 4); p16_rect(5, 1, 6, 2, 5);      /* Hair crown */
-    p16_rect(4, 4, 3, 3, 4);                               /* Back hair */
-    p16_rect(7, 4, 5, 4, 2); g_pix16[5*16+10]=1;           /* Side profile face & eye */
-    p16_rect(4, 8, 8, 2, 9); p16_rect(2, 8, 3, 3, 8);      /* Streaming scarf behind */
-    p16_rect(5, 10, 6, 4, 6); p16_rect(6, 10, 4, 3, 7);    /* Tunic side */
-    g_pix16[12*16+10]=2;                                   /* Forward hand */
-    p16_rect(6, 14, 4, 2, 4);                              /* Boots together */
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_HERO_SIDE_0 * 4);
-
-    /* 24: SPR_HERO_SIDE_1 (Rowan facing RIGHT walking stride; H-flipped for LEFT - PAL1) */
-    p16_clear();
-    p16_rect(4, 0, 8, 4, 4); p16_rect(5, 0, 6, 2, 5);
-    p16_rect(4, 3, 3, 3, 4);
-    p16_rect(7, 3, 5, 4, 2); g_pix16[4*16+10]=1;
-    p16_rect(4, 7, 8, 2, 9); p16_rect(1, 7, 4, 3, 8);      /* Scarf fluttering back */
-    p16_rect(5, 9, 6, 4, 6); p16_rect(6, 9, 4, 3, 7);
-    g_pix16[11*16+11]=2;                                   /* Swinging hand */
-    p16_rect(4, 13, 3, 3, 4); p16_rect(9, 13, 3, 3, 4);    /* Wide stride boots */
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_HERO_SIDE_1 * 4);
 
     /* 55: SPR_BATTLE_VFX_SLOT (Star / Solar / Slash Choreography Burst - PAL3) */
     p16_clear();
@@ -2556,12 +2561,13 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
  * ============================================================================ */
 static u16 sprite_palette(u8 spr_id) {
     if (spr_id <= SPR_FAMILIAR_LUMINA || spr_id == SPR_PET_MILO ||
-        spr_id == SPR_BOBBER || spr_id == SPR_RAFT) return PAL1;
+        spr_id == SPR_BOBBER || spr_id == SPR_RAFT || spr_id == SPR_FAUNA_FROG) return PAL1;
     if (spr_id <= SPR_NPC_GUARD || spr_id == SPR_WINDMILL_BLADES || spr_id == SPR_WAYSTONE ||
         spr_id == SPR_CHEST || spr_id == SPR_CHEST_OPEN || spr_id == SPR_NPC_MOUSE ||
         spr_id == SPR_NPC_PIG || spr_id == SPR_HOLLOW_OAK || spr_id == SPR_NPC_TOWNSFOLK ||
         (spr_id >= SPR_NPC_MARA && spr_id <= SPR_NPC_SENTINEL) ||
-        (spr_id >= SPR_FAUNA_CAMEL && spr_id <= SPR_BABANA_STALL)) return PAL2;
+        (spr_id >= SPR_FAUNA_CAMEL && spr_id <= SPR_BABANA_STALL) ||
+        spr_id == SPR_NPC_WITCH || spr_id == SPR_FAUNA_DEER) return PAL2;
     return PAL3;
 }
 
