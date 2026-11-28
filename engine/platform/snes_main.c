@@ -582,7 +582,6 @@ static void upload_all_palettes(void) {
 
     /* BG Palette 7: Unified Atlas / Fishing / Battle Emblem Palette */
     upload_pal7_atlas_or_portrait(0u);
-    g_last_pal_id = ZPAL_HAMLET;
 }
 
 static u16 snes_lerp_bgr555(u16 c0, u16 c1, u16 frac256, u16 br, u16 bg, u16 bb) {
@@ -5026,6 +5025,9 @@ int main(void) {
                 /* Restore Chrono/Mana 415-tile BG1 terrain from ROM (single 4ms DMA!) + 60-color palettes */
                 upload_chrono_terrain_vram();
                 upload_all_palettes();
+                g_last_pal_id = ppu->terrain_pal_id;
+                g_last_tod_phase = ppu->tod_phase;
+                g_last_outdoor_tod = ppu->has_outdoor_tod ? 1u : 0u;
                 upload_zone_pal0(g_last_pal_id, g_last_tod_phase, g_last_outdoor_tod);
                 if (g_pal7_is_portrait) upload_pal7_atlas_or_portrait(1u);
                 g_pal7_dma_dirty = 0u;
