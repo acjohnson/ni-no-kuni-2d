@@ -66,10 +66,13 @@ PORTRAITS = [
 
 SDL_W, SDL_H = 340, 156
 PORT_W, PORT_H = 40, 40
-ROM_W, ROM_H = 256, 120   # 32 x 15 tiles of 8x8 = 480 map entries
+ROM_W, ROM_H = 256, 120   # SNES: 32 x 15 tiles of 8x8 = 480 map entries
 ROM_TW, ROM_TH = ROM_W // 8, ROM_H // 8
+GEN_W, GEN_H = 320, 160   # Genesis: full-bleed 40 x 20 tiles of 8x8 = 800 map entries (above WINDOW box!)
+GEN_TW, GEN_TH = GEN_W // 8, GEN_H // 8
 ROM_PORT_W, ROM_PORT_H = 32, 32  # 4 x 4 tiles of 8x8 = 16 tiles per character portrait!
-MAX_ROM_TILES = 480       # Zero lossy tile merging! Fits cleanly in SNES BG1 (512 slots) & Genesis VRAM
+MAX_SNES_TILES = 480      # Zero lossy tile merging! Fits cleanly in SNES BG1 (512 slots)
+MAX_GEN_TILES = 880       # Zero lossy tile merging! Fits in Genesis VRAM_BG_BASE(400) + VRAM_CG_BASE(480)
 SNES_CG_TILE_BASE = 0     # Loaded at VRAM_BG1_GFX + 0 during MODE_INTRO (terrain re-baked on exit)
 
 # Exact HEARTH_PALETTES_RGB[1] (Hero/Warm palette — permanently in GEN PAL1)
@@ -243,14 +246,15 @@ def median_cut_palette(color_counts, max_colors, bits):
     return pal[:max_colors + 1]
 
 
-def extract_rgb_tiles(raw):
-    """Split 256x120 RGB buffer into 480 tiles, each a list of 64 (r,g,b) tuples."""
+def extract_rgb_tiles(raw, w, h):
+    """Split w x h RGB buffer into (w/8)*(h/8) tiles, each a list of 64 (r,g,b) tuples."""
+    tw, th = w // 8, h // 8
     tiles = []
-    for ty in range(ROM_TH):
-        for tx in range(ROM_TW):
+    for ty in range(th):
+        for tx in range(tw):
             t = []
             for py in range(8):
-                base = ((ty * 8 + py) * ROM_W + tx * 8) * 3
+                base = ((ty * 8 + py) * w + tx * 8) * 3
                 for px in range(8):
                     o = base + px * 3
                     t.append((raw[o], raw[o + 1], raw[o + 2]))
@@ -305,16 +309,16 @@ def tile_mse(t1, t2, pal):
     return err
 
 
-def quantize_plate_multipal(raw, num_pals, bits):
+def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles):
     """
     Pier Solar-style multi-palette quantizer:
-      1. K-means++ clusters 480 tiles into `num_pals` color groups.
+      1. K-means++ clusters tiles into `num_pals` color groups.
       2. Weighted median cut generates a hardware-snapped 15-color palette per group.
-      3. 3 iterative refinement passes assign each tile to its lowest-MSE palette and rebuild palettes.
+      3. Iterative refinement passes assign each tile to its lowest-MSE palette and rebuild palettes.
       4. Clean ordered-Bayer quantization encodes each tile with zero muddy Floyd-Steinberg grain.
-      5. H/V-flip-aware deduplication + same-palette perceptual merging packs into <= MAX_ROM_TILES.
+      5. Lossless H/V-flip-aware deduplication packs into <= max_tiles with zero lossy merging.
     """
-    rgb_tiles = extract_rgb_tiles(raw)
+    rgb_tiles = extract_rgb_tiles(raw, w, h)
     snapped_tiles = [
         [snap_rgb(r, g, b, bits) for (r, g, b) in t]
         for t in rgb_tiles
@@ -481,8 +485,8 @@ def quantize_plate_multipal(raw, num_pals, bits):
             tile_lookup.setdefault((thv, p), (tid, 1, 1))
             tilemap.append((tid, p, 0, 0))
 
-    assert len(unique_tiles) <= MAX_ROM_TILES, f"Unexpected tile count {len(unique_tiles)}"
-    avg_err = (total_mse / (ROM_W * ROM_H * 11.0)) ** 0.5
+    assert len(unique_tiles) <= max_tiles, f"Unexpected tile count {len(unique_tiles)} > {max_tiles}"
+    avg_err = (total_mse / (w * h * 11.0)) ** 0.5
     return pals, unique_tiles, tilemap, avg_err
 
 
@@ -549,19 +553,21 @@ def build_sdl2_header():
 
 
 def build_rom_headers():
-    print(f"Baking {len(ROM_PLATES)} Pier Solar-style multi-palette ROM plates ({ROM_W}x{ROM_H}, <= {MAX_ROM_TILES} tiles)")
+    print(f"Baking {len(ROM_PLATES)} Pier Solar-style multi-palette ROM plates (SNES {ROM_W}x{ROM_H} / GEN {GEN_W}x{GEN_H})")
     snes_baked = []
     gen_baked = []
 
     for idx, (name, fname) in enumerate(ROM_PLATES):
-        raw = read_rgb(os.path.join(IMG_DIR, fname), ROM_W, ROM_H, crisp_16bit=True)
-        # SNES: 4 independent palettes (60 colors, BGR555)
-        s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(raw, num_pals=4, bits=5)
+        img_path = os.path.join(IMG_DIR, fname)
+        raw_snes = read_rgb(img_path, ROM_W, ROM_H, crisp_16bit=True)
+        # SNES: 256x120 (32x15), 4 independent palettes (60 colors, BGR555)
+        s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(raw_snes, ROM_W, ROM_H, num_pals=4, bits=5, max_tiles=MAX_SNES_TILES)
         s_pals_bgr = [[rgb888_to_bgr555(*c) for c in pal] for pal in s_pals]
         snes_baked.append((idx, name, s_tiles, s_map, s_pals_bgr))
 
-        # Genesis: 3 independent palettes (45 colors, BGR333 -> PAL0, PAL1, PAL3; PAL2 stays UI!)
-        g_pals, g_tiles, g_map, g_err = quantize_plate_multipal(raw, num_pals=3, bits=3)
+        # Genesis: full-bleed 320x160 (40x20), 3 independent palettes (45 colors, BGR333 -> PAL0, PAL1, PAL3; PAL2 stays UI!)
+        raw_gen = read_rgb(img_path, GEN_W, GEN_H, crisp_16bit=True)
+        g_pals, g_tiles, g_map, g_err = quantize_plate_multipal(raw_gen, GEN_W, GEN_H, num_pals=3, bits=3, max_tiles=MAX_GEN_TILES)
         g_pals_bgr = [[rgb888_to_bgr333(*c) for c in pal] for pal in g_pals]
         gen_baked.append((idx, name, g_tiles, g_map, g_pals_bgr))
 
@@ -727,15 +733,15 @@ def build_rom_headers():
         f.write("#ifndef HEARTH_CINEMA_CG_ROM_H\n#define HEARTH_CINEMA_CG_ROM_H\n\n")
         f.write("#include \"hearth_types.h\"\n\n")
         f.write(f"#define CINEMA_ROM_PLATE_COUNT {len(ROM_PLATES)}\n")
-        f.write(f"#define CINEMA_ROM_TW {ROM_TW}\n")
-        f.write(f"#define CINEMA_ROM_TH {ROM_TH}\n")
-        f.write(f"#define CINEMA_ROM_MAP_LEN {ROM_TW * ROM_TH}\n")
         f.write("#define CINEMA_SNES_PAL_COUNT 4u\n")
         f.write("#define CINEMA_GEN_PAL_COUNT 3u\n")
         f.write(f"#define ROM_PORTRAIT_COUNT {len(PORTRAITS)}u\n")
         f.write("#define ROM_PORTRAIT_TILES 16u\n\n")
 
         f.write("#if defined(HEARTH_TARGET_SNES)\n")
+        f.write(f"#define CINEMA_ROM_TW {ROM_TW}\n")
+        f.write(f"#define CINEMA_ROM_TH {ROM_TH}\n")
+        f.write(f"#define CINEMA_ROM_MAP_LEN {ROM_TW * ROM_TH}\n")
         f.write("static const uint16_t CINEMA_ROM_TILE_COUNTS[CINEMA_ROM_PLATE_COUNT] = {\n    ")
         f.write(", ".join(f"{len(b[2])}u" for b in snes_baked))
         f.write("\n};\n\n")
@@ -745,6 +751,9 @@ def build_rom_headers():
         f.write("extern char snes_portrait_tiles; /* 11 x 16 4bpp 32x32 character portraits (5632 B) */\n")
         f.write("extern char snes_portrait_pals;  /* 11 x 16 BGR555 per-character CGRAM PAL7 palettes (352 B) */\n")
         f.write("#else\n\n")
+        f.write(f"#define CINEMA_ROM_TW {GEN_TW}\n")
+        f.write(f"#define CINEMA_ROM_TH {GEN_TH}\n")
+        f.write(f"#define CINEMA_ROM_MAP_LEN {GEN_TW * GEN_TH}\n\n")
 
         f.write("static const uint16_t CINEMA_ROM_TILE_COUNTS[CINEMA_ROM_PLATE_COUNT] = {\n    ")
         f.write(", ".join(f"{len(b[2])}u" for b in gen_baked))

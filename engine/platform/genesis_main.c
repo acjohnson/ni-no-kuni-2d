@@ -589,6 +589,7 @@ static const uint32_t ATLAS_PAL_RGB[16] = {
 
 static u8 g_atlas_baked = 0u;
 static u8 g_vista_vram_dirty = 1u;
+static u8 g_terrain_vram_dirty = 0u;
 
 /* Instant ROM DMA upload of the pre-baked deduplicated 174-tile Evertale World Atlas (3 VBlanks = 50ms!)
  * Lives at VRAM_ATLAS_BASE (940..1227), completely disjoint from Alpine Parallax Vista (748..939)! */
@@ -1920,16 +1921,26 @@ static void draw_intro_backdrop(u8 scene) {
     /* Must ONLY be called outside bulk lock (g_vdp_bulk_depth == 0) so DMA_QUEUE flushes cleanly! */
     u8 p = (scene < CINEMA_ROM_PLATE_COUNT) ? scene : 0u;
     const uint16_t *mp = CINEMA_ROM_MAP_PTRS[p];
+    const uint32_t *tp = CINEMA_GEN_TILE_PTRS[p];
+    u16 cnt = CINEMA_ROM_TILE_COUNTS[p];
+    u16 bank0 = (cnt > 400u) ? 400u : cnt;
 
     gen_vdp_begin_bulk();
     gen_clear_plane(BG_B);
     gen_clear_plane(BG_A);
     gen_vdp_end_bulk();
 
-    /* 128KB-boundary-safe VBlank DMA_QUEUE upload of Cinema CG tiles (<= 480 tiles) */
-    g_vista_vram_dirty = 1u; /* Cinema CG shares 480-tile block -> re-bake vista/atlas on demand */
+    /* Full-bleed 320x160 (40x20 = <=800 lossless tiles) across two disjoint idle VRAM banks:
+     *   Tiles   0..399 -> VRAM_BG_BASE (16..415, re-baked via 7-VBlank ROM DMA upon exiting cinema)
+     *   Tiles 400..799 -> VRAM_CG_BASE (748..1147, shared with Vista/Atlas/Battle)
+     * Leaves UI (416..439), 16x16 Sprites (440..683), Font (684..747), and Tall Sprites untouched! */
+    g_terrain_vram_dirty = 1u;
+    g_vista_vram_dirty = 1u;
     g_atlas_baked = 0u;
-    gen_upload_rom_tiles_dma(CINEMA_GEN_TILE_PTRS[p], VRAM_CG_BASE, CINEMA_ROM_TILE_COUNTS[p]);
+    gen_upload_rom_tiles_dma(tp, VRAM_BG_BASE, bank0);
+    if (cnt > 400u) {
+        gen_upload_rom_tiles_dma(tp + (u32)400u * 8u, VRAM_CG_BASE, (u16)(cnt - 400u));
+    }
 
     gen_vdp_begin_bulk();
     /* Pier Solar-style 45-color multi-palette Cinema CG (PAL0 + PAL1 + PAL3; PAL2 stays WINDOW UI!) */
@@ -1938,7 +1949,7 @@ static void draw_intro_backdrop(u8 scene) {
     PAL_setColors(48, CINEMA_ROM_PALS[p][2], 16, CPU);
     g_cinema_pals_active = 1u;
 
-    /* Center 32x15 multi-palette 16-bit pixel-art CG plate on 40x28 Genesis screen (x=4..35, y=2..16) */
+    /* Stamp full-bleed 40x20 (320x160 px) 16-bit pixel-art CG edge-to-edge above the dialogue box */
     for (u16 ty = 0; ty < CINEMA_ROM_TH; ty++) {
         for (u16 tx = 0; tx < CINEMA_ROM_TW; tx++) {
             u16 w = mp[(u16)(ty * CINEMA_ROM_TW + tx)];
@@ -1946,9 +1957,11 @@ static void draw_intro_backdrop(u8 scene) {
             u16 vf = (u16)((w >> 12) & 1u);
             u16 hf = (u16)((w >> 11) & 1u);
             u16 tid = (u16)(w & 0x07FFu);
+            u16 vram_tid = (tid < 400u) ? (u16)(VRAM_BG_BASE + tid)
+                                        : (u16)(VRAM_CG_BASE + (u16)(tid - 400u));
             VDP_setTileMapXY(BG_A,
-                             TILE_ATTR_FULL(pal_slot, 0, vf, hf, (u16)(VRAM_CG_BASE + tid)),
-                             (u16)(4u + tx), (u16)(2u + ty));
+                             TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid),
+                             tx, ty);
         }
     }
 
@@ -2555,7 +2568,7 @@ static u16 sprite_palette(u8 spr_id) {
 static void render_sprites(const HearthPpuPacket *ppu) {
     u16 count = 0;
 
-    if (g_hearth.mode == MODE_TITLE) {
+    if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_INTRO) {
         VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(2, 2), 0, 0);
         VDP_updateSprites(1, DMA_QUEUE);
         return;
@@ -3847,6 +3860,7 @@ static void gen_reset_host_state(void) {
     g_last_env_frame = 255u;
     g_atlas_baked = 0u;
     g_vista_vram_dirty = 1u;
+    g_terrain_vram_dirty = 0u;
     gen_invalidate_globe_cache();
     g_last_cam_mx = -999;
     g_last_cam_my = -999;
@@ -4034,6 +4048,10 @@ int main(bool hard_reset) {
             if (map_changed && !(same_zone_edit && g_hearth.has_dirty_tile)) {
                 gen_invalidate_globe_cache();
                 bake_genesis_zone_metas();
+            }
+            if (scene_mode != 2u && g_terrain_vram_dirty) {
+                bake_bg_terrain_tiles();
+                g_terrain_vram_dirty = 0u;
             }
             if (scene_mode == 2u) {
                 g_last_pal_id = 255u; /* Force zone PAL0+PAL3 restore upon leaving cinema */
