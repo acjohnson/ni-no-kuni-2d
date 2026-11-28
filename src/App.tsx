@@ -37,6 +37,100 @@ import { SoftwarePpuRenderer } from './host/ppuRenderer';
 import { RetroSynthAudio } from './host/synthAudio';
 import { WasmHearthEngine } from './host/wasmEngine';
 
+const FISH_SPECIES_PALETTES: Record<number, { fin: string; body: string; hi: string; belly: string; cream: string; gill: string }> = {
+  0: { fin: '#D45224', body: '#F49A2C', hi: '#FFE078', belly: '#FFD868', cream: '#FFF8CC', gill: '#B8441C' },
+  1: { fin: '#287C64', body: '#42AE82', hi: '#9AF0C4', belly: '#E8D8B0', cream: '#FFF8E8', gill: '#1E5E4C' },
+  2: { fin: '#C03048', body: '#F0606C', hi: '#FFB4AC', belly: '#FFD488', cream: '#FFF2D4', gill: '#9C243C' },
+  3: { fin: '#1A788C', body: '#2EC4C8', hi: '#A4FFF0', belly: '#9CF078', cream: '#E4FFCC', gill: '#14586A' },
+  4: { fin: '#E0382C', body: '#FFC428', hi: '#FFF288', belly: '#FFE87C', cream: '#FFFFFF', gill: '#C86818' },
+  5: { fin: '#5A3E28', body: '#7A5438', hi: '#A87C54', belly: '#463020', cream: '#689454', gill: '#48301E' },
+};
+
+function PixelFishSprite({
+  facingLeft = false,
+  species = 0,
+  caughtTrophy = false,
+  className = 'h-7 w-7',
+}: {
+  facingLeft?: boolean;
+  species?: number;
+  caughtTrophy?: boolean;
+  className?: string;
+}) {
+  const pal = FISH_SPECIES_PALETTES[caughtTrophy ? (species % 6) : 0] ?? FISH_SPECIES_PALETTES[0];
+  if (caughtTrophy && species === 5) {
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        shapeRendering="crispEdges"
+        className={className}
+        aria-hidden="true"
+      >
+        <rect x="4" y="1" width="7" height="1" fill="#141828" />
+        <rect x="4" y="2" width="1" height="9" fill="#141828" />
+        <rect x="10" y="2" width="1" height="5" fill="#141828" />
+        <rect x="5" y="2" width="5" height="1" fill={pal.hi} />
+        <rect x="5" y="3" width="5" height="5" fill={pal.body} />
+        <rect x="6" y="4" width="1" height="1" fill={pal.gill} />
+        <rect x="6" y="6" width="1" height="1" fill={pal.gill} />
+        <rect x="11" y="7" width="3" height="1" fill="#141828" />
+        <rect x="5" y="8" width="9" height="2" fill={pal.body} />
+        <rect x="14" y="8" width="1" height="3" fill="#141828" />
+        <rect x="3" y="9" width="1" height="3" fill="#141828" />
+        <rect x="4" y="10" width="10" height="1" fill={pal.belly} />
+        <rect x="3" y="11" width="12" height="1" fill="#141828" />
+        <rect x="4" y="12" width="2" height="1" fill={pal.cream} />
+        <rect x="10" y="12" width="4" height="1" fill="#141828" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      shapeRendering="crispEdges"
+      className={className}
+      style={{ transform: facingLeft ? 'scaleX(-1)' : undefined }}
+      aria-hidden="true"
+    >
+      {/* Outline */}
+      <rect x="6" y="1" width="4" height="1" fill="#141828" />
+      <rect x="5" y="2" width="6" height="1" fill="#141828" />
+      <rect x="1" y="3" width="2" height="1" fill="#141828" />
+      <rect x="5" y="3" width="7" height="1" fill="#141828" />
+      <rect x="0" y="4" width="14" height="2" fill="#141828" />
+      <rect x="1" y="6" width="14" height="4" fill="#141828" />
+      <rect x="0" y="10" width="14" height="2" fill="#141828" />
+      <rect x="1" y="12" width="2" height="1" fill="#141828" />
+      <rect x="6" y="12" width="6" height="1" fill="#141828" />
+      <rect x="7" y="13" width="4" height="1" fill="#141828" />
+      {/* Fins */}
+      <rect x="6" y="2" width="4" height="1" fill={pal.fin} />
+      <rect x="1" y="4" width="2" height="2" fill={pal.fin} />
+      <rect x="1" y="5" width="3" height="1" fill={pal.fin} />
+      <rect x="2" y="6" width="2" height="1" fill={pal.fin} />
+      <rect x="3" y="7" width="1" height="2" fill={pal.fin} />
+      <rect x="2" y="9" width="2" height="1" fill={pal.fin} />
+      <rect x="1" y="10" width="3" height="1" fill={pal.fin} />
+      <rect x="1" y="11" width="2" height="1" fill={pal.fin} />
+      <rect x="8" y="12" width="2" height="1" fill={pal.fin} />
+      {/* Body & dorsal highlight */}
+      <rect x="6" y="3" width="4" height="1" fill={pal.body} />
+      <rect x="5" y="4" width="7" height="2" fill={pal.body} />
+      <rect x="6" y="4" width="4" height="2" fill={pal.hi} />
+      <rect x="4" y="6" width="10" height="3" fill={pal.body} />
+      <rect x="4" y="9" width="9" height="1" fill={pal.body} />
+      <rect x="5" y="10" width="7" height="2" fill={pal.body} />
+      {/* Golden belly & cream shimmer */}
+      <rect x="6" y="9" width="4" height="3" fill={pal.belly} />
+      <rect x="7" y="10" width="2" height="1" fill={pal.cream} />
+      {/* Gill arc & eye glint */}
+      <rect x="9" y="6" width="1" height="3" fill={pal.gill} />
+      <rect x="11" y="6" width="1" height="1" fill="#101420" />
+      <rect x="12" y="6" width="1" height="1" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<WasmHearthEngine | null>(null);
@@ -56,6 +150,8 @@ export default function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [crtEnabled, setCrtEnabled] = useState(true);
   const [muted, setMuted] = useState(false);
+  const prevFishPosRef = useRef<number>(50);
+  const fishFacingLeftRef = useRef<boolean>(false);
 
   const unlockAudio = useCallback(() => {
     audioRef.current?.unlock();
@@ -137,9 +233,21 @@ export default function App() {
           }
 
           frameSinceSync += steps;
-          if (frameSinceSync >= 3 || (latestPacket && latestPacket.mode === 'INTRO')) {
+          if (
+            frameSinceSync >= 3 ||
+            (latestPacket && (latestPacket.mode === 'INTRO' || latestPacket.mode === 'FISHING'))
+          ) {
             frameSinceSync = 0;
-            setUi(engine.getUiSnapshot());
+            const snap = engine.getUiSnapshot();
+            if (snap.fishing.active && snap.fishing.phase === 3) {
+              if (snap.fishing.fishPos < prevFishPosRef.current) {
+                fishFacingLeftRef.current = true;
+              } else if (snap.fishing.fishPos > prevFishPosRef.current) {
+                fishFacingLeftRef.current = false;
+              }
+              prevFishPosRef.current = snap.fishing.fishPos;
+            }
+            setUi(snap);
           }
 
           rafId = window.requestAnimationFrame(tick);
@@ -719,58 +827,85 @@ export default function App() {
                     </p>
                   )}
 
-                  {ui.fishing.phase === 3 && (
-                    <div className="mt-2 space-y-2">
-                      {/* Sweet-spot tug-of-war track */}
-                      <div className="relative h-5 w-full overflow-hidden border border-[#6E552E] bg-[#131824]">
-                        {/* Catch bar */}
-                        <div
-                          className="absolute top-0 bottom-0 bg-[#52A868]/65 border-x border-[#A8F0B4]"
-                          style={{
-                            left: `${Math.max(0, Math.min(100, ((ui.fishing.barPos - ui.fishing.barHalfW) / 255) * 100))}%`,
-                            width: `${Math.min(100, ((ui.fishing.barHalfW * 2) / 255) * 100)}%`,
-                          }}
-                        />
-                        {/* Fish pip */}
-                        <div
-                          className="absolute top-0.5 bottom-0.5 w-2.5 -translate-x-1/2 bg-[#FFF1A8] border border-[#14121A]"
-                          style={{
-                            left: `${Math.max(2, Math.min(98, (ui.fishing.fishPos / 255) * 100))}%`,
-                          }}
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 font-pixel text-[10px]">
-                        <div>
-                          <div className="flex justify-between text-[#8AE098]">
-                            <span>REEL PROGRESS</span>
-                            <span>{Math.round((ui.fishing.progress / 255) * 100)}%</span>
-                          </div>
-                          <div className="mt-0.5 h-2 w-full bg-[#19202E]">
+                  {ui.fishing.phase === 3 && (() => {
+                    const barLeft = Math.max(0, Math.min(100, ui.fishing.barPos - ui.fishing.barHalfW));
+                    const barRight = Math.max(0, Math.min(100, ui.fishing.barPos + ui.fishing.barHalfW));
+                    const inZone = Math.abs(ui.fishing.fishPos - ui.fishing.barPos) <= ui.fishing.barHalfW;
+                    const fishPct = Math.max(4, Math.min(96, ui.fishing.fishPos));
+                    const progPct = Math.max(0, Math.min(100, ui.fishing.progress));
+                    const tensPct = Math.max(0, Math.min(100, ui.fishing.tension));
+                    return (
+                      <div className="mt-2 space-y-2">
+                        {/* Brass-Capped Shimmering Water Trough, Glowing Emerald Zone & Swimming Pixel Fish */}
+                        <div className="relative flex h-7 w-full items-center">
+                          <div className="h-6 w-2 shrink-0 rounded-l border-2 border-[#8E5A28] bg-[#E6B648]" />
+                          <div className="relative h-6 flex-1 overflow-visible border-y-2 border-[#8E5A28] bg-gradient-to-b from-[#164A78] via-[#226CA4] to-[#143E68]">
+                            {/* Catch zone */}
                             <div
-                              className="h-full bg-[#64C878]"
-                              style={{ width: `${Math.min(100, (ui.fishing.progress / 255) * 100)}%` }}
+                              className={`absolute -top-0.5 -bottom-0.5 border-x-2 border-y transition-colors ${
+                                inZone
+                                  ? 'border-[#FFF2B0] bg-[#46D478]/80 shadow-[0_0_8px_rgba(116,244,160,0.65)]'
+                                  : 'border-[#E6B848] bg-[#2EA85C]/70'
+                              }`}
+                              style={{
+                                left: `${barLeft}%`,
+                                width: `${Math.max(8, barRight - barLeft)}%`,
+                              }}
                             />
+                            {/* Animated 16x16 Swimming Pixel Fish */}
+                            <div
+                              className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                              style={{ left: `${fishPct}%` }}
+                            >
+                              <PixelFishSprite
+                                facingLeft={fishFacingLeftRef.current}
+                                species={ui.fishing.species}
+                                className="h-7 w-7"
+                              />
+                            </div>
+                          </div>
+                          <div className="h-6 w-2 shrink-0 rounded-r border-2 border-[#8E5A28] bg-[#E6B648]" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 font-pixel text-[10px]">
+                          <div>
+                            <div className="flex justify-between text-[#8AE098]">
+                              <span>CATCH PROGRESS</span>
+                              <span>{progPct}%</span>
+                            </div>
+                            <div className="mt-0.5 h-2 w-full border border-[#4A687C] bg-[#141E28]">
+                              <div
+                                className="h-full bg-[#52CC74]"
+                                style={{ width: `${progPct}%` }}
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <div className="flex justify-between text-[#F08870]">
+                              <span>LINE TENSION</span>
+                              <span>{tensPct}%</span>
+                            </div>
+                            <div className="mt-0.5 h-2 w-full border border-[#6A5848] bg-[#281620]">
+                              <div
+                                className={`h-full ${tensPct > 70 ? 'bg-[#EE4848]' : 'bg-[#F0A838]'}`}
+                                style={{ width: `${tensPct}%` }}
+                              />
+                            </div>
                           </div>
                         </div>
-                        <div>
-                          <div className="flex justify-between text-[#F08870]">
-                            <span>LINE TENSION</span>
-                            <span>{Math.round((ui.fishing.tension / 255) * 100)}%</span>
-                          </div>
-                          <div className="mt-0.5 h-2 w-full bg-[#19202E]">
-                            <div
-                              className="h-full bg-[#E05858]"
-                              style={{ width: `${Math.min(100, (ui.fishing.tension / 255) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {ui.fishing.phase === 4 && (
                     <div className="mt-2 flex items-center justify-between gap-2 font-pixel text-xs">
-                      <span className="font-bold text-[#FFF1A8]">
+                      <span className="flex items-center gap-2 font-bold text-[#FFF1A8]">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E6B848] bg-[#162236]">
+                          <PixelFishSprite
+                            species={ui.fishing.species}
+                            caughtTrophy
+                            className="h-6 w-6"
+                          />
+                        </span>
                         CAUGHT {ui.fishCatalog[ui.fishing.species]?.name?.toUpperCase() ?? 'FISH'} ({ui.fishing.weightOz} OZ · +{ui.fishCatalog[ui.fishing.species]?.sellPrice ?? 15}G VALUE)
                       </span>
                       <span className="text-[10px] text-[#8EC8E8]">[SPACE] CONTINUE</span>
@@ -779,7 +914,7 @@ export default function App() {
 
                   {ui.fishing.phase === 5 && (
                     <div className="mt-2 flex items-center justify-between gap-2 font-pixel text-xs">
-                      <span className="text-[#E07070]">THE FISH SLIPPED AWAY!</span>
+                      <span className="text-[#E07070]">THE LINE SNAPPED! IT GOT AWAY!</span>
                       <span className="text-[10px] text-[#8EC8E8]">[SPACE] TRY AGAIN</span>
                     </div>
                   )}

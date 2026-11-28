@@ -2808,6 +2808,109 @@ static void render_shop_overlay(const HearthState *st) {
     draw_text_centered(w / 2, by + bh - 14, "[A/D] TAB  [W/S] PICK  [SPACE] DEAL  [X] EXIT", 0xFFD0C4A8u, false);
 }
 
+static void draw_fishing_fish_sprite(int cx, int cy, bool flip_x, uint8_t species,
+                                     bool caught_trophy, uint32_t frame) {
+    /* 16x16 Storybook Swimming & Trophy Fish facing RIGHT (matches SNES/Genesis SPR_FISH_ICON_SLOT) */
+    static const char * const FISH_ART[16] = {
+        "................",
+        "......oooo......",
+        ".....otttto.....",
+        ".oo..obbbboo....",
+        "ottoobhhhhbboo..",
+        "otttbbhhhhbbboo.",
+        ".ottbbbbbkbewbo.",
+        "..otbbbbbkbbbbo.",
+        "..otbbbbbkbbbbo.",
+        ".ottbbggggbbboo.",
+        "otttbggccggboo..",
+        "ottoobggggboo...",
+        ".oo...oottoo....",
+        ".......oooo.....",
+        "................",
+        "................"
+    };
+    static const char * const BOOT_ART[16] = {
+        "................",
+        "....ooooooo.....",
+        "....ohhhhho.....",
+        "....obbbbbo.....",
+        "....obkbbbo.....",
+        "....obbbbbo.....",
+        "....obkbbbo.....",
+        "....obbbbbooo...",
+        "....obbbbbbbbo..",
+        "...oobbbbbbbbbo.",
+        "...obggggggggbo.",
+        "...oooooooooooo.",
+        "....oo....oooo..",
+        "................",
+        "................",
+        "................"
+    };
+    uint32_t c_out = 0xFF141828u;
+    uint32_t c_fin = 0xFFD45224u;
+    uint32_t c_bdy = 0xFFF49A2Cu;
+    uint32_t c_hil = 0xFFFFE078u;
+    uint32_t c_bel = 0xFFFFD868u;
+    uint32_t c_crm = 0xFFFFF8CCu;
+    uint32_t c_gil = 0xFFB8441Cu;
+    bool is_boot = (caught_trophy && species == 5u);
+    int wag = (!caught_trophy && (((frame >> 3) & 1u) != 0u)) ? 1 : 0;
+    const char * const *art = is_boot ? BOOT_ART : FISH_ART;
+
+    if (caught_trophy) {
+        switch (species) {
+            case 0u: /* Sun Carp: warm tangerine & gold */
+                c_fin = 0xFFD45224u; c_bdy = 0xFFF49A2Cu; c_hil = 0xFFFFE078u;
+                c_bel = 0xFFFFD868u; c_crm = 0xFFFFF8CCu; c_gil = 0xFFB8441Cu;
+                break;
+            case 1u: /* Meadow Trout: emerald-teal & silver */
+                c_fin = 0xFF287C64u; c_bdy = 0xFF42AE82u; c_hil = 0xFF9AF0C4u;
+                c_bel = 0xFFE8D8B0u; c_crm = 0xFFFFF8E8u; c_gil = 0xFF1E5E4Cu;
+                break;
+            case 2u: /* Coral Snapper: bright coral-rose & gold */
+                c_fin = 0xFFC03048u; c_bdy = 0xFFF0606Cu; c_hil = 0xFFFFB4ACu;
+                c_bel = 0xFFFFD488u; c_crm = 0xFFFFF2D4u; c_gil = 0xFF9C243Cu;
+                break;
+            case 3u: /* Sewer Glow-Eel: luminous cyan & lime */
+                c_fin = 0xFF1A788Cu; c_bdy = 0xFF2EC4C8u; c_hil = 0xFFA4FFF0u;
+                c_bel = 0xFF9CF078u; c_crm = 0xFFE4FFCCu; c_gil = 0xFF14586Au;
+                break;
+            case 4u: /* Golden Koi: radiant royal gold & crimson fins */
+                c_fin = 0xFFE0382Cu; c_bdy = 0xFFFFC428u; c_hil = 0xFFFFF288u;
+                c_bel = 0xFFFFE87Cu; c_crm = 0xFFFFFFFFu; c_gil = 0xFFC86818u;
+                break;
+            default: /* Sunken Boot: mossy worn leather */
+                c_fin = 0xFF5A3E28u; c_bdy = 0xFF7A5438u; c_hil = 0xFFA87C54u;
+                c_bel = 0xFF463020u; c_crm = 0xFF689454u; c_gil = 0xFF48301Eu;
+                break;
+        }
+    }
+
+    for (int py = 0; py < 16; py++) {
+        for (int px = 0; px < 16; px++) {
+            char ch = art[py][px];
+            uint32_t col = 0u;
+            if (ch == '.') continue;
+            switch (ch) {
+                case 'o': col = c_out; break;
+                case 't': col = c_fin; break;
+                case 'b': col = c_bdy; break;
+                case 'h': col = c_hil; break;
+                case 'g': col = c_bel; break;
+                case 'c': col = c_crm; break;
+                case 'k': col = c_gil; break;
+                case 'e': col = 0xFF101420u; break;
+                case 'w': col = 0xFFFFFFFFu; break;
+                default:  continue;
+            }
+            int dx = flip_x ? (15 - px) : px;
+            int dy = py + ((px <= 3 && !is_boot) ? ((py < 8) ? wag : -wag) : 0);
+            put_px(cx - 8 + dx, cy - 8 + dy, col);
+        }
+    }
+}
+
 static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket *ppu) {
     if (st->mode != MODE_FISHING || !st->fishing.active) return;
     int w = (int)g_ppu_w;
@@ -2822,60 +2925,140 @@ static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket 
     int by = f->bobber_y - ppu->cam_y + ppu->shake_y;
     draw_line_px(hx, hy, bx, by, 0xFFE6F0F8u);
 
-    int gy = h - 54;
-    int gw = w - 28;
-    int gx = 14;
-    fill_rect_alpha(gx, gy, gw, 46, 0xFF141826u, 232);
-    draw_rect_outline(gx, gy, gw, 46, 0xFF5AD2F4u);
+    int gh = 54;
+    int gy = h - gh - 6;
+    int gw = w - 24;
+    int gx = 12;
+    fill_rect_alpha(gx, gy, gw, gh, 0xFF121828u, 236);
+    draw_rect_outline(gx, gy, gw, gh, 0xFFC8A054u);
+    draw_rect_outline(gx + 1, gy + 1, gw - 2, gh - 2, 0xFF42688Eu);
 
     if (f->phase == FISH_PHASE_CAST || f->phase == FISH_PHASE_WAIT_BITE) {
-        draw_text_centered(w / 2, gy + 10, "WATCH THE BOBBER...", 0xFF9AD8F4u, true);
-        draw_text_centered(w / 2, gy + 26, "WAIT FOR THE SPLASH  [X] CANCEL", 0xFFD0C4A8u, false);
+        draw_text_centered(w / 2, gy + 10, "FISHING PIER - WAIT FOR BITE...", 0xFFFFF1A8u, true);
+        draw_text_centered(w / 2, gy + 24, "WATCH BOBBER! [SPACE] ON SPLASH", 0xFF9AD8F4u, false);
+        draw_text_centered(w / 2, gy + 38, "[X/ESC] LEAVE PIER", 0xFFD0C4A8u, false);
     } else if (f->phase == FISH_PHASE_BITE_ALERT) {
-        draw_text_centered(w / 2, gy + 10, "!! BITE! PRESS [SPACE/A] NOW !!", 0xFFFFF1A8u, true);
-        draw_text_centered(w / 2, gy + 26, "HOOK IT BEFORE IT SLIPS!", 0xFFF5B841u, false);
+        uint32_t alert_col = ((st->frame_count & 4u) != 0u) ? 0xFFFFF1A8u : 0xFF6CE4FFu;
+        draw_text_centered(w / 2, gy + 12, ">> BITE! PRESS [SPACE/A] NOW! <<", alert_col, true);
+        draw_text_centered(w / 2, gy + 30, "HOLD [SPACE] OR [A/D] TO REEL!", 0xFFF5B841u, false);
     } else if (f->phase == FISH_PHASE_REELING) {
-        /* Sea of Stars / Zelda Timed-Reel Sweet-Spot Gauge */
-        int track_x = gx + 10;
-        int track_y = gy + 8;
-        int track_w = gw - 20;
-        fill_rect_px(track_x, track_y, track_w, 10, 0xFF1F2B3Eu);
-        draw_rect_outline(track_x, track_y, track_w, 10, 0xFF5A7898u);
+        /* SNES/Genesis-Parity Shimmering Water Trough, Brass Endcaps & Swimming 16x16 Fish */
+        int cap_w   = 6;
+        int track_x = gx + 12 + cap_w;
+        int track_y = gy + 10;
+        int track_w = gw - 24 - cap_w * 2;
+        int track_h = 12;
+        if (track_w < 24) track_w = 24;
 
+        /* Brass Rounded Left & Right Endcaps (matches GUI_FISH_CAP_L / GUI_FISH_CAP_R) */
+        fill_rect_px(track_x - cap_w, track_y - 1, cap_w, track_h + 2, 0xFF141826u);
+        fill_rect_px(track_x - cap_w + 1, track_y, cap_w - 1, track_h, 0xFF8E5A28u);
+        fill_rect_px(track_x - cap_w + 2, track_y + 1, cap_w - 2, track_h - 2, 0xFFE6B648u);
+        fill_rect_px(track_x - cap_w + 3, track_y + 3, cap_w - 3, track_h - 6, 0xFF1B5A8Cu);
+        put_px(track_x - cap_w + 2, track_y + 2, 0xFFFFF4C8u);
+
+        fill_rect_px(track_x + track_w, track_y - 1, cap_w, track_h + 2, 0xFF141826u);
+        fill_rect_px(track_x + track_w, track_y, cap_w - 1, track_h, 0xFF8E5A28u);
+        fill_rect_px(track_x + track_w, track_y + 1, cap_w - 2, track_h - 2, 0xFFE6B648u);
+        fill_rect_px(track_x + track_w, track_y + 3, cap_w - 3, track_h - 6, 0xFF1B5A8Cu);
+        put_px(track_x + track_w + cap_w - 3, track_y + 2, 0xFFFFF4C8u);
+
+        /* Framed Azure Water Trough with Animated Shimmer Highlights */
+        fill_rect_px(track_x, track_y - 1, track_w, 1, 0xFF8E5A28u);
+        fill_rect_px(track_x, track_y + track_h, track_w, 1, 0xFF8E5A28u);
+        fill_rect_px(track_x, track_y, track_w, 1, 0xFF102034u);
+        fill_rect_px(track_x, track_y + track_h - 1, track_w, 1, 0xFF102034u);
+        fill_rect_px(track_x, track_y + 1, track_w, track_h - 2, 0xFF1A5488u);
+        fill_rect_px(track_x, track_y + 2, track_w, 4, 0xFF266CA4u);
+        for (int wx = 0; wx < track_w - 6; wx += 14) {
+            int shift = (int)((st->frame_count >> 2) % 14u);
+            int sx_wave = track_x + ((wx + shift) % (track_w - 4));
+            fill_rect_px(sx_wave, track_y + 3, 4, 1, 0xFF5EC2EEu);
+            put_px(sx_wave + 1, track_y + 3, 0xFFD8F6FFu);
+            int sx_wave2 = track_x + ((wx + 7 + (14 - shift)) % (track_w - 4));
+            fill_rect_px(sx_wave2, track_y + 7, 3, 1, 0xFF429CD0u);
+        }
+
+        /* Glowing Emerald Catch Zone with Golden Rim (pulses brighter while fish is hooked inside!) */
         int b0 = f->bar_pos - f->bar_half_w;
         int b1 = f->bar_pos + f->bar_half_w;
         if (b0 < 0) b0 = 0;
         if (b1 > 100) b1 = 100;
         int sx0 = track_x + (b0 * track_w) / 100;
         int sw  = ((b1 - b0) * track_w) / 100;
-        if (sw < 4) sw = 4;
-        fill_rect_px(sx0, track_y + 1, sw, 8, 0xFF48B878u);
+        if (sw < 10) sw = 10;
+        int diff = f->fish_pos - f->bar_pos;
+        if (diff < 0) diff = -diff;
+        bool in_zone = (diff <= (int)f->bar_half_w);
 
-        int fx = track_x + (f->fish_pos * (track_w - 4)) / 100;
-        fill_rect_px(fx, track_y - 1, 5, 12, 0xFFFFF1A8u);
-        draw_rect_outline(fx, track_y - 1, 5, 12, 0xFF18141Cu);
+        fill_rect_px(sx0, track_y - 1, sw, 1, in_zone ? 0xFFFFEC84u : 0xFFE6B848u);
+        fill_rect_px(sx0, track_y + track_h, sw, 1, in_zone ? 0xFFFFEC84u : 0xFFE6B848u);
+        fill_rect_px(sx0, track_y, sw, track_h, in_zone ? 0xFF34B868u : 0xFF2A9456u);
+        fill_rect_px(sx0 + 1, track_y + 1, sw - 2, track_h - 3, in_zone ? 0xFF56DC86u : 0xFF44BC72u);
+        fill_rect_px(sx0 + 2, track_y + 2, sw - 4, 2, in_zone ? 0xFFA4F8BCu : 0xFF7CE8A0u);
+        /* Crisp side end-brackets */
+        fill_rect_px(sx0, track_y, 2, track_h, 0xFFFFF2B0u);
+        fill_rect_px(sx0 + sw - 2, track_y, 2, track_h, 0xFFFFF2B0u);
 
-        /* Progress & Tension bars */
-        int half_w = (track_w - 10) / 2;
-        draw_text(track_x, gy + 22, "REEL", 0xFFA8D678u, false);
-        fill_rect_px(track_x + 28, gy + 23, half_w - 28, 5, 0xFF202C24u);
-        fill_rect_px(track_x + 28, gy + 23, ((half_w - 28) * f->progress) / 100, 5, 0xFF74D680u);
+        /* Animated 16x16 Swimming Pixel-Art Fish Sprite moving back and forth across trough! */
+        int fish_cx = track_x + 8 + ((f->fish_pos * (track_w - 16)) / 100);
+        int fish_bob = (HEARTH_SIN64[(st->frame_count >> 1) & 63u] >= 0) ? 0 : -1;
+        int fish_cy = track_y + (track_h / 2) + fish_bob;
+        bool fish_left = (f->fish_vel < 0);
 
-        int tx = track_x + half_w + 10;
-        draw_text(tx, gy + 22, "LINE", f->tension > 70 ? 0xFFFF6464u : 0xFFF5B841u, false);
-        fill_rect_px(tx + 28, gy + 23, half_w - 28, 5, 0xFF341C24u);
-        fill_rect_px(tx + 28, gy + 23, ((half_w - 28) * f->tension) / 100, 5, f->tension > 70 ? 0xFFFF5555u : 0xFFF5B841u);
+        /* Subtle splash bubbles trailing behind the swimming fish tail */
+        int bub_dir = fish_left ? 1 : -1;
+        int bub_off = (int)((st->frame_count >> 2) & 3u);
+        put_px(fish_cx + bub_dir * (9 + bub_off), fish_cy - 1, 0xFFD8F6FFu);
+        put_px(fish_cx + bub_dir * (11 + (bub_off >> 1)), fish_cy + 2, 0xFF88DCFFu);
 
-        draw_text_centered(w / 2, gy + 34, "HOLD [SPACE] TO PULL RIGHT  RELEASE TO DRIFT LEFT", 0xFF9AD8F4u, false);
+        draw_fishing_fish_sprite(fish_cx, fish_cy, fish_left, f->species, false, st->frame_count);
+
+        /* Framed Catch Progress & Line Tension Meters */
+        int bar_x  = gx + 12;
+        int bar_w  = gw - 24;
+        int half_w = (bar_w - 12) / 2;
+        int row_y  = gy + 28;
+
+        draw_text(bar_x, row_y, "CATCH", 0xFFA8E88Cu, false);
+        int pbx = bar_x + 34;
+        int pbw = half_w - 34;
+        fill_rect_px(pbx, row_y + 1, pbw, 6, 0xFF141E28u);
+        draw_rect_outline(pbx, row_y + 1, pbw, 6, 0xFF4A687Cu);
+        int pfill = ((pbw - 2) * (int)f->progress) / 100;
+        if (pfill > 0) {
+            fill_rect_px(pbx + 1, row_y + 2, pfill, 4, 0xFF52CC74u);
+            fill_rect_px(pbx + 1, row_y + 2, pfill, 1, 0xFFA8F6B4u);
+        }
+
+        int tx = bar_x + half_w + 12;
+        bool high_tens = (f->tension > 70u);
+        draw_text(tx, row_y, "TENS", high_tens ? 0xFFFF6464u : 0xFFF5B841u, false);
+        int tbx = tx + 30;
+        int tbw = half_w - 30;
+        fill_rect_px(tbx, row_y + 1, tbw, 6, 0xFF281620u);
+        draw_rect_outline(tbx, row_y + 1, tbw, 6, high_tens ? 0xFFFF6868u : 0xFF6A5848u);
+        int tfill = ((tbw - 2) * (int)f->tension) / 100;
+        if (tfill > 0) {
+            fill_rect_px(tbx + 1, row_y + 2, tfill, 4, high_tens ? 0xFFEE4848u : 0xFFF0A838u);
+            fill_rect_px(tbx + 1, row_y + 2, tfill, 1, high_tens ? 0xFFFFA8A8u : 0xFFFFE494u);
+        }
+
+        draw_text_centered(w / 2, gy + 41, "KEEP FISH IN GREEN ZONE  [X] QUIT", 0xFF9AD8F4u, false);
     } else if (f->phase == FISH_PHASE_CAUGHT) {
         const HearthFishInfo *fi = &HEARTH_FISH_TABLE[f->species % HEARTH_FISH_SPECIES];
+        int trophy_x = gx + 26;
+        int trophy_y = gy + (gh / 2) + ((HEARTH_SIN64[(st->frame_count >> 2) & 63u] >= 0) ? -1 : 1);
+        draw_circle_outline(trophy_x, gy + gh / 2, 12, 0xFFE6B848u);
+        draw_fishing_fish_sprite(trophy_x, trophy_y, false, f->species, true, st->frame_count);
+
         snprintf(buf, sizeof(buf), "CAUGHT %s! (%u OZ)", fi->name, (unsigned)f->weight_oz);
-        draw_text_centered(w / 2, gy + 10, buf, 0xFFFFF1A8u, true);
-        snprintf(buf, sizeof(buf), "SELLS FOR %uG IN TOWN  [SPACE] OK", (unsigned)fi->sell_price);
-        draw_text_centered(w / 2, gy + 26, buf, 0xFFA8D678u, false);
+        draw_text_centered(w / 2 + 12, gy + 12, buf, 0xFFFFF1A8u, true);
+        snprintf(buf, sizeof(buf), "SELLS %uG  [SPACE] CAST  [X] EXIT", (unsigned)fi->sell_price);
+        draw_text_centered(w / 2 + 12, gy + 30, buf, 0xFFA8E88Cu, false);
     } else {
-        draw_text_centered(w / 2, gy + 12, "THE LINE SNAPPED! IT GOT AWAY...", 0xFFFF8888u, true);
-        draw_text_centered(w / 2, gy + 28, "[SPACE] CONTINUE", 0xFFD0C4A8u, false);
+        draw_text_centered(w / 2, gy + 14, "LINE SNAPPED! IT GOT AWAY...", 0xFFFF8888u, true);
+        draw_text_centered(w / 2, gy + 32, "[SPACE] TRY AGAIN   [X] EXIT", 0xFFD0C4A8u, false);
     }
 }
 
