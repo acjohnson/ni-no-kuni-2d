@@ -5018,19 +5018,21 @@ static bool step_zone_warp(HearthState *st) {
     if (!st->warp_pending) return false;
     if (st->warp_fade < 15u) {
         st->warp_fade = (uint8_t)(st->warp_fade + 3u);
-        if (st->warp_fade >= 15u) {
-            uint8_t prev_zone = st->zone_id;
+        if (st->warp_fade > 15u) {
             st->warp_fade = 15u;
-            hearth_enter_zone(st, st->warp_dst_zone, st->warp_dst_tx, st->warp_dst_ty);
-            if ((prev_zone == ZONE_ALDERBROOK || prev_zone == ZONE_HOLLOW_GLADE) &&
-                st->zone_id == ZONE_HAMLET && !st->flag_has_wand) {
-                st->warp_pending = false;
-                st->warp_fade = 0;
-                hearth_start_cutscene(st, CUTSCENE_PIP_REUNION);
-                return true;
-            }
-            st->warp_pending = false;
         }
+    } else {
+        /* Previous scene has already presented a full pure-black frame (fade=15): swap zones invisibly! */
+        uint8_t prev_zone = st->zone_id;
+        hearth_enter_zone(st, st->warp_dst_zone, st->warp_dst_tx, st->warp_dst_ty);
+        if ((prev_zone == ZONE_ALDERBROOK || prev_zone == ZONE_HOLLOW_GLADE) &&
+            st->zone_id == ZONE_HAMLET && !st->flag_has_wand) {
+            st->warp_pending = false;
+            st->warp_fade = 0;
+            hearth_start_cutscene(st, CUTSCENE_PIP_REUNION);
+            return true;
+        }
+        st->warp_pending = false;
     }
     return true;
 }

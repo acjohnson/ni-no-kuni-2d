@@ -1852,21 +1852,24 @@ def paint_tree_trunk(t, autumn=False, pine=False, palm=False):
                 if ch != '.':
                     t.p(rx, ry, int(ch))
     elif pine:
-        # Seamless lower half of 16x32 alpine spruce (joins O_PINE_TOP w=12 cleanly at y=0!)
-        t.rect(6, 10, 4, 4, 7); t.vline(7, 10, 4, 8)
-        for row, w in [(0, 12), (1, 14), (2, 14), (3, 12), (4, 14), (5, 16), (6, 16), (7, 14), (8, 12), (9, 10)]:
-            x0 = 8 - w // 2
-            for x in range(x0, x0 + w):
-                if row in (3, 7, 9):
-                    col = 1 if (x == x0 or x == x0 + w - 1) else 2
-                elif x < 7:
-                    col = 5 if (row in (0, 1, 4, 5)) else 4
-                elif x < 10:
-                    col = 4 if (row in (1, 5)) else 3
-                else:
-                    col = 2
-                t.p(x, row, col)
-        t.p(4, 1, 6); t.p(3, 5, 6)
+        # Lush lower bough skirts of 16x32 alpine spruce (organic scalloped boughs, zero flat stripes!)
+        t.rect(6, 10, 4, 4, 7); t.vline(7, 10, 4, 8); t.p(8, 11, 8)
+        pine_lower = [
+            (0,  "..4443332221...."),
+            (1,  ".544433332221..."),
+            (2,  ".444333322221..."),
+            (3,  "..3322222111...."),
+            (4,  ".443333322211..."),
+            (5,  "54443333322221.."),
+            (6,  "44433333222221.."),
+            (7,  "33323322212211.."),
+            (8,  ".221222111211..."),
+            (9,  "..1..11111..1..."),
+        ]
+        for ry, row_s in pine_lower:
+            for rx, ch in enumerate(row_s):
+                if ch != '.':
+                    t.p(rx + 1, ry, int(ch))
     else:
         # Gnarled Chrono/Mana oak or maple trunk with sunlit bark ridges & flared roots
         t.rect(5, 0, 6, 12, 7)
@@ -2068,36 +2071,47 @@ def make_canopy_quad(quad, maple=False):
         return make_canopy_quad('BL', maple).flip_h()
 
     if maple:
-        # Organic rounded storybook Autumn Maple left bough (soft russet edge, zero stiff mushroom cone!)
+        # Lush rounded 16-bit storybook Autumn Maple left bough (compact oval shoulder x=6..15
+        # that curves smoothly upward into O_MAPLE_TOP & inward into O_MAPLE_MID — zero T-shape!)
         puffs = [
-            (15.0, 6.0, 8.2), (10.5, 6.8, 6.2), (7.0, 8.8, 4.6),
-            (13.5, 10.2, 5.2), (15.0, 2.5, 5.4), (11.5, 3.8, 4.2),
+            (15.2, 5.6, 8.2), (12.0, 6.2, 5.8), (9.6, 8.2, 4.4),
+            (14.2, 9.2, 5.0), (15.0, 2.0, 4.8), (12.8, 3.0, 3.8),
         ]
-        # Soft deep-russet silhouette (c1) with subtle dark-plum accent only along underside
         for cx, cy, r in puffs:
-            t.disc(cx, cy, r, r * 0.92, c1)
-        # Solid right-seam fill so TL joins O_MAPLE_MID cleanly with ZERO seam line
-        t.rect(12, 1, 4, 13, c2)
-        for cx, cy, r in [(14.5, 6.2, 7.0), (10.5, 7.0, 5.2), (7.5, 8.6, 3.6), (13.5, 9.6, 4.2), (14.5, 3.0, 4.4), (11.5, 4.0, 3.2)]:
-            t.disc(cx, cy, r, r * 0.9, c2)
-        # Warm burnt-orange leaf clusters with organic broken-edge dither
-        for cx, cy, r in [(14.0, 4.8, 4.8), (10.2, 5.8, 3.6), (7.8, 7.6, 2.4), (12.8, 8.2, 3.0)]:
-            t.disc(cx, cy, r, r * 0.86, c3b)
-        # Sunlit golden-amber leaf speckles near upper-left sunlit crown
-        for x, y in [(13, 2), (14, 2), (11, 3), (12, 4), (9, 5), (10, 5), (7, 7), (13, 6), (14, 7), (10, 8)]:
-            t.p(x, y, c4)
-        # Gentle organic scalloped leaf edge + warm shaded underside (never a flat heavy black line!)
+            t.disc(cx, cy, r, r * 0.90, c1)
+        # Solid seamless join along right edge x=12..15 into O_MAPLE_MID
+        t.rect(12, 0, 4, 13, c2)
+        for cx, cy, r in [
+            (14.8, 5.6, 7.0), (12.0, 6.2, 4.8), (9.8, 8.0, 3.4),
+            (14.0, 8.8, 4.2), (14.8, 2.2, 3.8), (12.8, 3.2, 2.8),
+        ]:
+            t.disc(cx, cy, r, r * 0.88, c2)
+        # Layered sunlit tangerine-orange leaf clusters
+        for cx, cy, r in [
+            (14.2, 4.4, 4.4), (11.6, 5.4, 3.2), (9.8, 7.4, 2.2),
+            (13.6, 7.8, 2.8), (12.6, 2.6, 1.8),
+        ]:
+            t.disc(cx, cy, r, r * 0.84, c3b)
+        # Warm internal shadow pockets between leaf clusters
+        for x, y in [(12, 8), (13, 8), (10, 9), (11, 10), (14, 10), (13, 6), (10, 5)]:
+            if t.px[y][x] != 0:
+                t.p(x, y, c1)
+        # Crisp sunlit golden-amber leaf tips
+        for x, y in [(13, 1), (14, 1), (12, 2), (13, 3), (10, 4), (11, 4), (9, 6), (14, 5), (14, 6), (11, 7)]:
+            if t.px[y][x] != 0:
+                t.p(x, y, c4)
+        # Soft organic outer leaf silhouette + shaded underside skirt
         for y in range(1, 14):
-            for x in range(2, 12):
-                if t.px[y][x] == c1 and ((x * 3 + y * 5) & 3) == 0:
-                    # Break up rigid outer arc into soft leafy clusters
-                    if t.px[y][x - 1] == 0 and t.px[y - 1][x] == 0:
-                        t.p(x, y, 0)
-        for x in range(5, 16):
+            for x in range(4, 13):
+                if t.px[y][x] == c1 and t.px[y][x - 1] == 0 and t.px[y - 1][x] == 0 and ((x * 3 + y * 5) & 3) == 0:
+                    t.p(x, y, 0)
+        for x in range(6, 16):
+            if t.px[12][x] != 0 and (x < 11 or (x & 1) == 0):
+                t.p(x, 12, c1)
             if t.px[13][x] != 0:
-                t.p(x, 13, c1 if ((x & 1) == 0) else c2)
+                t.p(x, 13, c0 if (x in (8, 9, 12, 13, 15)) else c1)
             if t.px[14][x] != 0:
-                t.p(x, 14, c0 if (x in (7, 8, 12, 13)) else c1)
+                t.p(x, 14, c0 if (x in (10, 11, 14)) else 0)
         return t
 
     if quad == 'TL':
@@ -2132,21 +2146,29 @@ def make_canopy_quad(quad, maple=False):
     return t
 
 def make_pine_top():
-    """Tapered upper spire of 16x32 alpine spruce (widens smoothly from tip w=2 to w=12 at y=15)."""
-    t = Tile16(TPAL_FOLIAGE, 0, prio=1)
-    for row, w in [(1, 2), (2, 2), (3, 4), (4, 4), (5, 6), (6, 6), (7, 8), (8, 6), (9, 8), (10, 10), (11, 10), (12, 8), (13, 10), (14, 12), (15, 12)]:
-        x0 = 8 - w // 2
-        for x in range(x0, x0 + w):
-            if row in (7, 11, 15):
-                c = 1 if (x == x0 or x == x0 + w - 1) else 2
-            elif x < 7:
-                c = 5 if (row in (1, 3, 5, 9, 13)) else 4
-            elif x < 9:
-                c = 4 if (row in (2, 6, 10, 14)) else 3
-            else:
-                c = 2
-            t.p(x, row, c)
-    t.p(7, 1, 6); t.p(6, 5, 6); t.p(5, 10, 6); t.p(4, 14, 6)
+    """Lush, scalloped upper spire of 16x32 alpine spruce (organic layered boughs, zero flat stripes!)."""
+    t = Tile16(TPAL_FOLIAGE, 0, prio=0)
+    pine_upper = [
+        (1,  "......54........"),
+        (2,  ".....5432......."),
+        (3,  ".....4432......."),
+        (4,  "....544322......"),
+        (5,  "....4433221....."),
+        (6,  ".....32221......"),
+        (7,  "...54433221....."),
+        (8,  "...443332221...."),
+        (9,  "..5443332221...."),
+        (10, "...33222211....."),
+        (11, "..5443332221...."),
+        (12, "..44433322211..."),
+        (13, ".544333322221..."),
+        (14, ".443323322121..."),
+        (15, "..3322222111...."),
+    ]
+    for ry, row_s in pine_upper:
+        for rx, ch in enumerate(row_s):
+            if ch != '.':
+                t.p(rx + 1, ry, int(ch))
     return t
 
 def make_oak_crown():
@@ -2164,49 +2186,60 @@ def make_oak_crown():
 
 def make_maple_mid():
     """Solid billowing crimson-orange Autumn Maple heart connecting TOP, TL, TR & TRUNK seamlessly!"""
-    t = Tile16(TPAL_ACCENT, 2, prio=1)
+    t = Tile16(TPAL_ACCENT, 2, prio=0)
     t.rect(0, 0, 16, 13, 3)
-    for cx, cy, r in [(4, 4, 5.4), (12, 4, 5.4), (8, 7.5, 6.2), (3, 10.5, 4.4), (13, 10.5, 4.4)]:
+    for cx, cy, r in [(4, 4, 5.4), (12, 4, 5.4), (8, 7.2, 6.2), (3, 10.0, 4.4), (13, 10.0, 4.4)]:
         t.disc(cx, cy, r, r * 0.88, 3)
-    # Soft internal leaf-layer shadow crescents so the crown reads as rich clustered autumn foliage
-    for x, y in [(5, 6), (6, 6), (10, 7), (11, 7), (2, 9), (13, 9), (7, 11), (8, 11)]:
-        t.p(x, y, 2)
-    for cx, cy, r in [(4, 3.2, 3.4), (11.5, 3.2, 3.4), (8, 6.2, 4.0), (3.5, 8.8, 2.4), (12.0, 8.8, 2.4)]:
+    for cx, cy, r in [(4, 3.0, 3.5), (11.5, 3.0, 3.5), (8, 6.0, 4.0), (3.5, 8.4, 2.5), (12.0, 8.4, 2.5)]:
         t.disc(cx, cy, r, r * 0.82, 4)
-    for x, y in [(3, 2), (4, 2), (11, 2), (12, 2), (7, 4), (8, 4), (9, 5), (3, 7), (12, 7), (7, 9)]:
+    # Soft internal leaf-layer shadow pockets so the crown reads as rich clustered autumn foliage
+    for x, y in [(5, 5), (6, 6), (10, 6), (11, 7), (2, 8), (3, 9), (13, 8), (12, 9), (7, 10), (8, 10)]:
+        t.p(x, y, 2)
+    for x, y in [(3, 2), (4, 2), (11, 2), (12, 2), (7, 4), (8, 4), (9, 5), (3, 7), (12, 7), (7, 8)]:
         t.p(x, y, 5)
-    # Softly scalloped shaded russet under-canopy resting over T_MAPLE_TRUNK
+    # Softly scalloped shaded russet under-canopy resting cleanly over T_MAPLE_TRUNK
+    t.hline(0, 12, 16, 2)
     t.hline(0, 13, 16, 2)
-    t.hline(0, 14, 16, 2)
+    t.hline(0, 14, 16, 0)
     t.hline(0, 15, 16, 0)
-    for x in (1, 2, 6, 7, 8, 9, 13, 14):
-        t.p(x, 14, 1)
-    for x in (3, 4, 7, 8, 11, 12):
-        t.p(x, 15, 2 if (x & 1) else 1)
+    for x in (0, 1, 4, 5, 6, 9, 10, 11, 14, 15):
+        t.p(x, 13, 1 if (x in (1, 5, 10, 14)) else 2)
+    for x in (2, 3, 6, 7, 8, 9, 12, 13):
+        t.p(x, 14, 2 if (x in (3, 7, 8, 12)) else 1)
+    for x in (6, 7, 8, 9):
+        t.p(x, 15, 1)
     return t
 
 def make_maple_top():
-    """Broad, lush rounded Autumn Maple crown curving organically into O_MAPLE_MID/TL/TR (zero pointy cone!)."""
-    t = Tile16(TPAL_ACCENT, 0, prio=1)
-    # Wide, gentle dome (starts around y=5..6 instead of a narrow spike) with soft russet outer leaf clusters
+    """Broad, full rounded Autumn Maple dome curving smoothly into O_MAPLE_MID/TL/TR (zero pointy cone!)."""
+    t = Tile16(TPAL_ACCENT, 0, prio=0)
+    # Wide billowing rounded dome spanning x=1..14, y=4..15 with 3 lush overlapping leaf clusters
     puffs = [
-        (7.5, 13.0, 8.2), (3.8, 12.8, 5.4), (11.2, 12.8, 5.4),
-        (5.5, 9.8, 4.8), (9.8, 9.8, 4.8), (7.5, 8.8, 4.8),
+        (7.5, 12.2, 8.6), (3.5, 12.6, 5.8), (11.5, 12.6, 5.8),
+        (5.0, 9.0, 5.2), (10.0, 9.0, 5.2), (7.5, 7.8, 5.0),
     ]
     for cx, cy, r in puffs:
-        t.disc(cx, cy, r, r * 0.84, 2)
-    # Solid bottom rows y=14..15 across x=0..15 so it joins O_MAPLE_MID seamlessly!
-    t.rect(1, 13, 14, 3, 3)
-    t.p(0, 14, 2); t.p(0, 15, 3); t.p(15, 14, 2); t.p(15, 15, 3)
-    for cx, cy, r in [(7.5, 12.4, 7.0), (4.0, 12.2, 4.4), (11.0, 12.2, 4.4), (5.6, 9.6, 3.8), (9.6, 9.6, 3.8), (7.5, 8.8, 3.8)]:
-        t.disc(cx, cy, r, r * 0.82, 3)
-    for cx, cy, r in [(5.8, 8.8, 2.8), (9.4, 8.8, 2.8), (7.5, 11.2, 3.6), (4.2, 11.4, 2.4), (10.8, 11.4, 2.4)]:
-        t.disc(cx, cy, r, r * 0.78, 4)
-    # Sunlit amber-gold leaf clusters near top crest
-    for x, y in [(5, 6), (6, 6), (8, 6), (9, 6), (4, 9), (7, 9), (10, 9), (6, 11), (9, 11), (11, 10)]:
-        t.p(x, y, 5)
-    # Soft organic leaf tips along top silhouette (break any smooth geometric arc)
-    for y in range(4, 12):
+        t.disc(cx, cy, r, r * 0.86, 2)
+    # Full seamless bottom join y=13..15 across x=0..15 into O_MAPLE_MID
+    t.rect(0, 13, 16, 3, 3)
+    for cx, cy, r in [
+        (7.5, 11.8, 7.6), (3.6, 12.0, 4.8), (11.4, 12.0, 4.8),
+        (5.2, 8.8, 4.2), (9.8, 8.8, 4.2), (7.5, 7.8, 4.0),
+    ]:
+        t.disc(cx, cy, r, r * 0.84, 3)
+    for cx, cy, r in [
+        (5.4, 8.0, 3.0), (9.6, 8.2, 2.8), (7.5, 10.6, 3.8),
+        (3.8, 11.2, 2.6), (11.2, 11.2, 2.4),
+    ]:
+        t.disc(cx, cy, r, r * 0.80, 4)
+    # Soft internal shadow pockets + sunlit amber-gold crest highlights
+    for x, y in [(6, 11), (10, 11), (4, 13), (12, 13), (8, 13)]:
+        t.p(x, y, 2)
+    for x, y in [(5, 5), (6, 5), (8, 5), (9, 5), (4, 8), (7, 8), (10, 8), (6, 10), (9, 10), (11, 9)]:
+        if t.px[y][x] != 0:
+            t.p(x, y, 5)
+    # Break rigid edge arcs into natural leaf tufts
+    for y in range(3, 12):
         for x in range(1, 15):
             if t.px[y][x] == 2 and t.px[y - 1][x] == 0 and ((x * 5 + y * 3) & 3) == 0:
                 t.p(x, y, 0)
@@ -2845,13 +2878,13 @@ def build_all_metatiles(frame=0):
     M["CM_OPQ_ROOF_EAVE"]   = eave_bg
     arch_bg = make_shrine_floor(0); arch_bg.overlay_from(M["CM_OV_SHRINE_ARCH"]); arch_bg.set_prio(1)
     M["CM_OPQ_SHRINE_ARCH"] = arch_bg
-    # Autumn Maples & Alpine Pines blend seamlessly onto exact T_AUTUMN_GRASS (no dark-green box halo!)
-    M["CM_OPQ_MAPLE_TL"]    = make_opq_canopy(M["CM_OV_MAPLE_TL"], autumn_bg)
+    # Autumn Maples & Alpine Pines are 100% solid & prio=0 over exact T_AUTUMN_GRASS (zero sprite overlap/shimmer!)
+    M["CM_OPQ_MAPLE_TL"]    = make_opq_canopy(M["CM_OV_MAPLE_TL"], autumn_bg, prio=0)
     M["CM_OPQ_MAPLE_TR"]    = M["CM_OPQ_MAPLE_TL"].flip_h()
-    M["CM_OPQ_PINE_TOP"]    = make_opq_canopy(M["CM_OV_PINE_TOP"], autumn_bg)
+    M["CM_OPQ_PINE_TOP"]    = make_opq_canopy(M["CM_OV_PINE_TOP"], autumn_bg, prio=0)
     M["CM_OPQ_OAK_CROWN"]   = make_opq_canopy(M["CM_OV_OAK_CROWN"], dapple_g)
-    M["CM_OPQ_MAPLE_MID"]   = make_opq_canopy(M["CM_OV_MAPLE_MID"], autumn_bg)
-    M["CM_OPQ_MAPLE_TOP"]   = make_opq_canopy(M["CM_OV_MAPLE_TOP"], autumn_bg)
+    M["CM_OPQ_MAPLE_MID"]   = make_opq_canopy(M["CM_OV_MAPLE_MID"], autumn_bg, prio=0)
+    M["CM_OPQ_MAPLE_TOP"]   = make_opq_canopy(M["CM_OV_MAPLE_TOP"], autumn_bg, prio=0)
 
     return [M[name] for name in META_NAMES]
 
@@ -3080,6 +3113,7 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
             "CM_SHORE_NW", "CM_SHORE_NE", "CM_SHORE_SW", "CM_SHORE_SE",
             "CM_WORLD_COAST_N", "CM_WORLD_COAST_S", "CM_WORLD_COAST_W", "CM_WORLD_COAST_E",
             "CM_OCEAN_COAST_N", "CM_OCEAN_COAST_S", "CM_OCEAN_COAST_W", "CM_OCEAN_COAST_E",
+            "CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_MID", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP",
         ):
             if ename in META_IDX:
                 for qinfo in meta_quads[META_IDX[ename]]:

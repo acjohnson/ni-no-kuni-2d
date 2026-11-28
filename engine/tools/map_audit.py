@@ -718,7 +718,7 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
             if not all(1 <= q[0] <= acnt for q in _m[wid]):
                 add("ERROR", target_lbl, "CONSOLE_WATER_NOT_ANIMATED",
                     f"{target_lbl} water tile {wname} is missing animated VRAM quadrants (tids={[q[0] for q in _m[wid]]})")
-        for mname in ("CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_TR", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP"):
+        for mname in ("CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_TR", "CM_OPQ_MAPLE_MID", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP"):
             mid = _bct.META_IDX[mname]
             if any(q[4] != 0 for q in _m[mid]):
                 add("ERROR", target_lbl, "CONSOLE_OPQ_MAPLE_GRASS_PRIO",
@@ -1410,7 +1410,11 @@ def audit_local_zone(zone, cells, all_zones_by_id, inbound_spawns, meta_names, m
             te = cell(x + 1, y)[0]
 
             # Pass 2: Collision <-> Visual Parity
-            if bg1 in EXPECT_WALKABLE and col == COL_SOLID:
+            SOLID_TREE_OV = (O_MAPLE_TL, O_MAPLE_MID, O_MAPLE_TR, O_MAPLE_TOP, O_PINE_TOP)
+            if bg2 in SOLID_TREE_OV and col != COL_SOLID:
+                add_issue("ERROR", "COLLISION", "TREE_CANOPY_WALKABLE", x, y,
+                          f"Solid tree canopy {O_NAMES.get(bg2, bg2)} is walkable (characters can clip into/on top of trees!)")
+            elif bg1 in EXPECT_WALKABLE and col == COL_SOLID and bg2 not in SOLID_TREE_OV:
                 add_issue("ERROR", "COLLISION", "WALKABLE_TILE_SOLID", x, y,
                           f"Walkable-looking tile {T_NAMES.get(bg1, bg1)} marked COL_SOLID")
             elif bg1 in EXPECT_SOLID and col == COL_WALKABLE and (x, y) not in portal_coords:

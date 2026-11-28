@@ -4799,6 +4799,11 @@ int main(void) {
                 patch_single_world_tile((u16)g_hearth.dirty_tx, (u16)g_hearth.dirty_ty);
                 g_hearth.has_dirty_tile = false;
             } else {
+                if (!same_zone && g_last_bright != 0u) {
+                    /* Blank display immediately BEFORE rebuilding full tilemap so old scene never hangs dimly! */
+                    setScreenOff();
+                    g_last_bright = 0u;
+                }
                 bake_world_tile_cache();
                 if (scene_kind == 0u) {
                     build_full_world_bg1(ppu->cam_x, ppu->cam_y);
@@ -4924,7 +4929,12 @@ int main(void) {
                 load_snes_music(want_mod);
             }
             WaitForVBlank();
-            setBrightness(want_bright);
+            if (want_bright == 0u) {
+                /* True hardware force-blank ($2100 = 0x80) = 100% pure black (never dimmed residual image!) */
+                setScreenOff();
+            } else {
+                setBrightness(want_bright);
+            }
             g_last_bright = want_bright;
         } else {
             u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
@@ -4963,7 +4973,11 @@ int main(void) {
             }
             flush_one_vblank_dma();
             if (want_bright != g_last_bright) {
-                setBrightness(want_bright);
+                if (want_bright == 0u) {
+                    setScreenOff();
+                } else {
+                    setBrightness(want_bright);
+                }
                 g_last_bright = want_bright;
             }
         }

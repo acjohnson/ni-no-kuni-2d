@@ -319,16 +319,32 @@ static void place_tree(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty)
 }
 
 static void place_autumn_maple(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty) {
+    int cx;
     set_bg1(bg1, col, tx, ty, T_MAPLE_TRUNK, COL_SOLID);
     set_bg2(bg2, tx,     ty - 2, O_MAPLE_TOP);
     set_bg2(bg2, tx - 1, ty - 1, O_MAPLE_TL);
     set_bg2(bg2, tx,     ty - 1, O_MAPLE_MID);
     set_bg2(bg2, tx + 1, ty - 1, O_MAPLE_TR);
+    /* Full canopy collision prevents characters clipping into the middle of orange trees */
+    if (tx >= 0 && tx < HEARTH_MAP_W && ty - 2 >= 0 && ty - 2 < HEARTH_MAP_H) {
+        col[(ty - 2) * HEARTH_MAP_W + tx] = COL_SOLID;
+    }
+    if (ty - 1 >= 0 && ty - 1 < HEARTH_MAP_H) {
+        for (cx = tx - 1; cx <= tx + 1; cx++) {
+            if (cx >= 0 && cx < HEARTH_MAP_W) {
+                col[(ty - 1) * HEARTH_MAP_W + cx] = COL_SOLID;
+            }
+        }
+    }
 }
 
 static void place_alpine_pine(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty) {
     set_bg1(bg1, col, tx, ty, T_PINE_TRUNK, COL_SOLID);
     set_bg2(bg2, tx, ty - 1, O_PINE_TOP);
+    /* Both tiles of evergreen pines are solid so characters never stand on top of branches */
+    if (tx >= 0 && tx < HEARTH_MAP_W && ty - 1 >= 0 && ty - 1 < HEARTH_MAP_H) {
+        col[(ty - 1) * HEARTH_MAP_W + tx] = COL_SOLID;
+    }
 }
 
 static void place_cottage(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int x0, int y0) {
@@ -440,11 +456,11 @@ static void build_zone_alderbrook(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     uint16_t i;
     static const int8_t maples[][2] = {
         {4, 11}, {18, 11}, {31, 11}, {36, 18}, {38, 17},
-        {6, 17}, {26, 18}, {37, 8}, {8, 24}, {35, 25}
+        {6, 17}, {26, 18}, {37, 8}, {8, 24}, {10, 18}
     };
     static const int8_t pines[][2] = {
         {3, 7}, {3, 15}, {3, 23}, {20, 10}, {29, 10},
-        {34, 7}, {39, 15}, {41, 16}, {10, 25}, {33, 25}, {40, 24}
+        {34, 7}, {39, 15}, {41, 16}, {10, 25}, {38, 25}, {40, 24}
     };
     static const int8_t boulders[][2] = {
         {6, 15}, {14, 17}, {20, 17}, {27, 17}, {33, 15},

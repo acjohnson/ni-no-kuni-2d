@@ -2923,8 +2923,10 @@ static void play_genesis_sfx(uint8_t sfx) {
         case SFX_FISH_REEL:
             psg_trigger_tone(2, 523, 8, 1);
             break;
-        case SFX_FISH_CATCH:
         case SFX_PORTAL:
+            /* Keep scene/door transitions silent on PSG so no harsh square-wave ding hangs across VDP reloads */
+            break;
+        case SFX_FISH_CATCH:
         case SFX_HEAL:
         case SFX_HEART_TAKE:
         case SFX_HEART_GIVE:
@@ -3852,6 +3854,17 @@ int main(bool hard_reset) {
             g_last_map_rev = g_hearth.map_revision;
             g_last_zone_id = g_hearth.zone_id;
             did_scene_transition = 1u;
+            /* Mute active PSG voices before multi-millisecond VDP reloads so no tone pauses/drags out! */
+            SYS_disableInts();
+            PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
+            PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
+            PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
+            PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
+            SYS_enableInts();
+            g_psg_env[0] = PSG_ENVELOPE_MIN;
+            g_psg_env[1] = PSG_ENVELOPE_MIN;
+            g_psg_env[2] = PSG_ENVELOPE_MIN;
+            g_psg_env[3] = PSG_ENVELOPE_MIN;
             if (map_changed && !(same_zone_edit && g_hearth.has_dirty_tile)) {
                 gen_invalidate_globe_cache();
                 bake_genesis_zone_metas();
