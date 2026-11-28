@@ -4049,6 +4049,19 @@ int main(bool hard_reset) {
                 gen_invalidate_globe_cache();
                 bake_genesis_zone_metas();
             }
+            if ((prev_scene != 0u && scene_mode != prev_scene) ||
+                (scene_mode != 2u && g_terrain_vram_dirty)) {
+                /* Clear visible planes, WINDOW & SAT sprites BEFORE any multi-VBlank VRAM DMA
+                 * (terrain/vista/battle reload) so overwritten CG/Battle tiles never show as artifacts! */
+                gen_vdp_begin_bulk();
+                gen_clear_plane(BG_A);
+                gen_clear_plane(BG_B);
+                gen_clear_plane(WINDOW);
+                g_win_layout = 255u;
+                VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+                VDP_updateSprites(1, CPU);
+                gen_vdp_end_bulk();
+            }
             if (scene_mode != 2u && g_terrain_vram_dirty) {
                 bake_bg_terrain_tiles();
                 g_terrain_vram_dirty = 0u;
