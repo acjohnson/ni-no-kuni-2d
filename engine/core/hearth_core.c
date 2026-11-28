@@ -738,6 +738,16 @@ static void populate_globe_enemies_for_region(HearthState *st, uint8_t reg) {
 }
 
 static uint16_t g_last_region_macro = 0xFFFFu;
+#if defined(HEARTH_TARGET_SNES) || defined(SGDK_GCC)
+static int16_t g_trig_cx = -1;
+static int16_t g_trig_cy = -1;
+static int16_t g_int_cx = -1;
+static int16_t g_int_cy = -1;
+static int16_t g_int_ox = 0;
+static int16_t g_int_oy = 0;
+static const char *g_int_lbl = NULL;
+static int g_int_hit = -1;
+#endif
 
 static void update_globe_region_streaming(HearthState *st, bool show_banner) {
     uint16_t tx, ty, mkey;
@@ -1175,6 +1185,13 @@ void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t t
     if (zone_id >= ZONE_COUNT) zone_id = ZONE_EVERTALE_WORLD;
     st->zone_id = zone_id;
     st->has_dirty_tile = false;
+#if defined(HEARTH_TARGET_SNES) || defined(SGDK_GCC)
+    g_trig_cx = -1;
+    g_trig_cy = -1;
+    g_int_cx = -1;
+    g_int_cy = -1;
+    g_int_hit = -1;
+#endif
     st->map_revision++;
     st->zone_banner_frames = 120;
     st->cam_override = false;
@@ -4972,13 +4989,12 @@ static void check_explore_triggers(HearthState *st) {
     if (HS.is_world_map) {
         if (HS.active_vehicle < VEH_BALLOON && HS.hero_safe_frames == 0 &&
             (HS.hero_vx != 0 || HS.hero_vy != 0)) {
-#if defined(HEARTH_TARGET_SNES)
-            static int16_t s_trig_cx = -1, s_trig_cy = -1;
+#if defined(HEARTH_TARGET_SNES) || defined(SGDK_GCC)
             int16_t c4x = (int16_t)(hx >> 2);
             int16_t c4y = (int16_t)(hy >> 2);
-            if (c4x == s_trig_cx && c4y == s_trig_cy) return;
-            s_trig_cx = c4x;
-            s_trig_cy = c4y;
+            if (c4x == g_trig_cx && c4y == g_trig_cy) return;
+            g_trig_cx = c4x;
+            g_trig_cy = c4y;
 #endif
             {
                 const HearthGlobeLandmark *lm = HEARTH_GLOBE_LANDMARKS;
@@ -5629,24 +5645,20 @@ static void build_explore_ppu_oam(HearthState *st, HearthPpuPacket *p) {
     if (HS.mode == MODE_EXPLORE && !HS.dialogue.active && !HS.atlas_open) {
         int16_t ix = 0, iy = 0;
         const char *ilbl = NULL;
-#if defined(HEARTH_TARGET_SNES)
+#if defined(HEARTH_TARGET_SNES) || defined(SGDK_GCC)
         if (HS.is_world_map) {
-            static int16_t s_int_cx = -1, s_int_cy = -1;
-            static int16_t s_int_ox = 0, s_int_oy = 0;
-            static const char *s_int_lbl = NULL;
-            static int s_int_hit = -1;
             int16_t c4x = (int16_t)(FP_PX(HS.hero_fx) >> 2);
             int16_t c4y = (int16_t)(FP_PX(HS.hero_fy) >> 2);
-            if (c4x != s_int_cx || c4y != s_int_cy) {
-                s_int_cx = c4x;
-                s_int_cy = c4y;
-                s_int_hit = find_interactable(st, &s_int_ox, &s_int_oy, &s_int_lbl);
+            if (c4x != g_int_cx || c4y != g_int_cy) {
+                g_int_cx = c4x;
+                g_int_cy = c4y;
+                g_int_hit = find_interactable(st, &g_int_ox, &g_int_oy, &g_int_lbl);
             }
-            if (s_int_hit >= 0) {
+            if (g_int_hit >= 0) {
                 HP.interact_active = true;
-                HP.interact_x = world_dx(st, s_int_ox, cx);
-                HP.interact_y = world_dy(st, s_int_oy, cy);
-                HP.interact_label = s_int_lbl;
+                HP.interact_x = world_dx(st, g_int_ox, cx);
+                HP.interact_y = world_dy(st, g_int_oy, cy);
+                HP.interact_label = g_int_lbl;
             }
         } else
 #endif

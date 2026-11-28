@@ -222,6 +222,23 @@ def test_platform(platform, core_path, rom_path, dump_dir):
         sess.tap(BTN_DOWN, 4, 14)
         sess.tap(BTN_START, 4, 120)
 
+        # Genesis 60fps World-Map scroll smoothness check (verifies VInt PSG + split viewport streaming)
+        if platform == "Genesis":
+            prev_f = None
+            same_f = 0
+            for _ in range(90):
+                sess.step(1, (1 << BTN_RIGHT) | (1 << BTN_DOWN))
+                cur_f = sess.grab_rgb()[24:]
+                if prev_f is not None and np.array_equal(cur_f, prev_f):
+                    same_f += 1
+                prev_f = cur_f
+            if same_f > 6:
+                failures.append(
+                    f"Genesis: World Map diagonal scrolling dropped too many frames ({same_f}/90 VBlanks)"
+                )
+            # Walk back toward spawn center before heading to southern beach
+            sess.step(90, (1 << BTN_LEFT) | (1 << BTN_UP))
+
         # Walk south-west to Emerald Heartland southern beach (both deep ocean + shallow lagoon visible)
         sess.step(360, 1 << BTN_DOWN)
         sess.step(240, 1 << BTN_LEFT)

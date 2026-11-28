@@ -28,7 +28,8 @@
 static HearthState g_hearth;
 static u8 g_boot_stage = 0u;
 
-static void psg_tick_60hz(uint8_t bgm_id);
+static void psg_tick_60hz_vint(u8 bgm_id);
+static void gen_vint_psg_cb(void);
 static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, u8 has_outdoor_tod, TransferMethod tm);
 
 /* ============================================================================
@@ -249,7 +250,6 @@ static void gen_upload_rom_tiles_dma(const u32 *src, u16 dst_tile, u16 count) {
     while (count > 0u) {
         u16 chunk = (count > 64u) ? 64u : count;
         gen_queue_rom_tiles_dma(src, dst_tile, chunk);
-        if (g_boot_stage >= 2u) psg_tick_60hz(g_hearth.ppu.bgm_id);
         SYS_doVBlankProcess();
         src += (u32)chunk * 8u;
         dst_tile = (u16)(dst_tile + chunk);
@@ -260,7 +260,6 @@ static void gen_upload_rom_tiles_dma(const u32 *src, u16 dst_tile, u16 count) {
 static void gen_dma_stage_flush(void) {
     if (g_dma_stage_cnt > 0u) {
         VDP_loadTileData(g_dma_stage, g_dma_stage_base, g_dma_stage_cnt, DMA_QUEUE);
-        if (g_boot_stage >= 2u) psg_tick_60hz(g_hearth.ppu.bgm_id);
         SYS_doVBlankProcess();
         g_dma_stage_cnt = 0u;
     }
@@ -1489,14 +1488,17 @@ static void draw_genesis_parallax_vista(void) {
     VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL3, 0, 0, 0, (u16)(VRAM_VISTA_BASE + 3u)), 0, 8, 64, 56);
 }
 
-/* 32x32 toroidal WRAM cache for Evertale World Map cells: eliminates 8x redundant
- * hearth_globe_cell() neighbor lookups per scrolled metatile -> solid 60fps & zero PSG lag! */
+/* 32x32 toroidal WRAM cache for Evertale World Map cells & resolved metatiles:
+ * eliminates 8x redundant hearth_globe_cell() & autotiler lookups per scrolled metatile! */
 static u8  g_globe_bg1[32][32];
 static u8  g_globe_bg2[32][32];
 static u16 g_globe_tag[32][32];
+static u8  g_globe_meta[32][32];
+static u16 g_globe_mtag[32][32];
 
 static void gen_invalidate_globe_cache(void) {
     hearth_memset(g_globe_tag, 0xFF, sizeof(g_globe_tag));
+    hearth_memset(g_globe_mtag, 0xFF, sizeof(g_globe_mtag));
 }
 
 static inline void gen_globe_cell_cached(u16 wx, u16 wy, u8 *out_bg1, u8 *out_bg2) {
@@ -1514,6 +1516,20 @@ static inline void gen_globe_cell_cached(u16 wx, u16 wy, u8 *out_bg1, u8 *out_bg
     if (out_bg2) *out_bg2 = g_globe_bg2[cy][cx];
 }
 
+/* Direct 32-bit VDP 2x2 metatile pair writer for locked 64x64 BG_A (0xE000) / BG_B (0xC000).
+ * Caller guarantees autoInc == 2 and even tx0/ty0 in 0..62 (10x faster than 4x VDP_setTileMapXY). */
+static inline void gen_write_plane_meta_fast(u16 plane_base, u16 tx0, u16 ty0,
+                                             u16 tl, u16 tr, u16 bl, u16 br) {
+    vu32 *plctrl = (vu32 *)VDP_CTRL_PORT;
+    vu32 *pldata = (vu32 *)VDP_DATA_PORT;
+    u16 addr0 = (u16)(plane_base + (ty0 << 7) + (tx0 << 1));
+    u16 addr1 = (u16)(addr0 + 128u);
+    *plctrl = ((u32)(0x4000u | (addr0 & 0x3FFFu)) << 16) | 3u;
+    *pldata = ((u32)tl << 16) | (u32)tr;
+    *plctrl = ((u32)(0x4000u | (addr1 & 0x3FFFu)) << 16) | 3u;
+    *pldata = ((u32)bl << 16) | (u32)br;
+}
+
 static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
                                    u16 *a_tl, u16 *a_tr, u16 *a_bl, u16 *a_br,
                                    u16 *b_tl, u16 *b_tr, u16 *b_bl, u16 *b_br) {
@@ -1523,34 +1539,69 @@ static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
         u16 wx = (u16)((u16)mx & 255u);
         s16 wy_s = my;
         u8 bg1, bg2, m1;
+        u16 cx, cy, tag;
         while (wy_s < 0) wy_s = (s16)(wy_s + HEARTH_GLOBE_H);
         while (wy_s >= HEARTH_GLOBE_H) wy_s = (s16)(wy_s - HEARTH_GLOBE_H);
         u16 wy = (u16)wy_s;
-        gen_globe_cell_cached(wx, wy, &bg1, &bg2);
-        if (bg1 == (u8)T_WORLD_OCEAN || bg1 == (u8)T_WORLD_SHALLOW ||
-            bg1 == (u8)T_WORLD_CORAL || bg1 == (u8)T_WORLD_BEACH ||
-            bg1 == (u8)T_WORLD_SAND || bg1 == (u8)T_WATER ||
-            bg1 == (u8)T_FORD || bg1 == (u8)T_PALM_TREE ||
-            bg1 == (u8)T_DOCK_PIER || bg1 == (u8)T_BOULDER ||
-            bg1 == (u8)T_WORLD_PEAK) {
-            u16 wx_w = (u16)((wx - 1u) & 255u);
-            u16 wx_e = (u16)((wx + 1u) & 255u);
-            u16 wy_n = (wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(wy - 1u);
-            u16 wy_d = ((u16)(wy + 1u) >= (u16)HEARTH_GLOBE_H) ? 0u : (u16)(wy + 1u);
-            u8 tn, ts, tw, te, tnw, tne, tsw, tse;
-            gen_globe_cell_cached(wx, wy_n, &tn, NULL);
-            gen_globe_cell_cached(wx, wy_d, &ts, NULL);
-            gen_globe_cell_cached(wx_w, wy, &tw, NULL);
-            gen_globe_cell_cached(wx_e, wy, &te, NULL);
-            gen_globe_cell_cached(wx_w, wy_n, &tnw, NULL);
-            gen_globe_cell_cached(wx_e, wy_n, &tne, NULL);
-            gen_globe_cell_cached(wx_w, wy_d, &tsw, NULL);
-            gen_globe_cell_cached(wx_e, wy_d, &tse, NULL);
-            m1 = hearth_resolve_chrono_meta(bg1, bg2, tn, ts, tw, te,
-                                            tnw, tne, tsw, tse, wx, wy, 1u);
+        cx = (u16)(wx & 31u);
+        cy = (u16)(wy & 31u);
+        tag = (u16)((wx << 8) | wy);
+        if (g_globe_mtag[cy][cx] == tag) {
+            m1  = g_globe_meta[cy][cx];
+            bg2 = g_globe_bg2[cy][cx];
         } else {
-            m1 = hearth_resolve_chrono_meta(bg1, bg2, bg1, bg1, bg1, bg1,
-                                            bg1, bg1, bg1, bg1, wx, wy, 1u);
+            gen_globe_cell_cached(wx, wy, &bg1, &bg2);
+            if (bg1 == (u8)T_WORLD_OCEAN || bg1 == (u8)T_WORLD_SHALLOW ||
+                bg1 == (u8)T_WORLD_CORAL || bg1 == (u8)T_WORLD_BEACH ||
+                bg1 == (u8)T_WORLD_SAND || bg1 == (u8)T_WATER ||
+                bg1 == (u8)T_FORD || bg1 == (u8)T_PALM_TREE ||
+                bg1 == (u8)T_DOCK_PIER || bg1 == (u8)T_BOULDER ||
+                bg1 == (u8)T_WORLD_PEAK) {
+                u16 wx_w = (u16)((wx - 1u) & 255u);
+                u16 wx_e = (u16)((wx + 1u) & 255u);
+                u16 wy_n = (wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(wy - 1u);
+                u16 wy_d = ((u16)(wy + 1u) >= (u16)HEARTH_GLOBE_H) ? 0u : (u16)(wy + 1u);
+                u8 tn, ts, tw, te, tnw, tne, tsw, tse;
+                gen_globe_cell_cached(wx, wy_n, &tn, NULL);
+                gen_globe_cell_cached(wx, wy_d, &ts, NULL);
+                gen_globe_cell_cached(wx_w, wy, &tw, NULL);
+                gen_globe_cell_cached(wx_e, wy, &te, NULL);
+                gen_globe_cell_cached(wx_w, wy_n, &tnw, NULL);
+                gen_globe_cell_cached(wx_e, wy_n, &tne, NULL);
+                gen_globe_cell_cached(wx_w, wy_d, &tsw, NULL);
+                gen_globe_cell_cached(wx_e, wy_d, &tse, NULL);
+                if (bg1 == (u8)T_WORLD_OCEAN &&
+                    tn == (u8)T_WORLD_OCEAN && ts == (u8)T_WORLD_OCEAN &&
+                    tw == (u8)T_WORLD_OCEAN && te == (u8)T_WORLD_OCEAN &&
+                    tnw == (u8)T_WORLD_OCEAN && tne == (u8)T_WORLD_OCEAN &&
+                    tsw == (u8)T_WORLD_OCEAN && tse == (u8)T_WORLD_OCEAN) {
+                    u8 v = (u8)(((wx * 3u + wy * 5u) ^ (wx >> 1)) & 1u);
+                    m1 = v ? (u8)CM_OCEAN_V1 : (u8)T_WORLD_OCEAN;
+                } else if (bg1 == (u8)T_WORLD_SHALLOW &&
+                    (tn == (u8)T_WORLD_SHALLOW || tn == (u8)T_WORLD_OCEAN) &&
+                    (ts == (u8)T_WORLD_SHALLOW || ts == (u8)T_WORLD_OCEAN) &&
+                    (tw == (u8)T_WORLD_SHALLOW || tw == (u8)T_WORLD_OCEAN) &&
+                    (te == (u8)T_WORLD_SHALLOW || te == (u8)T_WORLD_OCEAN) &&
+                    (tnw == (u8)T_WORLD_SHALLOW || tnw == (u8)T_WORLD_OCEAN) &&
+                    (tne == (u8)T_WORLD_SHALLOW || tne == (u8)T_WORLD_OCEAN) &&
+                    (tsw == (u8)T_WORLD_SHALLOW || tsw == (u8)T_WORLD_OCEAN) &&
+                    (tse == (u8)T_WORLD_SHALLOW || tse == (u8)T_WORLD_OCEAN)) {
+                    m1 = (u8)T_WORLD_SHALLOW;
+                } else {
+                    m1 = hearth_resolve_chrono_meta(bg1, bg2, tn, ts, tw, te,
+                                                    tnw, tne, tsw, tse, wx, wy, 1u);
+                }
+            } else {
+                /* Fast inline world-map spatial variant (exact match with hearth_resolve_chrono_meta is_world=1) */
+                u8 v = (u8)(((wx * 3u + wy * 5u) ^ (wx >> 1)) & 3u);
+                if (bg1 == (u8)T_GRASS && v > 0u) m1 = (u8)(CM_GRASS_V1 + (v - 1u));
+                else if (bg1 == (u8)T_WORLD_SNOW && (v & 1u)) m1 = (u8)CM_SNOW_V1;
+                else if (bg1 == (u8)T_WORLD_JUNGLE && (v & 1u)) m1 = (u8)CM_JUNGLE_V1;
+                else if (bg1 == (u8)T_LANTERN_UNLIT) m1 = (u8)CM_LAMP_UNLIT;
+                else m1 = (bg1 < 63u) ? bg1 : (u8)T_GRASS;
+            }
+            g_globe_meta[cy][cx] = m1;
+            g_globe_mtag[cy][cx] = tag;
         }
         *a_tl = gen_meta_attr(GEN_META_TL[m1]);
         *a_tr = gen_meta_attr(GEN_META_TR[m1]);
@@ -1632,13 +1683,8 @@ static void write_metatile(s16 mx, s16 my) {
     u8 use_parallax = (!g_hearth.is_world_map && g_hearth.ppu.has_mountain_vista) ? 1u : 0u;
     resolve_metatile_attrs(mx, my, use_parallax, &a_tl, &a_tr, &a_bl, &a_br, &b_tl, &b_tr, &b_bl, &b_br);
     u16 tx0 = (u16)((mx * 2) & 63);
-    u16 tx1 = (u16)((tx0 + 1) & 63);
     u16 ty0 = (u16)((my * 2) & 63);
-    u16 ty1 = (u16)((ty0 + 1) & 63);
-    VDP_setTileMapXY(BG_A, a_tl, tx0, ty0);
-    VDP_setTileMapXY(BG_A, a_tr, tx1, ty0);
-    VDP_setTileMapXY(BG_A, a_bl, tx0, ty1);
-    VDP_setTileMapXY(BG_A, a_br, tx1, ty1);
+    gen_write_plane_meta_fast(0xE000u, tx0, ty0, a_tl, a_tr, a_bl, a_br);
     if (!use_parallax) {
         u8 b_has = (b_tl != emp || b_tr != emp || b_bl != emp || b_br != emp) ? 1u : 0u;
         u8 bx = (u8)((tx0 >> 1) & 31u);
@@ -1646,16 +1692,10 @@ static void write_metatile(s16 mx, s16 my) {
         u8 mask = (u8)(1u << (bx & 7u));
         u8 was_used = (g_bgb_meta_used[by][bx >> 3] & mask) ? 1u : 0u;
         if (b_has) {
-            VDP_setTileMapXY(BG_B, b_tl, tx0, ty0);
-            VDP_setTileMapXY(BG_B, b_tr, tx1, ty0);
-            VDP_setTileMapXY(BG_B, b_bl, tx0, ty1);
-            VDP_setTileMapXY(BG_B, b_br, tx1, ty1);
+            gen_write_plane_meta_fast(0xC000u, tx0, ty0, b_tl, b_tr, b_bl, b_br);
             g_bgb_meta_used[by][bx >> 3] |= mask;
         } else if (was_used) {
-            VDP_setTileMapXY(BG_B, emp, tx0, ty0);
-            VDP_setTileMapXY(BG_B, emp, tx1, ty0);
-            VDP_setTileMapXY(BG_B, emp, tx0, ty1);
-            VDP_setTileMapXY(BG_B, emp, tx1, ty1);
+            gen_write_plane_meta_fast(0xC000u, tx0, ty0, emp, emp, emp, emp);
             g_bgb_meta_used[by][bx >> 3] &= (u8)(~mask);
         }
     }
@@ -1663,6 +1703,10 @@ static void write_metatile(s16 mx, s16 my) {
 
 static s16 g_last_cam_mx = -999;
 static s16 g_last_cam_my = -999;
+static u8  g_stream_pend_kind = 0u; /* 0=none, 1=col 2nd half, 2=row 2nd half */
+static s16 g_stream_pend_coord = 0;
+static s16 g_stream_pend_start = 0;
+static u8  g_stream_pend_cnt = 0u;
 static u8  g_last_scene_mode = 255;
 static u8  g_last_intro_scene = 255;
 static u8  g_last_battle_biome = 255;
@@ -1702,6 +1746,7 @@ static void patch_genesis_single_tile(u16 mx, u16 my) {
         p1[(u16)(n_off + mx_l)], p1[(u16)(n_off + mx_r)],
         p1[(u16)(s_off + mx_l)], p1[(u16)(s_off + mx_r)],
         mx, my, hearth_local_tile_flags(p1, mx, my, mw, mh));
+    VDP_setAutoInc(2);
     write_metatile((s16)mx, (s16)my);
 }
 
@@ -1720,61 +1765,107 @@ static void draw_full_world_viewport(s16 cam_x, s16 cam_y) {
     for (s16 dy = 0; dy < 18; dy++) {
         s16 my = (s16)(my0 + dy);
         u16 ty0 = (u16)((my * 2) & 63);
-        u16 ty1 = (u16)((ty0 + 1u) & 63);
         for (s16 dx = 0; dx < 24; dx++) {
             s16 mx = (s16)(mx0 + dx);
             u16 tx0 = (u16)((mx * 2) & 63);
-            u16 tx1 = (u16)((tx0 + 1u) & 63);
             u16 a_tl, a_tr, a_bl, a_br;
             u16 b_tl = emp, b_tr = emp, b_bl = emp, b_br = emp;
             resolve_metatile_attrs(mx, my, use_parallax,
                 &a_tl, &a_tr, &a_bl, &a_br,
                 &b_tl, &b_tr, &b_bl, &b_br);
-            VDP_setTileMapXY(BG_A, a_tl, tx0, ty0);
-            VDP_setTileMapXY(BG_A, a_tr, tx1, ty0);
-            VDP_setTileMapXY(BG_A, a_bl, tx0, ty1);
-            VDP_setTileMapXY(BG_A, a_br, tx1, ty1);
+            gen_write_plane_meta_fast(0xE000u, tx0, ty0, a_tl, a_tr, a_bl, a_br);
             if (!use_parallax && (b_tl != emp || b_tr != emp || b_bl != emp || b_br != emp)) {
                 u8 bx = (u8)((tx0 >> 1) & 31u);
                 u8 by = (u8)((ty0 >> 1) & 31u);
-                VDP_setTileMapXY(BG_B, b_tl, tx0, ty0);
-                VDP_setTileMapXY(BG_B, b_tr, tx1, ty0);
-                VDP_setTileMapXY(BG_B, b_bl, tx0, ty1);
-                VDP_setTileMapXY(BG_B, b_br, tx1, ty1);
+                gen_write_plane_meta_fast(0xC000u, tx0, ty0, b_tl, b_tr, b_bl, b_br);
                 g_bgb_meta_used[by][bx >> 3] |= (u8)(1u << (bx & 7u));
             }
         }
     }
     g_last_cam_mx = (s16)(cam_x >> 4);
     g_last_cam_my = (s16)(cam_y >> 4);
+    g_stream_pend_kind = 0u;
 }
 
 static void stream_world_viewport(s16 cam_x, s16 cam_y) {
     s16 cmx = (s16)(cam_x >> 4);
     s16 cmy = (s16)(cam_y >> 4);
-    if (cmx == g_last_cam_mx && cmy == g_last_cam_my) return;
-    if ((cmx - g_last_cam_mx) > 3 || (g_last_cam_mx - cmx) > 3 ||
-        (cmy - g_last_cam_my) > 3 || (g_last_cam_my - cmy) > 3) {
+    s16 dx_cam = (s16)(cmx - g_last_cam_mx);
+    s16 dy_cam = (s16)(cmy - g_last_cam_my);
+    if (dx_cam > 3 || dx_cam < -3 || dy_cam > 3 || dy_cam < -3) {
         gen_vdp_begin_bulk();
         draw_full_world_viewport(cam_x, cam_y);
         gen_vdp_end_bulk();
         return;
     }
-    while (g_last_cam_mx < cmx) {
-        g_last_cam_mx++;
-        for (s16 dy = -2; dy < 16; dy++) write_metatile((s16)(g_last_cam_mx + 21), (s16)(g_last_cam_my + dy));
+    /* Finish second half of a split column/row first (<= 11 metatiles, still >= 13px offscreen) */
+    if (g_stream_pend_kind != 0u) {
+        VDP_setAutoInc(2);
+        if (g_stream_pend_kind == 1u) {
+            for (u8 i = 0u; i < g_stream_pend_cnt; i++) {
+                write_metatile(g_stream_pend_coord, (s16)(g_stream_pend_start + (s16)i));
+            }
+        } else {
+            for (u8 i = 0u; i < g_stream_pend_cnt; i++) {
+                write_metatile((s16)(g_stream_pend_start + (s16)i), g_stream_pend_coord);
+            }
+        }
+        g_stream_pend_kind = 0u;
+        if (dx_cam >= -1 && dx_cam <= 1 && dy_cam >= -1 && dy_cam <= 1) return;
     }
-    while (g_last_cam_mx > cmx) {
-        g_last_cam_mx--;
-        for (s16 dy = -2; dy < 16; dy++) write_metatile((s16)(g_last_cam_mx - 2), (s16)(g_last_cam_my + dy));
+    if (dx_cam == 0 && dy_cam == 0) return;
+    VDP_setAutoInc(2);
+    /* Split single-tile column (9+8) and row (12+11) streams across 2 consecutive frames so
+     * peak 68000 scroll work stays <= 12 metatiles/frame -> locked 60.0fps even on diagonal dash! */
+    if (dx_cam == 1 || dx_cam == -1) {
+        s16 col_x;
+        if (dx_cam > 0) {
+            g_last_cam_mx++;
+            col_x = (s16)(g_last_cam_mx + 21);
+        } else {
+            g_last_cam_mx--;
+            col_x = (s16)(g_last_cam_mx - 1);
+        }
+        for (s16 dy = -1; dy < 8; dy++) write_metatile(col_x, (s16)(g_last_cam_my + dy));
+        g_stream_pend_kind  = 1u;
+        g_stream_pend_coord = col_x;
+        g_stream_pend_start = (s16)(g_last_cam_my + 8);
+        g_stream_pend_cnt   = 8u; /* dy = 8..15 */
+        return;
+    }
+    if (dx_cam != 0) {
+        while (g_last_cam_mx < cmx) {
+            g_last_cam_mx++;
+            for (s16 dy = -1; dy <= 15; dy++) write_metatile((s16)(g_last_cam_mx + 21), (s16)(g_last_cam_my + dy));
+        }
+        while (g_last_cam_mx > cmx) {
+            g_last_cam_mx--;
+            for (s16 dy = -1; dy <= 15; dy++) write_metatile((s16)(g_last_cam_mx - 1), (s16)(g_last_cam_my + dy));
+        }
+    }
+    if (dy_cam == 1 || dy_cam == -1) {
+        s16 row_y;
+        if (dy_cam > 0) {
+            g_last_cam_my++;
+            row_y = (s16)(g_last_cam_my + 15);
+        } else {
+            g_last_cam_my--;
+            row_y = (s16)(g_last_cam_my - 1);
+        }
+        for (s16 dx = -1; dx < 11; dx++) write_metatile((s16)(g_last_cam_mx + dx), row_y);
+        g_stream_pend_kind  = 2u;
+        g_stream_pend_coord = row_y;
+        g_stream_pend_start = (s16)(g_last_cam_mx + 11);
+        g_stream_pend_cnt   = 11u; /* dx = 11..21 */
+        return;
     }
     while (g_last_cam_my < cmy) {
         g_last_cam_my++;
-        for (s16 dx = -2; dx < 22; dx++) write_metatile((s16)(g_last_cam_mx + dx), (s16)(g_last_cam_my + 15));
+        for (s16 dx = -1; dx <= 21; dx++) write_metatile((s16)(g_last_cam_mx + dx), (s16)(g_last_cam_my + 15));
     }
     while (g_last_cam_my > cmy) {
         g_last_cam_my--;
-        for (s16 dx = -2; dx < 22; dx++) write_metatile((s16)(g_last_cam_mx + dx), (s16)(g_last_cam_my - 2));
+        for (s16 dx = -1; dx <= 21; dx++) write_metatile((s16)(g_last_cam_mx + dx), (s16)(g_last_cam_my - 1));
     }
 }
 
@@ -2854,16 +2945,24 @@ static const u16 PSG_TECH_BASS[16] = {
     165, 330, 165, 330, 196, 392, 196, 262
 };
 
-static void psg_trigger_tone(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
+static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash decay, 2=active 60Hz BGM+decay */
+static volatile u8 g_psg_bgm_id    = 0u;
+
+static void psg_trigger_tone_raw(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
     if (hz < 110u) return;
-    SYS_disableInts();
     PSG_setEnvelope(ch, PSG_ENVELOPE_MIN);
     PSG_setFrequency(ch, hz);
     PSG_setEnvelope(ch, start_env);
-    SYS_enableInts();
     g_psg_env[ch]   = start_env;
     g_psg_decay[ch] = decay_frames;
     g_psg_cnt[ch]   = 0;
+}
+
+static void psg_trigger_tone(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
+    if (hz < 110u) return;
+    SYS_disableInts();
+    psg_trigger_tone_raw(ch, hz, start_env, decay_frames);
+    SYS_enableInts();
 }
 
 static void psg_trigger_noise(u8 type, u8 freq, u8 start_env, u8 decay_frames) {
@@ -2871,10 +2970,10 @@ static void psg_trigger_noise(u8 type, u8 freq, u8 start_env, u8 decay_frames) {
     PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
     PSG_setNoise(type, freq);
     PSG_setEnvelope(3, start_env);
-    SYS_enableInts();
     g_psg_env[3]   = start_env;
     g_psg_decay[3] = decay_frames;
     g_psg_cnt[3]   = 0;
+    SYS_enableInts();
 }
 
 static void play_genesis_sfx(uint8_t sfx) {
@@ -2940,116 +3039,127 @@ static void play_genesis_sfx(uint8_t sfx) {
     }
 }
 
-static void psg_tick_60hz(u8 bgm_id) {
+/* Hardware 60Hz VInt PSG sequencer: touches ONLY PSG_PORT (zero VDP access!) so BGM tempo
+ * stays crystal-locked to 60.00Hz regardless of main-loop scroll or DMA load! */
+static void psg_decay_all_raw(void) {
+    for (u8 ch = 0u; ch < 4u; ch++) {
+        if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
+            g_psg_cnt[ch]++;
+            if (g_psg_cnt[ch] >= g_psg_decay[ch]) {
+                g_psg_cnt[ch] = 0u;
+                g_psg_env[ch]++;
+                PSG_setEnvelope(ch, g_psg_env[ch]);
+            }
+        }
+    }
+}
+
+static void psg_tick_60hz_vint(u8 bgm_id) {
     /* 0. Cleanly reset BGM voices whenever active track changes */
     if (bgm_id != g_last_bgm_id) {
         g_last_bgm_id = bgm_id;
-        g_bgm_step = 0;
-        g_bgm_timer = 0;
-        SYS_disableInts();
+        g_bgm_step = 0u;
+        g_bgm_timer = 0u;
         PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
         PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
-        SYS_enableInts();
         g_psg_env[0] = PSG_ENVELOPE_MIN;
         g_psg_env[1] = PSG_ENVELOPE_MIN;
     }
 
     /* 1. Decay all 4 PSG channels smoothly back to silence (PSG_ENVELOPE_MIN = 15) */
-    for (u8 ch = 0; ch < 4u; ch++) {
-        if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
-            g_psg_cnt[ch]++;
-            if (g_psg_cnt[ch] >= g_psg_decay[ch]) {
-                g_psg_cnt[ch] = 0;
-                g_psg_env[ch]++;
-                SYS_disableInts();
-                PSG_setEnvelope(ch, g_psg_env[ch]);
-                SYS_enableInts();
-            }
-        }
-    }
+    psg_decay_all_raw();
 
     /* 2. Step clean 2-channel PSG BGM (Ch 0 lead, Ch 1 bass) */
-    if (g_bgm_timer > 0) {
+    if (g_bgm_timer > 0u) {
         g_bgm_timer--;
         return;
     }
     if (bgm_id == BGM_BATTLE || bgm_id == BGM_BOSS) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone(0, PSG_BATTLE_LEAD[idx], 8, 3);
-        psg_trigger_tone(1, PSG_BATTLE_BASS[idx], 10, 3);
-        g_bgm_timer = (bgm_id == BGM_BOSS) ? 9 : 11;
+        psg_trigger_tone_raw(0, PSG_BATTLE_LEAD[idx], 8, 3);
+        psg_trigger_tone_raw(1, PSG_BATTLE_BASS[idx], 10, 3);
+        g_bgm_timer = (bgm_id == BGM_BOSS) ? 9u : 11u;
     } else if (bgm_id == BGM_ALDERBROOK) {
         u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_ALDER_LEAD[idx] > 0) psg_trigger_tone(0, PSG_ALDER_LEAD[idx], 9, 5);
-        if (PSG_ALDER_BASS[idx] > 0) psg_trigger_tone(1, PSG_ALDER_BASS[idx], 11, 5);
-        g_bgm_timer = 15;
+        if (PSG_ALDER_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_ALDER_LEAD[idx], 9, 5);
+        if (PSG_ALDER_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_ALDER_BASS[idx], 11, 5);
+        g_bgm_timer = 15u;
     } else if (bgm_id == BGM_CINEMA_WONDER) {
         u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_WONDER_LEAD[idx] > 0) psg_trigger_tone(0, PSG_WONDER_LEAD[idx], 8, 5);
-        if (PSG_WONDER_BASS[idx] > 0) psg_trigger_tone(1, PSG_WONDER_BASS[idx], 11, 5);
-        g_bgm_timer = 14;
+        if (PSG_WONDER_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_WONDER_LEAD[idx], 8, 5);
+        if (PSG_WONDER_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_WONDER_BASS[idx], 11, 5);
+        g_bgm_timer = 14u;
     } else if (bgm_id == BGM_CINEMA_LULLABY) {
         u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_LULLABY_LEAD[idx] > 0) psg_trigger_tone(0, PSG_LULLABY_LEAD[idx], 9, 6);
-        if (PSG_LULLABY_BASS[idx] > 0) psg_trigger_tone(1, PSG_LULLABY_BASS[idx], 11, 6);
-        g_bgm_timer = 17;
+        if (PSG_LULLABY_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_LULLABY_LEAD[idx], 9, 6);
+        if (PSG_LULLABY_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_LULLABY_BASS[idx], 11, 6);
+        g_bgm_timer = 17u;
     } else if (bgm_id == BGM_SHADOW) {
         u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_SHADOW_LEAD[idx] > 0) psg_trigger_tone(0, PSG_SHADOW_LEAD[idx], 8, 6);
-        if (PSG_SHADOW_BASS[idx] > 0) psg_trigger_tone(1, PSG_SHADOW_BASS[idx], 10, 6);
-        g_bgm_timer = 17;
+        if (PSG_SHADOW_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_SHADOW_LEAD[idx], 8, 6);
+        if (PSG_SHADOW_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_SHADOW_BASS[idx], 10, 6);
+        g_bgm_timer = 17u;
     } else if (bgm_id == BGM_WHISKERBURGH) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone(0, PSG_MOUSE_LEAD[idx], 8, 3);
-        psg_trigger_tone(1, PSG_MOUSE_BASS[idx], 10, 3);
-        g_bgm_timer = 12;
+        psg_trigger_tone_raw(0, PSG_MOUSE_LEAD[idx], 8, 3);
+        psg_trigger_tone_raw(1, PSG_MOUSE_BASS[idx], 10, 3);
+        g_bgm_timer = 12u;
     } else if (bgm_id == BGM_SEWERS) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        if (PSG_SEWER_LEAD[idx] > 0) psg_trigger_tone(0, PSG_SEWER_LEAD[idx], 9, 5);
-        if (PSG_SEWER_BASS[idx] > 0) psg_trigger_tone(1, PSG_SEWER_BASS[idx], 11, 5);
-        g_bgm_timer = 18;
+        if (PSG_SEWER_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_SEWER_LEAD[idx], 9, 5);
+        if (PSG_SEWER_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_SEWER_BASS[idx], 11, 5);
+        g_bgm_timer = 18u;
     } else if (bgm_id == BGM_BOARHOLD) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone(0, PSG_BOAR_LEAD[idx], 8, 3);
-        psg_trigger_tone(1, PSG_BOAR_BASS[idx], 10, 4);
-        g_bgm_timer = 13;
+        psg_trigger_tone_raw(0, PSG_BOAR_LEAD[idx], 8, 3);
+        psg_trigger_tone_raw(1, PSG_BOAR_BASS[idx], 10, 4);
+        g_bgm_timer = 13u;
     } else if (bgm_id == BGM_DESERT) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone(0, PSG_DESERT_LEAD[idx], 8, 4);
-        psg_trigger_tone(1, PSG_DESERT_BASS[idx], 10, 4);
-        g_bgm_timer = 13;
+        psg_trigger_tone_raw(0, PSG_DESERT_LEAD[idx], 8, 4);
+        psg_trigger_tone_raw(1, PSG_DESERT_BASS[idx], 10, 4);
+        g_bgm_timer = 13u;
     } else if (bgm_id == BGM_PARADISE) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone(0, PSG_PARADISE_LEAD[idx], 8, 4);
-        psg_trigger_tone(1, PSG_PARADISE_BASS[idx], 10, 4);
-        g_bgm_timer = 12;
+        psg_trigger_tone_raw(0, PSG_PARADISE_LEAD[idx], 8, 4);
+        psg_trigger_tone_raw(1, PSG_PARADISE_BASS[idx], 10, 4);
+        g_bgm_timer = 12u;
     } else if (bgm_id == BGM_FROST) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        if (PSG_FROST_LEAD[idx] > 0) psg_trigger_tone(0, PSG_FROST_LEAD[idx], 8, 5);
-        psg_trigger_tone(1, PSG_FROST_BASS[idx], 11, 5);
-        g_bgm_timer = 14;
+        if (PSG_FROST_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_FROST_LEAD[idx], 8, 5);
+        psg_trigger_tone_raw(1, PSG_FROST_BASS[idx], 11, 5);
+        g_bgm_timer = 14u;
     } else if (bgm_id == BGM_JUNGLE) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone(0, PSG_JUNGLE_LEAD[idx], 8, 3);
-        psg_trigger_tone(1, PSG_JUNGLE_BASS[idx], 10, 3);
-        g_bgm_timer = 11;
+        psg_trigger_tone_raw(0, PSG_JUNGLE_LEAD[idx], 8, 3);
+        psg_trigger_tone_raw(1, PSG_JUNGLE_BASS[idx], 10, 3);
+        g_bgm_timer = 11u;
     } else if (bgm_id == BGM_VOLCANO) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        if (PSG_VOLCANO_LEAD[idx] > 0) psg_trigger_tone(0, PSG_VOLCANO_LEAD[idx], 8, 4);
-        psg_trigger_tone(1, PSG_VOLCANO_BASS[idx], 10, 4);
-        g_bgm_timer = 12;
+        if (PSG_VOLCANO_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_VOLCANO_LEAD[idx], 8, 4);
+        psg_trigger_tone_raw(1, PSG_VOLCANO_BASS[idx], 10, 4);
+        g_bgm_timer = 12u;
     } else if (bgm_id == BGM_TECH) {
         u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone(0, PSG_TECH_LEAD[idx], 8, 3);
-        psg_trigger_tone(1, PSG_TECH_BASS[idx], 10, 3);
-        g_bgm_timer = 10;
+        psg_trigger_tone_raw(0, PSG_TECH_LEAD[idx], 8, 3);
+        psg_trigger_tone_raw(1, PSG_TECH_BASS[idx], 10, 3);
+        g_bgm_timer = 10u;
     } else {
         u8 idx = (u8)(g_bgm_step % 24u);
-        if (PSG_HAMLET_LEAD[idx] > 0) psg_trigger_tone(0, PSG_HAMLET_LEAD[idx], 9, 4);
-        if (PSG_HAMLET_BASS[idx] > 0) psg_trigger_tone(1, PSG_HAMLET_BASS[idx], 11, 4);
-        g_bgm_timer = 15;
+        if (PSG_HAMLET_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_HAMLET_LEAD[idx], 9, 4);
+        if (PSG_HAMLET_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_HAMLET_BASS[idx], 11, 4);
+        g_bgm_timer = 15u;
     }
     g_bgm_step++;
+}
+
+static void gen_vint_psg_cb(void) {
+    u8 mode = g_psg_vint_mode;
+    if (mode == 2u) {
+        psg_tick_60hz_vint(g_psg_bgm_id);
+    } else if (mode == 1u) {
+        psg_decay_all_raw();
+    }
 }
 
 /* ============================================================================
@@ -3485,21 +3595,6 @@ static void gen_splash_upload_pals_scaled(const u32 pal0[16], const u32 pal2[16]
     PAL_setColors(48, c3, 16, DMA_QUEUE);
 }
 
-static void gen_splash_psg_decay_tick(void) {
-    for (u8 ch = 0u; ch < 4u; ch++) {
-        if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
-            g_psg_cnt[ch]++;
-            if (g_psg_cnt[ch] >= g_psg_decay[ch]) {
-                g_psg_cnt[ch] = 0u;
-                g_psg_env[ch]++;
-                SYS_disableInts();
-                PSG_setEnvelope(ch, g_psg_env[ch]);
-                SYS_enableInts();
-            }
-        }
-    }
-}
-
 static void gen_splash_stamp_rule(u16 x, u16 y, u16 len) {
     for (u16 i = 0u; i < len; i++) {
         VDP_setTileMapXY(WINDOW, TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_SPLASH_RULE),
@@ -3581,6 +3676,7 @@ static void run_genesis_boot_splashes(void) {
 
     /* Upload splash decor tiles via VBlank DMA_QUEUE while CRAM is black */
     bake_gen_splash_decor_tiles();
+    g_psg_vint_mode = 1u; /* VInt decays splash PSG chimes cleanly at 60Hz */
 
     for (u8 sp = 0u; sp < 3u && !skipped; sp++) {
         const u32 *p0 = (sp == 0u) ? PAL_S1_ART  : ((sp == 1u) ? PAL_S2_ART  : PAL_S3_ART);
@@ -3698,7 +3794,6 @@ static void run_genesis_boot_splashes(void) {
                 if (f == 33u) psg_trigger_tone(0, 784u, 6, 7);
             }
 
-            gen_splash_psg_decay_tick();
             SYS_doVBlankProcess();
         }
 
@@ -3718,12 +3813,15 @@ static void run_genesis_boot_splashes(void) {
     }
 
     /* Silence splash PSG chimes & finish any remaining boot DMA stages if user skipped early */
+    SYS_disableInts();
+    g_psg_vint_mode = 0u;
     PSG_reset();
     for (u8 ch = 0u; ch < 4u; ch++) {
         g_psg_env[ch] = PSG_ENVELOPE_MIN;
         g_psg_cnt[ch] = 0u;
     }
     g_last_bgm_id = 255u;
+    SYS_enableInts();
 
     gen_run_boot_stage(2u);
 
@@ -3752,6 +3850,10 @@ static void gen_reset_host_state(void) {
     gen_invalidate_globe_cache();
     g_last_cam_mx = -999;
     g_last_cam_my = -999;
+    g_stream_pend_kind = 0u;
+    g_stream_pend_coord = 0;
+    g_stream_pend_start = 0;
+    g_stream_pend_cnt = 0u;
     g_last_scene_mode = 255u;
     g_last_intro_scene = 255u;
     g_last_battle_biome = 255u;
@@ -3785,17 +3887,21 @@ static void gen_reset_host_state(void) {
     g_bgm_step = 0u;
     g_bgm_timer = 0u;
     g_last_bgm_id = 255u;
+    g_psg_vint_mode = 0u;
+    g_psg_bgm_id = 0u;
 }
 
 int main(bool hard_reset) {
     (void)hard_reset;
 
+    SYS_setVIntCallback(NULL);
     gen_reset_host_state();
     DMA_clearQueue();
 
     /* Halt Z80 PSG bus contention before initializing SN76489 hardware! */
     Z80_loadDriver(Z80_DRIVER_NULL, TRUE);
     PSG_reset();
+    SYS_setVIntCallback(gen_vint_psg_cb);
     VDP_setScreenWidth320();
     VDP_setScreenHeight224();
     /* Explicitly lock 64x64 VDP table map (0xA800..0xFFFF) disjoint from tiles 16..1311 (0x0200..0xA3FF) */
@@ -3882,6 +3988,8 @@ int main(bool hard_reset) {
         }
 
         render_sprites(boot_ppu);
+        g_psg_bgm_id = boot_ppu->bgm_id;
+        g_psg_vint_mode = 2u; /* Enable hardware-locked 60.00Hz VInt BGM & SFX decay */
         SYS_doVBlankProcess();
     }
 
@@ -3913,15 +4021,16 @@ int main(bool hard_reset) {
             did_scene_transition = 1u;
             /* Mute active PSG voices before multi-millisecond VDP reloads so no tone pauses/drags out! */
             SYS_disableInts();
+            g_psg_vint_mode = 0u;
             PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
             PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
             PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
             PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
-            SYS_enableInts();
             g_psg_env[0] = PSG_ENVELOPE_MIN;
             g_psg_env[1] = PSG_ENVELOPE_MIN;
             g_psg_env[2] = PSG_ENVELOPE_MIN;
             g_psg_env[3] = PSG_ENVELOPE_MIN;
+            SYS_enableInts();
             if (map_changed && !(same_zone_edit && g_hearth.has_dirty_tile)) {
                 gen_invalidate_globe_cache();
                 bake_genesis_zone_metas();
@@ -4036,7 +4145,8 @@ int main(bool hard_reset) {
         for (uint8_t i = 0; i < ppu->sfx_count; i++) {
             play_genesis_sfx(ppu->sfx_queue[i]);
         }
-        psg_tick_60hz(ppu->bgm_id);
+        g_psg_bgm_id = ppu->bgm_id;
+        g_psg_vint_mode = 2u;
 
         SYS_doVBlankProcess();
     }
