@@ -850,6 +850,7 @@ typedef struct {
 typedef struct {
     bool    active;
     uint8_t tx, ty;
+    uint8_t tw, th;
     uint8_t dst_zone;
     uint8_t dst_tx, dst_ty;
     uint8_t req_stage;

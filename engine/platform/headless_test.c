@@ -939,7 +939,40 @@ int main(void) {
             CHECK(g_st.mode == MODE_EXPLORE && ((g_st.alder_cg_seen_mask & (uint8_t)(1u << (sid - 5u))) != 0u),
                   "Completing Alderbrook CG sets alder_cg_seen_mask bit and returns to explore");
         }
-        printf("[PASS] Milestone 8: Alderbrook Expansion (5 zones, 4 CGs, 2 portraits, Moon-Reed quest)\n");
+
+        /* 13d. Verify full-width screen-edge portal transitions (both lanes y=14 and y=15) & zero early/bounce triggers */
+        g_st.alder_cg_seen_mask = 0x0Fu;
+        for (uint16_t lane = 14u; lane <= 15u; lane++) {
+            hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 3u, lane);
+            /* Walking west through tx=2 and tx=1 must NOT trigger early; reaching x=0 transitions to Graveyard */
+            for (int f = 0; f < 10; f++) hearth_step_60hz(&g_st, PAD_LEFT);
+            CHECK(g_st.zone_id == ZONE_ALDERBROOK && !g_st.warp_pending,
+                  "Alderbrook west road does not trigger Graveyard portal prematurely while inset from screen edge");
+            for (int f = 0; f < 60 && g_st.zone_id != ZONE_ALDER_GRAVEYARD; f++) {
+                hearth_step_60hz(&g_st, PAD_LEFT);
+            }
+            CHECK(g_st.zone_id == ZONE_ALDER_GRAVEYARD,
+                  "Walking to left screen edge on either road lane (y=14 or y=15) enters Memorial Hill Graveyard");
+            /* Standing still after spawn must never bounce back */
+            for (int f = 0; f < 20; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(g_st.zone_id == ZONE_ALDER_GRAVEYARD && !g_st.warp_pending,
+                  "Graveyard inbound spawn sits safely clear of east exit portal");
+
+            /* Return east on both lanes y=14 and y=15 right at x=43 */
+            hearth_enter_zone(&g_st, ZONE_ALDER_GRAVEYARD, 40u, lane);
+            for (int f = 0; f < 60 && g_st.zone_id != ZONE_ALDERBROOK; f++) {
+                hearth_step_60hz(&g_st, PAD_RIGHT);
+            }
+            CHECK(g_st.zone_id == ZONE_ALDERBROOK,
+                  "Walking to right screen edge on either Graveyard road lane (y=14 or y=15) returns to Alderbrook");
+        }
+        /* Walking east along Alderbrook main street (y=14) past Rowan's Cottage & Maple's Bakery never triggers doors */
+        hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 8u, 14u);
+        for (int f = 0; f < 120; f++) hearth_step_60hz(&g_st, PAD_RIGHT);
+        CHECK(g_st.zone_id == ZONE_ALDERBROOK && !g_st.warp_pending,
+              "Walking horizontally along Alderbrook main street never accidentally triggers cottage/bakery doors");
+
+        printf("[PASS] Milestone 8: Alderbrook Expansion (5 zones, 4 CGs, 2 portraits, Moon-Reed quest, Edge Portals)\n");
     }
 
     printf("ALL PURE C99 CORE TESTS PASSED!\n");

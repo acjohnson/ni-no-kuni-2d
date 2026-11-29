@@ -119,8 +119,10 @@ int main(int argc, char **argv) {
             if (!g_st.portals[i].active) continue;
             if (!first_p) fprintf(jfp, ", ");
             first_p = 0;
-            fprintf(jfp, "{\"tx\":%u,\"ty\":%u,\"dst_zone\":%u,\"dst_tx\":%u,\"dst_ty\":%u,\"label\":",
+            fprintf(jfp, "{\"tx\":%u,\"ty\":%u,\"tw\":%u,\"th\":%u,\"dst_zone\":%u,\"dst_tx\":%u,\"dst_ty\":%u,\"label\":",
                     (unsigned)g_st.portals[i].tx, (unsigned)g_st.portals[i].ty,
+                    (unsigned)(g_st.portals[i].tw ? g_st.portals[i].tw : 1u),
+                    (unsigned)(g_st.portals[i].th ? g_st.portals[i].th : 1u),
                     (unsigned)g_st.portals[i].dst_zone,
                     (unsigned)g_st.portals[i].dst_tx, (unsigned)g_st.portals[i].dst_ty);
             write_json_str(jfp, g_st.portals[i].label);

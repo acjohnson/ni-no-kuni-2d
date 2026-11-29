@@ -611,16 +611,16 @@ static void build_zone_alderbrook(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     set_bg1(bg1, col, 22, 20, T_BRIDGE,       COL_WALKABLE);
     set_bg1(bg1, col, 21, 19, T_LANTERN_POST, COL_SOLID);
 
-    /* Northeast Rocky Switchback Trail climbing toward Whispering Woods (Portal at 41,9) */
+    /* Northeast Rocky Switchback Trail climbing toward Whispering Woods (East edge x=43, y=9..10) */
     fill_rect(bg1, col, 34, 13, 5, 2, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 37, 9,  5, 5, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 37, 9,  7, 2, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 37, 11, 5, 3, T_ROCKY_PATH, COL_WALKABLE);
     set_bg1(bg1, col, 38, 11, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 39, 11, T_STONE_STAIRS, COL_WALKABLE);
-    set_bg1(bg1, col, 41, 9,  T_ROCKY_PATH,   COL_WALKABLE);
-    set_bg1(bg1, col, 42, 9,  T_ROCKY_PATH,   COL_WALKABLE);
-    set_bg1(bg1, col, 42, 10, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 42, 11, T_CLIFF_LEDGE,  COL_SOLID);
+    set_bg1(bg1, col, 43, 11, T_CLIFF_LEDGE,  COL_SOLID);
     set_bg1(bg1, col, 40, 8,  T_LANTERN_POST, COL_SOLID);
-    set_bg1(bg1, col, 40, 10, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 40, 11, T_LANTERN_POST, COL_SOLID);
 
     /* Mossy Boulders, Crimson Autumn Maples & Dark Alpine Spruces */
     for (i = 0; i < sizeof(boulders) / sizeof(boulders[0]); i++) {
@@ -689,8 +689,10 @@ static void build_zone_whispering_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col
         set_bg1(bg1, col, rx + 2, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
     }
 
-    /* Winding Rocky Switchback Trail from SW Entry (2,21) -> Bridge -> 3 Shrines -> NE Pass (37,5) */
-    fill_rect(bg1, col, 2,  20, 12, 3, T_ROCKY_PATH, COL_WALKABLE);
+    /* Winding Rocky Switchback Trail from SW Entry (x=0, y=20..22) -> Bridge -> 3 Shrines -> NE Pass (36..38,4) */
+    fill_rect(bg1, col, 0,  20, 14, 3, T_ROCKY_PATH, COL_WALKABLE);
+    set_bg1(bg1, col, 0, 23, T_CLIFF_LEDGE, COL_SOLID);
+    set_bg1(bg1, col, 1, 23, T_CLIFF_LEDGE, COL_SOLID);
     fill_rect(bg1, col, 11, 15,  4, 6, T_ROCKY_PATH, COL_WALKABLE);
     fill_rect(bg1, col, 10, 10,  5, 6, T_ROCKY_PATH, COL_WALKABLE); /* Jasper's Camp Clearing */
     fill_rect(bg1, col, 15, 15, 19, 2, T_ROCKY_PATH, COL_WALKABLE); /* Rapids Log Bridge Crossing */
@@ -701,8 +703,12 @@ static void build_zone_whispering_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col
     set_bg1(bg1, col, 40, 13, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 40, 17, T_LANTERN_POST, COL_SOLID);
     fill_rect(bg1, col, 36,  4,  3, 6, T_ROCKY_PATH, COL_WALKABLE); /* High Pass to Hollow Glade */
+    set_bg1(bg1, col, 36, 4, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 37, 4, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 38, 4, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 36, 5, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 37, 5, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 38, 5, T_STONE_STAIRS, COL_WALKABLE);
 
     /* Rustic Timber Bridge over Forest Rapids (x=17..21, y=15..16) */
     for (x = 17; x <= 21; x++) {

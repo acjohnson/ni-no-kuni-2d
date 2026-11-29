@@ -459,18 +459,27 @@ static void set_npc(
     n->emote_frames = 0;
 }
 
-static void set_portal(
-    HearthPortal *pt, uint8_t tx, uint8_t ty, uint8_t dst_zone,
+static void set_portal_rect(
+    HearthPortal *pt, uint8_t tx, uint8_t ty, uint8_t tw, uint8_t th, uint8_t dst_zone,
     uint8_t dst_tx, uint8_t dst_ty, uint8_t req_stage, const char *label
 ) {
     pt->active = true;
     pt->tx = tx;
     pt->ty = ty;
+    pt->tw = (tw > 0u) ? tw : 1u;
+    pt->th = (th > 0u) ? th : 1u;
     pt->dst_zone = dst_zone;
     pt->dst_tx = dst_tx;
     pt->dst_ty = dst_ty;
     pt->req_stage = req_stage;
     pt->label = label;
+}
+
+static void set_portal(
+    HearthPortal *pt, uint8_t tx, uint8_t ty, uint8_t dst_zone,
+    uint8_t dst_tx, uint8_t dst_ty, uint8_t req_stage, const char *label
+) {
+    set_portal_rect(pt, tx, ty, 1u, 1u, dst_zone, dst_tx, dst_ty, req_stage, label);
 }
 
 static uint8_t tod_to_mountain_pal(uint8_t tod) {
@@ -601,10 +610,8 @@ static void populate_zone_rowan_home(HearthState *st) {
             set_npc(&st->npcs[1], 1, "Mido", SPR_PET_MILO, 22, 11, DIR_LEFT, AURA_NONE);
         }
     }
-    set_portal(&st->portals[0], 20, 20, ZONE_ALDERBROOK,     11, 14, 0, "Step Outside");
-    set_portal(&st->portals[1], 21, 20, ZONE_ALDERBROOK,     11, 14, 0, "Step Outside");
-    set_portal(&st->portals[2], 29,  8, ZONE_ROWAN_UPSTAIRS, 27, 16, 0, "Go Upstairs");
-    set_portal(&st->portals[3], 29,  9, ZONE_ROWAN_UPSTAIRS, 27, 16, 0, "Go Upstairs");
+    set_portal_rect(&st->portals[0], 20, 20, 2, 1, ZONE_ALDERBROOK,     11, 14, 0, "Step Outside");
+    set_portal_rect(&st->portals[2], 29,  8, 1, 2, ZONE_ROWAN_UPSTAIRS, 27, 16, 0, "Go Upstairs");
 }
 
 static void populate_zone_rowan_upstairs(HearthState *st) {
@@ -616,8 +623,7 @@ static void populate_zone_rowan_upstairs(HearthState *st) {
     if (st->ch1_step >= 6u) {
         set_npc(&st->npcs[0], 0, "Grandma Mara", SPR_NPC_MARA, 17, 12, DIR_LEFT, AURA_NONE);
     }
-    set_portal(&st->portals[0], 28, 16, ZONE_ROWAN_HOME, 28, 9, 0, "Go Downstairs");
-    set_portal(&st->portals[1], 28, 17, ZONE_ROWAN_HOME, 28, 9, 0, "Go Downstairs");
+    set_portal_rect(&st->portals[0], 28, 16, 1, 2, ZONE_ROWAN_HOME, 28, 9, 0, "Go Downstairs");
 }
 
 static void populate_zone_alderbrook(HearthState *st) {
@@ -656,11 +662,11 @@ static void populate_zone_alderbrook(HearthState *st) {
     }
 
     set_portal(&st->portals[0], 11, 13, ZONE_ROWAN_HOME,       20, 19, 0, "Rowan's Cottage");
-    set_portal(&st->portals[1], 41,  9, ZONE_WHISPERING_WOODS,  3, 21, 0, "Whispering Woods");
+    set_portal_rect(&st->portals[1], 43,  9, 1, 2, ZONE_WHISPERING_WOODS,  2, 21, 0, "Whispering Woods");
     set_portal(&st->portals[2],  6,  9, ZONE_ALDER_DEPOT,      20, 19, 0, "Barnaby's Depot");
     set_portal(&st->portals[3], 24, 13, ZONE_ALDER_BAKERY,     20, 19, 0, "Maple's Bakery");
     set_portal(&st->portals[4], 31,  7, ZONE_ALDER_STATION,    21, 22, 0, "Grand Terminal");
-    set_portal(&st->portals[5],  2, 14, ZONE_ALDER_GRAVEYARD,  40, 14, 0, "Memorial Hill");
+    set_portal_rect(&st->portals[5],  0, 14, 1, 2, ZONE_ALDER_GRAVEYARD,  41, 14, 0, "Memorial Hill");
 }
 
 static void populate_zone_whispering_woods(HearthState *st) {
@@ -694,9 +700,9 @@ static void populate_zone_whispering_woods(HearthState *st) {
         set_npc(&st->npcs[1], 1, "Mido", SPR_PET_MILO, 16, 15, DIR_RIGHT, AURA_NONE);
     }
 
-    set_portal(&st->portals[0],  2, 21, ZONE_ALDERBROOK,   39,  9, 0, "To Alderbrook");
-    set_portal(&st->portals[1], 37,  4, ZONE_HOLLOW_GLADE, 21, 23, 0, "Hollow Glade");
-    set_portal(&st->portals[2], 41, 15, ZONE_DEEP_WOODS,    3, 15, 0, "Silverfall Woods");
+    set_portal_rect(&st->portals[0],  0, 20, 1, 3, ZONE_ALDERBROOK,   41,  9, 0, "To Alderbrook");
+    set_portal_rect(&st->portals[1], 36,  4, 3, 1, ZONE_HOLLOW_GLADE, 21, 25, 0, "Hollow Glade");
+    set_portal_rect(&st->portals[2], 43, 14, 1, 3, ZONE_DEEP_WOODS,    2, 15, 0, "Silverfall Woods");
 }
 
 static void populate_zone_alder_station(HearthState *st) {
@@ -716,9 +722,7 @@ static void populate_zone_alder_station(HearthState *st) {
     set_npc(&st->npcs[2], 2, "Botanist Arthur",        SPR_NPC_TOWNSFOLK, 36, 16, DIR_LEFT,  AURA_NONE);
     set_npc(&st->npcs[3], 3, "Porter Hugo",            SPR_NPC_BARNABY,   14,  8, DIR_DOWN,  AURA_NONE);
 
-    set_portal(&st->portals[0], 20, 24, ZONE_ALDERBROOK, 31, 8, 0, "To Alderbrook");
-    set_portal(&st->portals[1], 21, 24, ZONE_ALDERBROOK, 31, 8, 0, "To Alderbrook");
-    set_portal(&st->portals[2], 22, 24, ZONE_ALDERBROOK, 31, 8, 0, "To Alderbrook");
+    set_portal_rect(&st->portals[0], 20, 24, 3, 1, ZONE_ALDERBROOK, 31, 8, 0, "To Alderbrook");
 }
 
 static void populate_zone_alder_graveyard(HearthState *st) {
@@ -734,7 +738,7 @@ static void populate_zone_alder_graveyard(HearthState *st) {
 
     set_npc(&st->npcs[0], 0, "Caretaker Oswin", SPR_NPC_ELDER, 24, 14, DIR_RIGHT, AURA_NONE);
 
-    set_portal(&st->portals[0], 41, 14, ZONE_ALDERBROOK, 4, 14, 0, "To Alderbrook");
+    set_portal_rect(&st->portals[0], 43, 14, 1, 2, ZONE_ALDERBROOK, 2, 14, 0, "To Alderbrook");
 }
 
 static void populate_zone_deep_woods(HearthState *st) {
@@ -765,8 +769,8 @@ static void populate_zone_deep_woods(HearthState *st) {
     set_npc(&st->npcs[2], 2, "Woodland Fawn",  SPR_FAUNA_DEER, 31, 15, DIR_LEFT,  AURA_NONE);
     set_npc(&st->npcs[3], 3, "Waterfall Frog", SPR_FAUNA_FROG, 16, 16, DIR_RIGHT, AURA_NONE);
 
-    set_portal(&st->portals[0],  2, 15, ZONE_WHISPERING_WOODS, 39, 15, 0, "Whispering Woods");
-    set_portal(&st->portals[1], 41, 20, ZONE_MISTY_SWAMP,       3, 20, 0, "Briarmire Swamp");
+    set_portal_rect(&st->portals[0],  0, 14, 1, 3, ZONE_WHISPERING_WOODS, 41, 15, 0, "Whispering Woods");
+    set_portal_rect(&st->portals[1], 43, 19, 1, 3, ZONE_MISTY_SWAMP,       2, 20, 0, "Briarmire Swamp");
 }
 
 static void populate_zone_misty_swamp(HearthState *st) {
@@ -790,7 +794,7 @@ static void populate_zone_misty_swamp(HearthState *st) {
     set_npc(&st->npcs[2], 2, "Reed Hopper", SPR_FAUNA_FROG, 33, 21, DIR_RIGHT, AURA_NONE);
     set_npc(&st->npcs[3], 3, "Bog Frog",    SPR_FAUNA_FROG, 30, 12, DIR_DOWN,  AURA_NONE);
 
-    set_portal(&st->portals[0],  2, 20, ZONE_DEEP_WOODS,  39, 20, 0, "Silverfall Woods");
+    set_portal_rect(&st->portals[0],  0, 19, 1, 3, ZONE_DEEP_WOODS,  41, 20, 0, "Silverfall Woods");
     set_portal(&st->portals[1], 32, 10, ZONE_WITCH_HOUSE, 20, 18, 0, "Morwen's Cottage");
 }
 
@@ -806,8 +810,7 @@ static void populate_zone_witch_house(HearthState *st) {
     set_npc(&st->npcs[0], 0, "Witch Morwen", SPR_NPC_WITCH,  21, 13, DIR_DOWN,  AURA_NONE);
     set_npc(&st->npcs[1], 1, "Puddle",       SPR_FAUNA_FROG, 18, 14, DIR_RIGHT, AURA_NONE);
 
-    set_portal(&st->portals[0], 20, 20, ZONE_MISTY_SWAMP, 32, 11, 0, "Step Outside");
-    set_portal(&st->portals[1], 21, 20, ZONE_MISTY_SWAMP, 32, 11, 0, "Step Outside");
+    set_portal_rect(&st->portals[0], 20, 20, 2, 1, ZONE_MISTY_SWAMP, 32, 11, 0, "Step Outside");
 }
 
 static void populate_zone_hollow_glade(HearthState *st) {
@@ -821,7 +824,7 @@ static void populate_zone_hollow_glade(HearthState *st) {
     if (st->ch1_step >= 6u && st->story_stage < STORY_EVERTALE_AWAKENED) {
         set_npc(&st->npcs[0], 0, "Mido", SPR_PET_MILO, 19, 13, DIR_RIGHT, AURA_NONE);
     }
-    set_portal(&st->portals[0], 21, 25, ZONE_WHISPERING_WOODS, 37, 6, 0, "Whispering Woods");
+    set_portal_rect(&st->portals[0], 20, 27, 3, 1, ZONE_WHISPERING_WOODS, 37, 6, 0, "Whispering Woods");
 }
 
 static void populate_globe_enemies_for_region(HearthState *st, uint8_t reg) {
@@ -935,8 +938,7 @@ static void populate_zone_timber_pier(HearthState *st) {
     set_npc(&st->npcs[0], 0, "Shipwright Orin", SPR_NPC_SHIPWRIGHT, 21, 16, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[1], 1, "Deckhand Kip",    SPR_NPC_TOWNSFOLK,  15, 11, DIR_RIGHT, AURA_NONE);
 
-    set_portal(&st->portals[0], 21, 1, ZONE_EVERTALE_WORLD, 108, 115, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 22, 1, ZONE_EVERTALE_WORLD, 108, 115, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 19, 0, 6, 1, ZONE_EVERTALE_WORLD, 108, 115, 0, "Evertale Globe");
 }
 
 static void populate_zone_coral_cove(HearthState *st) {
@@ -965,8 +967,7 @@ static void populate_zone_coral_cove(HearthState *st) {
     set_npc(&st->npcs[1], 1, "Diver Maya",     SPR_NPC_CLARA,      26, 15, DIR_LEFT, AURA_NONE);
     set_npc(&st->npcs[2], 2, "Reef Monkey",    SPR_FAUNA_MONKEY,   11, 18, DIR_RIGHT, AURA_NONE);
 
-    set_portal(&st->portals[0], 21, 1, ZONE_EVERTALE_WORLD, 52, 148, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 22, 1, ZONE_EVERTALE_WORLD, 52, 148, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 20, 0, 4, 1, ZONE_EVERTALE_WORLD, 52, 148, 0, "Evertale Globe");
 }
 
 static void populate_zone_babana_oasis(HearthState *st) {
@@ -992,9 +993,8 @@ static void populate_zone_babana_oasis(HearthState *st) {
     set_npc(&st->npcs[1], 1, "Guide Farid",   SPR_NPC_CORIN,    27, 15, DIR_LEFT, AURA_NONE);
     set_npc(&st->npcs[2], 2, "Oasis Camel",   SPR_FAUNA_CAMEL,  15, 18, DIR_RIGHT, AURA_NONE);
 
-    set_portal(&st->portals[0], 21, 26, ZONE_EVERTALE_WORLD, 132, 156, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 22, 26, ZONE_EVERTALE_WORLD, 132, 156, 0, "Evertale Globe");
-    set_portal(&st->portals[2],  9,  9, ZONE_BABANA_TENT,     20,  19, 0, "Babana Caravanserai");
+    set_portal_rect(&st->portals[0], 19, 27, 6, 1, ZONE_EVERTALE_WORLD, 132, 156, 0, "Evertale Globe");
+    set_portal(&st->portals[1],  9,  9, ZONE_BABANA_TENT,     20,  19, 0, "Babana Caravanserai");
 }
 
 static void populate_zone_sunhill_market(HearthState *st) {
@@ -1019,10 +1019,9 @@ static void populate_zone_sunhill_market(HearthState *st) {
     set_npc(&st->npcs[2], 2, "Mido",            SPR_PET_MILO,      22, 11, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[3], 3, "Market Florist",  SPR_NPC_TOWNSFOLK, 26, 18, DIR_LEFT, AURA_NONE);
 
-    set_portal(&st->portals[0], 21, 26, ZONE_EVERTALE_WORLD, 104, 84, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 22, 26, ZONE_EVERTALE_WORLD, 104, 84, 0, "Evertale Globe");
-    set_portal(&st->portals[2], 11, 18, ZONE_SUNHILL_BAKERY,  20, 19, 0, "Tessa's Tea House");
-    set_portal(&st->portals[3], 31,  9, ZONE_SUNHILL_ARCHIVE, 20, 19, 0, "Corin's Archive");
+    set_portal_rect(&st->portals[0], 19, 27, 6, 1, ZONE_EVERTALE_WORLD, 104, 84, 0, "Evertale Globe");
+    set_portal(&st->portals[1], 11, 18, ZONE_SUNHILL_BAKERY,  20, 19, 0, "Tessa's Tea House");
+    set_portal(&st->portals[2], 31,  9, ZONE_SUNHILL_ARCHIVE, 20, 19, 0, "Corin's Archive");
 }
 
 static void populate_zone_castle_gate(HearthState *st) {
@@ -1039,8 +1038,7 @@ static void populate_zone_castle_gate(HearthState *st) {
     set_npc(&st->npcs[0], 0, "Royal Sentinel", SPR_NPC_SENTINEL, 19, 11, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[1], 1, "Royal Sentinel", SPR_NPC_SENTINEL, 24, 11, DIR_DOWN, AURA_NONE);
 
-    set_portal(&st->portals[0], 21, 26, ZONE_EVERTALE_WORLD, 104, 70, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 22, 26, ZONE_EVERTALE_WORLD, 104, 70, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 18, 27, 8, 1, ZONE_EVERTALE_WORLD, 104, 70, 0, "Evertale Globe");
 }
 
 static void populate_zone_bramble_edge(HearthState *st) {
@@ -1061,8 +1059,7 @@ static void populate_zone_bramble_edge(HearthState *st) {
 
     set_npc(&st->npcs[0], 0, "Lantern Keeper", SPR_NPC_JASPER, 16, 13, DIR_DOWN, AURA_NONE);
 
-    set_portal(&st->portals[0], 1, 13, ZONE_EVERTALE_WORLD, 132, 88, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 1, 14, ZONE_EVERTALE_WORLD, 132, 88, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 0, 12, 1, 4, ZONE_EVERTALE_WORLD, 132, 88, 0, "Evertale Globe");
 }
 
 static void populate_zone_sunken_ruins(HearthState *st) {
@@ -1077,8 +1074,7 @@ static void populate_zone_sunken_ruins(HearthState *st) {
 
     set_npc(&st->npcs[0], 0, "Antiquarian", SPR_NPC_ELDER, 21, 11, DIR_DOWN, AURA_NONE);
 
-    set_portal(&st->portals[0], 1, 12, ZONE_EVERTALE_WORLD, 130, 108, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 1, 13, ZONE_EVERTALE_WORLD, 130, 108, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 0, 11, 1, 4, ZONE_EVERTALE_WORLD, 130, 108, 0, "Evertale Globe");
 }
 
 static void populate_zone_hamlet(HearthState *st) {
@@ -1126,8 +1122,8 @@ static void populate_zone_hamlet(HearthState *st) {
             ? (st->flag_guard_mended ? AURA_MENDED : AURA_HOLLOW_FEAR)
             : AURA_NONE);
 
-    set_portal(&st->portals[0],  2, 13, ZONE_EVERTALE_WORLD, 78, 88, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 42, 13, ZONE_WHISKERBURGH,    2, 13, 0, "To Whiskerburgh");
+    set_portal_rect(&st->portals[0],  2, 12, 1, 3, ZONE_EVERTALE_WORLD, 78, 88, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[1], 43, 12, 1, 3, ZONE_WHISKERBURGH,    2, 13, 0, "To Whiskerburgh");
     set_portal(&st->portals[2],  6,  9, ZONE_HAMLET_MILL,    20, 19, 0, "Old Stone Windmill");
     set_portal(&st->portals[3], 13,  7, ZONE_ELDER_STUDY,    20, 19, 0, "Elder Wren's Study");
 
@@ -1169,8 +1165,8 @@ static void populate_zone_whiskerburgh(HearthState *st) {
     set_npc(&st->npcs[1], 1, "Barnaby Shop", SPR_NPC_MOUSE, 29,  9, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[2], 2, "Angler Pippo", SPR_NPC_MOUSE, 22, 16, DIR_LEFT, AURA_NONE);
 
-    set_portal(&st->portals[0],  1, 13, ZONE_EVERTALE_WORLD, 138, 76, 0, "Evertale Globe");
-    set_portal(&st->portals[1], 21,  2, ZONE_SEWERS,          21, 24, STORY_SEWER_KEY, "Sunken Sewers");
+    set_portal_rect(&st->portals[0],  0, 12, 1, 3, ZONE_EVERTALE_WORLD, 138, 76, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[1], 21,  2, 2, 1, ZONE_SEWERS,          21, 23, STORY_SEWER_KEY, "Sunken Sewers");
     set_portal(&st->portals[2], 12,  8, ZONE_WHISKER_GUILD,   20, 19, 0, "Whisker Guildhall");
 }
 
@@ -1198,8 +1194,8 @@ static void populate_zone_sewers(HearthState *st) {
     st->fish_spot.cast_dx = 0;
     st->fish_spot.cast_dy = 2;
 
-    set_portal(&st->portals[0], 21, 25, ZONE_WHISKERBURGH, 21,  4, 0, "To Whiskerburgh");
-    set_portal(&st->portals[1], 21,  2, ZONE_BOARHOLD,     21, 24, STORY_MUCKMAW_DEFEATED, "Boarhold Sluice");
+    set_portal_rect(&st->portals[0], 21, 25, 2, 1, ZONE_WHISKERBURGH, 21,  4, 0, "To Whiskerburgh");
+    set_portal_rect(&st->portals[1], 21,  2, 2, 1, ZONE_BOARHOLD,     21, 23, STORY_MUCKMAW_DEFEATED, "Boarhold Sluice");
 
     set_field_enemy(&st->field_enemies[0], "Gutter Rat",   SPR_ENEMY_RAT,    ENCOUNTER_SEWER_PACK, BIOME_SEWER, false, 14, 11, DIR_RIGHT, 25);
     set_field_enemy(&st->field_enemies[1], "Mire Slime",   SPR_ENEMY_SLIME,  ENCOUNTER_SEWER_PACK, BIOME_SEWER, false, 29, 11, DIR_LEFT,  45);
@@ -1234,7 +1230,7 @@ static void populate_zone_boarhold(HearthState *st) {
             : AURA_NONE);
     set_npc(&st->npcs[2], 2, "Squire Snout",     SPR_NPC_PIG, 24, 13, DIR_LEFT, AURA_NONE);
 
-    set_portal(&st->portals[0], 21, 25, ZONE_SEWERS, 21, 4, 0, "To Sewers");
+    set_portal_rect(&st->portals[0], 21, 25, 2, 1, ZONE_SEWERS, 21, 4, 0, "To Sewers");
 
     set_field_enemy(&st->field_enemies[0], "Boar Guard",    SPR_ENEMY_BOAR,    ENCOUNTER_BOAR_GUARD,    BIOME_BOARHOLD, false, 22, 17, DIR_LEFT, 35);
     set_field_enemy(&st->field_enemies[1], "Iron Halberd",  SPR_ENEMY_BOAR,    ENCOUNTER_BOAR_GUARD,    BIOME_BOARHOLD, false, 33, 10, DIR_DOWN, 60);
@@ -1299,8 +1295,7 @@ static void populate_zone_town_interior(HearthState *st, uint8_t zone_id) {
         set_npc(&st->npcs[2], 2, "Dune-Bard Sami", SPR_NPC_CORIN,     26, 14, DIR_LEFT,  AURA_NONE);
     }
 
-    set_portal(&st->portals[0], 20, 20, exit_zone, ex, ey, 0, "Step Outside");
-    set_portal(&st->portals[1], 21, 20, exit_zone, ex, ey, 0, "Step Outside");
+    set_portal_rect(&st->portals[0], 20, 20, 2, 1, exit_zone, ex, ey, 0, "Step Outside");
 }
 
 void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t ty) {
@@ -4333,11 +4328,19 @@ static int find_interactable(const HearthState *st, int16_t *ox, int16_t *oy, co
         }
     }
     for (i = 0; i < HEARTH_MAX_PORTALS; i++) {
+        int16_t x0, y0, x1, y1, cx, cy;
+        uint8_t pw, ph;
         if (!HS.portals[i].active) continue;
-        nx = (int16_t)((int16_t)HS.portals[i].tx * 16 + 8);
-        ny = (int16_t)((int16_t)HS.portals[i].ty * 16 + 8);
-        if (near_point_px(hx, hy, nx, ny, 22)) {
-            *ox = nx; *oy = (int16_t)(ny - 20); *olabel = HS.portals[i].label;
+        pw = HS.portals[i].tw ? HS.portals[i].tw : 1u;
+        ph = HS.portals[i].th ? HS.portals[i].th : 1u;
+        x0 = (int16_t)((int16_t)HS.portals[i].tx * 16);
+        y0 = (int16_t)((int16_t)HS.portals[i].ty * 16);
+        x1 = (int16_t)(x0 + (int16_t)pw * 16 - 1);
+        y1 = (int16_t)(y0 + (int16_t)ph * 16 - 1);
+        cx = (hx < x0) ? x0 : ((hx > x1) ? x1 : hx);
+        cy = (hy < y0) ? y0 : ((hy > y1) ? y1 : hy);
+        if (near_point_px(hx, hy, cx, cy, 18)) {
+            *ox = cx; *oy = (int16_t)(cy - 20); *olabel = HS.portals[i].label;
             return 20 + (int)i;
         }
     }
@@ -5348,18 +5351,36 @@ static void check_explore_triggers(HearthState *st) {
         return;
     }
 
-    /* Automatic walk-in portal transitions (edges & open archways) */
+    /* Automatic walk-in portal transitions (full-width edge rects, doorways, stairs & archways) */
     for (i = 0; i < HEARTH_MAX_PORTALS; i++) {
         const HearthPortal *pt = &st->portals[i];
-        int16_t px, py;
+        int16_t tw, th, x0, y0, x1, y1;
+        uint8_t mw;
+        bool hit_portal;
         if (!pt->active) continue;
-        px = (int16_t)((int16_t)pt->tx * 16 + 8);
-        py = (int16_t)((int16_t)pt->ty * 16 + 8);
-        if (near_point_px(hx, hy, px, py, 13)) {
+        tw = (pt->tw > 0u) ? (int16_t)pt->tw : (int16_t)1;
+        th = (pt->th > 0u) ? (int16_t)pt->th : (int16_t)1;
+        x0 = (int16_t)((int16_t)pt->tx * 16);
+        y0 = (int16_t)((int16_t)pt->ty * 16);
+        x1 = (int16_t)(x0 + tw * 16);
+        y1 = (int16_t)(y0 + th * 16);
+        mw = HS.map_w ? HS.map_w : (uint8_t)HEARTH_MAP_W;
+        /* Exterior building doorstep directly south of T_WALL_DOOR / T_WINDMILL_DOOR:
+         * trigger cleanly on the upper doorway threshold so walking past on the street never sucks you in. */
+        if (tw == 1 && th == 1 && pt->ty > 0u) {
+            uint8_t north_bg1 = HS.map_bg1[(uint16_t)(pt->ty - 1u) * (uint16_t)mw + (uint16_t)pt->tx];
+            if (north_bg1 == (uint8_t)T_WALL_DOOR || north_bg1 == (uint8_t)T_WINDMILL_DOOR) {
+                x0 = (int16_t)(x0 + 2);
+                x1 = (int16_t)(x1 - 2);
+                y1 = (int16_t)(y0 + 11);
+            }
+        }
+        hit_portal = (hx >= x0 && hx < x1 && hy >= y0 && hy < y1);
+        if (hit_portal) {
             if ((st->zone_id == ZONE_WHISPERING_WOODS && pt->dst_zone == ZONE_HOLLOW_GLADE &&
                  st->time_of_day == TOD_NIGHT && (st->woods_shrines_mask & 7u) != 7u) ||
                 (pt->req_stage > 0u && st->story_stage < pt->req_stage)) {
-                st->hero_fy += TO_FP(10);
+                st->hero_fy = TO_FP((int16_t)(y1 + 8));
                 interact_portal(st, i);
                 return;
             }

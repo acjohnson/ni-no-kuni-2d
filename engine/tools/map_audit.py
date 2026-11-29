@@ -1376,14 +1376,117 @@ def audit_local_zone(zone, cells, all_zones_by_id, inbound_spawns, meta_names, m
                 add_issue("CRITICAL", "BLOCKED", "SPAWN_DISCONNECTED", sx, sy,
                           f"Inbound spawn from {src_label} is isolated from primary walkable region")
 
-    # Check portals reachable & destination valid
+    # --- PASS 1b: Portal Alignment, Edge Coverage, Corridor Completeness & Spawn Safety ---
+    portal_cells = {}
     for p in zone["portals"]:
         px, py = p["tx"], p["ty"]
-        # Portal trigger works either by stepping ON (px,py) or adjacent (doors)
-        adj_reach = (px, py) in reachable or any((px + dx, py + dy) in reachable for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        if not adj_reach:
+        pw = max(1, int(p.get("tw", 1)))
+        ph = max(1, int(p.get("th", 1)))
+        rect_pts = [(px + dx, py + dy) for dy in range(ph) for dx in range(pw)]
+        for rx, ry in rect_pts:
+            portal_cells[(rx, ry)] = p
+            if not (0 <= rx < w and 0 <= ry < h) or cells[ry * w + rx][2] not in (COL_WALKABLE, COL_TALL_GRASS):
+                add_issue("ERROR", "PORTAL", "PORTAL_SOLID_TILE", rx, ry,
+                          f"Portal '{p['label']}' covers non-walkable tile ({rx},{ry})")
+
+        # Reachability: at least one tile inside the portal rectangle must be reachable
+        if not any(pt in reachable for pt in rect_pts):
             add_issue("CRITICAL", "BLOCKED", "PORTAL_UNREACHABLE", px, py,
                       f"Portal '{p['label']}' -> zone {p['dst_zone']} cannot be reached from spawn")
+
+        touches_w = (px == 0)
+        touches_e = (px + pw == w)
+        touches_n = (py == 0)
+        touches_s = (py + ph == h)
+        touches_border = touches_w or touches_e or touches_n or touches_s
+
+        # Detect inset portals where walkable road continues straight out to the screen edge
+        if not touches_w and px in (1, 2):
+            if any(all(cells[ry * w + tx][2] in (COL_WALKABLE, COL_TALL_GRASS) for tx in range(0, px))
+                   for ry in range(py, py + ph)):
+                add_issue("ERROR", "PORTAL", "PORTAL_INSET_FROM_EDGE", px, py,
+                          f"Portal '{p['label']}' is inset {px} tile(s) from west edge despite walkable road to x=0")
+        if not touches_e and (px + pw) in (w - 2, w - 1):
+            if any(all(cells[ry * w + tx][2] in (COL_WALKABLE, COL_TALL_GRASS) for tx in range(px + pw, w))
+                   for ry in range(py, py + ph)):
+                add_issue("ERROR", "PORTAL", "PORTAL_INSET_FROM_EDGE", px, py,
+                          f"Portal '{p['label']}' is inset from east edge despite walkable road to x={w - 1}")
+        if not touches_n and py in (1, 2):
+            if any(all(cells[ty * w + rx][2] in (COL_WALKABLE, COL_TALL_GRASS) for ty in range(0, py))
+                   for rx in range(px, px + pw)):
+                add_issue("ERROR", "PORTAL", "PORTAL_INSET_FROM_EDGE", px, py,
+                          f"Portal '{p['label']}' is inset {py} tile(s) from north edge despite walkable road to y=0")
+        if not touches_s and (py + ph) in (h - 2, h - 1):
+            if any(all(cells[ty * w + rx][2] in (COL_WALKABLE, COL_TALL_GRASS) for ty in range(py + ph, h))
+                   for rx in range(px, px + pw)):
+                add_issue("ERROR", "PORTAL", "PORTAL_INSET_FROM_EDGE", px, py,
+                          f"Portal '{p['label']}' is inset from south edge despite walkable road to y={h - 1}")
+
+        # Corridor / stair / rune-gate / recessed-doorway full-width coverage
+        rect_bg1s = {cells[ry * w + rx][0] for rx, ry in rect_pts if 0 <= rx < w and 0 <= ry < h}
+        is_special_corridor = bool(rect_bg1s & {T_STONE_STAIRS, T_SHRINE_RUNE})
+        is_recessed_south = (
+            not touches_border and py + ph < h and
+            all(cells[(py + ph) * w + rx][2] == COL_SOLID for rx in range(px, px + pw)) and
+            px > 0 and px + pw < w and
+            cells[py * w + (px - 1)][2] == COL_SOLID and
+            cells[py * w + (px + pw)][2] == COL_SOLID
+        )
+        if not touches_border and is_special_corridor:
+            special_t = T_STONE_STAIRS if T_STONE_STAIRS in rect_bg1s else T_SHRINE_RUNE
+            if ph == 1:
+                for adj_x in (px - 1, px + pw):
+                    if 0 <= adj_x < w and cells[py * w + adj_x][0] == special_t and cells[py * w + adj_x][2] in (COL_WALKABLE, COL_TALL_GRASS):
+                        if (adj_x, py) not in portal_cells:
+                            add_issue("ERROR", "PORTAL", "PORTAL_INCOMPLETE_CORRIDOR", adj_x, py,
+                                      f"Portal '{p['label']}' misses adjacent {T_NAMES[special_t]} tile at ({adj_x},{py})")
+            if pw == 1:
+                for adj_y in (py - 1, py + ph):
+                    if 0 <= adj_y < h and cells[adj_y * w + px][0] == special_t and cells[adj_y * w + px][2] in (COL_WALKABLE, COL_TALL_GRASS):
+                        if (px, adj_y) not in portal_cells:
+                            # Stairs often run 2 tiles deep (e.g., rows 4..5); only flag if same row/col perpendicular to entry
+                            pass
+        elif not touches_border and not is_recessed_south and pw == 1 and ph == 1:
+            # 1x1 interior-of-map portal must align directly south of a visual building door
+            north_bg1 = cell(px, py - 1)[0] if py > 0 else -1
+            if north_bg1 not in (T_WALL_DOOR, T_WINDMILL_DOOR):
+                add_issue("ERROR", "PORTAL", "PORTAL_DOOR_MISALIGNED", px, py,
+                          f"1x1 portal '{p['label']}' at ({px},{py}) does not align beneath T_WALL_DOOR or T_WINDMILL_DOOR (north tile={T_NAMES.get(north_bg1, north_bg1)})")
+
+    portal_coords = set(portal_cells.keys())
+
+    # Every reachable walkable tile on the 4 outer map borders must be covered by an exit portal!
+    border_pts = (
+        [(0, y) for y in range(h)] +
+        [(w - 1, y) for y in range(h)] +
+        [(x, 0) for x in range(1, w - 1)] +
+        [(x, h - 1) for x in range(1, w - 1)]
+    )
+    for bx, by in border_pts:
+        if (bx, by) in reachable and cells[by * w + bx][2] in (COL_WALKABLE, COL_TALL_GRASS):
+            if (bx, by) not in portal_coords:
+                add_issue("ERROR", "PORTAL", "PORTAL_UNCOVERED_BORDER_OPENING", bx, by,
+                          f"Walkable map-edge opening at ({bx},{by}) has no exit portal coverage (player can walk off-edge without transitioning)")
+
+    # Inbound spawn safety: never spawn inside any portal rectangle, and keep >=2 tiles clear of map-edge portals
+    for (sx, sy, src_label) in inbound_spawns.get(zid, []):
+        if (sx, sy) in portal_coords:
+            p = portal_cells[(sx, sy)]
+            add_issue("CRITICAL", "PORTAL", "PORTAL_SPAWN_OVERLAP", sx, sy,
+                      f"Inbound spawn from {src_label} lands directly inside portal '{p['label']}' (instant bounce-back loop)")
+        else:
+            for p in zone["portals"]:
+                px, py = p["tx"], p["ty"]
+                pw = max(1, int(p.get("tw", 1)))
+                ph = max(1, int(p.get("th", 1)))
+                touches_border = (px == 0 or px + pw == w or py == 0 or py + ph == h)
+                if not touches_border:
+                    continue
+                dx = max(px - sx, 0, sx - (px + pw - 1))
+                dy = max(py - sy, 0, sy - (py + ph - 1))
+                if dx + dy == 1:
+                    add_issue("ERROR", "PORTAL", "PORTAL_SPAWN_TOO_CLOSE", sx, sy,
+                              f"Inbound spawn from {src_label} at ({sx},{sy}) is only 1 tile from edge portal '{p['label']}' (needs >=2 tiles clearance)")
 
     # Check NPCs reachable (adjacent walkable tile)
     for npc in zone["npcs"]:
@@ -1430,7 +1533,6 @@ def audit_local_zone(zone, cells, all_zones_by_id, inbound_spawns, meta_names, m
                           f"Disconnected walkable pocket of {len(comp)} tiles unreachable from spawn")
 
     # --- PASS 2, 3, 4, 5: Per-Cell Semantic, Autotile, Flow, Seam & Overlay Checks ---
-    portal_coords = {(p["tx"], p["ty"]) for p in zone["portals"]}
 
     for y in range(h):
         for x in range(w):
