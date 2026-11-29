@@ -222,7 +222,7 @@ export class SoftwarePpuRenderer {
             tse,
             c,
             r,
-            getLocalTileFlags(bg1, c, r, mapW, mapH)
+            getLocalTileFlags(bg1, c, r, mapW, mapH) | (packet.zoneId === 26 ? 8 : 0)
           );
           const img = atlas.getBg1Tile(metaId, animTick);
           ctx.drawImage(img, sx, sy, TILE_SIZE, TILE_SIZE);
@@ -466,6 +466,7 @@ export class SoftwarePpuRenderer {
       else if (terrainPalId === 7) beamCol = 'rgba(255, 168, 102, 0.095)';
       else if (terrainPalId === 8) beamCol = 'rgba(156, 204, 255, 0.065)';
       else if (terrainPalId === 14) beamCol = 'rgba(218, 244, 255, 0.075)'; // Frost sparkle rays
+      else if (terrainPalId === 19) beamCol = 'rgba(168, 202, 232, 0.055)'; // Cool silver cemetery moonlight shafts
 
       const drift = Math.sin(frameCount * 0.012) * 8;
       ctx.fillStyle = beamCol;
@@ -483,11 +484,28 @@ export class SoftwarePpuRenderer {
       }
     }
 
+    // 1b. Low Creeping Graveyard Ground Fog Ribbons (Memorial Hill Cemetery)
+    if (terrainPalId === 19 && !isWorldMap) {
+      for (let i = 0; i < 5; i++) {
+        const fx =
+          (((i * 98 + frameCount * (0.22 + (i & 1) * 0.14) - camX * 0.45) % (width + 140)) + (width + 140)) %
+            (width + 140) -
+          90;
+        const fy = 56 + i * 36 + Math.sin(frameCount * 0.018 + i * 1.4) * 5 - ((camY * 0.2) % 18);
+        const fg = ctx.createLinearGradient(fx, fy, fx + 124, fy);
+        fg.addColorStop(0, 'rgba(182, 206, 228, 0)');
+        fg.addColorStop(0.5, 'rgba(182, 206, 228, 0.14)');
+        fg.addColorStop(1, 'rgba(182, 206, 228, 0)');
+        ctx.fillStyle = fg;
+        ctx.fillRect(fx, fy, 124, 14);
+      }
+    }
+
     // 2. Warm Glowing Lantern & Cozy Fireplace Halos (especially atmospheric at dusk/night/interiors!)
     if (!isWorldMap) {
       const flicker = Math.sin(frameCount * 0.14) * 2.5;
       const haloAlpha =
-        zoneIsDark || (hasOutdoorTod && timeOfDay >= 2) || terrainPalId === 7 || terrainPalId === 8 || terrainPalId === 9
+        zoneIsDark || (hasOutdoorTod && timeOfDay >= 2) || terrainPalId === 7 || terrainPalId === 8 || terrainPalId === 9 || terrainPalId === 19
           ? 0.22
           : 0.11;
       for (let r = startRow; r <= endRow; r++) {
@@ -509,14 +527,15 @@ export class SoftwarePpuRenderer {
       }
     }
 
-    // 3. Biome-Specific Drifting 16-Bit Pixel Particles (Leaves, Petals, Fireflies, Snow, Embers!)
+    // 3. Biome-Specific Drifting 16-Bit Pixel Particles (Leaves, Petals, Fireflies, Snow, Embers, Wisps!)
     const isSnow = terrainPalId === 14;
     const isVolcano = terrainPalId === 16;
     const isAutumn = terrainPalId === 1 || terrainPalId === 6;
+    const isGraveyard = terrainPalId === 19;
     const isFirefly =
       !isSnow &&
       !isVolcano &&
-      (terrainPalId === 7 || terrainPalId === 8 || terrainPalId === 3 || terrainPalId === 5 || zoneIsDark);
+      (terrainPalId === 7 || terrainPalId === 8 || terrainPalId === 3 || terrainPalId === 5 || isGraveyard || zoneIsDark);
     const isInterior = terrainPalId === 9;
     const count = isInterior ? 8 : 14;
 
@@ -529,7 +548,13 @@ export class SoftwarePpuRenderer {
         if (pulse < -0.25) continue;
         px = (((seed * 7 + Math.sin(frameCount * 0.025 + i) * 18 - camX * 0.6) % width) + width) % width;
         py = (((seed * 5 + Math.cos(frameCount * 0.032 + i * 1.3) * 14 - camY * 0.6) % height) + height) % height;
-        ctx.fillStyle = pulse > 0.35 ? 'rgba(255, 246, 168, 0.95)' : 'rgba(244, 198, 76, 0.65)';
+        ctx.fillStyle = isGraveyard
+          ? pulse > 0.35
+            ? 'rgba(186, 240, 255, 0.9)'
+            : 'rgba(126, 198, 224, 0.55)'
+          : pulse > 0.35
+            ? 'rgba(255, 246, 168, 0.95)'
+            : 'rgba(244, 198, 76, 0.65)';
         ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
       } else if (isVolcano) {
         px = (((seed * 9 + Math.sin(frameCount * 0.05 + i) * 10 - camX * 0.4) % width) + width) % width;

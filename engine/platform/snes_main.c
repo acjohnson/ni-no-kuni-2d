@@ -1866,6 +1866,7 @@ static u8 snes_get_local_meta(u16 mx, u16 my, u16 idx) {
     tse = p1[(u16)(s_off + mx_r)];
     flags = (t == (u8)T_WATER || t == (u8)T_FORD || t == (u8)T_RAPIDS || t == (u8)T_BRIDGE)
         ? hearth_local_tile_flags(p1, mx, my, mw, mh) : 0u;
+    if (g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) flags = (u8)(flags | 8u);
     m = hearth_resolve_chrono_meta(t, ov, tn, ts, tw, te, tnw, tne, tsw, tse, mx, my, flags);
     g_world_meta[idx] = m;
     return m;
@@ -1906,7 +1907,8 @@ static void patch_single_world_tile(u16 mx, u16 my) {
         tsw = p1[(u16)(s_off + mx_l)];
         tse = p1[(u16)(s_off + mx_r)];
         m = hearth_resolve_chrono_meta(t, ov, tn, ts, tw, te, tnw, tne, tsw, tse, mx, my,
-                                       hearth_local_tile_flags(p1, mx, my, mw, mh));
+                                       (u8)(hearth_local_tile_flags(p1, mx, my, mw, mh) |
+                                            ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u)));
     }
     g_world_meta[idx] = m;
     half_col = (u16)((mx & 15u) << 1);
@@ -4034,7 +4036,8 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                     if (pid == ZPAL_VOLCANO) {
                         p_tile = OBJ_TILE_AMBIENT_EMBER; p_pal = 0x36u;
                     } else if (pid == ZPAL_AUTUMN_DUSK || pid == ZPAL_AUTUMN_NIGHT ||
-                               pid == ZPAL_SEWERS || pid == ZPAL_SHADOW || pid == ZPAL_SWAMP) {
+                               pid == ZPAL_SEWERS || pid == ZPAL_SHADOW ||
+                               pid == ZPAL_SWAMP || pid == ZPAL_GRAVEYARD) {
                         p_tile = OBJ_TILE_AMBIENT_MOTE;  p_pal = 0x36u;
                     } else if (pid == ZPAL_FROST || pid == ZPAL_EVERTALE_WORLD || pid == ZPAL_PARADISE) {
                         p_tile = OBJ_TILE_AMBIENT_SNOW;  p_pal = 0x32u;

@@ -241,7 +241,8 @@ typedef enum {
     ZPAL_VOLCANO          = 16, /* Cinderpeak Caldera: Basalt Charcoal, Crimson Magma & Ash */
     ZPAL_TECH             = 17, /* Aetheris Citadel: Ivory Alloy, Cobalt Steel & Electric Cyan */
     ZPAL_SWAMP            = 18, /* Briarmire Swamp: Peat Moss, Bubbling Teal Bog & Witch Lanterns */
-    ZPAL_COUNT            = 19
+    ZPAL_GRAVEYARD        = 19, /* Memorial Hill Graveyard: Cold Slate, Mossy Headstones & Vigil Lamps */
+    ZPAL_COUNT            = 20
 } HearthZonePalId;
 
 /* Music Track IDs (Consumed by Web Audio, SDL2 Synth, Genesis PSG, SNES SPC700) */

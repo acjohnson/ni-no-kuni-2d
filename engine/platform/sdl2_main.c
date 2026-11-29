@@ -3551,7 +3551,8 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
                 }
                 uint8_t meta_flags = st->is_world_map
                     ? 1u
-                    : hearth_local_tile_flags(st->map_bg1, mx_u, my_u, (uint16_t)mw, (uint16_t)mh);
+                    : (uint8_t)(hearth_local_tile_flags(st->map_bg1, mx_u, my_u, (uint16_t)mw, (uint16_t)mh) |
+                                ((st->zone_id == ZONE_ALDER_GRAVEYARD) ? 8u : 0u));
                 uint8_t meta = hearth_resolve_chrono_meta(tile, ov_here, tn, ts, tw, te,
                                                           tnw, tne, tsw, tse,
                                                           mx_u, my_u, meta_flags);
@@ -3640,6 +3641,16 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
         }
         if (world_dusk_a > 0u) {
             fill_rect_alpha(0, 0, w, h, 0xFFDA6C2Cu, world_dusk_a);
+        }
+        /* Spooky low creeping graveyard mist ribbons & subtle twilight lantern pools */
+        if (st->zone_id == ZONE_ALDER_GRAVEYARD) {
+            for (int mi = 0; mi < 4; mi++) {
+                int fog_x = ((mi * 112 + (int)(ppu->frame_count >> 2) * (1 + (mi & 1)) - (cam_x >> 1)) % (w + 140)) - 90;
+                int fog_y = 66 + mi * 40 - ((cam_y >> 2) & 15);
+                fill_rect_alpha(fog_x, fog_y, 118, 12, 0xFF9EB4CCu, 22);
+                fill_rect_alpha(fog_x + 14, fog_y + 3, 88, 6, 0xFFC6D8EAu, 18);
+            }
+            if (dark_strength < 72) dark_strength = 72;
         }
         if (dark_strength > 0) {
             int lhx, lhy;

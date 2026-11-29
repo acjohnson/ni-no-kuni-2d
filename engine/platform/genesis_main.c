@@ -1323,6 +1323,7 @@ static u8 gen_get_local_meta(u16 mx, u16 my, u16 idx, u16 mw, u16 mh) {
     u16 mx_r = ((u16)(mx + 1u) < mw) ? (u16)(mx + 1u) : mx;
     u8 flags = (t == (u8)T_WATER || t == (u8)T_FORD || t == (u8)T_RAPIDS || t == (u8)T_BRIDGE)
         ? hearth_local_tile_flags(p1, mx, my, mw, mh) : 0u;
+    if (g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) flags |= 8u;
     m = hearth_resolve_chrono_meta(
         t, ov,
         p1[(u16)(n_off + mx)], p1[(u16)(s_off + mx)],
@@ -1751,7 +1752,8 @@ static void patch_genesis_single_tile(u16 mx, u16 my) {
         p1[(u16)(row_off + mx_l)], p1[(u16)(row_off + mx_r)],
         p1[(u16)(n_off + mx_l)], p1[(u16)(n_off + mx_r)],
         p1[(u16)(s_off + mx_l)], p1[(u16)(s_off + mx_r)],
-        mx, my, hearth_local_tile_flags(p1, mx, my, mw, mh));
+        mx, my, (u8)(hearth_local_tile_flags(p1, mx, my, mw, mh) |
+                     ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u)));
     VDP_setAutoInc(2);
     write_metatile((s16)mx, (s16)my);
 }
@@ -2772,7 +2774,9 @@ static void render_sprites(const HearthPpuPacket *ppu) {
                 }
             }
         } else {
-            u8 is_night = (ppu->terrain_pal_id == ZPAL_AUTUMN_NIGHT || ppu->terrain_pal_id == ZPAL_SHADOW) ? 1u : 0u;
+            u8 is_night = (ppu->terrain_pal_id == ZPAL_AUTUMN_NIGHT ||
+                           ppu->terrain_pal_id == ZPAL_SHADOW ||
+                           ppu->terrain_pal_id == ZPAL_GRAVEYARD) ? 1u : 0u;
             u16 mpal = (ppu->terrain_pal_id == ZPAL_ALDERBROOK || ppu->terrain_pal_id == ZPAL_AUTUMN_DUSK ||
                         ppu->terrain_pal_id == ZPAL_VOLCANO) ? PAL0 : PAL3;
             for (u8 k = 0u; k < 6u && count < 68u; k++) {

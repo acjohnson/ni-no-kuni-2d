@@ -196,6 +196,13 @@ const uint32_t HEARTH_ZONE_PALETTES_RGB[ZPAL_COUNT][16] = {
         0x507E44u, 0x7CA854u, 0x5A3D2Cu, 0x846044u,
         0xB48E68u, 0x363A44u, 0x5A606Au, 0xB8C0BCu,
         0x143836u, 0x225E52u, 0x7EC090u, 0xF4B844u
+    },
+    /* ZPAL_GRAVEYARD (19): Memorial Hill — Cold Slate, Mossy Headstones & Amber Vigil Lamps */
+    {
+        0x000000u, 0x0F161Au, 0x1C2E2Bu, 0x2F463Du,
+        0x496352u, 0x6E8672u, 0x282226u, 0x463A40u,
+        0x9A8A8Cu, 0x343848u, 0x646B7Cu, 0xCCD4E0u,
+        0x16223Au, 0x283E5Eu, 0x7A94AEu, 0xF6B846u
     }
 };
 
@@ -2383,30 +2390,55 @@ static void build_zone_alder_station(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
 }
 
 /* ============================================================================
- * ZONE 26: ALDERBROOK MEMORIAL HILL (Terraced Cliffside Autumn Graveyard)
+ * ZONE 26: ALDERBROOK MEMORIAL HILL (Spooky Cliffside Gothic Graveyard & Crypt)
  * ============================================================================ */
 static void build_zone_alder_graveyard(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     int x, y, hash;
     uint16_t i;
+    /* Two somber dried-crimson maples framing the upper Cenotaph terrace */
     static const int8_t maples[][2] = {
-        {6, 9}, {15, 8}, {27, 8}, {36, 9},
-        {5, 17}, {37, 21}, {13, 24}, {36, 24}
+        {15, 8}, {27, 8}
     };
+    /* Tall dark graveyard cypress / alpine pines along outer ridge and misty edges */
     static const int8_t pines[][2] = {
-        {3, 7}, {10, 7}, {32, 7}, {40, 7},
-        {3, 22}, {40, 19}, {40, 24}
+        {3, 7}, {11, 7}, {31, 7}, {40, 7},
+        {3, 15}, {40, 19}, {40, 24}, {9, 24}
     };
-    static const int8_t graves[][2] = {
-        {16, 17}, {19, 17}, {23, 17}, {26, 17}, {31, 17}, {34, 17},
-        {16, 20}, {19, 20}, {23, 20}, {26, 20}, {31, 20}, {34, 20},
-        {16, 23}, {20, 23}, {24, 23}, {32, 23}
+    /* Gnarled leafless dead trees (T_TREE_TRUNK with O_NONE -> CM_DEAD_TREE) */
+    static const int8_t dead_trees[][2] = {
+        {3, 10}, {10, 9}, {39, 9}, {3, 18}, {8, 17}, {3, 23}, {8, 23}, {39, 22}
+    };
+    /* Tightly clustered cemetery rows: {x, y, kind} (kind 0 = Arch/Cross/Tilt, 1 = Paired stones) */
+    static const int8_t graves[][3] = {
+        /* Upper Northeast Founders' Burial Grove */
+        {32, 7, 0}, {33, 7, 1}, {35, 7, 0}, {36, 7, 0}, {37, 7, 1},
+        {32, 9, 1}, {34, 9, 0}, {35, 9, 0}, {37, 9, 0},
+        /* Forgotten Lakeside Graves (Southwest Tarn) */
+        {4, 17, 0}, {5, 17, 1}, {7, 17, 0},
+        /* Lower West Burial Quadrant (4 tight rows, 1-tile walkable aisles at y=18,20,22,24) */
+        {11, 17, 0}, {12, 17, 1}, {13, 17, 0}, {16, 17, 0}, {17, 17, 1}, {18, 17, 0}, {19, 17, 0},
+        {10, 19, 1}, {11, 19, 0}, {13, 19, 0}, {14, 19, 1}, {16, 19, 0}, {18, 19, 0}, {19, 19, 1},
+        {11, 21, 0}, {12, 21, 0}, {14, 21, 1}, {15, 21, 0}, {17, 21, 0}, {18, 21, 1}, {19, 21, 0},
+        {11, 23, 1}, {12, 23, 0}, {14, 23, 0}, {16, 23, 1}, {17, 23, 0}, {19, 23, 0},
+        /* Lower Center Burial Quadrant */
+        {23, 17, 0}, {24, 17, 1}, {26, 17, 0}, {27, 17, 0},
+        {23, 19, 1}, {25, 19, 0}, {26, 19, 0}, {27, 19, 1},
+        {23, 21, 0}, {24, 21, 0}, {26, 21, 1}, {27, 21, 0},
+        {23, 23, 0}, {25, 23, 1}, {26, 23, 0}, {27, 23, 0},
+        /* Lower East Burial Quadrant */
+        {31, 17, 0}, {32, 17, 1}, {34, 17, 0}, {35, 17, 0}, {37, 17, 1},
+        {31, 19, 1}, {32, 19, 0}, {34, 19, 0}, {36, 19, 1}, {37, 19, 0},
+        {31, 21, 0}, {33, 21, 1}, {34, 21, 0}, {36, 21, 0}, {37, 21, 1},
+        {31, 23, 1}, {32, 23, 0}, {34, 23, 0}, {35, 23, 1}, {37, 23, 0}
     };
 
     hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
     for (y = 0; y < HEARTH_MAP_H; y++) {
         for (x = 0; x < HEARTH_MAP_W; x++) {
             hash = (x * 29 + y * 43) & 15;
-            if (hash == 12 && y > 5 && y < 25 && x > 3 && x < 40) {
+            if ((hash == 4 || hash == 11) && y >= 16 && y <= 24 && x >= 3 && x <= 39) {
+                set_bg1(bg1, col, x, y, T_TALL_GRASS, COL_TALL_GRASS);
+            } else if (hash == 14 && y >= 6 && y <= 24 && x >= 4 && x <= 38) {
                 set_bg1(bg1, col, x, y, T_FLOWERS, COL_WALKABLE);
             } else {
                 set_bg1(bg1, col, x, y, T_AUTUMN_GRASS, COL_WALKABLE);
@@ -2414,7 +2446,7 @@ static void build_zone_alder_graveyard(uint8_t *bg1, uint8_t *bg2, uint8_t *col)
         }
     }
 
-    /* Distant Snow-Dusted Alpine Horizon & Perimeter Granite Cliffs */
+    /* Distant Misty Alpine Horizon & Perimeter Granite Cliffs */
     fill_rect(bg1, col, 0, 0, HEARTH_MAP_W, 3, T_MTN_SKY,     COL_SOLID);
     fill_rect(bg1, col, 0, 3, HEARTH_MAP_W, 1, T_CLIFF_LEDGE, COL_SOLID);
     fill_rect(bg1, col, 0, 4, HEARTH_MAP_W, 1, T_CLIFF_WALL,  COL_SOLID);
@@ -2429,61 +2461,103 @@ static void build_zone_alder_graveyard(uint8_t *bg1, uint8_t *bg2, uint8_t *col)
         set_bg1(bg1, col, x, HEARTH_MAP_H - 2, T_CLIFF_LEDGE, COL_SOLID);
     }
 
-    /* Terraced Retaining Wall Separating Upper Cenotaph Ridge (y=5..11) from Lower Yard */
+    /* Walkways: East Entry from Alderbrook -> Main Avenue -> Upper Ridge & Mausoleum */
+    fill_rect(bg1, col, 10, 14, 34, 2, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 12, 10,  2, 5, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 29, 10,  2, 5, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col,  6, 10, 26, 2, T_ROCKY_PATH, COL_WALKABLE);
+    /* Two Main North-South Cemetery Aisles */
+    fill_rect(bg1, col, 21, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 28, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
+    /* Worn Earthen Walk-Aisles between Tight Headstone Rows (y=18, 20, 22, 24) */
+    fill_rect(bg1, col, 10, 18, 29, 1, T_DIRT, COL_WALKABLE);
+    fill_rect(bg1, col, 10, 20, 29, 1, T_DIRT, COL_WALKABLE);
+    fill_rect(bg1, col, 10, 22, 29, 1, T_DIRT, COL_WALKABLE);
+    fill_rect(bg1, col, 10, 24, 29, 1, T_DIRT, COL_WALKABLE);
+    /* Re-stamp N-S stone aisles over horizontal dirt walkways for crisp crossroads */
+    fill_rect(bg1, col, 21, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 28, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
+
+    /* Terraced Retaining Wall Separating Upper Ridge (y=5..11) from Lower Yard + Real Stone Stairs */
     fill_rect(bg1, col, 2, 12, 40, 1, T_CLIFF_LEDGE, COL_SOLID);
     set_bg1(bg1, col, 12, 12, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 13, 12, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 29, 12, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 30, 12, T_STONE_STAIRS, COL_WALKABLE);
 
-    /* Walkways: East Entry from Alderbrook (x=36..43, y=14..15) -> Main Avenue -> Upper Ridge */
-    fill_rect(bg1, col, 11, 14, 33, 2, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 12, 10,  2, 5, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 29, 10,  2, 5, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 12, 10, 19, 2, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 21, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 28, 16,  2, 9, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 12, 18, 25, 1, T_ROCKY_PATH, COL_WALKABLE);
-    fill_rect(bg1, col, 12, 21, 25, 1, T_ROCKY_PATH, COL_WALKABLE);
-
-    /* East Gate Vigil Lanterns & Southern Cliff Ledge Cap */
+    /* East Wrought-Iron Gate, Vigil Lanterns & Southern Cliff Ledge Cap */
     set_bg1(bg1, col, 42, 16, T_CLIFF_LEDGE,  COL_SOLID);
     set_bg1(bg1, col, 43, 16, T_CLIFF_LEDGE,  COL_SOLID);
     set_bg1(bg1, col, 39, 13, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 39, 16, T_LANTERN_POST, COL_SOLID);
+    for (x = 35; x <= 38; x++) {
+        set_bg1(bg1, col, x, 13, T_FENCE, COL_SOLID);
+    }
 
-    /* Rowan's Parents' Flower-Ringed Cenotaph on the Upper Scenic Ridge */
-    fill_rect(bg1, col, 18, 6, 7, 4, T_SHRINE_FLOOR, COL_WALKABLE);
-    set_bg1(bg1, col, 19, 7, T_FLOWER_BED,    COL_SOLID);
-    set_bg1(bg1, col, 20, 7, T_SHRINE_PILLAR, COL_SOLID);
-    set_bg1(bg1, col, 21, 7, T_SIGNPOST,      COL_SOLID);
-    set_bg1(bg1, col, 22, 7, T_SHRINE_PILLAR, COL_SOLID);
-    set_bg1(bg1, col, 23, 7, T_FLOWER_BED,    COL_SOLID);
+    /* Northwest Weathered Stone Mausoleum / Old Family Crypt (x=4..9, y=5..8) */
+    fill_rect(bg1, col, 4, 5, 6, 2, T_WINDMILL_ROOF, COL_SOLID);
+    fill_rect(bg1, col, 4, 7, 6, 2, T_WINDMILL_WALL, COL_SOLID);
+    for (x = 4; x <= 9; x++) {
+        set_bg2(bg2, x, 7, O_ROOF_EAVE);
+    }
+    set_bg1(bg1, col, 6, 8, T_WINDMILL_DOOR, COL_SOLID);
+    set_bg1(bg1, col, 7, 8, T_WINDMILL_DOOR, COL_SOLID);
+    fill_rect(bg1, col, 5, 9, 4, 1, T_COBBLE, COL_WALKABLE);
+    set_bg1(bg1, col, 4, 9, T_LANTERN_UNLIT, COL_SOLID);
+    set_bg1(bg1, col, 9, 9, T_LANTERN_UNLIT, COL_SOLID);
+
+    /* Rowan's Parents' Solemn Cenotaph Terrace on Upper Ridge (x=17..25, y=6..9) */
+    fill_rect(bg1, col, 17, 6, 9, 4, T_COBBLE,       COL_WALKABLE);
+    fill_rect(bg1, col, 20, 7, 3, 2, T_SHRINE_FLOOR, COL_WALKABLE);
+    set_bg1(bg1, col, 17, 6, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 18, 6, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 19, 6, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 20, 6, T_FLOWER_BED,    COL_SOLID);
+    set_bg1(bg1, col, 21, 6, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 22, 6, T_FLOWER_BED,    COL_SOLID);
+    set_bg1(bg1, col, 23, 6, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 24, 6, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 25, 6, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 17, 7, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 17, 8, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 25, 7, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 25, 8, T_FENCE,         COL_SOLID);
+    set_bg1(bg1, col, 19, 7, T_SHRINE_PILLAR, COL_SOLID); /* CM_GRAVE_OBELISK */
+    set_bg1(bg1, col, 21, 7, T_SIGNPOST,      COL_SOLID); /* Cenotaph Stone */
+    set_bg1(bg1, col, 23, 7, T_SHRINE_PILLAR, COL_SOLID); /* CM_GRAVE_OBELISK */
     set_bg1(bg1, col, 21, 8, T_SHRINE_RUNE,   COL_WALKABLE);
     set_bg1(bg1, col, 18, 8, T_LANTERN_POST,  COL_SOLID);
     set_bg1(bg1, col, 24, 8, T_LANTERN_POST,  COL_SOLID);
 
-    /* Quiet Southwest Reflecting Spring */
-    fill_rect(bg1, col, 5, 19, 5, 4, T_WATER, COL_WATER);
-    set_bg1(bg1, col, 10, 19, T_LANTERN_POST, COL_SOLID);
-    set_bg1(bg1, col, 10, 22, T_FLOWER_BED,   COL_SOLID);
+    /* Dark Misty Reflecting Tarn (Southwest — organic shoreline) */
+    fill_rect(bg1, col, 5, 19, 3, 2, T_WATER, COL_WATER);
+    fill_rect(bg1, col, 4, 21, 4, 2, T_WATER, COL_WATER);
+    set_bg1(bg1, col, 9, 19, T_LANTERN_POST,  COL_SOLID);
 
-    /* Mossy Stone Headstones & Low Graveyard Fencing */
-    for (x = 14; x <= 36; x++) {
-        if (x != 21 && x != 22 && x != 28 && x != 29) {
+    /* Wrought-Iron Cemetery Dividing Fence (y=16) with Open Iron Gateways */
+    for (x = 10; x <= 38; x++) {
+        if (x != 14 && x != 15 && x != 21 && x != 22 && x != 28 && x != 29 && x != 33) {
             set_bg1(bg1, col, x, 16, T_FENCE, COL_SOLID);
         }
     }
+
+    /* Dense, Tightly Clustered Headstones, Gothic Crosses, Leaning Stones & Family Plots */
     for (i = 0; i < sizeof(graves) / sizeof(graves[0]); i++) {
         set_bg1(bg1, col, graves[i][0], graves[i][1],
-                ((i & 1u) == 0u) ? T_SHRINE_PILLAR : T_BOULDER, COL_SOLID);
-        if ((i % 3u) == 0u) {
-            set_bg1(bg1, col, graves[i][0] + 1, graves[i][1], T_FLOWER_BED, COL_SOLID);
-        }
+                (graves[i][2] == 0) ? T_SHRINE_PILLAR : T_BOULDER, COL_SOLID);
     }
-    set_bg1(bg1, col, 21, 13, T_LANTERN_POST, COL_SOLID);
-    set_bg1(bg1, col, 28, 24, T_LANTERN_POST, COL_SOLID);
 
+    /* Mix of Lit Vigil Lamps & Cold Unlit Iron Lamps along the Stone Crossroads */
+    set_bg1(bg1, col, 20, 13, T_LANTERN_POST,  COL_SOLID);
+    set_bg1(bg1, col, 11, 13, T_LANTERN_UNLIT, COL_SOLID);
+    set_bg1(bg1, col, 31, 13, T_LANTERN_UNLIT, COL_SOLID);
+    set_bg1(bg1, col, 20, 24, T_LANTERN_UNLIT, COL_SOLID);
+    set_bg1(bg1, col, 28, 24, T_LANTERN_POST,  COL_SOLID);
+
+    /* Gnarled Leafless Dead Trees, Dark Cypress Pines & Two Somber Ridge Maples */
+    for (i = 0; i < sizeof(dead_trees) / sizeof(dead_trees[0]); i++) {
+        set_bg1(bg1, col, dead_trees[i][0], dead_trees[i][1], T_TREE_TRUNK, COL_SOLID);
+    }
     for (i = 0; i < sizeof(maples) / sizeof(maples[0]); i++) {
         place_autumn_maple(bg1, bg2, col, maples[i][0], maples[i][1]);
     }

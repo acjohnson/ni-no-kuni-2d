@@ -552,8 +552,8 @@ bool hearth_tod_is_emissive_4pal(uint8_t pal_id, uint8_t sub_pal, uint8_t idx) {
         if (sub_pal == 0u && idx == 13u) return true;
         if (sub_pal == 3u && (idx == 4u || idx == 5u)) return true;
     }
-    /* Briarmire Swamp: keep lantern fireflies, cottage windows & moon-reed runes glowing at dusk/night */
-    if (pal_id == ZPAL_SWAMP) {
+    /* Briarmire Swamp & Memorial Hill Graveyard: keep lanterns, runes & spectral wisps glowing */
+    if (pal_id == ZPAL_SWAMP || pal_id == ZPAL_GRAVEYARD) {
         if (sub_pal == 3u && (idx >= 12u && idx <= 15u)) return true;
     }
     return false;
@@ -562,12 +562,12 @@ bool hearth_tod_is_emissive_4pal(uint8_t pal_id, uint8_t sub_pal, uint8_t idx) {
 bool hearth_tod_is_emissive_gen(uint8_t pal_id, uint8_t gen_pal_slot, uint8_t idx) {
     if (gen_pal_slot == 0u) {
         if (idx == 13u) return true; /* Lit windows, lanterns & tech glow */
-        if ((pal_id == ZPAL_VOLCANO || pal_id == ZPAL_TECH || pal_id == ZPAL_SWAMP) && idx == 15u) return true;
+        if ((pal_id == ZPAL_VOLCANO || pal_id == ZPAL_TECH || pal_id == ZPAL_SWAMP || pal_id == ZPAL_GRAVEYARD) && idx == 15u) return true;
     } else {
         /* PAL3[1] & PAL3[15] double as HUD UI colors; PAL3[14] is warm lantern/emote gold */
         if (idx == 1u || idx == 14u || idx == 15u) return true;
         if (pal_id == ZPAL_VOLCANO && (idx >= 11u && idx <= 13u)) return true;
-        if ((pal_id == ZPAL_TECH || pal_id == ZPAL_SWAMP) && idx == 13u) return true;
+        if ((pal_id == ZPAL_TECH || pal_id == ZPAL_SWAMP || pal_id == ZPAL_GRAVEYARD) && idx == 13u) return true;
     }
     return false;
 }
@@ -722,7 +722,7 @@ static void populate_zone_alder_station(HearthState *st) {
 }
 
 static void populate_zone_alder_graveyard(HearthState *st) {
-    st->terrain_pal_id = tod_to_mountain_pal(st->time_of_day);
+    st->terrain_pal_id = ZPAL_GRAVEYARD;
     st->bgm_id = BGM_CINEMA_LULLABY;
     st->zone_is_dark = tod_phase_is_dark(st->tod_phase);
     st->has_mountain_vista = true;
@@ -732,7 +732,7 @@ static void populate_zone_alder_graveyard(HearthState *st) {
     st->sign_tx = 21;
     st->sign_ty = 7;
 
-    set_npc(&st->npcs[0], 0, "Caretaker Oswin", SPR_NPC_ELDER, 24, 14, DIR_LEFT, AURA_NONE);
+    set_npc(&st->npcs[0], 0, "Caretaker Oswin", SPR_NPC_ELDER, 24, 14, DIR_RIGHT, AURA_NONE);
 
     set_portal(&st->portals[0], 41, 14, ZONE_ALDERBROOK, 4, 14, 0, "To Alderbrook");
 }
@@ -6273,7 +6273,6 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                             if (HS.zone_id == ZONE_ALDERBROOK ||
                                 HS.zone_id == ZONE_WHISPERING_WOODS ||
                                 HS.zone_id == ZONE_HOLLOW_GLADE ||
-                                HS.zone_id == ZONE_ALDER_GRAVEYARD ||
                                 HS.zone_id == ZONE_DEEP_WOODS) {
                                 HS.terrain_pal_id = tod_to_mountain_pal(HS.time_of_day);
                             }
@@ -6283,7 +6282,18 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                 }
             }
 #if !defined(HEARTH_TARGET_SNES)
-            if (HS.zone_id == ZONE_MISTY_SWAMP && ((HS.frame_count & 15u) == 0u)) {
+            if (HS.zone_id == ZONE_ALDER_GRAVEYARD && ((HS.frame_count & 15u) == 0u)) {
+                /* Drifting spectral graveyard will-o'-wisps & creeping cold ground mist */
+                int16_t px = (int16_t)(FP_PX(HS.cam_fx) + hearth_prng_range(&HS.prng, 16, 304));
+                int16_t py = (int16_t)(FP_PX(HS.cam_fy) + hearth_prng_range(&HS.prng, 48, 212));
+                if ((HS.frame_count & 16u) == 0u) {
+                    spawn_particle(st, 3, px, py, hearth_prng_range(&HS.prng, -14, 14),
+                        hearth_prng_range(&HS.prng, -22, -6), 60, 2, 3, 15, false);
+                } else {
+                    spawn_particle(st, 0, px, py, hearth_prng_range(&HS.prng, -22, -8),
+                        hearth_prng_range(&HS.prng, -4, 4), 52, 2, 0, 14, false);
+                }
+            } else if (HS.zone_id == ZONE_MISTY_SWAMP && ((HS.frame_count & 15u) == 0u)) {
                 /* Swamp fireflies & rising bubbling-mud ripples */
                 int16_t px = (int16_t)(FP_PX(HS.cam_fx) + hearth_prng_range(&HS.prng, 16, 304));
                 int16_t py = (int16_t)(FP_PX(HS.cam_fy) + hearth_prng_range(&HS.prng, 28, 200));

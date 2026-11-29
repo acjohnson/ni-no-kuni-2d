@@ -79,7 +79,7 @@ ZPAL_NAMES = [
     "ZPAL_BOARHOLD", "ZPAL_SHADOW", "ZPAL_AUTUMN_MORNING", "ZPAL_AUTUMN_DUSK",
     "ZPAL_AUTUMN_NIGHT", "ZPAL_COTTAGE_INTERIOR", "ZPAL_EVERTALE_WORLD",
     "ZPAL_SUNHILL_MARKET", "ZPAL_DESERT", "ZPAL_PARADISE", "ZPAL_FROST",
-    "ZPAL_JUNGLE", "ZPAL_VOLCANO", "ZPAL_TECH", "ZPAL_SWAMP",
+    "ZPAL_JUNGLE", "ZPAL_VOLCANO", "ZPAL_TECH", "ZPAL_SWAMP", "ZPAL_GRAVEYARD",
 ]
 
 # Base Pastoral Chrono/Mana 4-Palette Set (Windmill Hamlet)
@@ -417,7 +417,30 @@ def build_zone_palettes():
     ]
     z[18] = [swamp_fol, swamp_wat, swamp_arch, swamp_acc]
 
-    return [z[i] for i in range(19)]
+    # 19: ZPAL_GRAVEYARD — Memorial Hill Graveyard (Misty Slate Turf, Weathered Granite Headstones, Wrought Iron & Vigil Lamps)
+    grave_fol = [
+        0x000000, 0x0F161A, 0x1C2E2B, 0x2F463D, 0x496352, 0x6E8672, 0x9BB29B,
+        0x282226, 0x463A40, 0x6E5E62, 0x9A8A8C, 0xDCE0EE, 0xD6C27A, 0x9E4858,
+        0x7896C4, 0x1E322C,
+    ]
+    grave_wat = [
+        0x000000, 0x16223A, 0x283E5E, 0x587292, 0x0D1628, 0x363C4E, 0x6A7488,
+        0xBAC4D6, 0x161B2A, 0x2F463D, 0x496352, 0x6E8672, 0x34566A, 0x7A94AE,
+        0xC4D4E4, 0xECF4FC,
+    ]
+    grave_arch = [
+        0x000000, 0x161620, 0x343848, 0x5C6476, 0x8F98AA, 0xCCD4E0, 0x2C222A,
+        0x4E3E48, 0x786872, 0xACA4AE, 0x222034, 0x3C3A56, 0x666486, 0xF6B846,
+        0xFFF0A2, 0x496352,
+    ]
+    grave_acc = [
+        0x000000, 0x18121E, 0x3E1C2A, 0x6A2C3C, 0x984650, 0xC47A74, 0x2F463D,
+        0x496352, 0x6E8672, 0xA6BCA4, 0x323042, 0x64647E, 0xB6C6DC, 0x66C8DC,
+        0xB6F0FC, 0xF4FEFF,
+    ]
+    z[19] = [grave_fol, grave_wat, grave_arch, grave_acc]
+
+    return [z[i] for i in range(20)]
 
 def build_genesis_palettes(zone_pals):
     """
@@ -541,6 +564,9 @@ META_NAMES = [
     "CM_SHOAL_INW", "CM_SHOAL_INE", "CM_SHOAL_ISW", "CM_SHOAL_ISE",
     # 217..218: Biome-Matched World Mountain Peaks (Frostmere Snow & Cinderpeak Basalt under unified world palette!)
     "CM_PEAK_SNOW", "CM_PEAK_VOLCANO",
+    # 219..226: Gothic Memorial Hill Graveyard Metatiles (Headstones, Crosses, Iron Fence & Dead Trees!)
+    "CM_GRAVE_ARCH", "CM_GRAVE_CROSS", "CM_GRAVE_TILT", "CM_GRAVE_PAIR",
+    "CM_GRAVE_OBELISK", "CM_IRON_FENCE", "CM_IRON_FENCE_COBBLE", "CM_DEAD_TREE",
 ]
 META_IDX = {name: i for i, name in enumerate(META_NAMES)}
 
@@ -2029,6 +2055,194 @@ def paint_shrine_pillar(t):
     t.rect(2, 13, 12, 2, 6); t.hline(2, 14, 12, 8)
     t.p(7, 6, 12); t.p(8, 6, 15); t.p(7, 7, 15); t.p(8, 7, 12)
 
+def make_grave_grass_bg():
+    """Seamless graveyard turf in TPAL_WATER (9=fol[3], 10=fol[4], 11=fol[5]) for zero-box stone props."""
+    aut = make_autumn_grass(0)
+    t = Tile16(TPAL_WATER, 10)
+    for y in range(16):
+        for x in range(16):
+            c = aut.px[y][x]
+            if c <= 3 or c == 15:
+                t.p(x, y, 9)
+            elif c >= 5 and c <= 6:
+                t.p(x, y, 11)
+            else:
+                t.p(x, y, 10)
+    return t
+
+def make_grave_arch():
+    """Classic rounded arched granite tombstone with carved epitaph, moss, plinth & cast shadow."""
+    t = make_grave_grass_bg()
+    # Grounded shadow + sunken grave plot shadow below base
+    t.hline(3, 14, 10, 8); t.hline(4, 15, 8, 8)
+    # Stepped wider stone plinth
+    t.rect(3, 12, 10, 2, 8)
+    t.hline(4, 12, 8, 6); t.hline(4, 13, 8, 5); t.p(4, 12, 7)
+    # Arched headstone silhouette (x=4..11, y=2..12)
+    t.hline(6, 2, 4, 8)
+    t.hline(5, 3, 6, 8)
+    t.rect(4, 4, 8, 8, 8)
+    # Lit granite face & moonlit upper-left bevel
+    t.hline(6, 3, 4, 7)
+    t.hline(5, 4, 6, 6); t.p(5, 4, 7); t.p(6, 3, 15)
+    t.rect(5, 5, 6, 7, 6)
+    t.vline(5, 4, 8, 7)
+    t.vline(10, 4, 8, 5)
+    # Etched epitaph lines & tiny weathered crack
+    t.hline(6, 6, 4, 5)
+    t.hline(6, 8, 3, 5)
+    t.p(9, 10, 5); t.p(10, 9, 8)
+    # Subtle creeping moss on upper-right shoulder & grass tuft at plinth
+    t.p(9, 4, 9); t.p(10, 4, 9)
+    t.p(3, 13, 9); t.p(12, 13, 9); t.p(11, 14, 10)
+    return t
+
+def make_grave_cross():
+    """Weathered gothic stone cross gravestone on stepped mossy base."""
+    t = make_grave_grass_bg()
+    # Cast shadow
+    t.hline(4, 14, 9, 8); t.hline(5, 15, 7, 8)
+    # Stepped base
+    t.rect(4, 12, 8, 2, 8)
+    t.hline(5, 12, 6, 7); t.hline(5, 13, 6, 5)
+    # Cross vertical shaft (x=6..9, y=1..12) & crossbar (x=3..12, y=4..7)
+    t.rect(6, 1, 4, 11, 8)
+    t.rect(3, 4, 10, 4, 8)
+    # Lit bevels & stone core
+    t.rect(7, 2, 2, 10, 6); t.vline(7, 2, 10, 7); t.p(7, 2, 15)
+    t.rect(4, 5, 8, 2, 6); t.hline(4, 5, 8, 7); t.hline(4, 6, 8, 5)
+    t.p(8, 5, 6); t.p(8, 7, 5); t.p(8, 9, 5); t.p(8, 11, 5)
+    # Moss fleck & grass blades
+    t.p(10, 5, 9); t.p(4, 13, 9); t.p(11, 13, 9)
+    return t
+
+def make_grave_tilt():
+    """Old crooked/leaning weathered tombstone with chipped corner & creeping moss."""
+    t = make_grave_grass_bg()
+    # Cast shadow leaning right
+    t.hline(4, 14, 10, 8); t.hline(5, 15, 8, 8)
+    # Leaning body (shifts 1px right every 3 rows from bottom up)
+    rows = [
+        (3,  6, 5),
+        (4,  5, 6),
+        (5,  5, 6),
+        (6,  5, 6),
+        (7,  4, 6),
+        (8,  4, 6),
+        (9,  4, 6),
+        (10, 3, 7),
+        (11, 3, 7),
+        (12, 3, 8),
+        (13, 3, 8),
+    ]
+    for ry, sx, rw in rows:
+        t.hline(sx, ry, rw, 8)
+        if rw > 2:
+            t.hline(sx + 1, ry, rw - 2, 6)
+            t.p(sx + 1, ry, 7)
+            t.p(sx + rw - 2, ry, 5)
+    # Highlight top-left + chip out top-right corner
+    t.p(7, 3, 7); t.p(8, 3, 15); t.p(10, 3, 10); t.p(10, 4, 10)
+    # Etched weathered lines + diagonal crack + moss patch
+    t.hline(6, 6, 3, 5)
+    t.hline(5, 8, 3, 5)
+    t.p(8, 5, 9); t.p(9, 5, 9)
+    t.p(4, 12, 9); t.p(5, 13, 9); t.p(9, 13, 9)
+    return t
+
+def make_grave_pair():
+    """Tight family plot: two weathered tombstones side-by-side in one 16x16 tile."""
+    t = make_grave_grass_bg()
+    # Left taller arched tombstone (x=1..7, y=3..13)
+    t.hline(1, 14, 7, 8)
+    t.hline(3, 3, 3, 8); t.rect(1, 4, 7, 9, 8)
+    t.hline(3, 4, 3, 7); t.rect(2, 5, 5, 7, 6); t.vline(2, 5, 7, 7); t.vline(6, 5, 7, 5)
+    t.hline(3, 7, 3, 5); t.hline(3, 9, 2, 5); t.p(3, 4, 15)
+    t.hline(2, 12, 5, 5); t.p(5, 5, 9)
+    # Right shorter pointed/crooked headstone (x=9..14, y=6..14)
+    t.hline(9, 15, 6, 8)
+    t.hline(11, 6, 2, 8); t.hline(10, 7, 4, 8); t.rect(9, 8, 6, 6, 8)
+    t.hline(11, 7, 2, 7); t.rect(10, 8, 4, 5, 6); t.vline(10, 8, 5, 7); t.vline(13, 8, 5, 5)
+    t.hline(11, 10, 2, 5); t.p(12, 8, 9); t.p(9, 13, 9)
+    return t
+
+def make_grave_obelisk():
+    """Tall carved gothic granite obelisk monument on weathered stone flagstones."""
+    t = make_cobble(0)
+    # Base shadow & wide carved pedestal
+    t.hline(2, 15, 12, 1)
+    t.rect(2, 12, 12, 3, 1)
+    t.hline(3, 12, 10, 4); t.hline(3, 13, 10, 3); t.hline(3, 14, 10, 2)
+    # Tapered stone obelisk shaft with pyramid apex
+    t.hline(7, 0, 2, 1); t.hline(6, 1, 4, 1); t.hline(5, 2, 6, 1)
+    t.rect(4, 3, 8, 9, 1)
+    # Pyramid tip highlight + shaft bevel
+    t.p(7, 1, 5); t.p(8, 1, 4)
+    t.hline(6, 2, 4, 4); t.p(6, 2, 5)
+    t.rect(5, 3, 6, 9, 3)
+    t.vline(5, 3, 9, 4); t.vline(6, 3, 9, 5); t.vline(10, 3, 9, 2)
+    # Engraved memorial crest diamond in center
+    t.p(7, 6, 2); t.p(8, 6, 2); t.p(7, 7, 1); t.p(8, 7, 1); t.p(7, 8, 2); t.p(8, 8, 2)
+    t.p(9, 11, 15); t.p(10, 11, 15)  # moss at base
+    return t
+
+def paint_iron_fence(t, pal_mode=TPAL_WATER):
+    """Spooky wrought-iron cemetery railings with spear-tip finials & cast shadow."""
+    if pal_mode == TPAL_ARCH:
+        sh, dk, md, lt = 1, 1, 2, 4
+    else:  # TPAL_WATER
+        sh, dk, md, lt = 8, 8, 5, 7
+    # Cast ground shadow
+    t.hline(0, 14, 16, sh)
+    # Upper & lower horizontal iron rails
+    t.hline(0, 5, 16, dk); t.hline(0, 6, 16, md)
+    t.hline(0, 11, 16, dk); t.hline(0, 12, 16, md)
+    # Sharp spear-tipped iron pickets
+    for px in (1, 5, 9, 13):
+        t.vline(px, 3, 11, dk)
+        t.vline(px + 1, 3, 11, md)
+        # Pointed iron finial tip + moonlit edge glint
+        t.p(px, 2, lt); t.p(px + 1, 2, dk)
+        t.p(px, 4, lt); t.p(px, 8, lt)
+    # Decorative gothic crossbar scrollwork rings
+    for rx in (3, 7, 11):
+        t.p(rx, 4, dk); t.p(rx + 1, 4, md)
+        t.p(rx, 7, dk); t.p(rx + 1, 7, md)
+
+def make_dead_tree():
+    """Gnarled leafless twisted dead cemetery tree silhouette on damp autumn turf."""
+    t = make_autumn_grass(0)
+    # Cast ground shadow
+    for y in range(12, 16):
+        for x in range(2, 14):
+            if ((x - 7.5) / 5.5) ** 2 + ((y - 13.5) / 2.2) ** 2 <= 1.0:
+                t.p(x, y, 1)
+    # Twisted gnarled trunk & flaring dead roots
+    trunk = [
+        (0,  ".7......7...7..."),
+        (1,  "..78...87..78..."),
+        (2,  "...78..7..87...."),
+        (3,  "....78.87.7....."),
+        (4,  "..78.79878......"),
+        (5,  "...789877......."),
+        (6,  ".....7987897...."),
+        (7,  ".....78987......"),
+        (8,  ".....7987......."),
+        (9,  ".....7897......."),
+        (10, "....78987......."),
+        (11, "...7898787......"),
+        (12, "..787.87.78....."),
+        (13, ".78...7...78...."),
+    ]
+    for ry, row_s in trunk:
+        for rx, ch in enumerate(row_s):
+            if ch != '.':
+                t.p(rx, ry, int(ch))
+    # Subtle pale moonlit bark highlights & outline
+    for x, y in [(6, 5), (6, 7), (6, 8), (5, 10), (4, 11), (10, 6)]:
+        t.p(x, y, 10)
+    return t
+
 def paint_indoor_lamp(t):
     """Cozy indoor brass-and-cedar table/floor lamp with warm parchment shade on honey floorboards."""
     t.hline(5, 14, 6, 6); t.hline(6, 15, 4, 6)  # soft floor shadow
@@ -2873,6 +3087,16 @@ def build_all_metatiles(frame=0):
     t = make_world_beach(); paint_boulder(t, TPAL_FOLIAGE); M["CM_BOULDER_SAND"] = t
     t = make_grass(0); paint_tree_trunk(t, palm=True); M["CM_PALM_GRASS"] = t
 
+    # Gothic Memorial Hill Graveyard Metatiles (Headstones, Crosses, Iron Fence & Dead Trees!)
+    M["CM_GRAVE_ARCH"]        = make_grave_arch()
+    M["CM_GRAVE_CROSS"]       = make_grave_cross()
+    M["CM_GRAVE_TILT"]        = make_grave_tilt()
+    M["CM_GRAVE_PAIR"]        = make_grave_pair()
+    M["CM_GRAVE_OBELISK"]     = make_grave_obelisk()
+    t = make_grave_grass_bg(); paint_iron_fence(t, TPAL_WATER); M["CM_IRON_FENCE"] = t
+    t = make_cobble(0); paint_iron_fence(t, TPAL_ARCH); M["CM_IRON_FENCE_COBBLE"] = t
+    M["CM_DEAD_TREE"]         = make_dead_tree()
+
     # Opaque-backed overhead canopies & eaves (for SNES BG1 & Genesis Parallax mode!)
     def make_opq_canopy(ov_tile, bg_tile, prio=1):
         out_t = bg_tile.clone()
@@ -3439,7 +3663,25 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("    uint8_t is_world = (uint8_t)(flags & 1u);")
     out.append("    uint8_t is_ns_river = (uint8_t)((flags & 2u) != 0u);")
     out.append("    uint8_t is_ns_bridge = (uint8_t)((flags & 4u) != 0u);")
+    out.append("    uint8_t is_graveyard = (uint8_t)((flags & 8u) != 0u);")
     out.append("    uint8_t gnd;")
+    out.append("    /* 0. Memorial Hill Graveyard Context Props (Real Headstones, Crosses, Iron Fence & Dead Trees!) */")
+    out.append("    if (is_graveyard) {")
+    out.append("        if (t == T_SHRINE_PILLAR) {")
+    out.append("            gnd = hearth_infer_prop_ground(tn, ts, tw, te);")
+    out.append("            if (gnd == 1u) return (uint8_t)CM_GRAVE_OBELISK;")
+    out.append("            if (v == 1u) return (uint8_t)CM_GRAVE_CROSS;")
+    out.append("            if (v == 2u) return (uint8_t)CM_GRAVE_TILT;")
+    out.append("            return (uint8_t)CM_GRAVE_ARCH;")
+    out.append("        }")
+    out.append("        if (t == T_BOULDER) return (uint8_t)CM_GRAVE_PAIR;")
+    out.append("        if (t == T_FENCE) {")
+    out.append("            gnd = hearth_infer_prop_ground(tn, ts, tw, te);")
+    out.append("            if (gnd == 1u) return (uint8_t)CM_IRON_FENCE_COBBLE;")
+    out.append("            return (uint8_t)CM_IRON_FENCE;")
+    out.append("        }")
+    out.append("        if (t == T_TREE_TRUNK && ov == 0u) return (uint8_t)CM_DEAD_TREE;")
+    out.append("    }")
     out.append("    /* 1. Seamless Ground-Composited Props, Palms & Cozy Indoor Furniture */")
     out.append("    if (t == T_LANTERN_UNLIT) return (uint8_t)CM_LAMP_UNLIT;")
     out.append("    if (t == T_WORLD_PEAK) {")
@@ -4014,7 +4256,23 @@ def emit_web_ts(zone_pals, frames_meta):
         "  const isWorld = (flags & 1) !== 0;",
         "  const isNsRiver = (flags & 2) !== 0;",
         "  const isNsBridge = (flags & 4) !== 0;",
+        "  const isGraveyard = (flags & 8) !== 0;",
         "  const v = (((mx * 3 + my * 5) ^ (mx >> 1)) & 3);",
+        "  if (isGraveyard) {",
+        "    if (t === 24) {",
+        "      const gnd = inferPropGround(tn, ts, tw, te);",
+        "      if (gnd === 1) return CM_GRAVE_OBELISK;",
+        "      if (v === 1) return CM_GRAVE_CROSS;",
+        "      if (v === 2) return CM_GRAVE_TILT;",
+        "      return CM_GRAVE_ARCH;",
+        "    }",
+        "    if (t === 31) return CM_GRAVE_PAIR;",
+        "    if (t === 11) {",
+        "      const gnd = inferPropGround(tn, ts, tw, te);",
+        "      return gnd === 1 ? CM_IRON_FENCE_COBBLE : CM_IRON_FENCE;",
+        "    }",
+        "    if (t === 12 && ov === 0) return CM_DEAD_TREE;",
+        "  }",
         "  if (t === 63) return CM_LAMP_UNLIT;",
         "  if (t === 48) {",
         "    if ((isWorld && my < 40) || tn === 56 || ts === 56 || tw === 56 || te === 56) return CM_PEAK_SNOW;",
