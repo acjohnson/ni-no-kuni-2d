@@ -1703,30 +1703,30 @@ static void step_intro_cutscene(HearthState *st, uint16_t just_pressed) {
 const char *hearth_get_objective_text(const HearthState *st) {
     if (st->story_stage < STORY_EVERTALE_AWAKENED) {
         if (st->ch1_step == 0u) return "Talk to Grandma Mara downstairs";
-        if (st->ch1_step == 1u) return "Visit Baker Maple & Stationmaster Barnaby";
-        if (st->ch1_step == 2u) return "Return home to Grandma Mara";
-        if (st->ch1_step == 3u) return "Inspect the cedar chest in the attic loft";
-        if (st->ch1_step == 4u) return "Show Mido's brass bell to Grandma Mara";
-        if (st->ch1_step == 5u) return "Rest in Rowan's patchwork bed";
-        if (st->ch1_step == 6u) return "Follow Mido northeast to Whispering Woods";
-        if ((st->woods_shrines_mask & 7u) != 7u) return "Light the 3 Lantern Shrines in the woods";
-        return "Climb north to Hollow Glade & awaken the Oak";
+        if (st->ch1_step == 1u) return "Run Mara's errands for Maple and Barnaby";
+        if (st->ch1_step == 2u) return "Head back to Grandma Mara";
+        if (st->ch1_step == 3u) return "Check the cedar chest in the attic";
+        if (st->ch1_step == 4u) return "Show the bell to Grandma Mara";
+        if (st->ch1_step == 5u) return "Get some sleep";
+        if (st->ch1_step == 6u) return "Follow Mido into Whispering Woods";
+        if ((st->woods_shrines_mask & 7u) != 7u) return "Light the three trail lanterns";
+        return "Go north to the Hollow Oak";
     }
     if (st->story_stage == STORY_EVERTALE_AWAKENED) {
-        if (st->ch2_step == 0u) return "Explore Evertale & ask townsfolk about Mido";
-        if (st->ch2_step == 1u) return "Visit Archivist Corin on Sunhill's upper terrace";
-        if (st->ch2_step == 2u) return "Meet Mido by Sunhill Market's sunlit fountain";
-        if (!st->flag_has_familiar) return "Visit Bramblewood Crossing east to bond a Familiar";
+        if (st->ch2_step == 0u) return "Ask around Sunhill for Mido";
+        if (st->ch2_step == 1u) return "Find Archivist Corin on the upper terrace";
+        if (st->ch2_step == 2u) return "Meet Mido by the fountain";
+        if (!st->flag_has_familiar) return "Head east to Bramblewood Crossing";
         if ((st->vehicle_unlocked_mask & VEH_MASK_RAFT) == 0u) {
-            if (st->ch2_step < 5u) return "Visit Shipwright Orin south at Heartland Timber Pier";
-            return "Gather 3 Sun-Cedar Planks along Timber Pier beach";
+            if (st->ch2_step < 5u) return "Speak with Shipwright Orin at Timber Pier";
+            return "Gather three cedar planks along the beach";
         }
-        if (st->ch2_step < 7u) return "Sail the Cedar Raft south to Suncrest & Sands of Babana";
-        return "Explore the Evertale Globe & uncover clues to the Sea Chart";
+        if (st->ch2_step < 7u) return "Cross the shallows toward Coral Cove and Babana";
+        return "Search for word of an ocean-going ship";
     }
-    if (st->story_stage == STORY_SEWER_KEY) return "Descend into the Sunken Sewers north of Whiskerburgh";
-    if (st->story_stage == STORY_MUCKMAW_DEFEATED) return "Cross into Boarhold Citadel & face Lord Ironfang";
-    return "Evertale shines bright! Fish, explore & master combat";
+    if (st->story_stage == STORY_SEWER_KEY) return "Check the sewer grate north of Whiskerburgh";
+    if (st->story_stage == STORY_MUCKMAW_DEFEATED) return "Cross into Boarhold Citadel";
+    return "Follow the trail across Evertale";
 }
 
 void hearth_init(HearthState *st) {
@@ -2092,7 +2092,7 @@ static void step_hero_collide_xy(HearthState *st) {
             get_col_at_px(st, probe_x, probe_y) == COL_WATER) {
             HS.deep_sea_hint_shown = true;
             open_dialogue(st, "Pip", SFX_TEXT_PIP,
-                "Whoa, steady there Rowan! Our Cedar Raft can glide across turquoise coastal shallows and coral channels, but we'll need a sturdy Sailing Ship to cross the deep cobalt sea!",
+                "Easy - that's open sea. A raft won't hold together past the shallows. We'll need a real ship for deep water.",
                 0, NULL);
         }
     }
@@ -4355,25 +4355,25 @@ static void interact_chest(HearthState *st, int16_t ox, int16_t oy) {
         st->guilders = (uint16_t)(st->guilders + 25u);
         spawn_ftext(st, ox, oy, "+2 TONICS +25G", 3, 11, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
-            "Found 2 Sun Tonics and 25 Guilders!", 0, NULL);
+            "Found 2 Sun Tonics and 25 Guilders.", 0, NULL);
     } else if (rk == 1u) {
         st->star_drops += 2;
         st->guilders = (uint16_t)(st->guilders + 35u);
         spawn_ftext(st, ox, oy, "+2 STARS +35G", 3, 15, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
-            "Found 2 Star Drops and 35 Guilders tucked among the rocks!", 0, NULL);
+            "Found 2 Star Drops and 35 Guilders.", 0, NULL);
     } else if (rk == 2u) {
         st->snacks += 1;
         st->guilders = (uint16_t)(st->guilders + 50u);
         spawn_ftext(st, ox, oy, "+1 SNACK +50G", 3, 11, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
-            "Found a Courage Snack (full party restore) and 50 Guilders!", 0, NULL);
+            "Found a Courage Snack and 50 Guilders.", 0, NULL);
     } else {
         st->potions += 1;
         st->guilders = (uint16_t)(st->guilders + 90u);
         spawn_ftext(st, ox, oy, "+1 TONIC +90G", 3, 11, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
-            "Boarhold royal coffer! Found 90 Guilders and a Sun Tonic!", 0, NULL);
+            "Found 90 Guilders and a Sun Tonic.", 0, NULL);
     }
 }
 
@@ -4381,63 +4381,63 @@ static void interact_signpost(HearthState *st) {
     push_sfx(st, SFX_CONFIRM);
     if (st->zone_id == ZONE_ALDERBROOK) {
         open_dialogue(st, "Alderbrook Sign", SFX_TEXT_ELDER,
-            "NORTH: Grand Terminal & Rail | WEST: Rowan's Cottage & Memorial Hill | EAST: Maple's Bakery & Whispering Woods | SOUTH: Mountain Brook Pier.", 0, NULL);
+            "NORTH: Grand Terminal | WEST: Memorial Hill | EAST: Whispering Woods | SOUTH: Creek Pier.", 0, NULL);
     } else if (st->zone_id == ZONE_WHISPERING_WOODS) {
         open_dialogue(st, "Trail Marker", SFX_TEXT_ELDER,
-            "WHISPERING WOODS | NORTH: 3 Stone Lanterns & Hollow Glade | EAST FORK: Silverfall Deepwood & Briarmire Swamp.", 0, NULL);
+            "NORTH: Hollow Glade | EAST: Silverfall Deepwood.", 0, NULL);
     } else if (st->zone_id == ZONE_ALDER_STATION) {
         open_dialogue(st, "Departure Board", SFX_TEXT_ELDER,
-            "ALDERBROOK GRAND TERMINAL | TRACK 1: Alpine Summit Express (No. 7) | TRACK 2: Timberline Mail | WEST: Ticket Counter | EAST: Alpine Lounge.", 0, NULL);
+            "TRACK 1: Alpine Express (No. 7) - ON TIME | TRACK 2: Ridge Mail - DELAYED.", 0, NULL);
     } else if (st->zone_id == ZONE_ALDER_GRAVEYARD) {
         static const HearthChoice ceno_opts[2] = {
-            { "Pause in Memory", ACT_REPLAY_CG_GRAVEYARD },
-            { "Step Softly",     ACT_CLOSE }
+            { "Stay a Moment", ACT_REPLAY_CG_GRAVEYARD },
+            { "Step Back",     ACT_CLOSE }
         };
-        open_dialogue(st, "Parents' Cenotaph", SFX_TEXT_ELDER,
-            "IN LOVING MEMORY OF ELENA & THOMAS - Two bright hearts who crossed the ridge mist and never stopped guiding their son home.",
+        open_dialogue(st, "Cenotaph", SFX_TEXT_ELDER,
+            "ELENA & THOMAS - Lost on the high pass, never forgotten.",
             2, ceno_opts);
     } else if (st->zone_id == ZONE_DEEP_WOODS) {
-        open_dialogue(st, "Silverfall Marker", SFX_TEXT_ELDER,
-            "SILVERFALL DEEPWOOD | NORTH STEPS: High Ridge Overlook & Twin Waterfall Bridges | CENTER: Trout Plunge Pool | EAST HOLLOW: Briarmire Swamp.", 0, NULL);
+        open_dialogue(st, "Trail Post", SFX_TEXT_ELDER,
+            "NORTH: Upper Bridges | EAST: Briarmire Swamp (Mind your footing).", 0, NULL);
     } else if (st->zone_id == ZONE_MISTY_SWAMP) {
         open_dialogue(st, "Crooked Sign", SFX_TEXT_ELDER,
-            "BRIARMIRE BOG | MIND THE BUBBLING MUD & BOARDWALKS! Trespassers will be turned into slightly damp frogs. - M. of the Stilt-House", 0, NULL);
+            "Keep to the planks. No peddlers. - M.", 0, NULL);
     } else if (st->zone_id == ZONE_WITCH_HOUSE) {
-        open_dialogue(st, "Morwen's Grimoire", SFX_TEXT_ELDER,
-            "RECIPES OF THE BOG: 3 Moon-Reeds + 1 pinch silverfall dew + 1 croak from Puddle = Hearth-Warming Remedy against ridge chills and dark mist.", 0, NULL);
+        open_dialogue(st, "Open Ledger", SFX_TEXT_ELDER,
+            "Three moon-reeds, cold well-water, pinch of salt. Boil until the smell clears the rafters.", 0, NULL);
     } else if (st->zone_id == ZONE_SUNHILL_MARKET) {
         open_dialogue(st, "Sunhill Sign", SFX_TEXT_ELDER,
-            "SUNHILL MARKET | WEST: Tessa's Bakery | UP STAIRS: Sunlit Fountain & Archivist Corin | NORTH RIDGE: Castle Aurelia.", 0, NULL);
+            "WEST: Tessa's Bakery | UPPER TERRACE: Archive | NORTH: Castle Aurelia.", 0, NULL);
     } else if (st->zone_id == ZONE_CASTLE_GATE) {
-        open_dialogue(st, "Royal Notice", SFX_TEXT_ELDER,
-            "CASTLE AURELIA | Inner keep reserved for Guild Pass holders. Travelers and scholars welcome in Sunhill Market directly south.", 0, NULL);
+        open_dialogue(st, "Gate Notice", SFX_TEXT_ELDER,
+            "CASTLE AURELIA - Inner court closed without Royal Summons.", 0, NULL);
     } else if (st->zone_id == ZONE_BRAMBLE_EDGE) {
         open_dialogue(st, "Forest Post", SFX_TEXT_ELDER,
-            "BRAMBLEWOOD CROSSING | Ancient Familiar Boundary Stone lies east. Do not enter the deep wilds without a bonded Familiar.", 0, NULL);
+            "BRAMBLEWOOD CROSSING - Do not pass the east stones without a bonded familiar.", 0, NULL);
     } else if (st->zone_id == ZONE_SUNKEN_RUINS) {
-        open_dialogue(st, "Coastal Stone", SFX_TEXT_ELDER,
-            "SUNKEN WATCHTOWER | Old sea-cliffs overlooking the southern bay. Scholars from Sunhill Market study its weathered runes.", 0, NULL);
+        open_dialogue(st, "Weathered Stone", SFX_TEXT_ELDER,
+            "Half the inscription has washed away. Only a compass rose remains.", 0, NULL);
     } else if (st->zone_id == ZONE_TIMBER_PIER) {
         open_dialogue(st, "Harbor Board", SFX_TEXT_ELDER,
-            "HEARTLAND TIMBER PIER | Shipwright Orin's Raft Yard. Turquoise coastal channels reach Suncrest Paradise (SW) and Sands of Babana (SE).", 0, NULL);
+            "ORIN'S YARD - Coastal shallows run southwest to Coral Cove and southeast to Babana.", 0, NULL);
     } else if (st->zone_id == ZONE_CORAL_COVE) {
-        open_dialogue(st, "Lagoon Post", SFX_TEXT_ELDER,
-            "SUNCREST CORAL COVE | EAST PIER: Tropical Coral Snapper Fishing | NORTH CHANNEL: Sail back to Heartland or east to Sands of Babana.", 0, NULL);
+        open_dialogue(st, "Cove Post", SFX_TEXT_ELDER,
+            "CORAL COVE - Reef channel east to Babana; north to Heartland.", 0, NULL);
     } else if (st->zone_id == ZONE_BABANA_OASIS) {
-        open_dialogue(st, "Oasis Tablet", SFX_TEXT_ELDER,
-            "OASIS OF BABANA | WEST: Merchant Zari's Golden Babana Stall | CENTER: Healing Waystone | WATCH OUT: Dune Scorpions & Giant Sandworm roam the dunes!", 0, NULL);
+        open_dialogue(st, "Oasis Stone", SFX_TEXT_ELDER,
+            "BABANA OASIS - Water free to all travelers. Keep clear of the outer dunes after dark.", 0, NULL);
     } else if (st->zone_id == ZONE_WHISKERBURGH) {
         open_dialogue(st, "Market Sign", SFX_TEXT_ELDER,
-            "WEST: Evertale World Map | NORTH: Sunken Sewers | SOUTH: Canal Fishing Jetty | EAST: Barnaby's Shop.", 0, NULL);
+            "NORTH: Old Drains | SOUTH: Canal Jetty | EAST: Barnaby's Stall.", 0, NULL);
     } else if (st->zone_id == ZONE_SEWERS) {
-        open_dialogue(st, "Sewer Marker", SFX_TEXT_ELDER,
-            "WEST: Cistern Pool (Glow-Eels!) | NORTH: King Muckmaw & Boarhold Sluice | SOUTH: Whiskerburgh.", 0, NULL);
+        open_dialogue(st, "Wall Marking", SFX_TEXT_ELDER,
+            "WEST: Cistern | NORTH: Boarhold Sluice | SOUTH: Whiskerburgh.", 0, NULL);
     } else if (st->zone_id == ZONE_BOARHOLD) {
-        open_dialogue(st, "Citadel Banner", SFX_TEXT_ELDER,
-            "BOARHOLD CITADEL | WEST: Porkins' Shop & Captain Tusk | EAST across Moat: Lord Ironfang's Sanctum.", 0, NULL);
+        open_dialogue(st, "Citadel Marker", SFX_TEXT_ELDER,
+            "WEST: Provisions & Guard Post | EAST: Lord Ironfang's Hall.", 0, NULL);
     } else {
         open_dialogue(st, "Hamlet Sign", SFX_TEXT_ELDER,
-            "WEST: Evertale World Map | SOUTH: Creek Fishing Pier | EAST: Briar Shrine & Whiskerburgh Mouse Town.", 0, NULL);
+            "SOUTH: Creek Pier | EAST: Briar Shrine & Whiskerburgh.", 0, NULL);
     }
 }
 
@@ -4446,18 +4446,18 @@ static void interact_portal(HearthState *st, int pidx) {
     if (st->zone_id == ZONE_WHISPERING_WOODS && pt->dst_zone == ZONE_HOLLOW_GLADE &&
         st->time_of_day == TOD_NIGHT && (st->woods_shrines_mask & 7u) != 7u) {
         push_sfx(st, SFX_CANCEL);
-        open_dialogue(st, "Misty Ridge Pass", SFX_TEXT_HERO,
-            "Thick silver mountain fog hides the upper switchback! Light all 3 ancient stone lanterns along the Whispering Woods trail first.", 0, NULL);
+        open_dialogue(st, "Rowan", SFX_TEXT_HERO,
+            "Can't see a yard ahead in this fog. I should light the three trail lanterns first.", 0, NULL);
         return;
     }
     if (pt->req_stage > 0u && st->story_stage < pt->req_stage) {
         push_sfx(st, SFX_CANCEL);
         if (pt->req_stage == STORY_SEWER_KEY) {
             open_dialogue(st, "Locked Grate", SFX_TEXT_PIP,
-                "The iron sewer grate is locked! Speak with Mayor Brie in Whiskerburgh for the key and Lantern Charm.", 0, NULL);
+                "Bolted shut from the town side. Mayor Brie probably has the key.", 0, NULL);
         } else {
             open_dialogue(st, "Sealed Sluice", SFX_TEXT_PIP,
-                "Heavy sludge seals the northern sluice! Defeat King Muckmaw in the sewer hall to clear the way to Boarhold.", 0, NULL);
+                "The sluice is jammed solid. Whatever's fouling the water upstream needs to be cleared first.", 0, NULL);
         }
         return;
     }
@@ -4471,16 +4471,16 @@ static void interact_npc_hamlet(HearthState *st, int hit) {
         return;
     }
     if (!st->flag_has_heart_vessel) {
-        /* Early-game peaceful hamlet: zero Give/Take Heart prompts until Hearthglass Pendant! */
+        /* Early-game peaceful hamlet: zero Give/Take Heart prompts until Hearthglass Pendant */
         if (hit == 0) {
             open_dialogue(st, "Elder Wren", SFX_TEXT_ELDER,
-                "Welcome to Windmill Hamlet, young traveler! Searching for a bright amber fox-kit? Try crossing the river east to Sunhill Market - every road meets beneath Castle Aurelia.", 0, NULL);
+                "A fox in a red scarf? Can't say I saw him, lad. Try Sunhill Market across the river - most strays end up near Tessa's ovens.", 0, NULL);
         } else if (hit == 1) {
             open_dialogue(st, "Clara", SFX_TEXT_PIP,
-                "What a lovely brass bell you're carrying! Folks over in Sunhill Market love trading stories - Baker Tessa spots every stray creature that wanders into town.", 0, NULL);
+                "Nice bell. You're not from around here, are you? If you're asking after someone, try Sunhill Market to the east.", 0, NULL);
         } else {
             open_dialogue(st, "Guard Bram", SFX_TEXT_ELDER,
-                "Quiet afternoon by the mills, lad! If you're new to Evertale, stay on the sunlit roads toward Sunhill Market before venturing deep into the eastern wilds.", 0, NULL);
+                "Quiet watch today. Stick to the road toward Sunhill if you don't know the country yet.", 0, NULL);
         }
         return;
     }
@@ -4489,42 +4489,42 @@ static void interact_npc_hamlet(HearthState *st, int hit) {
             hearth_start_cutscene(st, CUTSCENE_ELDER_TALK);
         } else {
             static const HearthChoice elder_opts[3] = {
-                { "Replay Tour",        ACT_REPLAY_INTRO },
-                { "Fight Shrine Boss",  ACT_JUMP_BOSS },
-                { "Keep Exploring",     ACT_CLOSE }
+                { "Survey the Hamlet",  ACT_REPLAY_INTRO },
+                { "Challenge Shrine",   ACT_JUMP_BOSS },
+                { "Leave",              ACT_CLOSE }
             };
             open_dialogue(st, "Elder Wren", SFX_TEXT_ELDER,
-                "Fish at the south creek pier, or take the east road past the Shrine to Whiskerburgh Mouse Town!",
+                "The wind's steadier today, though something still lingers east by the old shrine.",
                 3, elder_opts);
         }
     } else if (hit == 1) {
         if (!st->flag_has_courage) {
             static const HearthChoice clara_opts[2] = {
-                { "Take Heart (Courage)", ACT_TAKE_COURAGE },
-                { "Maybe Later",          ACT_CLOSE }
+                { "Take Courage", ACT_TAKE_COURAGE },
+                { "Not Now",      ACT_CLOSE }
             };
             open_dialogue(st, "Clara", SFX_TEXT_PIP,
-                "My heart brims with Courage! Want a spark in your Hearthglass Pendant for anyone who feels hollow?",
+                "Bram's been sitting by that bridge half the morning, pale as chalk. Need some nerve to spare for him?",
                 2, clara_opts);
         } else {
             open_dialogue(st, "Clara", SFX_TEXT_PIP,
-                "You already hold a bright spark of Courage—share it with Guard Bram or Captain Tusk!", 0, NULL);
+                "You've still got my spare courage in that pendant. Don't let it go to waste.", 0, NULL);
         }
     } else if (hit == 2) {
         if (st->flag_guard_mended) {
             open_dialogue(st, "Guard Bram", SFX_TEXT_ELDER,
-                "Sturdy as oak! Follow the eastern road past the Stone Shrine to reach Whiskerburgh!", 0, NULL);
+                "Much better. The east road to Whiskerburgh is clear as far as the shrine.", 0, NULL);
         } else if (st->flag_has_courage) {
             static const HearthChoice guard_opts[2] = {
-                { "Give Heart (Courage)", ACT_GIVE_COURAGE },
-                { "Hold On",              ACT_CLOSE }
+                { "Give Courage", ACT_GIVE_COURAGE },
+                { "Step Back",    ACT_CLOSE }
             };
             open_dialogue(st, "Guard Bram", SFX_TEXT_ELDER,
-                "B-brr... the mist chills my bones. Wait—is that golden Courage glowing in your pendant?",
+                "My legs just won't move since that mist rolled by... Wait. What's glowing in your hand?",
                 2, guard_opts);
         } else {
             open_dialogue(st, "Guard Bram", SFX_TEXT_ELDER,
-                "My heart feels hollow with dread. Ask Clara by the square for a spark of Courage!", 0, NULL);
+                "Sorry, kid. Can't get my knees to stop shaking. Ask Clara in the square - she's got twice the spine I do.", 0, NULL);
         }
     }
 }
@@ -4536,152 +4536,152 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
                 hearth_start_cutscene(st, CUTSCENE_CH1_MORNING_MARA);
             } else if (st->ch1_step == 1u) {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-                    "Step outside into Pine Square, dear! Pick up the honey-rye loaf from Baker Maple and bring Barnaby his hot ginger thermos up by the train.", 0, NULL);
+                    "Maple's waiting on us for the loaf, and Barnaby's tea won't stay hot forever.", 0, NULL);
             } else if (st->ch1_step == 2u) {
                 st->ch1_step = 3u;
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-                    "Oh, thank you, Rowan! The afternoon breeze is turning crisp off the peaks. Could you fetch my red wool shawl from the cedar chest up in the attic loft?", 0, NULL);
+                    "Thanks, Rowan. Draft's picking up - could you grab my red shawl from the cedar chest up in the loft?", 0, NULL);
             } else if (st->ch1_step == 3u) {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-                    "Climb the little stairs on the right side of the room to check my heirloom cedar chest, Rowan.", 0, NULL);
+                    "It's in the cedar chest up the stairs, Rowan.", 0, NULL);
             } else if (st->ch1_step == 4u) {
                 hearth_start_cutscene(st, CUTSCENE_CH1_DUSK_TEA);
             } else if (st->ch1_step == 5u) {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-                    "Go crawl under your patchwork quilt, Rowan. A good night's sleep will settle your heart.", 0, NULL);
+                    "Go on to bed, dear. Things always look clearer in the morning.", 0, NULL);
             } else if (st->flag_ironfang_defeated) {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-                    "Home again, my brave boy! The whole valley from Grand Terminal to Silverfall Woods is ringing with tales of your kindness. Sit by the fire whenever you need rest!", 0, NULL);
+                    "You look worn out, Rowan. Come sit by the stove - I kept soup warm.", 0, NULL);
             } else if (st->story_stage >= STORY_EVERTALE_AWAKENED) {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-                    "Welcome back to Alderbrook, Rowan! You look taller already! Have you visited your parents' stone on Memorial Hill or checked on the Grand Terminal lately?", 0, NULL);
+                    "Good to have you under this roof again, even for an hour. Don't forget to take a coat when you head back out.", 0, NULL);
             } else {
                 open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-                    "Grandma is fast asleep by the embers... Rowan gently pulls on his autumn scarf and slips quietly toward the door.", 0, NULL);
+                    "Grandma Mara is asleep in her chair.", 0, NULL);
             }
         } else {
             open_dialogue(st, "Mido", SFX_TEXT_PIP,
-                "Yip! Mido curls his bushy amber tail beside the warm stone hearth, ears twitching in the cedar air.", 0, NULL);
+                "Mido thumps his tail once against the hearthstone and tucks his nose under a paw.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_ROWAN_UPSTAIRS) {
         open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
-            "Grandma Mara is fast asleep beneath her lavender quilt... Rowan pulls his autumn scarf tight and tiptoes softly back toward the stairs.", 0, NULL);
+            "Grandma Mara is fast asleep. Better not wake her.", 0, NULL);
     } else if (st->zone_id == ZONE_ALDERBROOK) {
         if (st->time_of_day == TOD_NIGHT) {
             open_dialogue(st, "Mido", SFX_TEXT_PIP,
-                "Yip! Yip! Mido paws excitedly toward the northeast rocky switchback leading into Whispering Woods!", 0, NULL);
+                "Mido gives a low yip and trots toward the trail east of town, glancing back for Rowan.", 0, NULL);
         } else if (hit == 0) {
             if (st->ch1_step == 1u && (st->ch1_errands_mask & 2u) == 0u) {
                 hearth_start_cutscene(st, CUTSCENE_CH1_BARNABY_THERMOS);
             } else if (st->flag_ironfang_defeated) {
                 open_dialogue(st, "Barnaby", SFX_TEXT_ELDER,
-                    "Look who's back in Alderbrook! Stationmaster Sterling inside Grand Terminal just polished the brass bell in your honor, Rowan!", 0, NULL);
+                    "You're looking steadier on your feet every time you come home, Rowan. Sterling's been asking after you inside the hall.", 0, NULL);
             } else if (st->story_stage >= STORY_EVERTALE_AWAKENED) {
                 open_dialogue(st, "Barnaby", SFX_TEXT_ELDER,
-                    "Back from beyond the mist, lad? Step through the arched portico east of the tracks to see Stationmaster Sterling in Grand Terminal!", 0, NULL);
+                    "Back in town already? Sterling's inside the terminal if you're looking for him.", 0, NULL);
             } else {
                 open_dialogue(st, "Barnaby", SFX_TEXT_ELDER,
-                    "Old No. 7's brass boiler is purring sweet today! Step inside the arched Grand Terminal east of my platform if you want to see the great brass clock!", 0, NULL);
+                    "Old No. 7's running sweet today. Don't stand too close to the valve when she vents.", 0, NULL);
             }
         } else if (hit == 1) {
             if (st->ch1_step == 1u && (st->ch1_errands_mask & 1u) == 0u) {
                 hearth_start_cutscene(st, CUTSCENE_CH1_MAPLE_LOAF);
             } else {
                 static const HearthChoice shop2_opts[2] = {
-                    { "Open Maple's Bakery", ACT_OPEN_SHOP_2 },
-                    { "Just Visiting",       ACT_CLOSE }
+                    { "Browse Counter", ACT_OPEN_SHOP_2 },
+                    { "Just Saying Hi", ACT_CLOSE }
                 };
                 open_dialogue(st, "Baker Maple", SFX_TEXT_PIP,
                     (st->story_stage >= STORY_EVERTALE_AWAKENED)
-                        ? "Rowan, you're home! I'm baking extra cinnamon rolls for the Grand Terminal travelers - care to stock up on tonics or trade fresh trout?"
-                        : "Fresh ginger loaves, fishing lures, and top Guilders for mountain brook trout! Want to browse my counter, Rowan?",
+                        ? "Good timing - fresh batch just came out. Need supplies for the road, or anything to trade?"
+                        : "Need anything from the counter, Rowan? Always buying fresh trout if you've been down by the creek.",
                     2, shop2_opts);
             }
         } else if (hit == 2) {
             st->ch1_errands_mask |= 4u;
             open_dialogue(st, "Jasper", SFX_TEXT_ELDER,
                 (st->story_stage >= STORY_EVERTALE_AWAKENED)
-                    ? "The river sings louder since you returned, lad! Ranger Fern over in Silverfall Deepwood says the swamp reeds beyond the falls are glowing again."
-                    : "Hear that whitewater rushing over the granite, boy? West lies quiet Memorial Hill, and east past Whispering Woods sit the twin falls of Silverfall Deepwood.", 0, NULL);
+                    ? "Water's running cold off the ridge. Fern mentioned something odd glowing down in the marsh past Silverfall."
+                    : "Careful if you head east past the fork, boy. Rocks by Silverfall stay slick all autumn.", 0, NULL);
         } else {
             open_dialogue(st, "Mido", SFX_TEXT_PIP,
-                "Yip! Mido pounces on a falling crimson maple leaf and glances eagerly toward the mountain brook.", 0, NULL);
+                "Mido pins a dry leaf under his paws, then looks up expecting a treat.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_WHISPERING_WOODS) {
         if (hit == 0) {
             open_dialogue(st, "Jasper", SFX_TEXT_ELDER,
                 (st->time_of_day == TOD_NIGHT)
-                    ? "Out under the harvest moon, Rowan? Light all three ancient stone lanterns along this trail and the mist over Hollow Glade will part for you."
-                    : "North leads up the three lanterns to Hollow Glade, while the eastern trail fork drops into Silverfall Deepwood - watch for deer by the twin falls!", 0, NULL);
+                    ? "Out late, Rowan? Fog's thick up by the glade - light the three lanterns along the path if you're going up."
+                    : "Stay on the marked trails, Rowan. The east fork drops down to Silverfall, and it's easy to lose the light down there.", 0, NULL);
         } else {
             open_dialogue(st, "Mido", SFX_TEXT_PIP,
-                "Yip! Mido bounds across the timber bridge, glancing back to make sure Rowan is following!", 0, NULL);
+                "Mido waits at the far end of the bridge, ears pricked north.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_HOLLOW_GLADE) {
         open_dialogue(st, "Mido", SFX_TEXT_PIP,
-            "Mido sits beneath the monumental roots of the Hollow Oak, his brass bell chiming softly toward the glowing archway!", 0, NULL);
+            "Mido sits by the roots, nudging Rowan's coat toward the hollow trunk.", 0, NULL);
     } else if (st->zone_id == ZONE_ALDER_STATION) {
         if (hit == 0) {
             static const HearthChoice sterling_opts[2] = {
-                { "Admire the Grand Hall", ACT_REPLAY_CG_STATION },
-                { "Keep Exploring",        ACT_CLOSE }
+                { "Remember the Station", ACT_REPLAY_CG_STATION },
+                { "Move On",              ACT_CLOSE }
             };
             open_dialogue(st, "Stationmaster Sterling", SFX_TEXT_ELDER,
                 (st->flag_ironfang_defeated)
-                    ? "Ah, Rowan! Word of your courage reached even the trans-alpine railmen! When the mountain pass clears, a sleeper car will be yours anytime. Care to admire the vaulted hall?"
+                    ? "You've got your father's look about you, Rowan. Whenever you want a ticket over the pass, name the day."
                     : (st->story_stage >= STORY_EVERTALE_AWAKENED)
-                        ? "Welcome home, young traveler! Folks ask why we carved a grand vaulted terminal right into the timberline cliffs - because every great journey needs a warm lantern to return to."
-                        : "Welcome to Alderbrook Grand Terminal, Rowan! They called my grandfather mad for carving a Grand Central hall into these peaks, yet every mountain mail train meets beneath our brass clock!",
+                        ? "Good to see you back under the clock, Rowan. Folks always ask why a mountain town needs a terminal this size - until the winter trains need shelter."
+                        : "Morning, Rowan. My grandfather built this hall to outlast the mountain. So far, he's winning.",
                 2, sterling_opts);
         } else if (hit == 1) {
             open_dialogue(st, "Clerk Clara", SFX_TEXT_PIP,
                 (st->story_stage >= STORY_EVERTALE_AWAKENED)
-                    ? "Tickets to Highridge, Cedar Pass, and the Cloudline Loop! Your parents used to buy two window seats on the autumn express every October, Rowan."
-                    : "Next departure on Track 1 is the Alpine Summit Express! Stamp your stub at the brass clock kiosk and stay clear of the steam pistons!", 0, NULL);
+                    ? "Your parents always asked for the same window seats on the October train. Funny the things you remember."
+                    : "Track 1 boards in ten minutes. Keep your stub if you're riding past Cedar Pass.", 0, NULL);
         } else if (hit == 2) {
             open_dialogue(st, "Botanist Arthur", SFX_TEXT_ELDER,
-                "I rode the mountain rail all the way up here chasing rumors of a bioluminescent bog beyond Silverfall Deepwood! Locals whisper a sharp-tongued witch brews remedies in a stilt-house there.", 0, NULL);
+                "I took two trains up here for a specimen that supposedly only grows in the marsh east of Silverfall. Nobody in town will guide me there, though.", 0, NULL);
         } else {
             open_dialogue(st, "Porter Hugo", SFX_TEXT_ELDER,
-                "Heave-ho! Loading cedar crates, maple cider, and brass lanterns aboard Old No. 7! Barnaby keeps her boiler shining like a crown!", 0, NULL);
+                "Cider crates, mail sacks, lamp oil... if it goes over the ridge, it goes through my back first.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_ALDER_GRAVEYARD) {
         static const HearthChoice oswin_opts[2] = {
-            { "Look Out Over the Ridge", ACT_REPLAY_CG_GRAVEYARD },
-            { "Thank You, Oswin",        ACT_CLOSE }
+            { "Look Over the Valley", ACT_REPLAY_CG_GRAVEYARD },
+            { "Leave",                ACT_CLOSE }
         };
         open_dialogue(st, "Caretaker Oswin", SFX_TEXT_ELDER,
             (st->flag_ironfang_defeated)
-                ? "I swept the maple leaves off Elena and Thomas's stone this morning, Rowan. Somehow the ridge breeze felt lighter - as if they're proud of the light you carried home."
+                ? "Cleared the leaves off Elena and Thomas's stone this morning. You've grown into someone they'd be proud of, Rowan."
                 : (st->story_stage >= STORY_EVERTALE_AWAKENED)
-                    ? "You've walked far since I last saw you, boy. Your parents' cenotaph up on the upper terrace still has fresh bluebells - Grandma Mara climbs up every dawn."
-                    : "Peace to you, Rowan. Climb the stone steps to the upper ridge whenever you wish to visit your parents' cenotaph. I keep their vigil lanterns trimmed through every season.",
+                    ? "Your grandmother was up at dawn with fresh flowers. She didn't say much, just looked east for a while."
+                    : "Quiet up here today, Rowan. Your parents' stone is on the upper terrace whenever you want a minute.",
             2, oswin_opts);
     } else if (st->zone_id == ZONE_DEEP_WOODS) {
         if (hit == 0) {
             static const HearthChoice fern_opts[2] = {
-                { "Gaze at Twin Falls", ACT_REPLAY_CG_SILVERFALL },
-                { "Explore the Trails", ACT_CLOSE }
+                { "Watch the Falls", ACT_REPLAY_CG_SILVERFALL },
+                { "Keep Moving",     ACT_CLOSE }
             };
             open_dialogue(st, "Ranger Fern", SFX_TEXT_ELDER,
                 (st->story_stage >= STORY_EVERTALE_AWAKENED)
-                    ? "Back in Silverfall Deepwood, Rowan? Take the high stairs for the twin waterfall bridges, cast a line off the trout deck, or head east into Briarmire Swamp if you dare visit Witch Morwen!"
-                    : "Careful on the moss, youngster! Three trails weave through Silverfall Deepwood: the High Ridge Overlook above the twin falls, the Cascade Riverbend, and the Sunken Hollow east toward Briarmire Swamp.",
+                    ? "Back in the woods? Watch the east path - the marsh mist's been creeping higher all week, and Morwen's in a mood."
+                    : "Watch your boots on the wet rock, Rowan. If you go east past the hollow, you'll hit Briarmire Swamp before you know it.",
                 2, fern_opts);
         } else if (hit == 1 || hit == 2) {
             open_dialogue(st, (hit == 1) ? "Woodland Deer" : "Woodland Fawn", SFX_TEXT_PIP,
-                "The gentle woodland deer flicks its ears toward the silver waterfall mist, bows its antlered head peacefully, and nibbles a patch of autumn clover.", 0, NULL);
+                "It watches Rowan for a beat, ears flicking, then goes back to grazing.", 0, NULL);
         } else {
             open_dialogue(st, "Waterfall Frog", SFX_TEXT_PIP,
-                "Ribbit! The bright emerald frog puffs its throat beside the cool plunge pool, sending ripples dancing across the mountain stream.", 0, NULL);
+                "A low croak answers the spray, then vanishes beneath a leaf.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_MISTY_SWAMP) {
         if (hit == 0 || hit == 1) {
             open_dialogue(st, (hit == 0) ? "Swamp Frog" : "Mud Toad", SFX_TEXT_PIP,
-                "Croak-blub! A plump bog frog hops onto a mossy root beside the bubbling mud pit, blinking golden eyes at the drifting swamp fireflies.", 0, NULL);
+                "It blinks once from the root and doesn't budge.", 0, NULL);
         } else {
             open_dialogue(st, (hit == 2) ? "Reed Hopper" : "Bog Frog", SFX_TEXT_PIP,
-                "Rrr-ibbit! The cheeky swamp frog croaks loudly toward the creaky stilt-house on the northeast island, as if announcing a visitor to Witch Morwen!", 0, NULL);
+                "A dry croak echoes out over the reeds.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_WITCH_HOUSE) {
         if (hit == 0) {
@@ -4689,10 +4689,10 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
                 st->side_quests[5] = 1u;
                 push_sfx(st, SFX_CONFIRM);
                 open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
-                    "Heh-heh! A real Alderbrook sprout braved my creaky floorboards! My cauldron's short 3 Glowing Moon-Reeds from the briarmire islands outside - fetch 'em and I'll brew you something worthy of a hero!", 0, NULL);
+                    "Mara's boy, isn't it? If you're going to track mud onto my floor, make yourself useful. Bring me three moon-reeds from the islands outside and I'll pay you for the trouble.", 0, NULL);
             } else if (st->side_quests[5] == 1u) {
                 open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
-                    "Keep your boots on the mossy boardwalks, sprout! Search the northwest cattail shoal, the south mud clearing, and the southeast fen for all 3 Glowing Moon-Reeds!", 0, NULL);
+                    "Three moon-reeds, boy. They grow out on the dry patches past the mud. Watch your step.", 0, NULL);
             } else if (st->side_quests[5] == 2u) {
                 st->side_quests[5] = 3u;
                 st->guilders = (uint16_t)(st->guilders + 120u);
@@ -4702,21 +4702,21 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
                 spawn_burst(st, 3, FP_PX(st->hero_fx), FP_PX(st->hero_fy), 14, 3, 15, false);
                 spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+120G +2 STARS!", 3, 15, true);
                 open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
-                    "Splendid! Fresh Moon-Reeds still shimmering with bog-dew! Toss 'em in - FZZZT! Take 120 Guilders, 2 Star Drops, and 2 Sun Tonics! Come visit old Morwen whenever Alderbrook calls you home!", 0, NULL);
+                    "Not bruised, either. Good hands. Here - 120 Guilders, two Star Drops, and two Tonics. Tell your grandmother I'm still alive.", 0, NULL);
             } else {
                 static const HearthChoice morwen_opts[2] = {
-                    { "Peer Into Swamp Mist", ACT_REPLAY_CG_SWAMP },
-                    { "Mind the Cauldron",    ACT_CLOSE }
+                    { "Look Out Over the Bog", ACT_REPLAY_CG_SWAMP },
+                    { "Leave",                 ACT_CLOSE }
                 };
                 open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
                     (st->flag_ironfang_defeated)
-                        ? "Even my bog-toads heard you humbled Ironfang, sprout! Mara raised a true heart-mender. Care to peer through my swamp scrying mist?"
-                        : "The Moon-Reed brew is simmering sweet as starlight! Keep your lantern bright out in the wider world, Alderbrook sprout.",
+                        ? "You've got cold mist on your boots, boy - and not the kind from my bog. Glad Mara raised you stubborn."
+                        : "Kettle's full and my feet are dry. Don't stay out in the marsh past dark.",
                     2, morwen_opts);
             }
         } else {
             open_dialogue(st, "Puddle", SFX_TEXT_PIP,
-                "BRRR-OAK! Morwen's oversized emerald toad familiar wears a tiny purple ribbon and watches the bubbling cauldron with solemn pride.", 0, NULL);
+                "Puddle lets out one deep croak and stares straight through Rowan.", 0, NULL);
         }
     }
 }
@@ -4728,11 +4728,11 @@ static void interact_npc_chapter2(HearthState *st, int hit) {
                 hearth_start_cutscene(st, CUTSCENE_CH2_SUNHILL_TESSA);
             } else {
                 static const HearthChoice shop3_opts[2] = {
-                    { "Open Sunhill Bakery", ACT_OPEN_SHOP_3 },
-                    { "Just Visiting",       ACT_CLOSE }
+                    { "Browse Bakery", ACT_OPEN_SHOP_3 },
+                    { "Not Today",     ACT_CLOSE }
                 };
                 open_dialogue(st, "Tessa the Baker", SFX_TEXT_PIP,
-                    "Warm honey scones and travel tonics! Tell Archivist Corin up by the fountain I sent you - and keep an eye on that clever fox-kit!",
+                    "Need travel supplies, or just here for the scones?",
                     2, shop3_opts);
             }
         } else if (hit == 1) {
@@ -4740,18 +4740,18 @@ static void interact_npc_chapter2(HearthState *st, int hit) {
                 hearth_start_cutscene(st, CUTSCENE_CH2_SUNHILL_CORIN);
             } else {
                 open_dialogue(st, "Archivist Corin", SFX_TEXT_ELDER,
-                    "Two travelers from beyond the mist passed through Sunhill long ago... If anyone can uncover their trail - and the legend of the Hearthglass Pendant - it will be a steady heart like yours.", 0, NULL);
+                    "If your parents left any mark further out, the coast ports or the southern caravan routes are where I'd ask.", 0, NULL);
             }
         } else if (hit == 2) {
             if (st->ch2_step < 3u) {
                 hearth_start_cutscene(st, CUTSCENE_CH2_SUNHILL_REUNION);
             } else {
                 open_dialogue(st, "Mido", SFX_TEXT_PIP,
-                    "Yip! Mido happily trots in circles around the sunlit fountain, his little brass bell chiming bright as morning!", 0, NULL);
+                    "Mido drinks from the fountain basin, shaking drops off his whiskers.", 0, NULL);
             }
         } else {
             open_dialogue(st, "Market Florist", SFX_TEXT_PIP,
-                "Look up at Castle Aurelia gleaming above the terraces! Folks from every corner of Evertale gather here in Sunhill Market.", 0, NULL);
+                "Castle's been quiet all week. Usually the couriers buy half my asters by noon.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_CASTLE_GATE) {
         if (hit == 0) {
@@ -4762,47 +4762,47 @@ static void interact_npc_chapter2(HearthState *st, int hit) {
                 push_sfx(st, SFX_VICTORY_FANFARE);
                 spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+50G STAR DROP!", 3, 11, true);
                 open_dialogue(st, "Royal Sentinel", SFX_TEXT_ELDER,
-                    "By the Crown - a still-warm cinnamon Royal Tart from Tessa's Tea House! Bless your quick boots, lad! Take 50 Guilders and a Star Drop for the road!", 0, NULL);
+                    "Still warm, too. Tell Tessa I owe her one. Here - 50 Guilders and a Star Drop for running it up the hill.", 0, NULL);
             } else if (st->side_quests[2] == 3u) {
                 open_dialogue(st, "Royal Sentinel", SFX_TEXT_ELDER,
-                    "Mmm, still tasting cinnamon sugar! Best gatehouse duty I've had all season, little courier!", 0, NULL);
+                    "Best shift I've had all month. Thanks again, kid.", 0, NULL);
             } else {
                 open_dialogue(st, "Royal Sentinel", SFX_TEXT_ELDER,
-                    "Halt - er, welcome, little lad! Castle Aurelia's inner court requires a Royal Summons, so we can't lower the portcullis today.", 0, NULL);
+                    "Sorry, lad. Inner court's sealed without a Royal Summons.", 0, NULL);
             }
         } else {
             open_dialogue(st, "Royal Sentinel", SFX_TEXT_ELDER,
-                "Looking for a lost fox-kit? Try Sunhill Market just down the southern steps! Archivist Corin keeps records of every traveler who walks Evertale - even folks from beyond the mist.", 0, NULL);
+                "Looking for someone? Try Archivist Corin down in Sunhill Market. Hardly a soul passes through without him noticing.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_BRAMBLE_EDGE) {
         if (!st->flag_has_familiar) {
             open_dialogue(st, "Lantern Keeper", SFX_TEXT_ELDER,
                 (st->ch2_step >= 3u)
-                    ? "Pip sent you to the Boundary Stone? Step east into the mossy rune circle and reach out with a steady heart - your first Familiar will answer!"
-                    : "Whoa there, youngster! Wild sprites prowl past these pines - don't wander deeper without a Familiar. I did see an amber fox-kit dart west toward Sunhill Market, though!", 0, NULL);
+                    ? "Step into the stone circle to the east and hold steady. If a familiar answers, you'll know."
+                    : "Careful past these trees, kid. Wild creatures roam the brush, and you've got no familiar with you.", 0, NULL);
         } else {
             open_dialogue(st, "Lantern Keeper", SFX_TEXT_ELDER,
-                "Bramblekit and Lumina took right to you! Stay sharp out on the Evertale World Map - roaming sprites are stirring across the roads now.", 0, NULL);
+                "They settled right in beside you, didn't they? Keep your guard up once you leave the roads.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_SUNKEN_RUINS) {
         open_dialogue(st, "Antiquarian", SFX_TEXT_ELDER,
-            "Hmm... curious mountain-oak brass you've got on your coat, boy! I've only seen metalwork like that in sketches held by Archivist Corin up in Sunhill Market. Ask him!", 0, NULL);
+            "That brass work on your bell... Corin up in Sunhill had a rubbing almost identical to it. Worth asking him.", 0, NULL);
     } else if (st->zone_id == ZONE_TIMBER_PIER) {
         if (hit == 0) {
             if ((st->vehicle_unlocked_mask & VEH_MASK_RAFT) != 0u) {
                 open_dialogue(st, "Shipwright Orin", SFX_TEXT_ELDER,
-                    "That Cedar Raft rides like a dream, Rowan! Step right off the southern beaches into the turquoise shallows on the Globe to reach Suncrest Paradise or Sands of Babana!", 0, NULL);
+                    "She'll carry you clean through the shallows. Stay clear of deep water and watch the reefs.", 0, NULL);
             } else if ((st->planks_found_mask & 7u) == 7u) {
                 hearth_start_cutscene(st, CUTSCENE_CH2_ORIN_RAFT_BUILT);
             } else if (st->ch2_step < 5u) {
                 hearth_start_cutscene(st, CUTSCENE_CH2_ORIN_START);
             } else {
                 open_dialogue(st, "Shipwright Orin", SFX_TEXT_ELDER,
-                    "Search the sandy beaches west and east of my pier for all 3 Sun-Cedar Driftwood Planks, Rowan! Bring them back and I'll lash your Cedar Raft together!", 0, NULL);
+                    "Three cedar planks washed up along this stretch of beach. Bring them here when you've got them.", 0, NULL);
             }
         } else {
             open_dialogue(st, "Deckhand Kip", SFX_TEXT_PIP,
-                "Press M (or SELECT) anytime on the Evertale Globe to open your World Atlas! You can spot the bright turquoise raft channels right from the map!", 0, NULL);
+                "Tide's low enough to read the sandbars from shore. Follow the pale water if you don't want to scrape bottom.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_CORAL_COVE) {
         if (hit == 0) {
@@ -4810,29 +4810,29 @@ static void interact_npc_chapter2(HearthState *st, int hit) {
                 hearth_start_cutscene(st, CUTSCENE_CH2_CORAL_BARNACLE);
             } else {
                 open_dialogue(st, "Capt. Barnacle", SFX_TEXT_ELDER,
-                    "Har! Try casting a line off the east coral pier for tropical Coral Snappers, or ride the reef channel east straight to the Sands of Babana!", 0, NULL);
+                    "East channel leads straight to Babana Oasis. If I ever get canvas for my mast, I'll take you further.", 0, NULL);
             }
         } else if (hit == 1) {
             open_dialogue(st, "Diver Maya", SFX_TEXT_PIP,
-                "The coral reef glows emerald and pink at midday! Beyond the deep cobalt sea lie Frostmere North, Canopy Wilds, Cinderpeak Volcano, and even Aetheris Citadel!", 0, NULL);
+                "Current pulls hard past the reef. Ships bound for the northern ice or eastern islands always swing wide of this bay.", 0, NULL);
         } else {
             open_dialogue(st, "Reef Monkey", SFX_TEXT_PIP,
-                "Ooh-ooh! The cheeky island monkey juggles two shiny seashells and points eagerly toward the golden desert across the eastern reef!", 0, NULL);
+                "It chatters once, drops an empty shell at Rowan's feet, and scrambles back up.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_BABANA_OASIS) {
         if (hit == 0) {
             static const HearthChoice shop4_opts[2] = {
-                { "Browse Golden Babanas", ACT_OPEN_SHOP_4 },
-                { "Just Visiting",         ACT_CLOSE }
+                { "Browse Stall", ACT_OPEN_SHOP_4 },
+                { "Move On",      ACT_CLOSE }
             };
             open_dialogue(st, "Merchant Zari", SFX_TEXT_PIP,
-                "Sweetest Golden Babanas in all of Evertale! Restores 70 HP and 15 MP in battle - and I pay top Guilders for tropical Coral Snappers!",
+                "Cold fruit and road supplies. Buying fresh fish, too, if you brought any off the reef.",
                 2, shop4_opts);
         } else if (hit == 1) {
             hearth_start_cutscene(st, CUTSCENE_CH2_BABANA_CLUE);
         } else {
             open_dialogue(st, "Oasis Camel", SFX_TEXT_ELDER,
-                "Mrrph! The desert camel chews contentedly on a Golden Babana leaf, completely unfazed by the scorpions out in the dunes.", 0, NULL);
+                "It chews slowly in the shade, unbothered by the heat.", 0, NULL);
         }
     }
 }
@@ -4844,10 +4844,10 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->side_quests[0] = 1u;
                 push_sfx(st, SFX_EMOTE);
                 open_dialogue(st, "Tinker Toby", SFX_TEXT_PIP,
-                    "Ack, Rowan! I was polishing Barnaby's spare brass steam-whistle down by the southern creek boulders and dropped it in the clover! Fetch it back before Barnaby notices?", 0, NULL);
+                    "Rowan - thank goodness. I dropped Barnaby's spare whistle down by the creek boulders while polishing it. Grab it before he realizes?", 0, NULL);
             } else if (st->side_quests[0] == 1u) {
                 open_dialogue(st, "Tinker Toby", SFX_TEXT_PIP,
-                    "Check by the mossy boulders south of Alderbrook's western footbridge! That brass whistle gleams like a buttercup!", 0, NULL);
+                    "South of the western footbridge, right in the grass by the boulders. Barnaby'll have my ear if it's still missing by noon.", 0, NULL);
             } else if (st->side_quests[0] == 2u) {
                 st->side_quests[0] = 3u;
                 st->guilders = (uint16_t)(st->guilders + 35u);
@@ -4855,33 +4855,33 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 push_sfx(st, SFX_VICTORY_FANFARE);
                 spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+35G TONIC!", 3, 11, true);
                 open_dialogue(st, "Tinker Toby", SFX_TEXT_PIP,
-                    "TOOT-TOOT! You saved my brass-polishing hide, Rowan! Here's 35 Guilders and a Sun Tonic from my toolbox!", 0, NULL);
+                    "You found it. Not even dented. Here - 35 Guilders and a Tonic, and we never speak of this again.", 0, NULL);
             } else {
                 open_dialogue(st, "Tinker Toby", SFX_TEXT_PIP,
-                    "Every valve sings in B-flat now! Barnaby says a happy engine climbs the mountain ridge twice as smoothly.", 0, NULL);
+                    "Every valve tuned and accounted for. Barnaby didn't suspect a thing.", 0, NULL);
             }
         } else if (hit == 1) {
             open_dialogue(st, "Clerk Pippa", SFX_TEXT_PIP,
-                "I punch six hundred paper tickets a month and still know every passenger's tea order! The 6:15 Express even carries pine-nut mail for the ridge watchmen.", 0, NULL);
+                "Six hundred tickets a month and I still know how every regular takes their tea. The 6:15 carries the ridge mail, too.", 0, NULL);
         } else {
             open_dialogue(st, "Stoker Bram", SFX_TEXT_ELDER,
-                "Folk think locomotives run on coal alone, lad - nope! Half coal, half cedar kindling, and a pinch of mountain stubbornness!", 0, NULL);
+                "Coal gets No. 7 moving, but cedar kindling's what gets her over the pass before frost hits.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_ALDER_BAKERY) {
         if (hit == 0) {
             static const HearthChoice bak_opts[2] = {
-                { "Browse Bakery Counter", ACT_OPEN_SHOP_2 },
-                { "Smell the Cinnamon",    ACT_CLOSE }
+                { "Browse Counter", ACT_OPEN_SHOP_2 },
+                { "Leave",          ACT_CLOSE }
             };
             open_dialogue(st, "Kneader Rosie", SFX_TEXT_PIP,
-                "Our brick oven hasn't cooled since autumn began! Maple says cinnamon steam keeps frostbite off half of Alderbrook. Care to shop?",
+                "Oven's been running since four. Need anything from the counter, Rowan?",
                 2, bak_opts);
         } else if (hit == 1) {
             open_dialogue(st, "Grandpa Cider", SFX_TEXT_ELDER,
-                "Heh! I trade one jar of orchard-spiced apple cider for a warm heel of honey-rye every morning. Best barter system on the mountain!", 0, NULL);
+                "One jar of apple cider for one heel of rye. Maple and I haven't used coin between us in ten years.", 0, NULL);
         } else {
             open_dialogue(st, "Carver Finn", SFX_TEXT_ELDER,
-                "I whittle little wooden trains and mountain foxes while my sourdough rises. Give a block of cedar patience and it tells you what shape it wants to be.", 0, NULL);
+                "I whittle while the dough rises. Cedar tells you what it wants to be if you don't rush the knife.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_HAMLET_MILL) {
         if (hit == 0) {
@@ -4889,20 +4889,20 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->side_quests[1] = 1u;
                 push_sfx(st, SFX_EMOTE);
                 open_dialogue(st, "Miller Grain", SFX_TEXT_ELDER,
-                    "Whoa there, lad - mind the flour snow! My millstones just spun a silky sack of Breeze-Spun Flour. Could you carry it next door to Keeper Nessa in Elder Wren's Study?", 0, NULL);
+                    "Mind your coat - flour gets everywhere in here. Any chance you could run this sack next door to Nessa at Elder Wren's study?", 0, NULL);
             } else if (st->side_quests[1] == 1u) {
                 open_dialogue(st, "Miller Grain", SFX_TEXT_ELDER,
-                    "Keeper Nessa's waiting inside the cozy timber cottage just east of my windmill! Careful not to sneeze in the flour sack!", 0, NULL);
+                    "Nessa's in the cottage just east of the mill. Don't let the sack get damp.", 0, NULL);
             } else {
                 open_dialogue(st, "Miller Grain", SFX_TEXT_ELDER,
-                    "Nothing beats the creak of oak sails catching a meadow gust! My grandfather swore fairy breezes make bread rise an inch taller.", 0, NULL);
+                    "Good wind today. Sails barely creak when the breeze holds steady.", 0, NULL);
             }
         } else if (hit == 1) {
             open_dialogue(st, "Apprentice Fern", SFX_TEXT_PIP,
-                "I measure wind speed by counting how many dandelion puffs drift past the shutter! Twelve puffs means perfect pastry flour!", 0, NULL);
+                "Grain says you can tell the grind by the sound of the stones. Still just sounds like thunder to me.", 0, NULL);
         } else {
             open_dialogue(st, "Scribe Whisker", SFX_TEXT_PIP,
-                "Squeak! Whiskerburgh buys half its biscuit grain right here! I'm auditing every single kernel - only three fell into my coat pockets, honest!", 0, NULL);
+                "Whiskerburgh buys half its flour from this mill. Somebody has to make sure the sacks aren't short.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_ELDER_STUDY) {
         if (hit == 0) {
@@ -4913,17 +4913,17 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 push_sfx(st, SFX_VICTORY_FANFARE);
                 spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+40G SNACK!", 3, 11, true);
                 open_dialogue(st, "Keeper Nessa", SFX_TEXT_PIP,
-                    "Oh, bless you! Breeze-Spun Flour straight from Miller Grain's stones! Take 40 Guilders and a warm Courage Snack for your satchel, dear!", 0, NULL);
+                    "Thank you, dear. Grain always forgets his own deliveries. Take 40 Guilders and a Courage Snack for the walk.", 0, NULL);
             } else {
                 open_dialogue(st, "Keeper Nessa", SFX_TEXT_PIP,
-                    "Elder Wren leaves teacups on top of rare star-charts whenever he gets excited. Keeping this library tidy is an adventure all its own!", 0, NULL);
+                    "Wren keeps setting teacups on top of the star-charts. Half my job is rescuing maps from ring stains.", 0, NULL);
             }
         } else if (hit == 1) {
             open_dialogue(st, "Scholar Pippen", SFX_TEXT_ELDER,
-                "I'm cataloguing every whimsical saying of Evertale's lantern-gnomes! Did you know they hop instead of fly because they say boots trust the earth better than wings?", 0, NULL);
+                "Lantern-sprites rarely travel with humans anymore. Whatever brought yours back to you, it wasn't chance.", 0, NULL);
         } else {
             open_dialogue(st, "Herb-Cat Moss", SFX_TEXT_PIP,
-                "Prrr... The sleepy sage-scented studio pet curls happily atop a warm stack of star-almanacs.", 0, NULL);
+                "Moss purrs lazily on top of a warm stack of almanacs.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_SUNHILL_BAKERY) {
         if (hit == 0) {
@@ -4931,36 +4931,36 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->side_quests[2] = 1u;
                 push_sfx(st, SFX_EMOTE);
                 open_dialogue(st, "Pastry Pipkin", SFX_TEXT_PIP,
-                    "Phew, Rowan! Tessa baked a special cinnamon Royal Tart for the Royal Sentinel up at Castle Aurelia Gate, and my boots are stuck in frosting! Could you deliver it north?", 0, NULL);
+                    "Hey - could you do me a favor? Tessa baked a tart for the gate sentinel up at Castle Aurelia, and I can't leave the ovens.", 0, NULL);
             } else if (st->side_quests[2] == 1u) {
                 open_dialogue(st, "Pastry Pipkin", SFX_TEXT_PIP,
-                    "Hurry north from Sunhill Market up to Castle Aurelia Gate! Hand the warm Royal Tart to the left-side Royal Sentinel before the glaze sets!", 0, NULL);
+                    "Just north up the stairs to Castle Aurelia Gate. Hand it to the sentinel on the left before it goes cold.", 0, NULL);
             } else {
                 static const HearthChoice sun_opts[2] = {
-                    { "Open Tea House Shop", ACT_OPEN_SHOP_3 },
-                    { "Sip Honey Tea",       ACT_CLOSE }
+                    { "Browse Counter", ACT_OPEN_SHOP_3 },
+                    { "Leave",          ACT_CLOSE }
                 };
                 open_dialogue(st, "Pastry Pipkin", SFX_TEXT_PIP,
-                    "The Sentinel sent back a glowing thank-you whistle! Want to stock up on honey scones and tonics for your journey?",
+                    "Appreciate the run earlier. Need anything for your pack?",
                     2, sun_opts);
             }
         } else if (hit == 1) {
             open_dialogue(st, "Brewer Bramble", SFX_TEXT_ELDER,
-                "Steeping sun-chamomile takes exact patience: three chimes of the fountain bell, never four, or the petals lose their golden wink!", 0, NULL);
+                "Chamomile's ruined if you steep it past the third chime. People never believe me until they taste it bitter.", 0, NULL);
         } else {
             open_dialogue(st, "Bard Lute", SFX_TEXT_PIP,
-                "I trade ballads for butter-tarts! Last verse I wrote about a bouncy little gnome with a belly-lantern earned me two whole pies!", 0, NULL);
+                "Tessa pays a meat pie for every new verse. Keeps me honest, mostly.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_SUNHILL_ARCHIVE) {
         if (hit == 0) {
             open_dialogue(st, "Mapper Lyra", SFX_TEXT_PIP,
-                "Our globe-charts prove Evertale wraps seamlessly east-to-west AND north-to-south! Sail west past Suncrest Paradise and you'll bump right into Cinderpeak's sunrise!", 0, NULL);
+                "Sail far enough in any direction and the currents loop you right back around. Took three lost ships to prove it.", 0, NULL);
         } else if (hit == 1) {
             open_dialogue(st, "Binder Orlo", SFX_TEXT_ELDER,
-                "I stitch every chronicle with waxed linen thread so even rainstorms and sewer splashes can't smudge Evertale's history.", 0, NULL);
+                "Waxed linen thread on every spine. Paper rots in coastal air if you cut corners.", 0, NULL);
         } else {
             open_dialogue(st, "Polisher Fynn", SFX_TEXT_PIP,
-                "Keeping brass astrolabes gleaming is honest work - tilt one toward the window and you can spot all seven continents dancing on the ceiling!", 0, NULL);
+                "Corin's had me sorting the old traveler logs since you stopped by. He hasn't pulled those ledgers down in years.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_WHISKER_GUILD) {
         if (hit == 0) {
@@ -4968,10 +4968,10 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->side_quests[3] = 1u;
                 push_sfx(st, SFX_EMOTE);
                 open_dialogue(st, "Master Gouda", SFX_TEXT_PIP,
-                    "Squeak-disaster! Our prized Wheel of Moon-Brie rolled right out the guildhall door toward the eastern cottages of Whiskerburgh! Find it and I'll gift you my Master Brass Lure!", 0, NULL);
+                    "Bad morning, traveler. A wheel of aged Moon-Brie rolled straight out the door toward the east cottages. Bring it back and my brass lure is yours.", 0, NULL);
             } else if (st->side_quests[3] == 1u) {
                 open_dialogue(st, "Master Gouda", SFX_TEXT_PIP,
-                    "Sniff around the eastern flower beds outside the cheese bakery in Whiskerburgh! Moon-Brie sparkles softly in the cobbles!", 0, NULL);
+                    "Check the flower beds east of the square. A wheel that size can't roll far without snagging.", 0, NULL);
             } else if (st->side_quests[3] == 2u) {
                 st->side_quests[3] = 3u;
                 st->has_master_lure = true;
@@ -4979,17 +4979,17 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 push_sfx(st, SFX_VICTORY_FANFARE);
                 spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "MASTER LURE! +60G", 3, 11, true);
                 open_dialogue(st, "Master Gouda", SFX_TEXT_PIP,
-                    "Huzzah - not a single nibble missing! You've earned 60 Guilders and the Master Brass Lure! Your fishing reel bar is now super wide at every pier!", 0, NULL);
+                    "Not a scratch on the rind. Good work. Take 60 Guilders and my Master Brass Lure - nothing in the water ignores it.", 0, NULL);
             } else {
                 open_dialogue(st, "Master Gouda", SFX_TEXT_PIP,
-                    "Aging fine Moon-Brie takes quiet cellars, gentle lullabies, and zero clumsy mice tripping over barrels!", 0, NULL);
+                    "Good cheese wants a cool cellar and nobody leaning on the shelves.", 0, NULL);
             }
         } else if (hit == 1) {
             open_dialogue(st, "Tinker Nibbles", SFX_TEXT_PIP,
-                "We craft miniature clockwork cheese-slicers and brass fishing reels! Bigger folk laugh at our tiny wrenches until their wagons need fixing!", 0, NULL);
+                "Fine gears, brass reels, pocket locks - if it clicks, we mend it here.", 0, NULL);
         } else {
             open_dialogue(st, "Tailor Velvet", SFX_TEXT_PIP,
-                "Every waistcoat in Whiskerburgh gets an extra crumb-pocket stitched inside the lapel. A mouse without snacks is a mouse unprepared!", 0, NULL);
+                "Always stitch an inside pocket for rations. Never trust a journey that promises to be short.", 0, NULL);
         }
     } else {
         /* ZONE_BABANA_TENT: Golden Babana Caravanserai */
@@ -4998,10 +4998,10 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->side_quests[4] = 1u;
                 push_sfx(st, SFX_EMOTE);
                 open_dialogue(st, "Master Tariq", SFX_TEXT_ELDER,
-                    "Welcome to the shade of silk, young traveler! Our caravan leaves at moonrise, yet we lack one Sun-Ripened Oasis Babana from the southeastern palm grove outside. Pluck one for us?", 0, NULL);
+                    "Sit in the shade a while, boy. We break camp at dusk and I'm still short one ripe Babana from the southeast palms. Mind fetching it?", 0, NULL);
             } else if (st->side_quests[4] == 1u) {
                 open_dialogue(st, "Master Tariq", SFX_TEXT_ELDER,
-                    "Check beneath the tall southeastern oasis palm outside our tent! A ripe Golden Babana shines bright as desert amber!", 0, NULL);
+                    "Beneath the southeast palms outside the tent. Pick the one that comes free without pulling.", 0, NULL);
             } else if (st->side_quests[4] == 2u) {
                 st->side_quests[4] = 3u;
                 st->guilders = (uint16_t)(st->guilders + 75u);
@@ -5009,17 +5009,17 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 push_sfx(st, SFX_VICTORY_FANFARE);
                 spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+75G +2 BABANAS!", 3, 11, true);
                 open_dialogue(st, "Master Tariq", SFX_TEXT_ELDER,
-                    "Magnificent - sweet as a starlit mirage! Take 75 Guilders and 2 Golden Babanas for your pack! May cool oasis winds follow your sails!", 0, NULL);
+                    "Picked right on time. Take 75 Guilders and two Babanas for your pack. Travel well.", 0, NULL);
             } else {
                 open_dialogue(st, "Master Tariq", SFX_TEXT_ELDER,
-                    "Crossing the Sands of Babana teaches respect for shade, laughter, and a well-fed camel. Stop by our carpets anytime!", 0, NULL);
+                    "The desert rewards patience and punishes hurry. Rest here whenever you pass through.", 0, NULL);
             }
         } else if (hit == 1) {
             open_dialogue(st, "Weaver Nadia", SFX_TEXT_PIP,
-                "I dye desert silk with saffron, oasis-mint, and sunset pomegranate. Hang one rug in a cold mountain cottage and it warms the whole room!", 0, NULL);
+                "Saffron, mint, and pomegranate rind. Desert wool holds warmth better than most mountain folk expect.", 0, NULL);
         } else {
             open_dialogue(st, "Dune-Bard Sami", SFX_TEXT_ELDER,
-                "Listen closely to the night sand, boy - when the wind sweeps the dunes, the whole desert hums like a giant brass harp!", 0, NULL);
+                "Stay out past sundown and you'll hear the sand hum. Old travelers say the dunes keep every song ever sung on them.", 0, NULL);
         }
     }
 }
@@ -5045,51 +5045,51 @@ static void interact_npc_other_zones(HearthState *st, int hit) {
                 hearth_start_cutscene(st, CUTSCENE_MAYOR_SEWER_KEY);
             } else {
                 open_dialogue(st, "Mayor Brie", SFX_TEXT_PIP,
-                    "Take my Lantern Charm north into the Sunken Sewers! Beyond King Muckmaw lies Boarhold Citadel.", 0, NULL);
+                    "Watch your step down in the drains. Whatever's blocking the sluice is keeping Boarhold cut off.", 0, NULL);
             }
         } else if (hit == 1) {
             static const HearthChoice shop0_opts[2] = {
-                { "Open Market Shop", ACT_OPEN_SHOP_0 },
-                { "Just Browsing",    ACT_CLOSE }
+                { "Browse Stall", ACT_OPEN_SHOP_0 },
+                { "Move On",      ACT_CLOSE }
             };
             open_dialogue(st, "Barnaby", SFX_TEXT_PIP,
-                "Squeak! Finest tonics, fishing lures, and top Guilders paid for fresh fish! Care to trade?",
+                "Tonics, lures, and fair coin for fresh fish. What'll it be?",
                 2, shop0_opts);
         } else {
             open_dialogue(st, "Angler Pippo", SFX_TEXT_PIP,
-                "Cast from the south canal jetty! Keep the fish inside your reel bar and tap A to reel in Coral Snappers!", 0, NULL);
+                "Fish bite slow in the canal, but patience pays. Don't yank the line before they settle.", 0, NULL);
         }
     } else if (st->zone_id == ZONE_BOARHOLD) {
         if (hit == 0) {
             static const HearthChoice shop1_opts[2] = {
-                { "Open Citadel Shop", ACT_OPEN_SHOP_1 },
-                { "Not Right Now",     ACT_CLOSE }
+                { "Browse Goods", ACT_OPEN_SHOP_1 },
+                { "Not Now",      ACT_CLOSE }
             };
             open_dialogue(st, "Merchant Porkins", SFX_TEXT_ELDER,
-                "Snort! Stock up on Sun Tonics and Courage Snacks before crossing the moat to face Lord Ironfang!",
+                "If you're crossing the moat to see Ironfang, don't go in with empty pockets.",
                 2, shop1_opts);
         } else if (hit == 1) {
             if (!st->flag_has_heart_vessel) {
                 open_dialogue(st, "Captain Tusk", SFX_TEXT_ELDER,
-                    "Snort... my spirit feels heavy since Lord Ironfang turned cruel. Only an ancient heart-mending pendant could lift a gloom this deep.", 0, NULL);
+                    "Something's wrong with Lord Ironfang, and I haven't the nerve left to face him. Feels like the fight was drained right out of me.", 0, NULL);
             } else if (st->flag_captain_mended) {
                 open_dialogue(st, "Captain Tusk", SFX_TEXT_ELDER,
-                    "Cross the eastern bridge into the Twilight Sanctum and shatter Lord Ironfang's Spell Locks!", 0, NULL);
+                    "Ironfang's past the east bridge. Break his wards and bring him back to his senses.", 0, NULL);
             } else if (st->flag_has_courage) {
                 static const HearthChoice cap_opts[2] = {
-                    { "Mend Captain Tusk", ACT_MEND_CAPTAIN },
-                    { "Not Yet",           ACT_CLOSE }
+                    { "Give Courage", ACT_MEND_CAPTAIN },
+                    { "Hold On",      ACT_CLOSE }
                 };
                 open_dialogue(st, "Captain Tusk", SFX_TEXT_ELDER,
-                    "Snort... my courage drained away when Lord Ironfang turned cruel. Wait - that pendant glows!",
+                    "Never froze up before a fight in my life until that woman visited the keep... Wait. What's that pendant?",
                     2, cap_opts);
             } else {
                 open_dialogue(st, "Captain Tusk", SFX_TEXT_ELDER,
-                    "My heart feels hollow... Clara back in Windmill Hamlet carries spare Courage, or you can brave Lord Ironfang directly!", 0, NULL);
+                    "My nerve's gone. If you find anyone back in the hamlet with courage to spare, I could use it.", 0, NULL);
             }
         } else {
             open_dialogue(st, "Squire Snout", SFX_TEXT_ELDER,
-                "Lord Ironfang locked the eastern sanctum! Stay sharp across the ramparts, traveler.", 0, NULL);
+                "Lord Ironfang barred the east hall three days ago. Won't let anyone near him.", 0, NULL);
         }
     }
 }
@@ -5100,32 +5100,32 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
             hearth_start_story_cg(st, 1u);
         } else if (st->has_milo_bell) {
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "Grandma's heirloom cedar chest... I already tucked Mido's brass bell and the golden oak leaf safely in my pocket.", 0, NULL);
+                "Just folded linens left inside.", 0, NULL);
         } else {
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "Grandma's carved cedar chest smells like mountain pine and lavender. I should ask her before opening it.", 0, NULL);
+                "Grandma's cedar chest. Better ask before digging through it.", 0, NULL);
         }
     } else if (hit == 15) {
         if (st->ch1_step == 5u) {
             static const HearthChoice sleep_opts[2] = {
-                { "Sleep Until Night", ACT_REST_BED },
-                { "Stay Awake",        ACT_CLOSE }
+                { "Go to Sleep", ACT_REST_BED },
+                { "Stay Up",     ACT_CLOSE }
             };
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "Mido's brass bell feels warm in my hand. Crawl beneath the patchwork quilt and close my eyes?",
+                "Been a long day. Turn in for the night?",
                 2, sleep_opts);
         } else {
             static const HearthChoice rest_opts[2] = {
-                { "Rest (Restore HP/MP)", ACT_REST_BED },
-                { "Not Tired Yet",        ACT_CLOSE }
+                { "Rest",          ACT_REST_BED },
+                { "Not Tired Yet", ACT_CLOSE }
             };
             open_dialogue(st, "Rowan's Bed", SFX_TEXT_HERO,
-                "A cozy patchwork quilt stitched by Grandma Mara. Take a quick breather?",
+                "Stop and catch your breath for a while?",
                 2, rest_opts);
         }
     } else if (hit == 36) {
         open_dialogue(st, "Grandma Mara's Bed", SFX_TEXT_HERO,
-            "Grandma Mara's soft quilt smells of dried lavender and mountain cedar. She always folds the corner neat as a pin.", 0, NULL);
+            "Always made with the corner folded just so.", 0, NULL);
     } else if (hit >= 16 && hit <= 18) {
         static const uint8_t SHRINE_COORDS[3][2] = { { 12u, 17u }, { 26u, 15u }, { 33u, 9u } };
         uint8_t sidx_num = (uint8_t)(hit - 16);
@@ -5144,26 +5144,26 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
             spawn_ftext(st, ox, oy, "LANTERN LIT!", 3, 11, true);
             if ((st->woods_shrines_mask & 7u) == 7u) {
                 open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                    "All three woodland lanterns are glowing golden! Look - the mountain mist over the northern pass to Hollow Glade just lifted!", 0, NULL);
+                    "That's all three. The fog over the north pass is starting to clear.", 0, NULL);
             } else {
                 open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                    "The mossy stone lantern sparks to life with amber warmth, lighting the granite trail deeper into Whispering Woods!", 0, NULL);
+                    "The wick caught right away. That should cut through some of the fog.", 0, NULL);
             }
         } else {
             open_dialogue(st, "Stone Lantern", SFX_TEXT_ELDER,
-                "A steady golden flame flickers inside the carved granite lantern, pushing back the autumn chill.", 0, NULL);
+                "The flame holds steady against the wind.", 0, NULL);
         }
     } else if (hit == 19) {
         if (st->zone_id == ZONE_BRAMBLE_EDGE) {
             if (st->flag_has_familiar) {
                 hearth_heal_party(st);
-                open_dialogue(st, "Familiar Shrine", SFX_TEXT_PIP,
-                    "The mossy boundary stones hum softly, restoring Rowan, Bramblekit, and Lumina to full strength!", 0, NULL);
+                open_dialogue(st, "Boundary Stone", SFX_TEXT_PIP,
+                    "A quiet warmth settles over the party. HP and MP restored.", 0, NULL);
             } else if (st->ch2_step >= 3u) {
                 hearth_start_cutscene(st, CUTSCENE_CH2_BOND_FAMILIAR);
             } else {
                 open_dialogue(st, "Boundary Stone", SFX_TEXT_HERO,
-                    "Ancient runes glow faintly across the mossy circle. Maybe someone in Sunhill Market knows how to awaken a Familiar here.", 0, NULL);
+                    "Carved stone, warm to the touch. Feels like it's waiting for something.", 0, NULL);
             }
             return;
         }
@@ -5173,7 +5173,7 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
             hearth_start_story_cg(st, 3u);
         } else {
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "An enormous, ancient oak standing alone beneath the alpine peaks... Why does staring into its hollow trunk make my heart race?", 0, NULL);
+                "I've walked past this tree a hundred times... so why does my chest tighten every time I look at it?", 0, NULL);
         }
     } else if (hit >= 30 && hit <= 32) {
         uint8_t bit = (uint8_t)(1u << (hit - 30));
@@ -5188,15 +5188,15 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
         if (cnt == 3u) {
             spawn_ftext(st, ox, oy, "3/3 PLANKS!", 3, 11, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "That's all 3 Sun-Cedar Driftwood Planks! Let's hurry back to Shipwright Orin on the pier so he can build our Cedar Raft!", 0, NULL);
+                "That makes three. Orin should have enough for the raft now.", 0, NULL);
         } else if (cnt == 2u) {
             spawn_ftext(st, ox, oy, "2/3 PLANKS", 3, 11, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "Picked up a sturdy Sun-Cedar Plank! Just one more plank left along the sandy shore.", 0, NULL);
+                "Good dry cedar. One more plank ought to do it.", 0, NULL);
         } else {
             spawn_ftext(st, ox, oy, "1/3 PLANKS", 3, 11, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "Found a dry Sun-Cedar Driftwood Plank! Two more along the beach and Orin can lash our Cedar Raft together.", 0, NULL);
+                "Found a cedar plank. Two more along the beach.", 0, NULL);
         }
     } else if (hit == 33) {
         st->side_quests[0] = 2u;
@@ -5204,21 +5204,21 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 11, false);
         spawn_ftext(st, ox, oy, "BRASS WHISTLE!", 3, 11, true);
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-            "Found Barnaby's gleaming Brass Whistle nestled in the clover! Let's bring it back to Tinker Toby inside Barnaby's Steam Depot!", 0, NULL);
+            "Barnaby's spare whistle. Better get it back to Toby at the depot.", 0, NULL);
     } else if (hit == 34) {
         st->side_quests[3] = 2u;
         push_sfx(st, SFX_CHEST_OPEN);
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 11, false);
         spawn_ftext(st, ox, oy, "MOON-BRIE!", 3, 11, true);
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-            "Aha! The prized Wheel of Moon-Brie rolled right into the flowers! Let's return it to Master Gouda inside Whiskerburgh Guildhall!", 0, NULL);
+            "Still wrapped in wax. Master Gouda will be relieved.", 0, NULL);
     } else if (hit == 35) {
         st->side_quests[4] = 2u;
         push_sfx(st, SFX_CHEST_OPEN);
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 11, false);
         spawn_ftext(st, ox, oy, "OASIS BABANA!", 3, 11, true);
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-            "Plucked a sweet Sun-Ripened Oasis Babana! Master Tariq inside the Golden Babana Caravanserai will be thrilled!", 0, NULL);
+            "Came right off the stem. Let's bring it back to Tariq.", 0, NULL);
     } else if (hit >= 37 && hit <= 39) {
         uint8_t bit = (uint8_t)(1u << (hit - 37));
         uint8_t cnt = 0u;
@@ -5232,15 +5232,15 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
             st->side_quests[5] = 2u;
             spawn_ftext(st, ox, oy, "3/3 MOON-REEDS!", 3, 15, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "That's all 3 Glowing Moon-Reeds! They hum with cool emerald light - let's bring them back to Witch Morwen inside her stilt-house!", 0, NULL);
+                "All three moon-reeds. Time to head back to Morwen's house.", 0, NULL);
         } else if (cnt == 2u) {
             spawn_ftext(st, ox, oy, "2/3 MOON-REEDS", 3, 15, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "Gathered a luminous Moon-Reed from the cattails! Just one more glowing reed left in Briarmire Swamp.", 0, NULL);
+                "That's two. One more reed left out here.", 0, NULL);
         } else {
             spawn_ftext(st, ox, oy, "1/3 MOON-REEDS", 3, 15, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
-                "Plucked a shimmering Moon-Reed beside the bubbling bog! Two more islands left to check for Witch Morwen.", 0, NULL);
+                "Cold to the touch, like river water. Two more to find.", 0, NULL);
         }
     }
 }
@@ -5255,17 +5255,17 @@ static void interact_globe_landmark(HearthState *st, int lidx) {
     }
     push_sfx(st, SFX_CONFIRM);
     if (lm->region_id == REGION_FROSTMERE) {
-        open_dialogue(st, "Frostmere Noel Village", SFX_TEXT_PIP,
-            "Sleigh bells echo beneath glowing evergreens while cheerful penguins waddle across the ice! Frostmere's festive gates will open in a future chapter.", 0, NULL);
+        open_dialogue(st, "Frostmere Harbor", SFX_TEXT_PIP,
+            "Pack ice has locked the harbor gate shut. Without an icebreaker or a thaw, there's no way ashore.", 0, NULL);
     } else if (lm->region_id == REGION_CANOPY) {
-        open_dialogue(st, "Canopy Treetop Village", SFX_TEXT_PIP,
-            "Timber walkways and rope bridges weave high through giant rainforest boughs while monkeys chatter above! The treetop lift opens in a future chapter.", 0, NULL);
+        open_dialogue(st, "Canopy Lift", SFX_TEXT_PIP,
+            "The rope lift into the boughs is hauled all the way up. Nobody's answering the bell from above.", 0, NULL);
     } else if (lm->region_id == REGION_VOLCANO) {
-        open_dialogue(st, "Cinderpeak Caldera Gate", SFX_TEXT_ELDER,
-            "Molten lava rivers glow beside jagged basalt cliffs! You'll need volcanic wards from a future chapter to venture inside Cinderpeak Caldera.", 0, NULL);
+        open_dialogue(st, "Cinderpeak Gate", SFX_TEXT_ELDER,
+            "Heat washes out of the caldera pass like an open furnace. Impossible to cross without a ward against the ash.", 0, NULL);
     } else {
-        open_dialogue(st, "Aetheris Citadel Spire", SFX_TEXT_ELDER,
-            "Gleaming chrome arches and hovering light-drones hum with star-magic! Aetheris Citadel's high-tech spires await the endgame chapter.", 0, NULL);
+        open_dialogue(st, "Aetheris Gate", SFX_TEXT_ELDER,
+            "The sky-bridge is drawn up and the beacon stands dark. Whoever keeps the spires isn't receiving visitors.", 0, NULL);
     }
 }
 
@@ -5278,18 +5278,18 @@ static void try_interact(HearthState *st) {
     if (hit == 10) {
         hearth_heal_party(st);
         open_dialogue(st, "Waystone", SFX_TEXT_PIP,
-            "Warm spring light fills Rowan, Bramblekit, and Lumina! Full HP & MP restored.", 0, NULL);
+            "Restored HP and MP.", 0, NULL);
     } else if (hit == 11) {
         interact_chest(st, ox, oy);
     } else if (hit == 12) {
         interact_signpost(st);
     } else if (hit == 13) {
         static const HearthChoice fish_opts[2] = {
-            { "Cast Fishing Line", ACT_START_FISHING },
-            { "Step Away",         ACT_CLOSE }
+            { "Cast Line", ACT_START_FISHING },
+            { "Leave",     ACT_CLOSE }
         };
         open_dialogue(st, "Fishing Pier", SFX_TEXT_PIP,
-            "Ripples dance on the water! Cast your line and keep the fish inside the reel bar?",
+            "Water's calm here. Cast a line?",
             2, fish_opts);
     } else if ((hit >= 14 && hit <= 19) || (hit >= 30 && hit <= 39)) {
         interact_ch1_prop(st, hit, ox, oy);
