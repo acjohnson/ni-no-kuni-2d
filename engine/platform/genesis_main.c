@@ -92,6 +92,82 @@ static void gen_clear_plane(VDPPlane plane) {
     }
 }
 
+/* Master 64-color BGR333 CRAM target & smooth hardware fade engine.
+ * All gameplay palette writes update g_cram_target[] and emit fade-scaled
+ * colors from g_cram_out[] (static DMA-safe buffer) so entering/exiting homes,
+ * zones, battles, and cinema scenes fades smoothly to/from pure black with zero
+ * visible mis-scrolled tiles, stale sprites, or VRAM reload artifacts! */
+static u16 g_cram_target[64];
+static u16 g_cram_out[64];
+static u8  g_fade_level = 15u;       /* 0 = full bright .. 15 = pure black */
+static u8  g_cram_dirty_black = 1u;  /* 1 = force CRAM flush even at fade 15 */
+static u8  g_gen_local_fade = 0u;    /* Host-side smooth fade-in for non-portal transitions */
+
+static u8 gen_fade_to_bright8(u8 fade) {
+    if (fade >= 15u) return 0u;
+    if (fade == 0u) return 8u;
+    return (u8)(((u16)(15u - fade) * 8u + 7u) / 15u);
+}
+
+static u16 gen_scale_bgr333(u16 bgr, u8 bright8) {
+    if (bright8 >= 8u) return bgr;
+    if (bright8 == 0u) return 0u;
+    {
+        u16 r = (u16)((((bgr >> 1) & 7u) * (u16)bright8 + 3u) >> 3);
+        u16 g = (u16)((((bgr >> 5) & 7u) * (u16)bright8 + 3u) >> 3);
+        u16 b = (u16)((((bgr >> 9) & 7u) * (u16)bright8 + 3u) >> 3);
+        if (r > 7u) r = 7u;
+        if (g > 7u) g = 7u;
+        if (b > 7u) b = 7u;
+        return (u16)((b << 9) | (g << 5) | (r << 1));
+    }
+}
+
+static void gen_set_cram_target(u16 start, const u16 *src, u16 count, TransferMethod tm) {
+    u8 bright = gen_fade_to_bright8(g_fade_level);
+    if ((u16)(start + count) > 64u) return;
+    for (u16 i = 0u; i < count; i++) {
+        u16 c = src[i];
+        g_cram_target[start + i] = c;
+        g_cram_out[start + i] = gen_scale_bgr333(c, bright);
+    }
+    if (bright == 0u && !g_cram_dirty_black && tm == DMA_QUEUE) {
+        return;
+    }
+    PAL_setColors(start, &g_cram_out[start], count, tm);
+}
+
+static void gen_apply_fade_level(u8 fade, TransferMethod tm) {
+    u8 bright;
+    if (fade > 15u) fade = 15u;
+    if (fade == g_fade_level && !(fade == 15u && g_cram_dirty_black)) return;
+    g_fade_level = fade;
+    bright = gen_fade_to_bright8(fade);
+    for (u16 i = 0u; i < 64u; i++) {
+        g_cram_out[i] = gen_scale_bgr333(g_cram_target[i], bright);
+    }
+    PAL_setColors(0, g_cram_out, 64, tm);
+    g_cram_dirty_black = 0u;
+}
+
+static void gen_fade_out_now(void) {
+    /* Smoothly fade the currently displayed VDP image to 100% pure black across VBlanks
+     * BEFORE mutating VRAM, tilemaps, scroll registers, or Hardware SAT sprites! */
+    if (g_fade_level >= 15u && !g_cram_dirty_black) return;
+    {
+        u8 f = g_fade_level;
+        while (f < 15u) {
+            f = (u8)((f + 2u >= 15u) ? 15u : (f + 2u));
+            gen_apply_fade_level(f, DMA_QUEUE);
+            SYS_doVBlankProcess();
+        }
+        if (g_cram_dirty_black) {
+            gen_apply_fade_level(15u, DMA_QUEUE);
+            SYS_doVBlankProcess();
+        }
+    }
+}
+
 #define GEN_ATLAS_TW    24u
 #define GEN_ATLAS_TH    16u
 
@@ -1736,6 +1812,8 @@ static void write_metatile(s16 mx, s16 my) {
     resolve_metatile_attrs(mx, my, use_parallax, &a_tl, &a_tr, &a_bl, &a_br, &b_tl, &b_tr, &b_bl, &b_br);
     u16 tx0 = (u16)((mx * 2) & 63);
     u16 ty0 = (u16)((my * 2) & 63);
+    u8 need_lock = (g_vdp_bulk_depth == 0u) ? 1u : 0u;
+    if (need_lock) SYS_disableInts();
     gen_write_plane_meta_fast(0xE000u, tx0, ty0, a_tl, a_tr, a_bl, a_br);
     if (!use_parallax) {
         u8 b_has = (b_tl != emp || b_tr != emp || b_bl != emp || b_br != emp) ? 1u : 0u;
@@ -1751,6 +1829,7 @@ static void write_metatile(s16 mx, s16 my) {
             g_bgb_meta_used[by][bx >> 3] &= (u8)(~mask);
         }
     }
+    if (need_lock) SYS_enableInts();
 }
 
 static s16 g_last_cam_mx = -999;
@@ -1849,10 +1928,25 @@ static void stream_world_viewport(s16 cam_x, s16 cam_y) {
     s16 cmy = (s16)(cam_y >> 4);
     s16 dx_cam = (s16)(cmx - g_last_cam_mx);
     s16 dy_cam = (s16)(cmy - g_last_cam_my);
+    if (g_hearth.is_world_map) {
+        /* Keep toroidal 256x192 globe seam crossings incremental (zero full-redraw flash!) */
+        if (dx_cam > (s16)(HEARTH_GLOBE_W / 2)) dx_cam = (s16)(dx_cam - HEARTH_GLOBE_W);
+        else if (dx_cam < -(s16)(HEARTH_GLOBE_W / 2)) dx_cam = (s16)(dx_cam + HEARTH_GLOBE_W);
+        if (dy_cam > (s16)(HEARTH_GLOBE_H / 2)) dy_cam = (s16)(dy_cam - HEARTH_GLOBE_H);
+        else if (dy_cam < -(s16)(HEARTH_GLOBE_H / 2)) dy_cam = (s16)(dy_cam + HEARTH_GLOBE_H);
+    }
     if (dx_cam > 3 || dx_cam < -3 || dy_cam > 3 || dy_cam < -3) {
-        gen_vdp_begin_bulk();
-        draw_full_world_viewport(cam_x, cam_y);
-        gen_vdp_end_bulk();
+        if (g_fade_level >= 15u) {
+            gen_vdp_begin_bulk();
+            draw_full_world_viewport(cam_x, cam_y);
+            gen_vdp_end_bulk();
+        } else {
+            VDP_waitDMACompletion();
+            SYS_disableInts();
+            draw_full_world_viewport(cam_x, cam_y);
+            VDP_setAutoInc(2);
+            SYS_enableInts();
+        }
         return;
     }
     /* Finish second half of a split column/row first (<= 11 metatiles, still >= 13px offscreen) */
@@ -1878,9 +1972,11 @@ static void stream_world_viewport(s16 cam_x, s16 cam_y) {
         s16 col_x;
         if (dx_cam > 0) {
             g_last_cam_mx++;
+            if (g_hearth.is_world_map && g_last_cam_mx >= HEARTH_GLOBE_W) g_last_cam_mx = (s16)(g_last_cam_mx - HEARTH_GLOBE_W);
             col_x = (s16)(g_last_cam_mx + 21);
         } else {
             g_last_cam_mx--;
+            if (g_hearth.is_world_map && g_last_cam_mx < 0) g_last_cam_mx = (s16)(g_last_cam_mx + HEARTH_GLOBE_W);
             col_x = (s16)(g_last_cam_mx - 1);
         }
         for (s16 dy = -1; dy < 8; dy++) write_metatile(col_x, (s16)(g_last_cam_my + dy));
@@ -1891,12 +1987,16 @@ static void stream_world_viewport(s16 cam_x, s16 cam_y) {
         return;
     }
     if (dx_cam != 0) {
-        while (g_last_cam_mx < cmx) {
+        while (dx_cam > 0) {
             g_last_cam_mx++;
+            if (g_hearth.is_world_map && g_last_cam_mx >= HEARTH_GLOBE_W) g_last_cam_mx = (s16)(g_last_cam_mx - HEARTH_GLOBE_W);
+            dx_cam--;
             for (s16 dy = -1; dy <= 15; dy++) write_metatile((s16)(g_last_cam_mx + 21), (s16)(g_last_cam_my + dy));
         }
-        while (g_last_cam_mx > cmx) {
+        while (dx_cam < 0) {
             g_last_cam_mx--;
+            if (g_hearth.is_world_map && g_last_cam_mx < 0) g_last_cam_mx = (s16)(g_last_cam_mx + HEARTH_GLOBE_W);
+            dx_cam++;
             for (s16 dy = -1; dy <= 15; dy++) write_metatile((s16)(g_last_cam_mx - 1), (s16)(g_last_cam_my + dy));
         }
     }
@@ -1904,9 +2004,11 @@ static void stream_world_viewport(s16 cam_x, s16 cam_y) {
         s16 row_y;
         if (dy_cam > 0) {
             g_last_cam_my++;
+            if (g_hearth.is_world_map && g_last_cam_my >= HEARTH_GLOBE_H) g_last_cam_my = (s16)(g_last_cam_my - HEARTH_GLOBE_H);
             row_y = (s16)(g_last_cam_my + 15);
         } else {
             g_last_cam_my--;
+            if (g_hearth.is_world_map && g_last_cam_my < 0) g_last_cam_my = (s16)(g_last_cam_my + HEARTH_GLOBE_H);
             row_y = (s16)(g_last_cam_my - 1);
         }
         for (s16 dx = -1; dx < 11; dx++) write_metatile((s16)(g_last_cam_mx + dx), row_y);
@@ -1916,12 +2018,16 @@ static void stream_world_viewport(s16 cam_x, s16 cam_y) {
         g_stream_pend_cnt   = 11u; /* dx = 11..21 */
         return;
     }
-    while (g_last_cam_my < cmy) {
+    while (dy_cam > 0) {
         g_last_cam_my++;
+        if (g_hearth.is_world_map && g_last_cam_my >= HEARTH_GLOBE_H) g_last_cam_my = (s16)(g_last_cam_my - HEARTH_GLOBE_H);
+        dy_cam--;
         for (s16 dx = -1; dx <= 21; dx++) write_metatile((s16)(g_last_cam_mx + dx), (s16)(g_last_cam_my + 15));
     }
-    while (g_last_cam_my > cmy) {
+    while (dy_cam < 0) {
         g_last_cam_my--;
+        if (g_hearth.is_world_map && g_last_cam_my < 0) g_last_cam_my = (s16)(g_last_cam_my + HEARTH_GLOBE_H);
+        dy_cam++;
         for (s16 dx = -1; dx <= 21; dx++) write_metatile((s16)(g_last_cam_mx + dx), (s16)(g_last_cam_my - 1));
     }
 }
@@ -1948,8 +2054,8 @@ static void draw_battle_backdrop(u8 biome, u8 tod) {
     for (u16 c = 0u; c < 16u; c++) {
         cram3[c] = hearth_rgb_to_genesis_bgr333(HEARTH_PALETTES_RGB[3][c]);
     }
-    PAL_setColors(0,  BATTLE_GEN_PAL0[b][t], 16, CPU);
-    PAL_setColors(48, cram3, 16, CPU);
+    gen_set_cram_target(0,  BATTLE_GEN_PAL0[b][t], 16, CPU);
+    gen_set_cram_target(48, cram3, 16, CPU);
     g_last_pal_id = 255u;
     g_last_pal3_mode = 255u;
 
@@ -2000,9 +2106,9 @@ static void draw_intro_backdrop(u8 scene) {
 
     gen_vdp_begin_bulk();
     /* Pier Solar-style 45-color multi-palette Cinema CG (PAL0 + PAL1 + PAL3; PAL2 stays WINDOW UI!) */
-    PAL_setColors(0,  CINEMA_ROM_PALS[p][0], 16, CPU);
-    PAL_setColors(16, CINEMA_ROM_PALS[p][1], 16, CPU);
-    PAL_setColors(48, CINEMA_ROM_PALS[p][2], 16, CPU);
+    gen_set_cram_target(0,  CINEMA_ROM_PALS[p][0], 16, CPU);
+    gen_set_cram_target(16, CINEMA_ROM_PALS[p][1], 16, CPU);
+    gen_set_cram_target(48, CINEMA_ROM_PALS[p][2], 16, CPU);
     g_cinema_pals_active = 1u;
 
     /* Stamp full-bleed 40x20 (320x160 px) 16-bit pixel-art CG edge-to-edge above the dialogue box */
@@ -2143,7 +2249,7 @@ static void upload_atlas_pal0_to_cram(TransferMethod tm) {
     for (u16 c = 0; c < 16u; c++) {
         cram[c] = hearth_rgb_to_genesis_bgr333(ATLAS_PAL_RGB[c]);
     }
-    PAL_setColors(0, cram, 16, tm);
+    gen_set_cram_target(0, cram, 16, tm);
     g_last_pal_id = 255u;    /* Force zone terrain PAL0 restore immediately when Atlas closes */
     g_prev_cram_valid = 0u;  /* Invalidate CRAM shadow cache so upload_zone_pal0_to_cram NEVER skips PAL0! */
 }
@@ -2350,7 +2456,11 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                 if (g_vdp_bulk_depth > 0u) {
                     VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
                 } else {
-                    gen_queue_rom_tiles_dma(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES);
+                    VDP_waitDMACompletion();
+                    SYS_disableInts();
+                    VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
+                    VDP_setAutoInc(2);
+                    SYS_enableInts();
                 }
             }
             {
@@ -3343,11 +3453,11 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
         if (!g_prev_cram_valid || cram3[c] != g_prev_cram3[c]) changed3 = 1u;
     }
     if (tm == CPU || changed0) {
-        PAL_setColors(0, cram0, 16, tm);
+        gen_set_cram_target(0, cram0, 16, tm);
         for (u16 c = 0u; c < 16u; c++) g_prev_cram0[c] = cram0[c];
     }
     if (tm == CPU || changed3) {
-        PAL_setColors(48, cram3, 16, tm);
+        gen_set_cram_target(48, cram3, 16, tm);
         for (u16 c = 0u; c < 16u; c++) g_prev_cram3[c] = cram3[c];
     }
     g_prev_cram_valid = 1u;
@@ -3363,7 +3473,7 @@ static void upload_palettes_to_cram(void) {
         for (u16 c = 0u; c < 16u; c++) {
             cram[c] = hearth_rgb_to_genesis_bgr333(HEARTH_PALETTES_RGB[p][c]);
         }
-        PAL_setColors((u16)(p * 16u), cram, 16, CPU);
+        gen_set_cram_target((u16)(p * 16u), cram, 16, CPU);
     }
     g_last_pal_id = 255u;
     g_last_pal3_mode = 255u;
@@ -3941,6 +4051,11 @@ static void gen_reset_host_state(void) {
     g_last_zone_id = 255u;
     g_cinema_pals_active = 0u;
     g_prev_cram_valid = 0u;
+    hearth_memset(g_cram_target, 0, sizeof(g_cram_target));
+    hearth_memset(g_cram_out, 0, sizeof(g_cram_out));
+    g_fade_level = 15u;
+    g_cram_dirty_black = 1u;
+    g_gen_local_fade = 0u;
     g_win_layout = 255u;
     g_hud_tick = 0u;
     g_last_title_cursor = 255u;
@@ -4007,6 +4122,14 @@ int main(bool hard_reset) {
 
     run_genesis_boot_splashes();
 
+    /* Boot splashes end on pure black: lock CRAM fade at 15u so Title/Intro planes,
+     * scroll offsets, and SAT sprites latch completely invisibly before smooth fade-in! */
+    hearth_memset(g_cram_target, 0, sizeof(g_cram_target));
+    hearth_memset(g_cram_out, 0, sizeof(g_cram_out));
+    g_fade_level = 15u;
+    g_cram_dirty_black = 1u;
+    g_gen_local_fade = 0u;
+
     hearth_init(&g_hearth);
     gen_invalidate_globe_cache();
     g_hearth.tuning.ppu_mode = PPU_GENESIS_320x224;
@@ -4039,7 +4162,7 @@ int main(bool hard_reset) {
             update_window_ui(boot_ppu);
             gen_vdp_end_bulk();
         } else {
-            /* Atomic boot-to-title VDP setup: CRAM, vista, viewport, scroll & WINDOW UI */
+            /* Atomic boot-to-title VDP setup: CRAM target, vista, viewport, scroll & WINDOW UI */
             gen_vdp_begin_bulk();
             upload_palettes_to_cram();
             VDP_setBackgroundColor(33); /* PAL2[1] warm slate backdrop */
@@ -4062,9 +4185,11 @@ int main(bool hard_reset) {
         }
 
         render_sprites(boot_ppu);
+        gen_apply_fade_level(15u, DMA_QUEUE);
         g_psg_bgm_id = boot_ppu->bgm_id;
         g_psg_vint_mode = 2u; /* Enable hardware-locked 60.00Hz VInt BGM & SFX decay */
         SYS_doVBlankProcess();
+        g_gen_local_fade = 13u; /* Smoothly fade Title/Intro in from pure black on frame 1 */
     }
 
     while (TRUE) {
@@ -4079,32 +4204,44 @@ int main(bool hard_reset) {
                           g_hearth.mode == MODE_CUTSCENE || g_hearth.mode == MODE_SHOP) &&
                          !g_hearth.atlas_open) ? 1u : 0u;
         u8 did_scene_transition = 0u;
+        u8 did_full_transition = 0u;
 
-        /* 1. Handle full scene/map transitions FIRST (tile DMAs outside bulk, plane/CRAM inside bulk!) */
+        /* 1. Handle full scene/map transitions FIRST (fade to pure black -> VRAM DMA -> atomic bulk!) */
         if (scene_mode != g_last_scene_mode || map_changed ||
             (scene_mode == 2u && g_hearth.intro.scene != g_last_intro_scene) ||
             (scene_mode == 1u && (g_hearth.battle.biome != g_last_battle_biome ||
                                   g_hearth.time_of_day != g_last_battle_tod))) {
             u8 prev_scene = g_last_scene_mode;
             u8 same_zone_edit = (u8)((map_changed && prev_scene == 0u && scene_mode == 0u &&
-                                      g_hearth.zone_id == g_last_zone_id) ? 1u : 0u);
+                                      g_hearth.zone_id == g_last_zone_id &&
+                                      !g_hearth.is_world_map && g_win_layout != 7u) ? 1u : 0u);
             g_last_scene_mode = scene_mode;
             g_last_intro_scene = g_hearth.intro.scene;
             g_last_map_rev = g_hearth.map_revision;
             g_last_zone_id = g_hearth.zone_id;
             did_scene_transition = 1u;
-            /* Mute active PSG voices before multi-millisecond VDP reloads so no tone pauses/drags out! */
-            SYS_disableInts();
-            g_psg_vint_mode = 0u;
-            PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
-            PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
-            PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
-            PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
-            g_psg_env[0] = PSG_ENVELOPE_MIN;
-            g_psg_env[1] = PSG_ENVELOPE_MIN;
-            g_psg_env[2] = PSG_ENVELOPE_MIN;
-            g_psg_env[3] = PSG_ENVELOPE_MIN;
-            SYS_enableInts();
+
+            if (!same_zone_edit) {
+                did_full_transition = 1u;
+                /* Guarantee 100% pure-black CRAM BEFORE touching any VRAM, planes, scroll, or SAT!
+                 * Portal warps & natural cinema beats are already at fade=15 (0 extra frames);
+                 * direct switches (Title/Battle/Atlas/Skip) smoothly fade the old screen to black! */
+                gen_fade_out_now();
+
+                /* Mute active PSG voices before multi-millisecond VDP reloads so no tone pauses/drags out! */
+                SYS_disableInts();
+                g_psg_vint_mode = 0u;
+                PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
+                PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
+                PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
+                PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
+                g_psg_env[0] = PSG_ENVELOPE_MIN;
+                g_psg_env[1] = PSG_ENVELOPE_MIN;
+                g_psg_env[2] = PSG_ENVELOPE_MIN;
+                g_psg_env[3] = PSG_ENVELOPE_MIN;
+                SYS_enableInts();
+            }
+
             if (map_changed && !(same_zone_edit && g_hearth.has_dirty_tile)) {
                 gen_invalidate_globe_cache();
                 bake_genesis_zone_metas();
@@ -4132,6 +4269,8 @@ int main(bool hard_reset) {
                 g_prev_cram_valid = 0u;
                 draw_intro_backdrop(g_hearth.intro.scene);
                 gen_vdp_begin_bulk();
+                VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+                VDP_updateSprites(1, CPU);
                 update_window_ui(ppu);
                 gen_vdp_end_bulk();
             } else if (scene_mode == 1u) {
@@ -4145,6 +4284,8 @@ int main(bool hard_reset) {
                 }
                 draw_battle_backdrop(g_hearth.battle.biome, g_hearth.time_of_day);
                 gen_vdp_begin_bulk();
+                VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+                VDP_updateSprites(1, CPU);
                 update_window_ui(ppu);
                 gen_vdp_end_bulk();
             } else if (same_zone_edit && g_hearth.has_dirty_tile) {
@@ -4152,8 +4293,12 @@ int main(bool hard_reset) {
                 patch_genesis_single_tile((u16)g_hearth.dirty_tx, (u16)g_hearth.dirty_ty);
                 g_hearth.has_dirty_tile = false;
             } else if (same_zone_edit) {
-                /* Seamless in-place tile update */
+                /* Seamless in-place tile update (interrupt-safe without mid-frame display off!) */
+                VDP_waitDMACompletion();
+                SYS_disableInts();
                 draw_full_world_viewport(ppu->cam_x, ppu->cam_y);
+                VDP_setAutoInc(2);
+                SYS_enableInts();
             } else {
                 if (!g_hearth.is_world_map && ppu->has_mountain_vista && g_vista_vram_dirty) {
                     bake_genesis_parallax_vista();
@@ -4168,6 +4313,8 @@ int main(bool hard_reset) {
                 if (prev_scene != 0u) {
                     gen_clear_plane(BG_A);
                 }
+                VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+                VDP_updateSprites(1, CPU);
                 draw_full_world_viewport(ppu->cam_x, ppu->cam_y);
                 g_last_env_frame = 255u;
                 update_window_ui(ppu);
@@ -4232,6 +4379,22 @@ int main(bool hard_reset) {
             update_window_ui(ppu);
         }
         render_sprites(ppu);
+
+        /* 5. Hardware CRAM Fade-to-Black / Fade-from-Black synchronization */
+        if (did_full_transition) {
+            /* Hold pure-black CRAM across this transition VBlank so VSync scroll, SAT sprites,
+             * and animated VRAM tiles latch completely invisibly before fading in next frame! */
+            if (ppu->fade_level < 13u) {
+                g_gen_local_fade = 13u;
+            }
+            gen_apply_fade_level(15u, DMA_QUEUE);
+        } else {
+            u8 eff_fade = (ppu->fade_level > g_gen_local_fade) ? ppu->fade_level : g_gen_local_fade;
+            gen_apply_fade_level(eff_fade, DMA_QUEUE);
+            if (g_gen_local_fade > 0u) {
+                g_gen_local_fade = (g_gen_local_fade >= 2u) ? (u8)(g_gen_local_fade - 2u) : 0u;
+            }
+        }
 
         for (uint8_t i = 0; i < ppu->sfx_count; i++) {
             play_genesis_sfx(ppu->sfx_queue[i]);

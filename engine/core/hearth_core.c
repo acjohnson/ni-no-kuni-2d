@@ -3983,6 +3983,7 @@ static void step_cutscene(HearthState *st, uint16_t just_pressed) {
                 break;
             case OP_WARP_ZONE:
                 hearth_enter_zone(st, (uint8_t)op->a0, (uint8_t)op->a1, op->a2);
+                st->warp_fade = 15u;
                 break;
             case OP_SHOW_ACTOR:
                 if (op->a0 >= 0 && op->a0 < HEARTH_MAX_NPCS) {
@@ -5635,7 +5636,7 @@ static void check_explore_triggers(HearthState *st) {
 static bool step_zone_warp(HearthState *st) {
     if (!st->warp_pending) return false;
     if (st->warp_fade < 15u) {
-        st->warp_fade = (uint8_t)(st->warp_fade + 3u);
+        st->warp_fade = (uint8_t)(st->warp_fade + 2u);
         if (st->warp_fade > 15u) {
             st->warp_fade = 15u;
         }
@@ -5646,7 +5647,7 @@ static bool step_zone_warp(HearthState *st) {
         if ((prev_zone == ZONE_ALDERBROOK || prev_zone == ZONE_HOLLOW_GLADE) &&
             st->zone_id == ZONE_HAMLET && !st->flag_has_wand) {
             st->warp_pending = false;
-            st->warp_fade = 0;
+            st->warp_fade = 15u;
             hearth_start_cutscene(st, CUTSCENE_PIP_REUNION);
             return true;
         }
@@ -6489,7 +6490,7 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
         build_ppu_packet(st);
         return &HP;
     } else if (HS.warp_fade > 0) {
-        HS.warp_fade = (HS.warp_fade >= 3u) ? (uint8_t)(HS.warp_fade - 3u) : 0u;
+        HS.warp_fade = (HS.warp_fade >= 2u) ? (uint8_t)(HS.warp_fade - 2u) : 0u;
     }
 
     switch (HS.mode) {
