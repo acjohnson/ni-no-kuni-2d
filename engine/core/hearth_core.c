@@ -1150,10 +1150,9 @@ static void populate_zone_hamlet(HearthState *st) {
             ? (st->flag_guard_mended ? AURA_MENDED : AURA_HOLLOW_FEAR)
             : AURA_NONE);
 
-    set_portal_rect(&st->portals[0],  2, 12, 1, 3, ZONE_EVERTALE_WORLD, 78, 88, 0, "Evertale Globe");
-    set_portal_rect(&st->portals[1], 43, 12, 1, 3, ZONE_WHISKERBURGH,    2, 13, 0, "To Whiskerburgh");
-    set_portal(&st->portals[2],  6,  9, ZONE_HAMLET_MILL,    20, 19, 0, "Old Stone Windmill");
-    set_portal(&st->portals[3], 13,  7, ZONE_ELDER_STUDY,    20, 19, 0, "Elder Wren's Study");
+    set_portal_rect(&st->portals[0],  0, 12, 1, 3, ZONE_EVERTALE_WORLD, 78, 88, 0, "Evertale Globe");
+    set_portal(&st->portals[1],  6,  9, ZONE_HAMLET_MILL,    20, 19, 0, "Old Stone Windmill");
+    set_portal(&st->portals[2], 13,  7, ZONE_ELDER_STUDY,    20, 19, 0, "Elder Wren's Study");
 
     if (st->flag_has_familiar) {
         set_field_enemy(&st->field_enemies[0], "Gloomcap",     SPR_ENEMY_GLOOMCAP,  ENCOUNTER_MEADOW_PACK, BIOME_MEADOW, false, 26, 15, DIR_LEFT, 30);
@@ -4478,7 +4477,7 @@ static void interact_signpost(HearthState *st) {
             "WEST: Provisions & Guard Post | EAST: Lord Ironfang's Hall.", 0, NULL);
     } else {
         open_dialogue(st, "Hamlet Sign", SFX_TEXT_ELDER,
-            "SOUTH: Creek Pier | EAST: Briar Shrine & Whiskerburgh.", 0, NULL);
+            "WEST: Evertale Road | SOUTH: Creek Pier | EAST: Briar Shrine.", 0, NULL);
     }
 }
 
@@ -6026,17 +6025,7 @@ static uint16_t build_explore_ppu_zone_props(
         }
     }
 
-    /* 2. Hollow Oak Gateway Arch Sprite in Windmill Hamlet (Hollow Glade renders the monumental 7x5 Great Hollow Oak!) */
-    if (HS.zone_id == ZONE_HAMLET) {
-        sx = (int16_t)(2 * 16 + 8 - cx);
-        sy = (int16_t)(13 * 16 + 8 - cy);
-        if (sx >= -24 && sx <= max_sx && sy >= -24 && sy <= 248) {
-            cnt = push_explore_oam(p, cnt, sx, sy, SPR_HOLLOW_OAK, npc_f, DIR_DOWN, OAM_FLAG_SHADOW,
-                AURA_NONE, (int16_t)(sy - 4));
-        }
-    }
-
-    /* 2b. Idling Steam Locomotive on Alderbrook Mountain Rail Shelf */
+    /* 2. Idling Steam Locomotive on Alderbrook Mountain Rail Shelf */
     if (HS.has_locomotive) {
         sx = (int16_t)((int16_t)HS.loco_tx * 16 + 8 - cx);
         sy = (int16_t)((int16_t)HS.loco_ty * 16 + 10 - cy);

@@ -909,22 +909,18 @@ void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
         set_bg1(bg1, col, rx + 1, y, T_WATER, COL_WATER);
     }
 
-    /* Windmill Hamlet Plaza, Roads & Hollow Oak West Clearing */
+    /* Windmill Hamlet Plaza, Roads & Clean West Road Exit to Evertale Globe */
     fill_rect(bg1, col, 6, 10, 10, 8, T_COBBLE, COL_WALKABLE);
     fill_rect(bg1, col, 7, 17, 5, 4, T_COBBLE, COL_WALKABLE);
-    fill_rect(bg1, col, 2, 12, 5, 3, T_DIRT, COL_WALKABLE); /* Hollow Oak return path */
-    set_bg1(bg1, col, 2, 13, T_COBBLE, COL_WALKABLE);
+    fill_rect(bg1, col, 0, 12, 7, 3, T_DIRT, COL_WALKABLE); /* West exit road to Evertale Globe */
+    set_bg1(bg1, col, 2, 11, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 2, 15, T_LANTERN_POST, COL_SOLID);
     fill_rect(bg1, col, 15, 12, 3, 3, T_DIRT, COL_WALKABLE);
     fill_rect(bg1, col, 21, 12, 14, 3, T_DIRT, COL_WALKABLE);
     fill_rect(bg1, col, 25, 8, 2, 5, T_DIRT, COL_WALKABLE);
     fill_rect(bg1, col, 13, 18, 3, 5, T_DIRT, COL_WALKABLE);
     fill_rect(bg1, col, 15, 21, 13, 2, T_DIRT, COL_WALKABLE);
     fill_rect(bg1, col, 27, 14, 2, 8, T_DIRT, COL_WALKABLE);
-
-    /* Eastern Road Exit to Whiskerburgh Mouse Town! */
-    fill_rect(bg1, col, 40, 12, 4, 3, T_DIRT, COL_WALKABLE);
-    set_bg1(bg1, col, 41, 11, T_LANTERN_POST, COL_SOLID);
-    set_bg1(bg1, col, 41, 15, T_LANTERN_POST, COL_SOLID);
 
     /* Timber Bridge */
     for (x = 18; x <= 20; x++) {
@@ -1240,7 +1236,7 @@ static const char GLOBE_MACRO_ROWS[HEARTH_ATLAS_H][HEARTH_ATLAS_W + 1] = {
 const HearthGlobeLandmark HEARTH_GLOBE_LANDMARKS[HEARTH_GLOBE_LANDMARK_COUNT] = {
     /* Emerald Heartland (0..7) */
     {  74u, 108u, REGION_HEARTLAND, ZONE_HOLLOW_GLADE,   22u, 14u,  0u, 1u, "Hollow Oak Gate" },
-    {  78u,  86u, REGION_HEARTLAND, ZONE_HAMLET,         10u, 16u,  1u, 1u, "Windmill Hamlet" },
+    {  78u,  86u, REGION_HEARTLAND, ZONE_HAMLET,          3u, 13u,  1u, 1u, "Windmill Hamlet" },
     { 104u,  82u, REGION_HEARTLAND, ZONE_SUNHILL_MARKET, 22u, 24u,  1u, 1u, "Sunhill Market" },
     { 104u,  68u, REGION_HEARTLAND, ZONE_CASTLE_GATE,    22u, 24u,  2u, 1u, "Castle Aurelia" },
     { 132u,  86u, REGION_HEARTLAND, ZONE_BRAMBLE_EDGE,    5u, 14u,  3u, 1u, "Bramblewood Crossing" },

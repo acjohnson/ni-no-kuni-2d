@@ -1062,6 +1062,84 @@ int main(void) {
         printf("[PASS] Milestone 8: Alderbrook Expansion (5 zones, 4 CGs, 2 portraits, Moon-Reed quest, Edge Portals, Mido Chase)\n");
     }
 
+    /* 14. Windmill Hamlet Cleanup & Entrance/Exit Hitbox Verification */
+    {
+        g_st.mode = MODE_EXPLORE;
+        g_st.dialogue.active = false;
+
+        /* 14a. Enter Windmill Hamlet via Globe Landmark spawn (3, 13) -> no bounce-back, no SPR_HOLLOW_OAK */
+        CHECK(HEARTH_GLOBE_LANDMARKS[1].dst_zone == ZONE_HAMLET &&
+              HEARTH_GLOBE_LANDMARKS[1].dst_tx == 3u &&
+              HEARTH_GLOBE_LANDMARKS[1].dst_ty == 13u,
+              "Globe landmark spawns Rowan on Windmill Hamlet west entrance road (3, 13)");
+        hearth_enter_zone(&g_st, ZONE_HAMLET,
+                          HEARTH_GLOBE_LANDMARKS[1].dst_tx,
+                          HEARTH_GLOBE_LANDMARKS[1].dst_ty);
+        bool saw_hollow_oak_spr = false;
+        for (int f = 0; f < 20; f++) {
+            const HearthPpuPacket *hp = hearth_step_60hz(&g_st, 0);
+            for (int i = 0; i < hp->oam_count; i++) {
+                if (hp->oam[i].sprite_id == SPR_HOLLOW_OAK) saw_hollow_oak_spr = true;
+            }
+        }
+        CHECK(g_st.zone_id == ZONE_HAMLET && !saw_hollow_oak_spr,
+              "Windmill Hamlet spawns cleanly with zero bounce-back and no legacy SPR_HOLLOW_OAK");
+        CHECK(g_st.map_bg1[13 * HEARTH_MAP_W + 2] == T_DIRT &&
+              g_st.map_col[13 * HEARTH_MAP_W + 0] == COL_WALKABLE,
+              "Windmill Hamlet west clearing is an open dirt exit road to x=0");
+
+        /* 14b. Walk west across all 3 west road rows (y=12, 13, 14) -> warps cleanly to Evertale Globe (78, 88) */
+        for (uint16_t wy = 12u; wy <= 14u; wy++) {
+            hearth_enter_zone(&g_st, ZONE_HAMLET, 3u, wy);
+            for (int f = 0; f < 90 && g_st.zone_id != ZONE_EVERTALE_WORLD; f++) {
+                hearth_step_60hz(&g_st, PAD_LEFT);
+            }
+            CHECK(g_st.zone_id == ZONE_EVERTALE_WORLD &&
+                  (FP_PX(g_st.hero_fx) / 16) == 78 &&
+                  (FP_PX(g_st.hero_fy) / 16) == 88,
+                  "Windmill Hamlet west road exit warps cleanly to Evertale Globe (78, 88)");
+        }
+
+        /* 14c. Verify Windmill & Elder Wren's Study entrances and non-bouncing exits */
+        hearth_enter_zone(&g_st, ZONE_HAMLET, 6u, 10u);
+        for (int f = 0; f < 40 && g_st.zone_id != ZONE_HAMLET_MILL; f++) hearth_step_60hz(&g_st, PAD_UP);
+        CHECK(g_st.zone_id == ZONE_HAMLET_MILL, "Old Stone Windmill entrance hitbox triggers cleanly");
+        for (int f = 0; f < 50 && g_st.zone_id != ZONE_HAMLET; f++) hearth_step_60hz(&g_st, PAD_DOWN);
+        for (int f = 0; f < 20; f++) hearth_step_60hz(&g_st, 0);
+        CHECK(g_st.zone_id == ZONE_HAMLET && (FP_PX(g_st.hero_fx) / 16) == 6 && (FP_PX(g_st.hero_fy) / 16) == 10,
+              "Old Stone Windmill exit returns to (6, 10) without re-triggering door");
+
+        hearth_enter_zone(&g_st, ZONE_HAMLET, 13u, 8u);
+        for (int f = 0; f < 40 && g_st.zone_id != ZONE_ELDER_STUDY; f++) hearth_step_60hz(&g_st, PAD_UP);
+        CHECK(g_st.zone_id == ZONE_ELDER_STUDY, "Elder Wren's Study entrance hitbox triggers cleanly");
+        for (int f = 0; f < 50 && g_st.zone_id != ZONE_HAMLET; f++) hearth_step_60hz(&g_st, PAD_DOWN);
+        for (int f = 0; f < 20; f++) hearth_step_60hz(&g_st, 0);
+        CHECK(g_st.zone_id == ZONE_HAMLET && (FP_PX(g_st.hero_fx) / 16) == 13 && (FP_PX(g_st.hero_fy) / 16) == 8,
+              "Elder Wren's Study exit returns to (13, 8) without re-triggering door");
+
+        /* 14d. Verify legacy eastern Whiskerburgh exit is completely removed and perimeter is sealed */
+        bool has_whisker_portal = false;
+        for (int p = 0; p < HEARTH_MAX_PORTALS; p++) {
+            if (g_st.portals[p].active && g_st.portals[p].dst_zone == ZONE_WHISKERBURGH) {
+                has_whisker_portal = true;
+            }
+        }
+        CHECK(!has_whisker_portal, "Windmill Hamlet has no legacy portal to Whiskerburgh");
+        for (int ey = 12; ey <= 14; ey++) {
+            CHECK(g_st.map_bg1[ey * HEARTH_MAP_W + 42] == T_BUSH &&
+                  g_st.map_col[ey * HEARTH_MAP_W + 42] == COL_SOLID &&
+                  g_st.map_bg1[ey * HEARTH_MAP_W + 43] == T_BUSH &&
+                  g_st.map_col[ey * HEARTH_MAP_W + 43] == COL_SOLID,
+                  "Windmill Hamlet eastern edge is sealed with solid perimeter bushes");
+        }
+        hearth_enter_zone(&g_st, ZONE_HAMLET, 39u, 13u);
+        for (int f = 0; f < 120; f++) hearth_step_60hz(&g_st, PAD_RIGHT);
+        CHECK(g_st.zone_id == ZONE_HAMLET && FP_PX(g_st.hero_fx) < 42 * 16,
+              "Walking east past Briar Shrine is cleanly blocked at eastern perimeter");
+
+        printf("[PASS] Windmill Hamlet Cleanup: Open West Exit, Sealed East Perimeter & Verified Hitboxes\n");
+    }
+
     printf("ALL PURE C99 CORE TESTS PASSED!\n");
     return 0;
 }
