@@ -429,8 +429,8 @@ def build_zone_palettes():
         0xC4D4E4, 0xECF4FC,
     ]
     grave_arch = [
-        0x000000, 0x161620, 0x343848, 0x5C6476, 0x8F98AA, 0xCCD4E0, 0x2C222A,
-        0x4E3E48, 0x786872, 0xACA4AE, 0x222034, 0x3C3A56, 0x666486, 0xF6B846,
+        0x000000, 0x161620, 0x343848, 0x606476, 0x8F98AA, 0xCCD4E0, 0x2A2420,
+        0x4E463E, 0x766E64, 0xA8A29C, 0x222034, 0x3C3A56, 0x666486, 0xF6B846,
         0xFFF0A2, 0x496352,
     ]
     grave_acc = [
@@ -4100,19 +4100,24 @@ GEN_MAP_FOLIAGE_TO_P0 = [0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 14, 13, 15, 14, 2]
 GEN_MAP_ARCH_TO_P0    = [0, 1, 6, 7, 8, 9, 6, 7, 8, 9, 10, 11, 12, 13, 14, 3]
 GEN_MAP_ARCH_TO_P3    = [0, 1, 6, 7, 8, 9, 1, 6, 8, 9, 11, 12, 13, 14, 15, 10]
 GEN_MAP_WATER_TO_P3   = [0, 2, 3, 4, 2, 6, 7, 9, 1, 10, 10, 14, 4, 15, 15, 5]
+# Graveyard grass-backed props (headstones & wrought-iron fence) use TPAL_WATER[9..11] for turf shades, NOT beach sand!
+GEN_MAP_GRAVE_W_TO_P3 = [0, 2, 3, 4, 2, 6, 7, 9, 1, 10, 10, 10, 4, 15, 15, 5]
 GEN_MAP_ACCENT_TO_P3  = [0, 1, 11, 12, 13, 14, 2, 3, 4, 5, 6, 7, 14, 14, 15, 5]
-# Maple canopies (CM_OPQ_MAPLE_* / CM_OV_MAPLE_*) use GEN PAL0: crimson/gold arch[10..13] + exact fol[3..5] turf!
-GEN_MAP_MAPLE_TO_P0   = [0, 1, 10, 11, 12, 13, 3, 4, 5, 5, 6, 7, 13, 12, 13, 14]
+# Maple canopies (CM_OPQ_MAPLE_* / CM_OV_MAPLE_*) use GEN PAL3: true biome accent foliage acc[2..4]
+# (indices 11..13, so Graveyard gets crimson-rose maples even with slate roofs!) + seamless turf match (10)!
+GEN_MAP_MAPLE_TO_P3   = [0, 1, 11, 12, 13, 13, 10, 10, 10, 10, 6, 7, 14, 14, 15, 5]
 
 def remap_quad_for_genesis(q8, qpal, meta_name=""):
     """Map an 8x8 tile from 4-palette space onto Genesis PAL0 (0) or PAL3 (3)."""
     if qpal == TPAL_FOLIAGE:
         return tuple(GEN_MAP_FOLIAGE_TO_P0[c] for c in q8), 0
     if qpal == TPAL_WATER:
+        if "GRAVE" in meta_name or meta_name == "CM_IRON_FENCE":
+            return tuple(GEN_MAP_GRAVE_W_TO_P3[c] for c in q8), 3
         return tuple(GEN_MAP_WATER_TO_P3[c] for c in q8), 3
     if qpal == TPAL_ACCENT:
         if "MAPLE" in meta_name:
-            return tuple(GEN_MAP_MAPLE_TO_P0[c] for c in q8), 0
+            return tuple(GEN_MAP_MAPLE_TO_P3[c] for c in q8), 3
         return tuple(GEN_MAP_ACCENT_TO_P3[c] for c in q8), 3
     # TPAL_ARCH: check if quadrant is predominantly stone/cobble (indices 2..5) vs wood/roof (6..12)
     stone_cnt = sum(1 for c in q8 if c in (2, 3, 4, 5))

@@ -3367,27 +3367,51 @@ static uint16_t read_genesis_pad(void) {
     return bits;
 }
 
-static u16 gen_lerp_bgr333(u16 c0, u16 c1, u16 frac256, u16 br, u16 bg, u16 bb) {
+static u16 gen_lerp_bgr333(u16 c0, u16 c1, u16 frac256, u16 bias) {
     u16 r0 = (u16)((c0 >> 1) & 7u), g0 = (u16)((c0 >> 5) & 7u), b0 = (u16)((c0 >> 9) & 7u);
     u16 r1 = (u16)((c1 >> 1) & 7u), g1 = (u16)((c1 >> 5) & 7u), b1 = (u16)((c1 >> 9) & 7u);
     u16 inv = (u16)(256u - frac256);
-    u16 r = (u16)((r0 * inv + r1 * frac256 + br) >> 8);
-    u16 g = (u16)((g0 * inv + g1 * frac256 + bg) >> 8);
-    u16 b = (u16)((b0 * inv + b1 * frac256 + bb) >> 8);
+    u16 r = (u16)((r0 * inv + r1 * frac256 + bias) >> 8);
+    u16 g = (u16)((g0 * inv + g1 * frac256 + bias) >> 8);
+    u16 b = (u16)((b0 * inv + b1 * frac256 + bias) >> 8);
     if (r > 7u) r = 7u;
     if (g > 7u) g = 7u;
     if (b > 7u) b = 7u;
     return (u16)((b << 9) | (g << 5) | (r << 1));
 }
 
-static u16 gen_grade_bgr333(u16 c, const HearthTodGrade *gr, u16 br, u16 bg, u16 bb) {
+static u8 gen_dac_quant(u16 v) {
+    /* Midpoints between real Sega Genesis VDP DAC levels {0, 49, 82, 115, 138, 172, 206, 238} */
+    static const u8 GEN_DAC_THRESH[7] = { 25u, 66u, 99u, 127u, 155u, 189u, 222u };
+    u8 idx = 0u;
+    while (idx < 7u && v >= GEN_DAC_THRESH[idx]) idx++;
+    return idx;
+}
+
+static u16 gen_grade_bgr333(u16 c, const HearthTodGrade *gr) {
+    /* Real YM7101 / PicoDrive VDP non-linear DAC levels for 3-bit channels 0..7.
+     * Grading in DAC-voltage space with a shadow-preserving additive floor prevents
+     * Morning/Dusk haze (ADD=+49/+59) from lifting dark shadows by +1..2 full Genesis
+     * steps and washing out the entire palette, while keeping Night moonlight & Dusk warm! */
+    static const u8 GEN_DAC_LVL[8] = { 0u, 49u, 82u, 115u, 138u, 172u, 206u, 238u };
     u16 r0 = (u16)((c >> 1) & 7u), g0 = (u16)((c >> 5) & 7u), b0 = (u16)((c >> 9) & 7u);
-    u16 r = (u16)((r0 * gr->mr + (gr->ar8 >> 5) + br) >> 8);
-    u16 g = (u16)((g0 * gr->mg + (gr->ag8 >> 5) + bg) >> 8);
-    u16 b = (u16)((b0 * gr->mb + (gr->ab8 >> 5) + bb) >> 8);
-    if (r > 7u) r = 7u;
-    if (g > 7u) g = 7u;
-    if (b > 7u) b = 7u;
+    u16 nfloor = (gr->mr < 256u) ? (u16)(256u - gr->mr) : 0u;
+    u16 vr = GEN_DAC_LVL[r0], vg = GEN_DAC_LVL[g0], vb = GEN_DAC_LVL[b0];
+    u16 wr = (vr + nfloor < 256u) ? (u16)(vr + nfloor) : 256u;
+    u16 wg = (vg + nfloor < 256u) ? (u16)(vg + nfloor) : 256u;
+    u16 wb = (vb + nfloor < 256u) ? (u16)(vb + nfloor) : 256u;
+    u16 out_r = (u16)(((vr * gr->mr + 128u) >> 8) + (((gr->ar8 >> 8) * wr + 128u) >> 8));
+    u16 out_g = (u16)(((vg * gr->mg + 128u) >> 8) + (((gr->ag8 >> 8) * wg + 128u) >> 8));
+    u16 out_b = (u16)(((vb * gr->mb + 128u) >> 8) + (((gr->ab8 >> 8) * wb + 128u) >> 8));
+    u16 r = gen_dac_quant((out_r < 255u) ? out_r : 255u);
+    u16 g = gen_dac_quant((out_g < 255u) ? out_g : 255u);
+    u16 b = gen_dac_quant((out_b < 255u) ? out_b : 255u);
+    /* Prevent 3-bit BGR333 quantization from inventing false magenta/pink (r>g && b>g)
+     * on non-purple stone, turf, or earth under subtle rose-gold Morning grading. */
+    if (g0 >= r0 || g0 >= b0) {
+        u16 mn = (r < b) ? r : b;
+        if (g < mn) g = mn;
+    }
     return (u16)((b << 9) | (g << 5) | (r << 1));
 }
 
@@ -3415,32 +3439,23 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
     }
     for (u16 c = 0u; c < 16u; c++) {
         if (autumn_blend && frac > 0u) {
-            /* Stagger per-(entry, channel) BGR333 thresholds across 0..255 so colors drift one-by-one! */
-            u16 b0r = (u16)((c * 97u + 19u) & 255u);
-            u16 b0g = (u16)((c * 97u + 109u) & 255u);
-            u16 b0b = (u16)((c * 97u + 199u) & 255u);
-            u16 b3r = (u16)((c * 97u + 62u) & 255u);
-            u16 b3g = (u16)((c * 97u + 152u) & 255u);
-            u16 b3b = (u16)((c * 97u + 242u) & 255u);
-            cram0[c] = gen_lerp_bgr333(GEN_CHRONO_PALS[pA][0][c], GEN_CHRONO_PALS[pB][0][c], frac, b0r, b0g, b0b);
+            /* Stagger per-entry BGR333 thresholds across 0..255 with a shared RGB bias
+             * so palette entries drift smoothly without splitting neutral greys into pink/cyan! */
+            u16 b0 = (u16)((c * 97u + 64u) & 255u);
+            u16 b3 = (u16)((c * 97u + 160u) & 255u);
+            cram0[c] = gen_lerp_bgr333(GEN_CHRONO_PALS[pA][0][c], GEN_CHRONO_PALS[pB][0][c], frac, b0);
             cram3[c] = terrain_pal3
                 ? ((c == 1u || c == 15u) ? GEN_CHRONO_PALS[pA][1][c]
-                   : gen_lerp_bgr333(GEN_CHRONO_PALS[pA][1][c], GEN_CHRONO_PALS[pB][1][c], frac, b3r, b3g, b3b))
+                   : gen_lerp_bgr333(GEN_CHRONO_PALS[pA][1][c], GEN_CHRONO_PALS[pB][1][c], frac, b3))
                 : hearth_rgb_to_genesis_bgr333(HEARTH_PALETTES_RGB[3][c]);
         } else if (grade_tod) {
-            u16 b0r = (u16)((c * 97u + 19u) & 255u);
-            u16 b0g = (u16)((c * 97u + 109u) & 255u);
-            u16 b0b = (u16)((c * 97u + 199u) & 255u);
-            u16 b3r = (u16)((c * 97u + 62u) & 255u);
-            u16 b3g = (u16)((c * 97u + 152u) & 255u);
-            u16 b3b = (u16)((c * 97u + 242u) & 255u);
             cram0[c] = (c == 0u || hearth_tod_is_emissive_gen(pid, 0u, (u8)c))
                 ? GEN_CHRONO_PALS[pid][0][c]
-                : gen_grade_bgr333(GEN_CHRONO_PALS[pid][0][c], &gr, b0r, b0g, b0b);
+                : gen_grade_bgr333(GEN_CHRONO_PALS[pid][0][c], &gr);
             cram3[c] = terrain_pal3
                 ? ((c == 0u || hearth_tod_is_emissive_gen(pid, 1u, (u8)c))
                     ? GEN_CHRONO_PALS[pid][1][c]
-                    : gen_grade_bgr333(GEN_CHRONO_PALS[pid][1][c], &gr, b3r, b3g, b3b))
+                    : gen_grade_bgr333(GEN_CHRONO_PALS[pid][1][c], &gr))
                 : hearth_rgb_to_genesis_bgr333(HEARTH_PALETTES_RGB[3][c]);
         } else {
             u8 use_p = autumn_blend ? pA : pid;
