@@ -350,9 +350,10 @@ static void place_oak_medium(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, i
     set_bg2(bg2, tx + 1, ty - 1, O_CANOPY_BR);
 }
 
-static void place_oak_wide(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty, int lean_dir) {
-    int trunk_x = (lean_dir < 0) ? (tx + 1) : tx;
-    set_bg1(bg1, col, trunk_x, ty, T_TREE_TRUNK, COL_SOLID);
+static void place_oak_wide(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty) {
+    /* Centered 2-tile-wide (32x16) ancient elder oak trunk directly beneath the 4-tile crown */
+    set_bg1(bg1, col, tx,     ty, T_TREE_TRUNK, COL_SOLID);
+    set_bg1(bg1, col, tx + 1, ty, T_TREE_TRUNK, COL_SOLID);
     set_bg2(bg2, tx - 1, ty - 2, O_CANOPY_TL);
     set_bg2(bg2, tx,     ty - 2, O_OAK_TOP);
     set_bg2(bg2, tx + 1, ty - 2, O_OAK_TOP);
@@ -778,8 +779,8 @@ static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     uint16_t i;
     /* Airy, natural multi-size woodland glade: wide elder oaks, broad oaks,
      * medium rounded oaks, young saplings, evergreens, shrubs & mossy stones. */
-    static const int8_t wide_oaks[][3] = {
-        {7, 10, 1}, {7, 23, -1}, {33, 10, -1}, {31, 21, 1}
+    static const int8_t wide_oaks[][2] = {
+        {7, 10}, {7, 23}, {33, 10}, {31, 21}
     };
     static const int8_t broad_oaks[][2] = {
         {14, 10}, {28, 11}, {15, 22}, {26, 24}, {37, 15}
@@ -857,7 +858,7 @@ static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
         set_bg1(bg1, col, bushes[i][0], bushes[i][1], T_BUSH, COL_SOLID);
     }
     for (i = 0; i < sizeof(wide_oaks) / sizeof(wide_oaks[0]); i++) {
-        place_oak_wide(bg1, bg2, col, wide_oaks[i][0], wide_oaks[i][1], wide_oaks[i][2]);
+        place_oak_wide(bg1, bg2, col, wide_oaks[i][0], wide_oaks[i][1]);
     }
     for (i = 0; i < sizeof(broad_oaks) / sizeof(broad_oaks[0]); i++) {
         place_tree(bg1, bg2, col, broad_oaks[i][0], broad_oaks[i][1]);
@@ -912,7 +913,7 @@ void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     fill_rect(bg1, col, 6, 10, 10, 8, T_COBBLE, COL_WALKABLE);
     fill_rect(bg1, col, 7, 17, 5, 4, T_COBBLE, COL_WALKABLE);
     fill_rect(bg1, col, 2, 12, 5, 3, T_DIRT, COL_WALKABLE); /* Hollow Oak return path */
-    set_bg1(bg1, col, 2, 13, T_SHRINE_RUNE, COL_WALKABLE);
+    set_bg1(bg1, col, 2, 13, T_COBBLE, COL_WALKABLE);
     fill_rect(bg1, col, 15, 12, 3, 3, T_DIRT, COL_WALKABLE);
     fill_rect(bg1, col, 21, 12, 14, 3, T_DIRT, COL_WALKABLE);
     fill_rect(bg1, col, 25, 8, 2, 5, T_DIRT, COL_WALKABLE);
@@ -1014,10 +1015,10 @@ static void build_zone_whiskerburgh(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     fill_rect(bg1, col, 8, 7, 28, 12, T_COBBLE, COL_WALKABLE);
     fill_rect(bg1, col, 20, 2, 4, 6, T_COBBLE, COL_WALKABLE); /* Road to Northern Sewer Grate */
 
-    /* Northern Sewer Grate Entrance (21..22, 2..3) — pillars anchored onto stone apron */
+    /* Northern Sewer Grate Entrance (21..22, 2..3) — stone steps anchored onto stone apron */
     fill_rect(bg1, col, 20, 2, 4, 2, T_SHRINE_FLOOR, COL_WALKABLE);
-    set_bg1(bg1, col, 21, 2, T_SHRINE_RUNE, COL_WALKABLE);
-    set_bg1(bg1, col, 22, 2, T_SHRINE_RUNE, COL_WALKABLE);
+    set_bg1(bg1, col, 21, 2, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 22, 2, T_STONE_STAIRS, COL_WALKABLE);
     set_bg1(bg1, col, 20, 2, T_SHRINE_PILLAR, COL_SOLID);
     set_bg1(bg1, col, 23, 2, T_SHRINE_PILLAR, COL_SOLID);
     set_bg2(bg2, 21, 2, O_SHRINE_ARCH);
@@ -1089,11 +1090,11 @@ static void build_zone_sewers(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     set_bg1(bg1, col, 10, 20, T_BRIDGE, COL_WALKABLE);
     set_bg1(bg1, col, 11, 20, T_BRIDGE, COL_WALKABLE);
 
-    /* Glowing Arcane Runes & Flickering Wall Sconces */
-    set_bg1(bg1, col, 21, 25, T_SHRINE_RUNE, COL_WALKABLE); /* South Exit -> Whiskerburgh */
-    set_bg1(bg1, col, 22, 25, T_SHRINE_RUNE, COL_WALKABLE);
-    set_bg1(bg1, col, 21, 2,  T_SHRINE_RUNE, COL_WALKABLE); /* North Sluice -> Boarhold */
-    set_bg1(bg1, col, 22, 2,  T_SHRINE_RUNE, COL_WALKABLE);
+    /* Stone Stairways & Flickering Wall Sconces */
+    set_bg1(bg1, col, 21, 25, T_STONE_STAIRS, COL_WALKABLE); /* South Exit -> Whiskerburgh */
+    set_bg1(bg1, col, 22, 25, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 21, 2,  T_STONE_STAIRS, COL_WALKABLE); /* North Sluice -> Boarhold */
+    set_bg1(bg1, col, 22, 2,  T_STONE_STAIRS, COL_WALKABLE);
     set_bg2(bg2, 21, 2, O_SHRINE_ARCH);
     set_bg2(bg2, 22, 2, O_SHRINE_ARCH);
 
@@ -1128,8 +1129,8 @@ static void build_zone_boarhold(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     /* Sandstone Citadel Bailey & Forged Cobble Causeway */
     fill_rect(bg1, col, 5, 5, 22, 18, T_COBBLE, COL_WALKABLE);
     fill_rect(bg1, col, 20, 22, 4, 4, T_COBBLE, COL_WALKABLE); /* South Sluice Entry */
-    set_bg1(bg1, col, 21, 25, T_SHRINE_RUNE, COL_WALKABLE);
-    set_bg1(bg1, col, 22, 25, T_SHRINE_RUNE, COL_WALKABLE);
+    set_bg1(bg1, col, 21, 25, T_STONE_STAIRS, COL_WALKABLE);
+    set_bg1(bg1, col, 22, 25, T_STONE_STAIRS, COL_WALKABLE);
 
     /* Pig Provision Hall & Armory Barracks */
     place_cottage(bg1, bg2, col, 7, 5);
@@ -1426,7 +1427,7 @@ static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_
             *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
             if (x == 132u) {
                 if (y == 85u) { *p_bg1 = T_SHRINE_PILLAR; *p_col = COL_SOLID; }
-                else if (y == 86u) { *p_bg1 = T_SHRINE_RUNE; *p_col = COL_WALKABLE; }
+                else if (y == 86u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
             }
         }
         return;
@@ -1460,7 +1461,7 @@ static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_
             if (y == 107u) {
                 if (p_bg2 != NULL) { *p_bg2 = O_OAK_CROWN; }
             }
-            if (x == 74u && y == 109u) { *p_bg1 = T_SHRINE_RUNE; *p_col = COL_WALKABLE; }
+            if (x == 74u && y == 109u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
         }
         if (y >= 104u && y <= 105u && x >= 129u && x <= 131u) { *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID; }
     } else if (y <= 116u && x >= 107u && x <= 109u) {
@@ -2351,7 +2352,7 @@ static void build_zone_town_interior(uint8_t zone_id, uint8_t *bg1, uint8_t *bg2
         set_bg1(bg1, col, 21, 7,  T_FIREPLACE, COL_SOLID);
         set_bg1(bg1, col, 15, 16, T_ATTIC_CHEST, COL_SOLID);
         set_bg1(bg1, col, 28, 16, T_ATTIC_CHEST, COL_SOLID);
-        set_bg1(bg1, col, 21, 13, T_SHRINE_RUNE, COL_WALKABLE);
+        set_bg1(bg1, col, 21, 13, T_HEARTH_RUG, COL_WALKABLE);
     }
 
     /* Warm Entry Lanterns & South Doorway Exit (20..21, 20) */
@@ -2411,9 +2412,7 @@ static void build_zone_alder_station(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
 
     /* Central Grand Brass Four-Faced Clock & Departure Kiosk */
     fill_rect(bg1, col, 19, 14, 5, 4, T_HEARTH_RUG, COL_WALKABLE);
-    set_bg1(bg1, col, 19, 15, T_SHRINE_RUNE,  COL_WALKABLE);
     set_bg1(bg1, col, 21, 15, T_SIGNPOST,     COL_SOLID);
-    set_bg1(bg1, col, 23, 15, T_SHRINE_RUNE,  COL_WALKABLE);
     set_bg1(bg1, col, 21, 16, T_LANTERN_POST, COL_SOLID);
 
     /* West Ticket Office Counter & Luggage Vault */
@@ -2560,7 +2559,6 @@ static void build_zone_alder_graveyard(uint8_t *bg1, uint8_t *bg2, uint8_t *col)
 
     /* Rowan's Parents' Solemn Cenotaph Terrace on Upper Ridge (x=17..25, y=6..9) */
     fill_rect(bg1, col, 17, 6, 9, 4, T_COBBLE,       COL_WALKABLE);
-    fill_rect(bg1, col, 20, 7, 3, 2, T_SHRINE_FLOOR, COL_WALKABLE);
     set_bg1(bg1, col, 17, 6, T_FENCE,         COL_SOLID);
     set_bg1(bg1, col, 18, 6, T_FENCE,         COL_SOLID);
     set_bg1(bg1, col, 19, 6, T_FENCE,         COL_SOLID);
@@ -2878,10 +2876,7 @@ static void build_zone_witch_house(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
 
     /* Central Bubbling Arcane Cauldron & Woven Rug Circle */
     fill_rect(bg1, col, 19, 10, 5, 4, T_HEARTH_RUG, COL_WALKABLE);
-    set_bg1(bg1, col, 20, 11, T_SHRINE_RUNE, COL_WALKABLE);
     set_bg1(bg1, col, 21, 11, T_FIREPLACE,   COL_SOLID);
-    set_bg1(bg1, col, 22, 11, T_SHRINE_RUNE, COL_WALKABLE);
-    set_bg1(bg1, col, 21, 12, T_SHRINE_RUNE, COL_WALKABLE);
 
     /* West Apothecary Bench, Potion Chests & Potted Marsh Herbs */
     set_bg1(bg1, col, 14, 9,  T_ATTIC_CHEST, COL_SOLID);

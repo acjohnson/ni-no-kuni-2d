@@ -510,10 +510,10 @@ META_NAMES = [
     "CM_OV_OAK_TOP",
     # 76..91: Organic Spatial Ground Variations (eliminates wallpaper tiling!)
     "CM_GRASS_V1", "CM_GRASS_V2", "CM_GRASS_V3",
-    "CM_AUTUMN_V1", "CM_AUTUMN_V2",
-    "CM_COBBLE_V1", "CM_COBBLE_V2", "CM_COBBLE_V3",
+    "CM_AUTUMN_V1", "CM_WIDE_TRUNK_L",
+    "CM_COBBLE_V1", "CM_WIDE_TRUNK_R", "CM_MEMORIAL_ALTAR",
     "CM_DIRT_V1", "CM_ROCKY_V1", "CM_WOOD_FLOOR_V1", "CM_SAND_V1",
-    "CM_SNOW_V1", "CM_JUNGLE_V1", "CM_SHRINE_V1", "CM_OCEAN_V1",
+    "CM_SNOW_V1", "CM_JUNGLE_V1", "CM_MOON_REED", "CM_OCEAN_V1",
     # 92..107: Rounded Shorelines & Feathered Organic Path/Plaza Transitions
     "CM_SHORE_N", "CM_SHORE_S", "CM_SHORE_W", "CM_SHORE_E",
     "CM_SHORE_NW", "CM_SHORE_NE", "CM_SHORE_SW", "CM_SHORE_SE",
@@ -1832,27 +1832,23 @@ def make_shrine_floor(variant=0):
         t.p(1, 1, 10); t.p(2, 1, 9); t.p(14, 13, 10)
     return t
 
-def make_shrine_rune(frame=0):
+def make_shrine_rune():
+    """Weathered ancient carved granite sanctuary mosaic / circular chiseled stone rosette (non-glowing!)."""
     t = make_shrine_floor(0)
-    glow = 15 if (frame in (1, 2)) else 13
-    ring = 12 if (frame & 1) else 3
-    t.stamp([
-        "...rrrr...",
-        "..r.gg.r..",
-        ".r.g..g.r.",
-        ".rg.gg.gr.",
-        ".rg.gg.gr.",
-        ".r.g..g.r.",
-        "..r.gg.r..",
-        "...rrrr...",
-    ].copy(), 3, 4) if False else None
-    # Draw crisp glowing arcane diamond sigil
-    for d in range(-4, 5):
-        ad = abs(d)
-        t.p(7 + d, 7 - (4 - ad), ring)
-        t.p(7 + d, 7 + (4 - ad), ring)
-    t.rect(6, 6, 4, 4, ring)
-    t.rect(7, 7, 2, 2, glow)
+    # Subtle chiseled octagonal border ring in natural stone tones (5=groove, 6=stone, 7=top-left bevel)
+    t.hline(5, 3, 6, 5); t.hline(5, 12, 6, 5)
+    t.vline(3, 5, 6, 5); t.vline(12, 5, 6, 5)
+    t.p(4, 4, 5); t.p(11, 4, 5); t.p(4, 11, 5); t.p(11, 11, 5)
+    # Soft sunlit upper-left relief rim & recessed inner stone ring
+    t.hline(5, 4, 5, 7); t.vline(4, 5, 5, 7)
+    t.rect(5, 5, 6, 6, 6)
+    # Subtle chiseled cross-groove compass motif & raised smooth center stone boss
+    t.p(6, 6, 5); t.p(9, 6, 5); t.p(6, 9, 5); t.p(9, 9, 5)
+    t.p(7, 5, 5); t.p(8, 5, 5); t.p(7, 10, 5); t.p(8, 10, 5)
+    t.p(5, 7, 5); t.p(5, 8, 5); t.p(10, 7, 5); t.p(10, 8, 5)
+    t.rect(7, 7, 2, 2, 6); t.p(7, 7, 7); t.p(8, 8, 5)
+    # Delicate weathered moss fleck in outer stone joint
+    t.p(1, 1, 9); t.p(14, 14, 9)
     return t
 
 def make_shrine_arch():
@@ -2503,6 +2499,50 @@ def paint_tree_trunk(t, autumn=False, pine=False, palm=False):
         t.p(3, 10, 3); t.p(4, 10, 4); t.p(3, 11, 2)
         t.p(5, 0, 2); t.p(9, 0, 2)
 
+def make_wide_oak_trunks():
+    """Continuous 32x16 centered gnarled elder oak trunk (CM_WIDE_TRUNK_L, CM_WIDE_TRUNK_R) for 4-tile-wide oaks."""
+    tl = make_grass(0)
+    tr = make_grass(0)
+    # Soft dappled oval ground shadow spanning both tiles dead-center (x=3..28, y=11..15)
+    for sy in range(11, 16):
+        for sx in range(3, 29):
+            d2 = ((sx - 15.5) / 12.2) ** 2 + ((sy - 13.4) / 2.2) ** 2
+            if d2 <= 1.0:
+                c = 2 if d2 <= 0.62 else 15
+                if sx < 16:
+                    tl.p(sx, sy, c)
+                else:
+                    tr.p(sx - 16, sy, c)
+    # Hand-crafted 32x14 ancient oak trunk & sweeping mossy buttress roots centered at x=15.5
+    wide_art = [
+        (0,  ".........12777777777721........."),
+        (1,  ".........17888788788771........."),
+        (2,  ".........17899878998771........."),
+        (3,  ".........189a98789a8871........."),
+        (4,  ".........18998717898871........."),
+        (5,  ".........189a8717899771........."),
+        (6,  ".........18998788998771........."),
+        (7,  "........178998878988771........."),
+        (8,  ".......1789a987889988771........"),
+        (9,  "......1789988717899878871......."),
+        (10, ".....178988717898871789871......"),
+        (11, "....17898717899877178987771....."),
+        (12, "...178971.1789871.1789717871...."),
+        (13, "....171....1771....1771..171...."),
+    ]
+    hex_c = {'1': 1, '2': 2, '7': 7, '8': 8, '9': 9, 'a': 10}
+    for ry, rs in wide_art:
+        for rx, ch in enumerate(rs):
+            if ch != '.':
+                if rx < 16:
+                    tl.p(rx, ry, hex_c[ch])
+                else:
+                    tr.p(rx - 16, ry, hex_c[ch])
+    # Delicate moss tufts tucked into the gnarled root shoulders
+    tl.p(6, 10, 3); tl.p(7, 10, 4); tl.p(6, 11, 2)
+    tr.p(8, 10, 3); tr.p(9, 11, 4)
+    return tl, tr
+
 def paint_bush(t, pal_mode=TPAL_FOLIAGE):
     """Voluminous rounded Chrono/Mana shrub with sunlit berry leaves & oval shadow."""
     if pal_mode == TPAL_FOLIAGE:
@@ -2689,37 +2729,32 @@ def make_grave_cross():
     return t
 
 def make_grave_tilt():
-    """Old crooked/leaning weathered tombstone with chipped corner & creeping moss."""
+    """Weathered broken gothic granite tombstone with cleanly outlined fractured top corner & fallen stone chip."""
     t = make_grave_grass_bg()
-    # Cast shadow leaning right
-    t.hline(4, 14, 10, 8); t.hline(5, 15, 8, 8)
-    # Leaning body (shifts 1px right every 3 rows from bottom up)
-    rows = [
-        (3,  6, 5),
-        (4,  5, 6),
-        (5,  5, 6),
-        (6,  5, 6),
-        (7,  4, 6),
-        (8,  4, 6),
-        (9,  4, 6),
-        (10, 3, 7),
-        (11, 3, 7),
-        (12, 3, 8),
-        (13, 3, 8),
+    # Clean grounded shadow directly beneath stepped plinth (zero boot-like protrusion!)
+    t.hline(2, 14, 9, 8); t.hline(3, 15, 7, 8)
+    # Hand-crafted 16x16 broken arched gravestone + fallen top-right chunk resting in moss
+    broken_art = [
+        (2,  ".....888........"),
+        (3,  "....8f768......."),
+        (4,  "...8766588......"),
+        (5,  "...87667658....."),
+        (6,  "...87658658....."),
+        (7,  "...87666558....."),
+        (8,  "...87556658....."),
+        (9,  "...87666658....."),
+        (10, "...87655658.88.."),
+        (11, "...876666588768."),
+        (12, "..8766666588558."),
+        (13, "..855555558.888."),
     ]
-    for ry, sx, rw in rows:
-        t.hline(sx, ry, rw, 8)
-        if rw > 2:
-            t.hline(sx + 1, ry, rw - 2, 6)
-            t.p(sx + 1, ry, 7)
-            t.p(sx + rw - 2, ry, 5)
-    # Highlight top-left + chip out top-right corner
-    t.p(7, 3, 7); t.p(8, 3, 15); t.p(10, 3, 10); t.p(10, 4, 10)
-    # Etched weathered lines + diagonal crack + moss patch
-    t.hline(6, 6, 3, 5)
-    t.hline(5, 8, 3, 5)
-    t.p(8, 5, 9); t.p(9, 5, 9)
-    t.p(4, 12, 9); t.p(5, 13, 9); t.p(9, 13, 9)
+    hex_c = {'5': 5, '6': 6, '7': 7, '8': 8, 'f': 15}
+    for ry, rs in broken_art:
+        for rx, ch in enumerate(rs):
+            if ch != '.':
+                t.p(rx, ry, hex_c[ch])
+    # Creeping emerald graveyard moss on fractured shoulder & stone plinth corners
+    t.p(8, 5, 9); t.p(2, 13, 9); t.p(10, 12, 9); t.p(11, 13, 9)
     return t
 
 def make_grave_pair():
@@ -2756,6 +2791,74 @@ def make_grave_obelisk():
     # Engraved memorial crest diamond in center
     t.p(7, 6, 2); t.p(8, 6, 2); t.p(7, 7, 1); t.p(8, 7, 1); t.p(7, 8, 2); t.p(8, 8, 2)
     t.p(9, 11, 15); t.p(10, 11, 15)  # moss at base
+    return t
+
+def make_memorial_altar():
+    """Solemn memorial offering on weathered cobbles: twin warm vigil candles & wildflower wreath."""
+    t = make_cobble(0)
+    # Soft grounded shadow under the wreath & vigil candles
+    t.hline(2, 12, 12, 1); t.hline(4, 13, 8, 1)
+    # Woven dark sage wildflower memorial wreath resting gently on the terrace flagstones
+    wreath_art = [
+        (7,  ".....1ff11......"),
+        (8,  "....1f5fedf1...."),
+        (9,  "....1ff5f5f1...."),
+        (10, "....1fdef5f1...."),
+        (11, ".....1ffff1....."),
+    ]
+    wmap = {'1': 1, '5': 5, 'd': 13, 'e': 14, 'f': 15}
+    for ry, rs in wreath_art:
+        for rx, ch in enumerate(rs):
+            if ch != '.':
+                t.p(rx, ry, wmap[ch])
+    # Twin warm beeswax vigil candles flanking the memorial bouquet (left x=2..4, right x=11..13)
+    for cx in (2, 12):
+        # Flickering amber-gold teardrop flame
+        t.p(cx, 5, 13); t.p(cx + 1, 5, 14) if cx == 2 else t.p(cx, 4, 13)
+        t.p(cx, 6, 14); t.p(cx + 1, 6, 13)
+        # Wax pillar + outline
+        t.rect(cx - 1, 7, 4, 5, 1)
+        t.rect(cx, 7, 2, 4, 4)
+        t.vline(cx, 7, 3, 5)
+        t.hline(cx, 10, 2, 3)
+    # Keep candle flames symmetric and crisp
+    t.p(2, 4, 13); t.p(2, 5, 13); t.p(3, 5, 14); t.p(2, 6, 14); t.p(3, 6, 13)
+    t.p(12, 4, 13); t.p(12, 5, 14); t.p(13, 5, 13); t.p(12, 6, 13); t.p(13, 6, 14)
+    return t
+
+def make_moon_reed(frame=0):
+    """Animated 4-frame luminous silver-teal & moon-white Briarmire Moon-Reed cluster on marsh dirt."""
+    t = make_dirt(0)
+    sway = (0, 1, 0, -1)[frame & 3]
+    # Dark mossy marsh root tuft
+    t.hline(4, 14, 8, 1); t.hline(3, 13, 10, 2); t.hline(4, 12, 8, 3)
+    # Arching marsh grass blades fanning left and right from the base
+    t.p(3, 11, 3); t.p(2, 10, 4); t.p(2, 9, 5)
+    t.p(12, 11, 3); t.p(13, 10, 4); t.p(13, 9, 5)
+    t.p(5, 11, 4); t.p(10, 11, 4); t.p(7, 11, 5); t.p(8, 11, 4)
+    # Three slender graceful reed stalks swaying gently in the swamp breeze
+    stalks = [
+        (5, 5, 12),   # left reed
+        (8, 3, 12),   # tall center reed
+        (11, 6, 12),  # right reed
+    ]
+    for bx, top_y, bot_y in stalks:
+        for y in range(top_y + 2, bot_y + 1):
+            frac = (bot_y - y) / float(max(1, bot_y - top_y))
+            rx = bx + (sway if frac > 0.55 else 0)
+            c = 5 if y < top_y + 5 else (4 if y < bot_y - 1 else 3)
+            t.p(rx, y, c)
+            if y == top_y + 3:
+                t.p(rx - 1, y, 2)
+        # Feathered luminous silver-teal & moon-white reed plume at the tip!
+        tx = bx + sway
+        t.p(tx, top_y, 11)
+        t.p(tx, top_y + 1, 14); t.p(tx - 1, top_y + 1, 14); t.p(tx + 1, top_y + 1, 11)
+        t.p(tx, top_y + 2, 14)
+        t.p(tx - 1, top_y + 2, 1)
+    # Tiny drifting firefly pollen mote near the moon-reed plumes (soft chartreuse 12)
+    mote_pos = [(4, 3), (12, 4), (10, 2), (3, 5)][frame & 3]
+    t.p(mote_pos[0], mote_pos[1], 12)
     return t
 
 def paint_iron_fence(t, pal_mode=TPAL_WATER):
@@ -3694,7 +3797,7 @@ def make_battle_ground(shrine=False):
 # ==============================================================================
 ANIM_META_NAMES = [
     "T_WATER", "T_FORD", "T_RAPIDS", "T_WORLD_OCEAN", "CM_OCEAN_V1",
-    "T_WORLD_SHALLOW", "T_FLOWERS", "T_TALL_GRASS", "T_SHRINE_RUNE",
+    "T_WORLD_SHALLOW", "T_FLOWERS", "T_TALL_GRASS", "CM_MOON_REED",
     "T_FIREPLACE", "T_WORLD_LAVA", "T_WORLD_CORAL",
     "CM_WATER_V", "CM_RAPIDS_V", "CM_SHORE_V_W", "CM_SHORE_V_E",
     "CM_SHORE_NS",
@@ -3749,7 +3852,7 @@ def build_all_metatiles(frame=0):
     M["T_WINDMILL_DOOR"] = make_windmill_door()
     M["T_WINDMILL_ROOF"] = make_windmill_roof()
     M["T_SHRINE_FLOOR"]  = make_shrine_floor(0)
-    M["T_SHRINE_RUNE"]   = make_shrine_rune(frame)
+    M["T_SHRINE_RUNE"]   = make_shrine_rune()
     t = make_shrine_floor(0); paint_shrine_pillar(t); M["T_SHRINE_PILLAR"] = t
 
     t = make_grass(0); paint_signpost(t, TPAL_FOLIAGE); M["T_SIGNPOST"] = t
@@ -3811,23 +3914,24 @@ def build_all_metatiles(frame=0):
     M["CM_OV_MAPLE_TOP"]   = make_maple_top()
     M["CM_OV_OAK_TOP"]     = make_oak_top()
 
-    # Spatial Ground Variations
-    M["CM_GRASS_V1"]      = make_grass(1)
-    M["CM_GRASS_V2"]      = make_grass(2)
-    M["CM_GRASS_V3"]      = make_grass(3)
-    M["CM_AUTUMN_V1"]     = make_autumn_grass(1)
-    M["CM_AUTUMN_V2"]     = make_autumn_grass(2)
-    M["CM_COBBLE_V1"]     = make_cobble(1)
-    M["CM_COBBLE_V2"]     = make_cobble(2)
-    M["CM_COBBLE_V3"]     = make_cobble(3)
-    M["CM_DIRT_V1"]       = make_dirt(1)
-    M["CM_ROCKY_V1"]      = make_rocky_path(1)
-    M["CM_WOOD_FLOOR_V1"] = make_wood_floor(1)
-    M["CM_SAND_V1"]       = make_world_sand(1)
-    M["CM_SNOW_V1"]       = make_world_snow(1)
-    M["CM_JUNGLE_V1"]     = make_world_jungle(1)
-    M["CM_SHRINE_V1"]     = make_shrine_floor(1)
-    M["CM_OCEAN_V1"]      = make_water(frame, deep=True, ocean_v1=True)
+    # Spatial Ground Variations & Bespoke Environment Props
+    M["CM_GRASS_V1"]       = make_grass(1)
+    M["CM_GRASS_V2"]       = make_grass(2)
+    M["CM_GRASS_V3"]       = make_grass(3)
+    M["CM_AUTUMN_V1"]      = make_autumn_grass(1)
+    wt_l, wt_r = make_wide_oak_trunks()
+    M["CM_WIDE_TRUNK_L"]   = wt_l
+    M["CM_COBBLE_V1"]      = make_cobble(1)
+    M["CM_WIDE_TRUNK_R"]   = wt_r
+    M["CM_MEMORIAL_ALTAR"] = make_memorial_altar()
+    M["CM_DIRT_V1"]        = make_dirt(1)
+    M["CM_ROCKY_V1"]       = make_rocky_path(1)
+    M["CM_WOOD_FLOOR_V1"]  = make_wood_floor(1)
+    M["CM_SAND_V1"]        = make_world_sand(1)
+    M["CM_SNOW_V1"]        = make_world_snow(1)
+    M["CM_JUNGLE_V1"]      = make_world_jungle(1)
+    M["CM_MOON_REED"]      = make_moon_reed(frame)
+    M["CM_OCEAN_V1"]       = make_water(frame, deep=True, ocean_v1=True)
 
     # Rounded Shorelines & Organic Feathered Edges + Corners
     for e in ('N', 'S', 'W', 'E', 'NW', 'NE', 'SW', 'SE', 'INW', 'INE', 'ISW', 'ISE'):
@@ -4051,7 +4155,7 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
     CORE_ANIM = [
         "T_WATER", "T_RAPIDS", "CM_WATER_V", "CM_RAPIDS_V",
         "T_WORLD_OCEAN", "T_WORLD_SHALLOW", "T_WORLD_CORAL", "T_FORD",
-        "T_FLOWERS", "T_TALL_GRASS", "T_SHRINE_RUNE",
+        "T_FLOWERS", "T_TALL_GRASS", "CM_MOON_REED",
     ]
     CORE_ANIM_SET = set(CORE_ANIM)
 
@@ -4143,7 +4247,7 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
         base_ground_tids = set()
         for gname in (
             "T_GRASS", "T_GRASS_ALT", "T_DIRT", "T_COBBLE", "T_ROCKY_PATH",
-            "T_AUTUMN_GRASS", "T_WOOD_FLOOR",
+            "T_AUTUMN_GRASS", "T_WOOD_FLOOR", "T_SHRINE_FLOOR",
             "T_WORLD_OCEAN", "T_WORLD_SHALLOW", "T_WORLD_BEACH", "T_WORLD_SAND",
             "T_WORLD_SNOW", "T_WORLD_JUNGLE",
         ):
@@ -4157,6 +4261,8 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
         for pname in (
             "CM_LAMP_UNLIT", "CM_LAMP_COBBLE", "CM_PIER_WATER_EDGE",
             "T_DOCK_PIER", "T_SIGNPOST", "T_LANTERN_POST", "T_BOULDER",
+            "T_SHRINE_PILLAR", "T_SHRINE_RUNE", "CM_MEMORIAL_ALTAR",
+            "CM_WIDE_TRUNK_L", "CM_WIDE_TRUNK_R",
         ):
             if pname in META_IDX:
                 for qinfo in meta_quads[META_IDX[pname]]:
@@ -4180,6 +4286,7 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
             "CM_OV_CANOPY_TL", "CM_OV_CANOPY_BL", "CM_OV_OAK_CROWN", "CM_OV_OAK_TOP",
             "CM_BOULDER_COBBLE", "CM_BOULDER_SAND", "CM_PEAK_VOLCANO", "CM_PEAK_SNOW",
             "T_RAIL_TRACK", "T_MAPLE_TRUNK", "T_PINE_TRUNK", "T_TREE_TRUNK",
+            "CM_GRAVE_ARCH", "CM_GRAVE_CROSS", "CM_GRAVE_TILT", "CM_GRAVE_PAIR", "CM_GRAVE_OBELISK",
             "T_WALL_DOOR", "T_WALL_WINDOW", "T_WALL_WOOD", "T_ROOF_BODY", "T_ROOF_TOP",
             "CM_GOAK_TOP_L", "CM_GOAK_TOP_ML", "CM_GOAK_TOP_C",
             "CM_GOAK_CAN_L", "CM_GOAK_CAN_ML", "CM_GOAK_CAN_IL", "CM_GOAK_CAN_C",
@@ -4524,9 +4631,15 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("            if (gnd == 1u) return (uint8_t)CM_IRON_FENCE_COBBLE;")
     out.append("            return (uint8_t)CM_IRON_FENCE;")
     out.append("        }")
+    out.append("        if (t == T_SHRINE_RUNE) return (uint8_t)CM_MEMORIAL_ALTAR;")
     out.append("        if (t == T_TREE_TRUNK && ov == 0u) return (uint8_t)CM_DEAD_TREE;")
     out.append("    }")
-    out.append("    /* 1. Seamless Ground-Composited Props, Palms & Cozy Indoor Furniture */")
+    out.append("    /* 1. Seamless Ground-Composited Props, Twin Elder Trunks, Moon-Reeds & Cozy Indoor Furniture */")
+    out.append("    if (t == T_SHRINE_RUNE && hearth_infer_prop_ground(tn, ts, tw, te) == 4u) return (uint8_t)CM_MOON_REED;")
+    out.append("    if (t == T_TREE_TRUNK) {")
+    out.append("        if (te == T_TREE_TRUNK) return (uint8_t)CM_WIDE_TRUNK_L;")
+    out.append("        if (tw == T_TREE_TRUNK) return (uint8_t)CM_WIDE_TRUNK_R;")
+    out.append("    }")
     out.append("    if (t == T_LANTERN_UNLIT) return (uint8_t)CM_LAMP_UNLIT;")
     out.append("    if (t == T_WORLD_PEAK) {")
     out.append("        if ((is_world && my < 40u) || tn == T_WORLD_SNOW || ts == T_WORLD_SNOW || tw == T_WORLD_SNOW || te == T_WORLD_SNOW)")
@@ -4705,10 +4818,7 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("            if (gs) return (uint8_t)CM_COBBLE_EDGE_S;")
     out.append("            if (gw) return (uint8_t)CM_COBBLE_EDGE_W;")
     out.append("            if (ge) return (uint8_t)CM_COBBLE_EDGE_E;")
-    out.append("            if (v == 1u) return (uint8_t)CM_COBBLE_V1;")
-    out.append("            if (v == 2u) return (uint8_t)CM_COBBLE_V2;")
-    out.append("            if (v == 3u) return (uint8_t)CM_COBBLE_V3;")
-    out.append("            return T_COBBLE;")
+    out.append("            return (v & 1u) ? (uint8_t)CM_COBBLE_V1 : T_COBBLE;")
     out.append("        }")
     out.append("        if (t == T_GRASS || t == T_GRASS_ALT) {")
     out.append("            if (hearth_is_solid_caster(tn)) return (uint8_t)CM_GRASS_SHAD_N;")
@@ -4722,9 +4832,7 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("        if (t == T_AUTUMN_GRASS) {")
     out.append("            if (hearth_is_solid_caster(tn)) return (uint8_t)CM_AUTUMN_SHAD_N;")
     out.append("            if (ov == 10u || ov == 11u) return (uint8_t)CM_AUTUMN_DAPPLE;")
-    out.append("            if (v == 1u) return (uint8_t)CM_AUTUMN_V1;")
-    out.append("            if (v == 2u) return (uint8_t)CM_AUTUMN_V2;")
-    out.append("            return T_AUTUMN_GRASS;")
+    out.append("            return (v & 1u) ? (uint8_t)CM_AUTUMN_V1 : T_AUTUMN_GRASS;")
     out.append("        }")
     out.append("        if (t == T_DIRT) {")
     out.append("            uint8_t gn = hearth_is_grass_like(tn);")
@@ -4762,7 +4870,6 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("            if (hearth_is_solid_caster(tn)) return (uint8_t)CM_WOOD_SHAD_N;")
     out.append("            return (v & 1u) ? (uint8_t)CM_WOOD_FLOOR_V1 : T_WOOD_FLOOR;")
     out.append("        }")
-    out.append("        if (t == T_SHRINE_FLOOR && (v & 1u)) return (uint8_t)CM_SHRINE_V1;")
     out.append("    } else {")
     out.append("        /* World Map spatial variation */")
     out.append("        if (t == T_GRASS && v > 0u) return (uint8_t)(CM_GRASS_V1 + (v - 1u));")
@@ -5130,7 +5237,13 @@ def emit_web_ts(zone_pals, frames_meta):
         "      const gnd = inferPropGround(tn, ts, tw, te);",
         "      return gnd === 1 ? CM_IRON_FENCE_COBBLE : CM_IRON_FENCE;",
         "    }",
+        "    if (t === 23) return CM_MEMORIAL_ALTAR;",
         "    if (t === 12 && ov === 0) return CM_DEAD_TREE;",
+        "  }",
+        "  if (t === 23 && inferPropGround(tn, ts, tw, te) === 4) return CM_MOON_REED;",
+        "  if (t === 12) {",
+        "    if (te === 12) return CM_WIDE_TRUNK_L;",
+        "    if (tw === 12) return CM_WIDE_TRUNK_R;",
         "  }",
         "  if (t === 63) return CM_LAMP_UNLIT;",
         "  if (t === 48) {",
@@ -5291,10 +5404,7 @@ def emit_web_ts(zone_pals, frames_meta):
         "      if (gs) return CM_COBBLE_EDGE_S;",
         "      if (gw) return CM_COBBLE_EDGE_W;",
         "      if (ge) return CM_COBBLE_EDGE_E;",
-        "      if (v === 1) return CM_COBBLE_V1;",
-        "      if (v === 2) return CM_COBBLE_V2;",
-        "      if (v === 3) return CM_COBBLE_V3;",
-        "      return 5;",
+        "      return (v & 1) ? CM_COBBLE_V1 : 5;",
         "    }",
         "    if (t === 0 || t === 1) {",
         "      if (isSolidCaster(tn)) return CM_GRASS_SHAD_N;",
@@ -5308,9 +5418,7 @@ def emit_web_ts(zone_pals, frames_meta):
         "    if (t === 32) {",
         "      if (isSolidCaster(tn)) return CM_AUTUMN_SHAD_N;",
         "      if (ov === 10 || ov === 11) return CM_AUTUMN_DAPPLE;",
-        "      if (v === 1) return CM_AUTUMN_V1;",
-        "      if (v === 2) return CM_AUTUMN_V2;",
-        "      return 32;",
+        "      return (v & 1) ? CM_AUTUMN_V1 : 32;",
         "    }",
         "    if (t === 4) {",
         "      const gn = isGrassLike(tn);",
@@ -5348,7 +5456,6 @@ def emit_web_ts(zone_pals, frames_meta):
         "      if (isSolidCaster(tn)) return CM_WOOD_SHAD_N;",
         "      return (v & 1) ? CM_WOOD_FLOOR_V1 : 38;",
         "    }",
-        "    if (t === 22 && (v & 1)) return CM_SHRINE_V1;",
         "  } else {",
         "    if (t === 0 && v > 0) return CM_GRASS_V1 + (v - 1);",
         "    if (t === 56 && (v & 1)) return CM_SNOW_V1;",

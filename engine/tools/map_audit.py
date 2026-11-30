@@ -796,7 +796,7 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
             meta_idx_map = {nm: idx for idx, nm in enumerate(meta_names)}
             ground_check = [
                 nm for nm in (
-                    "T_COBBLE", "CM_COBBLE_V1", "CM_COBBLE_V2", "CM_COBBLE_V3",
+                    "T_COBBLE", "CM_COBBLE_V1",
                     "T_ROCKY_PATH", "CM_ROCKY_V1", "T_GRASS", "CM_GRASS_V1",
                     "T_AUTUMN_GRASS", "T_DIRT", "T_WOOD_FLOOR",
                 ) if nm in meta_idx_map
