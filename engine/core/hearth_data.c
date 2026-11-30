@@ -802,7 +802,6 @@ static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     /* Natural Mossy Glade Clearing & The Monumental 7x5 Great Hollow Oak! */
     fill_rect(bg1, col, 19, 13, 5, 3, T_ROCKY_PATH, COL_WALKABLE);
     fill_rect(bg1, col, 20, 12, 3, 7, T_ROCKY_PATH, COL_WALKABLE);
-    set_bg1(bg1, col, 21, 12, T_SHRINE_RUNE, COL_WALKABLE); /* Glowing Threshold */
     /* Monumental 7x5 Great Hollow Oak Footprint (112x80px continuous tree art!) */
     fill_rect(bg1, col, 19, 7,  5, 1, T_HOLLOW_OAK, COL_SOLID); /* Upper Crown Dome */
     fill_rect(bg1, col, 18, 8,  7, 1, T_HOLLOW_OAK, COL_SOLID); /* Wide Lush Canopy */
