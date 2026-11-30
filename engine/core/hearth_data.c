@@ -750,17 +750,27 @@ static void build_zone_whispering_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col
 static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     int x, y, hash;
     uint16_t i;
-    static const int8_t maples[][2] = {
-        {8, 11}, {13, 10}, {29, 10}, {34, 11},
-        {9, 21}, {33, 21}, {15, 22}, {27, 22}
+    /* Dense surrounding ancient oak forest (34 gnarled oaks framing the glade & spring!) */
+    static const int8_t oaks[][2] = {
+        /* Upper-west grove flanking the Great Hollow Oak */
+        {6, 9}, {10, 9}, {14, 9}, {5, 13}, {8, 12}, {12, 12}, {16, 12},
+        /* Mid-west woods around the highland spring */
+        {5, 17}, {14, 16}, {17, 18},
+        /* Lower-west woods framing the southern approach */
+        {6, 21}, {10, 20}, {14, 20}, {17, 22}, {5, 25}, {9, 24}, {13, 24}, {16, 25},
+        /* Upper-east grove flanking the Great Hollow Oak */
+        {27, 9}, {31, 9}, {35, 9}, {38, 10}, {26, 12}, {30, 12}, {34, 12},
+        /* Mid-east woods */
+        {28, 15}, {32, 16}, {37, 15}, {25, 18}, {30, 19}, {35, 19}, {38, 21},
+        /* Lower-east woods */
+        {26, 22}, {31, 23}, {35, 23}, {28, 25}, {33, 25}, {38, 25}
     };
     static const int8_t pines[][2] = {
-        {5, 9}, {5, 16}, {5, 22}, {38, 9}, {38, 16}, {38, 22},
-        {11, 8}, {31, 8}
+        {17, 9}, {25, 9}, {4, 22}, {39, 13}
     };
     static const int8_t boulders[][2] = {
-        {14, 13}, {28, 13}, {15, 18}, {27, 18},
-        {7, 15}, {35, 15}, {17, 21}, {25, 21}
+        {16, 15}, {26, 15}, {18, 23}, {24, 21},
+        {7, 16}, {12, 17}
     };
 
     hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
@@ -816,8 +826,8 @@ static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     for (i = 0; i < sizeof(boulders) / sizeof(boulders[0]); i++) {
         set_bg1(bg1, col, boulders[i][0], boulders[i][1], T_BOULDER, COL_SOLID);
     }
-    for (i = 0; i < sizeof(maples) / sizeof(maples[0]); i++) {
-        place_autumn_maple(bg1, bg2, col, maples[i][0], maples[i][1]);
+    for (i = 0; i < sizeof(oaks) / sizeof(oaks[0]); i++) {
+        place_tree(bg1, bg2, col, oaks[i][0], oaks[i][1]);
     }
     for (i = 0; i < sizeof(pines) / sizeof(pines[0]); i++) {
         place_alpine_pine(bg1, bg2, col, pines[i][0], pines[i][1]);
