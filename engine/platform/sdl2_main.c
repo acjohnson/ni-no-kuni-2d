@@ -441,7 +441,8 @@ typedef enum {
     WAVE_SQUARE50 = 0,
     WAVE_SQUARE25 = 1,
     WAVE_TRIANGLE = 2,
-    WAVE_NOISE    = 3
+    WAVE_NOISE    = 3,
+    WAVE_SINE_SOFT = 4
 } SynthWave;
 
 typedef struct {
@@ -453,6 +454,9 @@ typedef struct {
     int32_t   samples_left;
     int32_t   total_samples;
     int32_t   volume;      /* 0..8192 */
+    int32_t   lp_state;    /* 1-pole low-pass smoother for soft organic noise SFX */
+    int32_t   last_out;    /* last output sample for zero-pop voice steal */
+    int32_t   click_dc;    /* exponential de-click offset */
     uint16_t  lfsr;
 } SynthVoice;
 
@@ -1127,6 +1131,8 @@ typedef struct {
     int32_t  lp_state;     /* 1-pole lowpass state */
     int32_t  lp_alpha;     /* 16..256 dynamic cutoff (bright attack -> warm sustain) */
     int32_t  lp_min;       /* warm resting cutoff */
+    int32_t  last_out;     /* previous sample output for zero-pop note retriggering */
+    int32_t  click_dc;     /* smooth exponential de-click tail across note retriggers */
     uint32_t note_age;     /* samples elapsed since note-on (for delayed vibrato) */
     bool     gate;
     uint16_t lfsr;
@@ -1292,10 +1298,12 @@ static void bgm_set_track(uint8_t track_id) {
     g_bgm.step_idx = 0;
     g_bgm.samples_to_next = 0;
     for (int i = 0; i < 5; i++) {
-        g_bgm.ch[i].gate     = false;
-        g_bgm.ch[i].env_fp   = 0;
-        g_bgm.ch[i].atk_fp   = 0;
-        g_bgm.ch[i].lp_state = 0;
+        g_bgm.ch[i].click_dc += g_bgm.ch[i].last_out;
+        g_bgm.ch[i].last_out  = 0;
+        g_bgm.ch[i].gate      = false;
+        g_bgm.ch[i].env_fp    = 0;
+        g_bgm.ch[i].atk_fp    = 0;
+        g_bgm.ch[i].lp_state  = 0;
     }
     bgm_apply_track_ensemble(track_id);
     if (g_audio_dev != 0) SDL_UnlockAudioDevice(g_audio_dev);
@@ -1308,7 +1316,8 @@ static void bgm_trigger_step(void) {
                      g_bgm.track_id == BGM_SHADOW || g_bgm.track_id == BGM_CINEMA_WONDER ||
                      g_bgm.track_id == BGM_CINEMA_LULLABY || g_bgm.track_id == BGM_FROST ||
                      g_bgm.track_id == BGM_PARADISE || g_bgm.track_id == BGM_SEWERS);
-    bool downbeat = ((s % g_bgm.bar_len) == 0u);
+    uint8_t bar_len = g_bgm.bar_len ? g_bgm.bar_len : 4u;
+    bool downbeat = ((s % bar_len) == 0u);
     int32_t dyn_num = downbeat ? 106 : 96; /* subtle natural phrasing accent */
 
     /* Ch 0: Solo Lead */
@@ -1317,6 +1326,8 @@ static void bgm_trigger_step(void) {
         g_bgm.ch[0].gate = false;
     } else if (n0 != BGM_HOLD) {
         BgmChannel *c0 = &g_bgm.ch[0];
+        c0->click_dc += c0->last_out;
+        c0->last_out  = 0;
         c0->phase_inc = bgm_midi_to_inc(n0);
         c0->base_vol  = ((pastoral ? 2050 : 1850) * dyn_num) / 100;
         c0->env_fp    = 65536;
@@ -1347,6 +1358,8 @@ static void bgm_trigger_step(void) {
         g_bgm.ch[1].gate = false;
     } else if (n1 != BGM_HOLD) {
         BgmChannel *c1 = &g_bgm.ch[1];
+        c1->click_dc += c1->last_out;
+        c1->last_out  = 0;
         c1->phase_inc = bgm_midi_to_inc(n1);
         c1->base_vol  = ((pastoral ? 1020 : 940) * dyn_num) / 100;
         c1->env_fp    = 65536;
@@ -1365,6 +1378,8 @@ static void bgm_trigger_step(void) {
         g_bgm.ch[2].gate = false;
     } else if (n2 != BGM_HOLD) {
         BgmChannel *c2 = &g_bgm.ch[2];
+        c2->click_dc += c2->last_out;
+        c2->last_out  = 0;
         if (n2 >= 36u && n2 < 96u) {
             uint16_t bhz = BGM_NOTE_HZ[n2 - 36u];
             if (bhz < 62u) bhz = (uint16_t)(bhz * 2u);
@@ -1386,6 +1401,8 @@ static void bgm_trigger_step(void) {
     /* Ch 4: Automatic Velvety Orchestral String/Horn Pad on Bar Downbeats */
     if (downbeat && n1 >= 36u && n1 < 96u) {
         BgmChannel *c4 = &g_bgm.ch[4];
+        c4->click_dc += c4->last_out;
+        c4->last_out  = 0;
         uint8_t pad_midi = n1;
         while (pad_midi < 55u) pad_midi = (uint8_t)(pad_midi + 12u);
         while (pad_midi > 74u) pad_midi = (uint8_t)(pad_midi - 12u);
@@ -1407,6 +1424,8 @@ static void bgm_trigger_step(void) {
     uint8_t d = tr->drum[s];
     if (d != 0u) {
         BgmChannel *c3 = &g_bgm.ch[3];
+        c3->click_dc += c3->last_out;
+        c3->last_out  = 0;
         c3->drum_kind = d;
         c3->env_fp    = 65536;
         c3->atk_fp    = 0;
@@ -1454,6 +1473,9 @@ static void synth_push_note(uint8_t wave, uint32_t freq_hz, int32_t slide_hz_per
     if (slot < 0) slot = 0;
 
     SynthVoice *v = &g_voices[slot];
+    if (v->active) {
+        v->click_dc += v->last_out;
+    }
     v->active        = true;
     v->wave          = wave;
     v->phase_acc     = 0;
@@ -1462,6 +1484,8 @@ static void synth_push_note(uint8_t wave, uint32_t freq_hz, int32_t slide_hz_per
     v->total_samples = (int32_t)((ms * SYNTH_SAMPLE_RATE) / 1000u);
     v->samples_left  = v->total_samples;
     v->volume        = vol;
+    v->lp_state      = 0;
+    v->last_out      = 0;
     v->lfsr          = 0xACE1u;
 }
 
@@ -1470,18 +1494,22 @@ static void synth_play_sfx(uint8_t sfx) {
     SDL_LockAudioDevice(g_audio_dev);
     switch (sfx) {
         case SFX_STEP:
-            synth_push_note(WAVE_NOISE, 220, -400, 22, 1200);
+            /* Zero-click warm cushioned boot thud (pure zero-phase sine + heavily filtered earth brush) */
+            synth_push_note(WAVE_SINE_SOFT, 132, -1100, 48, 1250);
+            synth_push_note(WAVE_NOISE,    2800, -4000, 34,  480);
             break;
         case SFX_GRASS_RUSTLE:
-            synth_push_note(WAVE_NOISE, 1400, -1800, 48, 1600);
+            synth_push_note(WAVE_SINE_SOFT, 125, -1000, 42,  820);
+            synth_push_note(WAVE_NOISE,    3200, -4500, 52, 1050);
             break;
         case SFX_WATER_SPLASH:
-            synth_push_note(WAVE_NOISE, 900, 1200, 75, 1900);
-            synth_push_note(WAVE_TRIANGLE, 520, -600, 60, 1400);
+            synth_push_note(WAVE_NOISE,    2400,  1800, 75, 1600);
+            synth_push_note(WAVE_SINE_SOFT, 480,  -800, 60, 1200);
             break;
         case SFX_DASH:
-            synth_push_note(WAVE_NOISE, 700, 1800, 90, 2200);
-            synth_push_note(WAVE_SQUARE25, 260, 1200, 70, 1400);
+            /* Brisk running footstep: warm zero-click downward thud + soft earth brush */
+            synth_push_note(WAVE_SINE_SOFT, 175, -1500, 52, 1550);
+            synth_push_note(WAVE_NOISE,    3200, -5000, 46,  820);
             break;
         case SFX_CURSOR:
             synth_push_note(WAVE_SQUARE25, 660, 0, 28, 2200);
@@ -1611,7 +1639,16 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
             int32_t bgm_mix = 0;
             for (int c = 0; c < 5; c++) {
                 BgmChannel *ch = &g_bgm.ch[c];
-                if (ch->env_fp <= 0) continue;
+                if (ch->click_dc != 0) {
+                    int32_t step_dc = (ch->click_dc >> 6);
+                    if (step_dc == 0) step_dc = (ch->click_dc > 0) ? 1 : -1;
+                    ch->click_dc -= step_dc;
+                    bgm_mix += ch->click_dc;
+                }
+                if (ch->env_fp <= 0) {
+                    ch->last_out = 0;
+                    continue;
+                }
 
                 ch->note_age++;
                 if (ch->atk_fp < 65536) {
@@ -1703,7 +1740,9 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
                 }
 
                 int32_t env = (int32_t)((((int64_t)ch->base_vol * ch->env_fp) >> 16) * ch->atk_fp >> 16);
-                bgm_mix += (int32_t)(((int64_t)filtered * env) >> 15);
+                int32_t ch_out = (int32_t)(((int64_t)filtered * env) >> 15);
+                ch->last_out = ch_out;
+                bgm_mix += ch_out;
 
                 ch->env_fp -= ch->gate ? ch->decay_fp : (ch->decay_fp * 4 + 28);
                 if (ch->env_fp < 0) ch->env_fp = 0;
@@ -1728,8 +1767,16 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
         /* 2. Foreground Sound Effects (8 Voices) */
         for (int i = 0; i < SYNTH_MAX_VOICES; i++) {
             SynthVoice *v = &g_voices[i];
+            if (v->click_dc != 0) {
+                int32_t step_dc = (v->click_dc >> 6);
+                if (step_dc == 0) step_dc = (v->click_dc > 0) ? 1 : -1;
+                v->click_dc -= step_dc;
+                mix += v->click_dc;
+            }
             if (!v->active) continue;
             if (v->samples_left <= 0) {
+                v->click_dc += v->last_out;
+                v->last_out = 0;
                 v->active = false;
                 continue;
             }
@@ -1740,6 +1787,12 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
             v->phase_inc = (uint32_t)next_inc;
 
             int32_t env = (v->volume * v->samples_left) / (v->total_samples > 0 ? v->total_samples : 1);
+            /* Smooth attack ramp (5ms on soft sine/noise, 2ms on crisp retro UI tones) */
+            int32_t elapsed = v->total_samples - v->samples_left;
+            int32_t atk_smp = (v->wave == WAVE_SINE_SOFT || v->wave == WAVE_NOISE) ? 220 : 88;
+            if (elapsed < atk_smp) {
+                env = (env * elapsed) / atk_smp;
+            }
             int32_t sample = 0;
             uint32_t top = v->phase_acc >> 24;
 
@@ -1750,13 +1803,25 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
             } else if (v->wave == WAVE_TRIANGLE) {
                 int32_t tri = (top < 128u) ? (int32_t)top * 2 - 128 : (int32_t)(255u - top) * 2 - 128;
                 sample = (tri * env) >> 7;
+            } else if (v->wave == WAVE_SINE_SOFT) {
+                /* Zero-crossing smooth sine + quadratic tail: 100% click-free warm thud! */
+                int32_t qenv = (env * v->samples_left) / (v->total_samples > 0 ? v->total_samples : 1);
+                int32_t s0 = g_bgm_wt[BGM_INST_SINE][top];
+                int32_t s1 = g_bgm_wt[BGM_INST_SINE][(top + 1u) & 255u];
+                uint32_t frac = (v->phase_acc >> 16) & 255u;
+                int32_t sw = s0 + (((s1 - s0) * (int32_t)frac) >> 8);
+                sample = (int32_t)(((int64_t)sw * qenv) >> 15);
             } else {
-                if (v->phase_acc < prev) {
+                /* Smooth continuous LFSR + warm low-pass (~500Hz): soft natural scuff/rustle, ZERO click! */
+                if (v->phase_acc < prev || v->phase_inc >= (uint32_t)(((uint64_t)2000u << 32) / SYNTH_SAMPLE_RATE)) {
                     uint16_t bit = (uint16_t)(((v->lfsr >> 0) ^ (v->lfsr >> 2) ^ (v->lfsr >> 3) ^ (v->lfsr >> 5)) & 1u);
                     v->lfsr = (uint16_t)((v->lfsr >> 1) | (bit << 15));
                 }
-                sample = (v->lfsr & 1u) ? env : -env;
+                int32_t raw_n = (int32_t)(((int32_t)(v->lfsr & 0x7FFFu) - 16384) * env) >> 14;
+                v->lp_state += ((raw_n - v->lp_state) * 20) >> 8;
+                sample = v->lp_state;
             }
+            v->last_out = sample;
             mix += sample;
             v->samples_left--;
         }
@@ -4338,13 +4403,18 @@ int main(int argc, char **argv) {
         ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, FB_MAX_W, FB_MAX_H
     );
 
+    /* Initialize palettes, wavetables, and BGM state BEFORE starting the SDL2 audio thread! */
+    init_palettes();
+    bgm_init();
+    hearth_init(&g_state);
+
     /* Open Retro 16-Bit PCM Audio Device */
     SDL_AudioSpec want;
     memset(&want, 0, sizeof(want));
     want.freq     = SYNTH_SAMPLE_RATE;
     want.format   = AUDIO_S16SYS;
     want.channels = 1;
-    want.samples  = 512;
+    want.samples  = 1024;
     want.callback = synth_audio_callback;
     g_audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
     if (g_audio_dev != 0) {
@@ -4359,10 +4429,6 @@ int main(int argc, char **argv) {
             if (pad) break;
         }
     }
-
-    init_palettes();
-    bgm_init();
-    hearth_init(&g_state);
 
     printf("Project Hearth (Native C99/SDL2) — Core RAM Footprint: %lu bytes\n",
            (unsigned long)sizeof(HearthState));
