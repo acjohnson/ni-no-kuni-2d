@@ -33,36 +33,39 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
 
 /* ============================================================================
  * VRAM TILE INDEX ALLOCATION (Strictly below SGDK 64x64 HSCROLL=1344 & SAT=1376!)
- *   Chrono/Mana 4bpp BG terrain (<=415t + 1 atmosphere mote): 16..431  (416 tiles)
- *   UI boxes + fishing gauge + battle lock badges:            432..455 (24 tiles)
- *   16x16 Hardware Sprites (61 slots x 4 tiles):              456..699 (244 tiles)
- *   Opaque 5x7 ASCII Font (64 glyphs):                        700..763 (64 tiles)
- *   Shared Full-Screen/Vista Block (mutually exclusive):      764..1243 (480 tiles)
- *     - Boot Splashes (40t) / Cinema CG (<=480t) / Vista (<=256t) / World Atlas (384t)
+ *   Chrono/Mana 4bpp BG terrain (<=535t + 1 atmosphere mote): 16..551  (536 tiles)
+ *   UI boxes + fishing gauge + battle lock badges:            552..575 (24 tiles)
+ *   16x16 Hardware Sprites (61 slots x 4 tiles):              576..819 (244 tiles)
+ *   Opaque 5x7 ASCII Font (64 glyphs):                        820..883 (64 tiles)
+ *   Shared Full-Screen/Vista Block (mutually exclusive):      884..1243 (360 tiles)
+ *     - Boot Splashes (40t) / Battle BG (360t) / Cinema CG upper (<=264t)
+ *     - Disjoint Alpine Vista (176t: 884..1059) + World Atlas (184t: 1060..1243)
  *   Tall 16x24 Sprites (Rowan + 13 Adult NPCs x 6):           1244..1327 (84 tiles)
  *   32x32 Dialogue Portrait (16 tiles, strictly < 1344!):     1328..1343 (16 tiles)
  * ============================================================================ */
 /* Pin strictly to tile 16 (0x0200) independent of SGDK LEGACY_FONT_LOCATION so tiles
  * 16..1343 (0x0200..0xA7FF) NEVER overlap 64x64 HSCROLL (0xA800 = 1344) or SAT (0xAC00 = 1376)! */
 #define VRAM_BG_BASE       16u
+#define VRAM_BG_CAPACITY   536u
 #define VRAM_BG_MOTE_TILE  ((u16)(VRAM_BG_BASE + GEN_CHRONO_TILE_COUNT))
-#define VRAM_UI_BASE       ((u16)(VRAM_BG_BASE + 416u))
+#define VRAM_UI_BASE       ((u16)(VRAM_BG_BASE + VRAM_BG_CAPACITY))
 #define VRAM_SPR_BASE      ((u16)(VRAM_UI_BASE + 24u))
 #define VRAM_FONT_BASE     ((u16)(VRAM_SPR_BASE + 244u))
-#define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 764..1243 (480 tiles): CG / Battle OR disjoint Vista+Atlas! */
-#define VRAM_VISTA_BASE    VRAM_CG_BASE                   /* 764..955  (192 tiles: Alpine Parallax Vista = 163 tiles) */
-#define VRAM_ATLAS_BASE    ((u16)(VRAM_CG_BASE + 192u))   /* 956..1243 (288 tiles: Deduplicated ROM Atlas = 174 tiles) */
-#define VRAM_TALL_SPR_BASE ((u16)(VRAM_CG_BASE + 480u))
+#define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 884..1243 (360 tiles): CG upper / Battle OR disjoint Vista+Atlas! */
+#define VRAM_VISTA_BASE    VRAM_CG_BASE                   /* 884..1059 (176 tiles: Alpine Parallax Vista = 163 tiles) */
+#define VRAM_ATLAS_BASE    ((u16)(VRAM_CG_BASE + 176u))   /* 1060..1243 (184 tiles: Deduplicated ROM Atlas = 174 tiles) */
+#define VRAM_TALL_SPR_BASE ((u16)(VRAM_CG_BASE + 360u))
 #define VRAM_PORTRAIT_BASE ((u16)(VRAM_TALL_SPR_BASE + 84u)) /* 1328..1343: 16 tiles (32x32 PAL1/PAL2 dialogue portrait) */
 
-/* Nestable atomic VDP bulk-upload guard: prevents _VINT from clobbering VDP control latches
- * during multi-millisecond CPU tile/plane/CRAM uploads and restores autoInc=2 after VRAM fills. */
+/* Nestable VDP bulk-upload guard: blanks active display (keeping VDP VInt bit 5 enabled!)
+ * so CPU tile/plane/CRAM uploads run at full VDP FIFO bandwidth with zero partial-frame flash,
+ * while SGDK's _VINT + gen_vint_psg_cb (which never touch VDP control/data ports) keep the
+ * 60.00Hz YM2612 + PSG sequencer ticking uninterrupted across every zone/house/cutscene load! */
 static u8 g_vdp_bulk_depth = 0u;
 
 static void gen_vdp_begin_bulk(void) {
     if (g_vdp_bulk_depth == 0u) {
         VDP_waitDMACompletion();
-        SYS_disableInts();
         VDP_setEnable(FALSE);
         VDP_setAutoInc(2);
     }
@@ -76,7 +79,6 @@ static void gen_vdp_end_bulk(void) {
             VDP_waitDMACompletion();
             VDP_setAutoInc(2);
             VDP_setEnable(TRUE);
-            SYS_enableInts();
         }
     }
 }
@@ -1586,7 +1588,7 @@ static void bake_genesis_parallax_vista(void) {
                         g_pix8[ly * 8u + lx] = col;
                     }
                 }
-                if (next_t < 192u) {
+                if (next_t < 176u) {
                     upload_pix8_to_vram((u16)(VRAM_VISTA_BASE + next_t));
                     g_vista_map[ty][tx] = (u16)(VRAM_VISTA_BASE + next_t);
                     next_t++;
@@ -1811,8 +1813,6 @@ static void write_metatile(s16 mx, s16 my) {
     resolve_metatile_attrs(mx, my, use_parallax, &a_tl, &a_tr, &a_bl, &a_br, &b_tl, &b_tr, &b_bl, &b_br);
     u16 tx0 = (u16)((mx * 2) & 63);
     u16 ty0 = (u16)((my * 2) & 63);
-    u8 need_lock = (g_vdp_bulk_depth == 0u) ? 1u : 0u;
-    if (need_lock) SYS_disableInts();
     gen_write_plane_meta_fast(0xE000u, tx0, ty0, a_tl, a_tr, a_bl, a_br);
     if (!use_parallax) {
         u8 b_has = (b_tl != emp || b_tr != emp || b_bl != emp || b_br != emp) ? 1u : 0u;
@@ -1828,7 +1828,6 @@ static void write_metatile(s16 mx, s16 my) {
             g_bgb_meta_used[by][bx >> 3] &= (u8)(~mask);
         }
     }
-    if (need_lock) SYS_enableInts();
 }
 
 static s16 g_last_cam_mx = -999;
@@ -1941,10 +1940,8 @@ static void stream_world_viewport(s16 cam_x, s16 cam_y) {
             gen_vdp_end_bulk();
         } else {
             VDP_waitDMACompletion();
-            SYS_disableInts();
             draw_full_world_viewport(cam_x, cam_y);
             VDP_setAutoInc(2);
-            SYS_enableInts();
         }
         return;
     }
@@ -2084,7 +2081,7 @@ static void draw_intro_backdrop(u8 scene) {
     const uint16_t *mp = CINEMA_ROM_MAP_PTRS[p];
     const uint32_t *tp = CINEMA_GEN_TILE_PTRS[p];
     u16 cnt = CINEMA_ROM_TILE_COUNTS[p];
-    u16 bank0 = (cnt > 416u) ? 416u : cnt;
+    u16 bank0 = (cnt > VRAM_BG_CAPACITY) ? VRAM_BG_CAPACITY : cnt;
 
     gen_vdp_begin_bulk();
     gen_clear_plane(BG_B);
@@ -2092,15 +2089,15 @@ static void draw_intro_backdrop(u8 scene) {
     gen_vdp_end_bulk();
 
     /* Full-bleed 320x160 (40x20 = <=800 lossless tiles) across two disjoint idle VRAM banks:
-     *   Tiles   0..415 -> VRAM_BG_BASE (16..431, re-baked via VBlank ROM DMA upon exiting cinema)
-     *   Tiles 416..799 -> VRAM_CG_BASE (764..1147, shared with Vista/Atlas/Battle)
-     * Leaves UI (432..455), 16x16 Sprites (456..699), Font (700..763), and Tall Sprites untouched! */
+     *   Tiles   0..535 -> VRAM_BG_BASE (16..551, re-baked via VBlank ROM DMA upon exiting cinema)
+     *   Tiles 536..799 -> VRAM_CG_BASE (884..1147, shared with Vista/Atlas/Battle)
+     * Leaves UI (552..575), 16x16 Sprites (576..819), Font (820..883), and Tall Sprites untouched! */
     g_terrain_vram_dirty = 1u;
     g_vista_vram_dirty = 1u;
     g_atlas_baked = 0u;
     gen_upload_rom_tiles_dma(tp, VRAM_BG_BASE, bank0);
-    if (cnt > 416u) {
-        gen_upload_rom_tiles_dma(tp + (u32)416u * 8u, VRAM_CG_BASE, (u16)(cnt - 416u));
+    if (cnt > VRAM_BG_CAPACITY) {
+        gen_upload_rom_tiles_dma(tp + (u32)VRAM_BG_CAPACITY * 8u, VRAM_CG_BASE, (u16)(cnt - VRAM_BG_CAPACITY));
     }
 
     gen_vdp_begin_bulk();
@@ -2118,8 +2115,8 @@ static void draw_intro_backdrop(u8 scene) {
             u16 vf = (u16)((w >> 12) & 1u);
             u16 hf = (u16)((w >> 11) & 1u);
             u16 tid = (u16)(w & 0x07FFu);
-            u16 vram_tid = (tid < 416u) ? (u16)(VRAM_BG_BASE + tid)
-                                        : (u16)(VRAM_CG_BASE + (u16)(tid - 416u));
+            u16 vram_tid = (tid < VRAM_BG_CAPACITY) ? (u16)(VRAM_BG_BASE + tid)
+                                                    : (u16)(VRAM_CG_BASE + (u16)(tid - VRAM_BG_CAPACITY));
             VDP_setTileMapXY(BG_A,
                              TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid),
                              tx, ty);
@@ -2311,7 +2308,6 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                                      ppu->has_outdoor_tod ? 1u : 0u, CPU);
         } else if (masked) {
             VDP_waitDMACompletion();
-            SYS_disableInts();
         }
         gen_clear_plane(WINDOW);
         VDP_setWindowHPos(FALSE, 0);
@@ -2337,8 +2333,6 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         VDP_setAutoInc(2);
         if (prev_layout == 7u) {
             gen_vdp_end_bulk();
-        } else if (masked) {
-            SYS_enableInts();
         }
         g_hud_tick = 0;
     }
@@ -2456,10 +2450,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                     VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
                 } else {
                     VDP_waitDMACompletion();
-                    SYS_disableInts();
                     VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
                     VDP_setAutoInc(2);
-                    SYS_enableInts();
                 }
             }
             {
@@ -3709,10 +3701,16 @@ static void gen_reset_host_state(void) {
     g_psg_decay[1] = 4u;
     g_psg_decay[2] = 2u;
     g_psg_decay[3] = 2u;
+    g_psg_step[0] = 1u;
+    g_psg_step[1] = 1u;
+    g_psg_step[2] = 1u;
+    g_psg_step[3] = 1u;
     g_psg_cnt[0] = 0u;
     g_psg_cnt[1] = 0u;
     g_psg_cnt[2] = 0u;
     g_psg_cnt[3] = 0u;
+    g_psg_thud_hz = 0u;
+    g_psg_thud_drop = 0u;
     g_fm_track_id = 255u;
     g_fm_step_idx = 0u;
     g_fm_ms3_acc = 0u;
@@ -3871,8 +3869,9 @@ int main(bool hard_reset) {
                  * direct switches (Title/Battle/Atlas/Skip) smoothly fade the old screen to black! */
                 gen_fade_out_now();
 
-                /* Mute active YM2612 FM + PSG voices before multi-millisecond VDP reloads so no tone drags out! */
-                gen_audio_silence_bgm();
+                /* Keep 60Hz YM2612 BGM playing seamlessly across doors, area transitions & cutscene slides
+                 * (heavy VRAM transfers already stream via VBlank DMA_QUEUE with VInt enabled!). */
+                g_psg_bgm_id = ppu->bgm_id;
             }
 
             if (map_changed && !(same_zone_edit && g_hearth.has_dirty_tile)) {
@@ -3926,12 +3925,10 @@ int main(bool hard_reset) {
                 patch_genesis_single_tile((u16)g_hearth.dirty_tx, (u16)g_hearth.dirty_ty);
                 g_hearth.has_dirty_tile = false;
             } else if (same_zone_edit) {
-                /* Seamless in-place tile update (interrupt-safe without mid-frame display off!) */
+                /* Seamless in-place tile update (VInt stays unmasked -> zero audio stutter!) */
                 VDP_waitDMACompletion();
-                SYS_disableInts();
                 draw_full_world_viewport(ppu->cam_x, ppu->cam_y);
                 VDP_setAutoInc(2);
-                SYS_enableInts();
             } else {
                 if (!g_hearth.is_world_map && ppu->has_mountain_vista && g_vista_vram_dirty) {
                     bake_genesis_parallax_vista();

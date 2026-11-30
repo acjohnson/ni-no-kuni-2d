@@ -778,10 +778,13 @@ static u8  g_fm_timp_block     = 2u;
 static u16 g_fm_timp_fnum      = 644u;
 static u16 g_fm_timp_target    = 644u;
 
-/* External PSG SFX decay state (defined in genesis_main.c) */
-static u8  g_psg_env[4]   = { 15u, 15u, 15u, 15u };
-static u8  g_psg_decay[4] = { 4u, 4u, 2u, 2u };
-static u8  g_psg_cnt[4]   = { 0u, 0u, 0u, 0u };
+/* External PSG SFX decay & footstep thud pitch-sweep state */
+static u8  g_psg_env[4]    = { 15u, 15u, 15u, 15u };
+static u8  g_psg_decay[4]  = { 4u, 4u, 2u, 2u };
+static u8  g_psg_step[4]   = { 1u, 1u, 1u, 1u };
+static u8  g_psg_cnt[4]    = { 0u, 0u, 0u, 0u };
+static u16 g_psg_thud_hz   = 0u;
+static u16 g_psg_thud_drop = 0u;
 static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash decay, 2=active 60Hz YM2612 BGM + PSG SFX */
 static volatile u8 g_psg_bgm_id    = 0u;
 
@@ -907,24 +910,6 @@ static void gen_audio_init_fm(void) {
     if (!busTaken) Z80_releaseBus();
 }
 
-static void gen_audio_silence_bgm(void) {
-    u16 busTaken;
-    SYS_disableInts();
-    g_psg_vint_mode = 0u;
-    PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
-    PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
-    PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
-    PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
-    g_psg_env[0] = PSG_ENVELOPE_MIN;
-    g_psg_env[1] = PSG_ENVELOPE_MIN;
-    g_psg_env[2] = PSG_ENVELOPE_MIN;
-    g_psg_env[3] = PSG_ENVELOPE_MIN;
-    busTaken = Z80_getAndRequestBus(TRUE);
-    gfm_all_keyoff_bus();
-    if (!busTaken) Z80_releaseBus();
-    SYS_enableInts();
-}
-
 /* ============================================================================
  * 5. PER-TRACK ORCHESTRAL ENSEMBLE CONFIGURATION (MATCHES PC/WEB REMASTER)
  * ============================================================================ */
@@ -1018,11 +1003,13 @@ static void gfm_apply_track_ensemble_bus(u8 track_id) {
  * ============================================================================ */
 static void psg_trigger_tone_raw(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
     if (hz < 110u) return;
+    if (ch == 0u) g_psg_thud_drop = 0u;
     PSG_setEnvelope(ch, PSG_ENVELOPE_MIN);
     PSG_setFrequency(ch, hz);
     PSG_setEnvelope(ch, start_env);
     g_psg_env[ch]   = start_env;
     g_psg_decay[ch] = decay_frames;
+    g_psg_step[ch]  = 1u;
     g_psg_cnt[ch]   = 0u;
 }
 
@@ -1033,30 +1020,66 @@ static void psg_trigger_tone(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
     SYS_enableInts();
 }
 
-static void psg_trigger_noise_raw(u8 type, u8 freq, u8 start_env, u8 decay_frames) {
+static void psg_trigger_thud(u16 start_hz, u16 drop_hz, u8 start_env, u8 env_step) {
+    if (start_hz < 110u) return;
+    SYS_disableInts();
+    PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
+    PSG_setFrequency(0, start_hz);
+    PSG_setEnvelope(0, start_env);
+    g_psg_env[0]    = start_env;
+    g_psg_decay[0]  = 1u;
+    g_psg_step[0]   = env_step;
+    g_psg_cnt[0]    = 0u;
+    g_psg_thud_hz   = start_hz;
+    g_psg_thud_drop = drop_hz;
+    SYS_enableInts();
+}
+
+static void psg_trigger_noise_step_raw(u8 type, u8 freq, u8 start_env, u8 decay_frames, u8 env_step) {
     PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
     PSG_setNoise(type, freq);
     PSG_setEnvelope(3, start_env);
     g_psg_env[3]   = start_env;
     g_psg_decay[3] = decay_frames;
+    g_psg_step[3]  = env_step;
     g_psg_cnt[3]   = 0u;
+}
+
+static void psg_trigger_noise_raw(u8 type, u8 freq, u8 start_env, u8 decay_frames) {
+    psg_trigger_noise_step_raw(type, freq, start_env, decay_frames, 1u);
 }
 
 static void psg_trigger_noise(u8 type, u8 freq, u8 start_env, u8 decay_frames) {
     SYS_disableInts();
-    psg_trigger_noise_raw(type, freq, start_env, decay_frames);
+    psg_trigger_noise_step_raw(type, freq, start_env, decay_frames, 1u);
+    SYS_enableInts();
+}
+
+static void psg_trigger_noise_step(u8 type, u8 freq, u8 start_env, u8 decay_frames, u8 env_step) {
+    SYS_disableInts();
+    psg_trigger_noise_step_raw(type, freq, start_env, decay_frames, env_step);
     SYS_enableInts();
 }
 
 static void play_genesis_sfx(uint8_t sfx) {
     switch (sfx) {
         case SFX_STEP:
+            /* Warm two-layer boot thud + crisp earth brush matching Native PC walking SFX */
+            psg_trigger_thud(148u, 18u, 5u, 3u);
+            psg_trigger_noise_step(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8, 4u, 1u, 2u);
+            break;
         case SFX_GRASS_RUSTLE:
-            psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK2, 11, 1);
+            psg_trigger_thud(138u, 14u, 7u, 3u);
+            psg_trigger_noise_step(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK4, 4u, 1u, 2u);
             break;
         case SFX_DASH:
+            /* Brisk punchy running stride: faster downward boot thud + fuller earth brush */
+            psg_trigger_thud(182u, 24u, 3u, 3u);
+            psg_trigger_noise_step(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8, 2u, 1u, 2u);
+            break;
         case SFX_WATER_SPLASH:
-            psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK4, 8, 2);
+            psg_trigger_thud(260u, 36u, 6u, 3u);
+            psg_trigger_noise_step(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK4, 4u, 2u, 2u);
             break;
         case SFX_CURSOR:
             psg_trigger_tone(2, 660, 7, 1);
@@ -1111,12 +1134,20 @@ static void play_genesis_sfx(uint8_t sfx) {
 }
 
 static void psg_decay_all_raw(void) {
+    if (g_psg_env[0] < PSG_ENVELOPE_MIN && g_psg_thud_drop > 0u) {
+        g_psg_thud_hz = (g_psg_thud_hz > (u16)(110u + g_psg_thud_drop))
+                            ? (u16)(g_psg_thud_hz - g_psg_thud_drop)
+                            : 110u;
+        PSG_setFrequency(0, g_psg_thud_hz);
+    }
     for (u8 ch = 0u; ch < 4u; ch++) {
         if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
             g_psg_cnt[ch]++;
             if (g_psg_cnt[ch] >= g_psg_decay[ch]) {
+                u8 next_env = (u8)(g_psg_env[ch] + g_psg_step[ch]);
+                if (next_env > PSG_ENVELOPE_MIN) next_env = PSG_ENVELOPE_MIN;
                 g_psg_cnt[ch] = 0u;
-                g_psg_env[ch]++;
+                g_psg_env[ch] = next_env;
                 PSG_setEnvelope(ch, g_psg_env[ch]);
             }
         }

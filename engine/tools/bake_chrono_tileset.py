@@ -4173,6 +4173,49 @@ def pack_gen_4bpp(q8):
         words.append(w)
     return words
 
+SNES_MAX_TILES    = 510
+GENESIS_MAX_TILES = 535
+
+_TIER2_SUFFIXES = ("_V1", "_V2", "_V3", "_DAPPLE", "_SHAD_N", "_SHAD_W", "_SHAD_NW")
+_TIER2_PREFIXES = ("CM_DIRT_EDGE_", "CM_DIRT_CORNER_", "CM_COBBLE_SHAD_", "CM_ROCKY_SHAD_", "CM_WOOD_SHAD_")
+_TIER1_PREFIXES = (
+    "CM_OV_", "CM_OPQ_", "CM_GOAK_", "CM_SHORE_", "CM_WORLD_COAST_", "CM_OCEAN_COAST_",
+    "CM_SHOAL_", "CM_COBBLE_EDGE_", "CM_COBBLE_CORNER_", "CM_SAND_GRASS_",
+)
+_TIER0_FORCE_GEN = frozenset({
+    "CM_GOAK_ARCH_TOP", "CM_GOAK_DOOR_BOT", "CM_GOAK_ARCH_SHUT", "CM_GOAK_DOOR_SHUT",
+    "CM_OV_MAPLE_TL", "CM_OV_MAPLE_TR", "CM_OV_MAPLE_MID", "CM_OV_MAPLE_TOP", "CM_OV_PINE_TOP",
+})
+_TIER0_FORCE_SNES = frozenset({
+    "CM_GOAK_ARCH_TOP", "CM_GOAK_DOOR_BOT", "CM_GOAK_ARCH_SHUT", "CM_GOAK_DOOR_SHUT",
+    "CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_TR", "CM_OPQ_MAPLE_MID", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP",
+})
+
+def classify_console_meta_tier(name, is_genesis=False):
+    """
+    Classify every metatile into hardware VRAM compression priority tiers:
+      Tier 0 (100% LOSSLESS): Base grounds, bridges (EW & NS), rails, piers, fences,
+             buildings, interiors, all ground-composited props, bushes, cliffs, boulders,
+             graveyard pieces, world landmarks, maple/pine tops, Great Hollow Oak portal.
+      Tier 1 (HIGH PRIORITY, 6x fold penalty): Canopies, shores, coasts, shoals,
+             cobble/sand edges, outer Great Hollow Oak.
+      Tier 2 (FOLD FIRST): Extra ground noise variants (_V1..V3/_DAPPLE), wall cast
+             shadows (_SHAD_*), and feathered dirt edges/corners.
+      Tier 3 (UNUSED ON TARGET): Omitted from target VRAM (e.g. CM_OV_* on SNES where
+             snes_main.c exclusively renders CM_OPQ_*; legacy CM_BATTLE_*).
+    """
+    if not is_genesis and name.startswith("CM_OV_"):
+        return 3
+    if name.startswith("CM_BATTLE_"):
+        return 3
+    if name in (_TIER0_FORCE_GEN if is_genesis else _TIER0_FORCE_SNES):
+        return 0
+    if any(name.endswith(s) for s in _TIER2_SUFFIXES) or any(name.startswith(p) for p in _TIER2_PREFIXES):
+        return 2
+    if any(name.startswith(p) for p in _TIER1_PREFIXES):
+        return 1
+    return 0
+
 def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
     """
     Compile 138 metatiles + 4 animation frames into a deduplicated 8x8 tilebank
@@ -4234,9 +4277,16 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
     for seq in anim_seqs:
         static_tiles.append(seq[0])
 
-    # Step 2: Register all 138 metatiles' quadrants
+    # Step 2: Register all referenced metatiles' quadrants (skip target-unused Tier 3 metatiles!)
     meta_quads = []  # [mid][qidx] = (tid, pal, hf, vf, prio)
     for mid, mname in enumerate(META_NAMES):
+        if classify_console_meta_tier(mname, is_genesis) == 3:
+            qlist = []
+            for qidx in range(4):
+                _, pal, prio = get_quad(mid, qidx, 0)
+                qlist.append((0, pal, 0, 0, prio))
+            meta_quads.append(qlist)
+            continue
         qlist = []
         for qidx in range(4):
             q0, pal, prio = get_quad(mid, qidx, 0)
@@ -4277,17 +4327,9 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
                 qlist.append((tid, pal, 0, 0, prio))
         meta_quads.append(qlist)
 
-    # Step 3: If over hardware VRAM budget, fold the GLOBALLY closest non-animated tile pairs!
-    # This preserves distinctive indoor furniture, canopies & corners while merging only near-identical
-    # grass/stone/water sub-variants (typical Hamming distance <= 6 px out of 64!).
+    # Step 3: If over hardware VRAM budget, fold the GLOBALLY closest non-animated tile pairs
+    # using hardware H/V-flip-aware matching and strict Tier 0 / Tier 1 / Tier 2 protection!
     if len(static_tiles) > max_tiles:
-        remap = list(range(len(static_tiles)))
-        # Two-tier protection:
-        #   - hard_protected: base ground tiles, distinctive indoor furniture/stairs/beds/fireplaces/chests/rugs,
-        #     state-toggle props, doors/windows, bridges, and Great Hollow Oak portal center (NEVER folded!).
-        #   - soft_protected: shorelines, shoals, canopies, extra graves, and outer Great Hollow Oak tiles
-        #     (2.5x fold cost penalty so near-identical leaf/shore quadrants gracefully merge BEFORE any
-        #     distinctive furniture or architecture tile is ever harmed!).
         base_ground_tids = set()
         for gname in (
             "T_GRASS", "T_GRASS_ALT", "T_DIRT", "T_COBBLE", "T_ROCKY_PATH",
@@ -4299,139 +4341,98 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
                 for qinfo in meta_quads[META_IDX[gname]]:
                     base_ground_tids.add(qinfo[0])
 
-        protected_tids = set(base_ground_tids)
-        # Foreground prop tiles must never be dropped AND must never absorb generic ground/water tiles!
-        no_absorb_tids = set()
-        for pname in (
-            "CM_LAMP_UNLIT", "CM_LAMP_COBBLE", "CM_LAMP_WOOD", "CM_FLOWERBED_WOOD",
-            "CM_COUNTER_WOOD", "CM_LECTERN_WOOD", "CM_PIER_WATER_EDGE",
-            "T_DOCK_PIER", "T_SIGNPOST", "T_LANTERN_POST", "T_BOULDER",
-            "T_SHRINE_PILLAR", "T_SHRINE_RUNE", "CM_MEMORIAL_ALTAR",
-            "CM_WIDE_TRUNK_L", "CM_WIDE_TRUNK_R",
-            "T_BED_QUILT", "CM_BED_FOOT", "CM_BED_MARA_SLEEP",
-            "T_STONE_STAIRS", "T_FIREPLACE", "T_ATTIC_CHEST", "T_HEARTH_RUG",
-            "T_INTERIOR_WALL", "CM_INTERIOR_CAP", "T_FLOWER_BED",
-            "T_BRIDGE", "T_BRIDGE_RAIL_N", "T_BRIDGE_RAIL_S",
-            "T_WALL_DOOR", "T_WALL_WINDOW", "T_WALL_WOOD", "T_ROOF_BODY", "T_ROOF_TOP",
-            "T_RAIL_TRACK", "T_MAPLE_TRUNK", "T_PINE_TRUNK", "T_TREE_TRUNK",
-            "CM_GRAVE_ARCH", "CM_GRAVE_CROSS",
-            "CM_GOAK_ARCH_TOP", "CM_GOAK_DOOR_BOT", "CM_GOAK_ARCH_SHUT", "CM_GOAK_DOOR_SHUT",
-        ):
-            if pname in META_IDX:
-                for qinfo in meta_quads[META_IDX[pname]]:
-                    protected_tids.add(qinfo[0])
-                    if qinfo[0] not in base_ground_tids:
-                        no_absorb_tids.add(qinfo[0])
-
+        # Tier 0 tiles are NEVER dropped (100% lossless!) and non-ground Tier 0 props/architecture
+        # never absorb generic ground/edge tiles (prevents ground tiles turning into props!).
+        protected_tids = set(range(1 + anim_count)) | set(base_ground_tids)
         soft_protected_tids = set()
-        for ename in (
-            "CM_OCEAN_V1",
-            "CM_COBBLE_EDGE_N", "CM_COBBLE_EDGE_S", "CM_COBBLE_EDGE_W", "CM_COBBLE_EDGE_E",
-            "CM_COBBLE_CORNER_NW", "CM_COBBLE_CORNER_NE", "CM_COBBLE_CORNER_SW", "CM_COBBLE_CORNER_SE",
-            "CM_SAND_GRASS_N", "CM_SAND_GRASS_S", "CM_SAND_GRASS_W", "CM_SAND_GRASS_E",
-            "CM_SHOAL_N", "CM_SHOAL_S", "CM_SHOAL_W", "CM_SHOAL_E",
-            "CM_SHOAL_NW", "CM_SHOAL_NE", "CM_SHOAL_SW", "CM_SHOAL_SE",
-            "CM_SHOAL_INW", "CM_SHOAL_INE", "CM_SHOAL_ISW", "CM_SHOAL_ISE",
-            "CM_SHORE_N", "CM_SHORE_S", "CM_SHORE_W", "CM_SHORE_E",
-            "CM_SHORE_NW", "CM_SHORE_NE", "CM_SHORE_SW", "CM_SHORE_SE",
-            "CM_WORLD_COAST_N", "CM_WORLD_COAST_S", "CM_WORLD_COAST_W", "CM_WORLD_COAST_E",
-            "CM_OCEAN_COAST_N", "CM_OCEAN_COAST_S", "CM_OCEAN_COAST_W", "CM_OCEAN_COAST_E",
-            "CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_MID", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP",
-            "CM_OPQ_CANOPY_TL", "CM_OPQ_CANOPY_BL", "CM_OPQ_OAK_CROWN", "CM_OPQ_OAK_TOP",
-            "CM_OV_CANOPY_TL", "CM_OV_CANOPY_BL", "CM_OV_OAK_CROWN", "CM_OV_OAK_TOP",
-            "CM_BOULDER_COBBLE", "CM_BOULDER_SAND", "CM_PEAK_VOLCANO", "CM_PEAK_SNOW",
-            "CM_GRAVE_TILT", "CM_GRAVE_PAIR", "CM_GRAVE_OBELISK",
-            "CM_GOAK_TOP_L", "CM_GOAK_TOP_ML", "CM_GOAK_TOP_C",
-            "CM_GOAK_CAN_L", "CM_GOAK_CAN_ML", "CM_GOAK_CAN_IL", "CM_GOAK_CAN_C",
-            "CM_GOAK_BOUGH_L", "CM_GOAK_LIMB_L", "CM_GOAK_FORK_L", "CM_GOAK_FORK_C",
-            "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L",
-        ):
-            if ename in META_IDX:
-                for qinfo in meta_quads[META_IDX[ename]]:
-                    if qinfo[0] not in protected_tids:
-                        if not is_genesis:
-                            protected_tids.add(qinfo[0])
-                        else:
-                            soft_protected_tids.add(qinfo[0])
+        no_absorb_tids = set()
+        for mid, mname in enumerate(META_NAMES):
+            tier = classify_console_meta_tier(mname, is_genesis)
+            if tier == 3:
+                continue
+            for qinfo in meta_quads[mid]:
+                tid = qinfo[0]
+                if tier == 0:
+                    protected_tids.add(tid)
+                    if tid not in base_ground_tids and tid >= 1 + anim_count:
+                        no_absorb_tids.add(tid)
+                elif tier == 1:
+                    soft_protected_tids.add(tid)
+        soft_protected_tids -= protected_tids
+
+        flipped = [[flip_q8(q, hf, vf) for vf in (0, 1) for hf in (0, 1)] for q in static_tiles]
         active = list(range(1 + anim_count, len(static_tiles)))
+        remap = [(i, 0, 0) for i in range(len(static_tiles))]
         # Never allow opaque tiles to fold into transparent tiles (or vice versa), which would punch
         # parallax-shimmering pixel holes through CM_OPQ_* canopies & shrine arches on Genesis/SNES!
         has_trans = [0 in q for q in static_tiles]
         # Weight 8x8 border pixels 3x higher so console tile folding preserves clean 16x16 edge seams!
         border_weights = [3 if (i < 8 or i >= 56 or (i & 7) in (0, 7)) else 1 for i in range(64)]
-        # Precompute nearest neighbor (dist, other_idx) for each active tile
+
         def find_nearest(ti, pool):
             qi = static_tiles[ti]
             ti_trans = has_trans[ti]
-            bd = 99999
-            bo = -1
+            bd, bo, bhf, bvf = 99999, -1, 0, 0
             for oj in pool:
-                if oj == ti:
-                    continue
-                if has_trans[oj] != ti_trans:
-                    continue
-                if oj in no_absorb_tids:
+                if oj == ti or has_trans[oj] != ti_trans or oj in no_absorb_tids:
                     continue
                 if ti in protected_tids and oj in protected_tids:
                     continue
-                qo = static_tiles[oj]
-                d = 0
-                for idx in range(64):
-                    if qi[idx] != qo[idx]:
-                        d += border_weights[idx]
-                        if d >= bd:
-                            break
-                if d < bd:
-                    bd = d
-                    bo = oj
-                    if bd <= 1:
-                        break
-            return bd, bo
+                fl = flipped[oj]
+                for fidx in range(4):
+                    qo = fl[fidx]
+                    d = 0
+                    for idx in range(64):
+                        if qi[idx] != qo[idx]:
+                            d += border_weights[idx]
+                            if d >= bd:
+                                break
+                    if d < bd:
+                        bd = d
+                        bo = oj
+                        bhf = fidx & 1
+                        bvf = (fidx >> 1) & 1
+                        if bd <= 1:
+                            return bd, bo, bhf, bvf
+            return bd, bo, bhf, bvf
 
         nn = {ti: find_nearest(ti, active) for ti in active}
-        max_folded_d = 0
         while len(active) + 1 + anim_count > max_tiles:
-            # Pick active tile with smallest weighted Hamming distance (never drop hard_protected;
-            # soft_protected tiles get a 2.5x penalty so near-duplicates merge smoothly!)
+            # Fold Tier 2 noise/shadow variants first (1x), then Tier 1 edges/canopies (6x penalty);
+            # NEVER drop any Tier 0 core/prop/architecture/bridge/landmark tile!
             droppable = [ti for ti in active if ti not in protected_tids]
-            best_t = min(droppable, key=lambda ti: (nn[ti][0] * 5) // 2 if ti in soft_protected_tids else nn[ti][0])
-            bd, bo = nn[best_t]
-            if bd > max_folded_d:
-                max_folded_d = bd
-            # Fold the droppable tile into its nearest surviving partner
-            if bo in protected_tids:
-                drop, keep_t = best_t, bo
-            elif bo in soft_protected_tids and best_t not in soft_protected_tids:
-                drop, keep_t = best_t, bo
-            else:
-                drop, keep_t = (best_t, bo) if best_t > bo else (bo, best_t)
-            remap[drop] = keep_t
-            active.remove(drop)
-            del nn[drop]
-            # Recompute nearest neighbor only for tiles whose partner was dropped
+            best_t = min(droppable, key=lambda ti: (nn[ti][0] * 6) if ti in soft_protected_tids else nn[ti][0])
+            bd, bo, bhf, bvf = nn[best_t]
+            remap[best_t] = (bo, bhf, bvf)
+            active.remove(best_t)
+            del nn[best_t]
             for ti in active:
-                if nn[ti][1] == drop:
+                if nn[ti][1] == best_t:
                     nn[ti] = find_nearest(ti, active)
 
-        # Compact surviving tile indices (never mutate remap in-place while chasing fold chains!)
+        # Compact surviving tile indices & compose accumulated H/V flip XOR chains
         keep = list(range(0, 1 + anim_count)) + active
         new_id = {}
         new_tiles = []
         for old in keep:
             new_id[old] = len(new_tiles)
             new_tiles.append(static_tiles[old])
-        final_remap = [0] * len(remap)
+        final_remap = [None] * len(remap)
         for i in range(len(remap)):
-            r = i
-            while remap[r] != r:
-                r = remap[r]
-            final_remap[i] = new_id[r]
+            r, fh, fv = i, 0, 0
+            while remap[r][0] != r:
+                nr, dh, dv = remap[r]
+                fh ^= dh
+                fv ^= dv
+                r = nr
+            final_remap[i] = (new_id[r], fh, fv)
 
         static_tiles = new_tiles
         for mid in range(len(meta_quads)):
             for qidx in range(4):
                 tid, pal, hf, vf, prio = meta_quads[mid][qidx]
-                meta_quads[mid][qidx] = (final_remap[tid], pal, hf, vf, prio)
+                ntid, dh, dv = final_remap[tid]
+                meta_quads[mid][qidx] = (ntid, pal, hf ^ dh, vf ^ dv, prio)
 
     return static_tiles, anim_seqs, meta_quads
 
@@ -5537,8 +5538,8 @@ def main():
     gen_pals  = build_genesis_palettes(zone_pals)
     frames_meta = [build_all_metatiles(f) for f in range(4)]
 
-    snes_tiles, snes_anim, snes_meta = compile_console_bank(frames_meta, max_tiles=510, is_genesis=False)
-    gen_tiles,  gen_anim,  gen_meta  = compile_console_bank(frames_meta, max_tiles=415, is_genesis=True)
+    snes_tiles, snes_anim, snes_meta = compile_console_bank(frames_meta, max_tiles=SNES_MAX_TILES, is_genesis=False)
+    gen_tiles,  gen_anim,  gen_meta  = compile_console_bank(frames_meta, max_tiles=GENESIS_MAX_TILES, is_genesis=True)
 
     emit_snes_asm(snes_tiles, snes_anim)
     emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_meta, gen_tiles, gen_anim, gen_meta)
@@ -5546,8 +5547,8 @@ def main():
 
     print(f"[OK] Baked Chrono/Mana Unified 16-Bit Tileset:")
     print(f"     Metatiles: {len(META_NAMES)}  |  Biome Moods: {len(zone_pals)} x 4 sub-palettes (60 colors!)")
-    print(f"     SNES:    {len(snes_tiles)} / 510 BG1 tiles ({len(snes_tiles)*32} B ROM) + {len(snes_anim)} anim tiles ({len(snes_anim)*32} B VBlank DMA)")
-    print(f"     Genesis: {len(gen_tiles)} / 415 BG tiles ({len(gen_tiles)*32} B ROM) + {len(gen_anim)} anim tiles ({len(gen_anim)*32} B VBlank DMA)")
+    print(f"     SNES:    {len(snes_tiles)} / {SNES_MAX_TILES} BG1 tiles ({len(snes_tiles)*32} B ROM) + {len(snes_anim)} anim tiles ({len(snes_anim)*32} B VBlank DMA)")
+    print(f"     Genesis: {len(gen_tiles)} / {GENESIS_MAX_TILES} BG tiles ({len(gen_tiles)*32} B ROM) + {len(gen_anim)} anim tiles ({len(gen_anim)*32} B VBlank DMA)")
     print(f"     Emitted: {os.path.relpath(OUT_H, ROOT)}, {os.path.relpath(OUT_ASM, ROOT)}, {os.path.relpath(OUT_TS, ROOT)}")
 
 if __name__ == "__main__":

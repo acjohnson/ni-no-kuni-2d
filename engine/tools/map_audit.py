@@ -317,11 +317,15 @@ def build_tileset_cache(baker):
         meta_tiles.append([FlatTile(t) for t in frames[f]])
 
     # Compile exact SNES 4bpp 8x8 tilebank (<= 510 tiles) & reconstruct SNES 16x16 metatiles
-    snes_tiles, _snes_anim, snes_meta_quads = baker.compile_console_bank(frames, max_tiles=510, is_genesis=False)
+    snes_tiles, _snes_anim, snes_meta_quads = baker.compile_console_bank(
+        frames, max_tiles=baker.SNES_MAX_TILES, is_genesis=False
+    )
     snes_meta_tiles = [reconstruct_snes_metatile(snes_tiles, qlist) for qlist in snes_meta_quads]
 
-    # Compile exact Sega Genesis 8x8 tilebank (<= 415 tiles) & reconstruct Genesis 16x16 metatiles
-    gen_tiles, _gen_anim, gen_meta_quads = baker.compile_console_bank(frames, max_tiles=415, is_genesis=True)
+    # Compile exact Sega Genesis 8x8 tilebank (<= 535 tiles) & reconstruct Genesis 16x16 metatiles
+    gen_tiles, _gen_anim, gen_meta_quads = baker.compile_console_bank(
+        frames, max_tiles=baker.GENESIS_MAX_TILES, is_genesis=True
+    )
     gen_meta_tiles = [reconstruct_gen_metatile(gen_tiles, qlist) for qlist in gen_meta_quads]
 
     return (meta_names, name_to_id, pal_rgb, meta_tiles,
@@ -692,13 +696,14 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
     types_src = open(types_h_path, "r").read()
     data_src = open(data_c_path, "r").read()
 
-    # 7a. Console VRAM Tilebank Budgets & SNES ROM Table Sync
-    if len(snes_tiles) > 510:
+    # 7a. Console VRAM Tilebank Budgets & SNES/Genesis Tile-Folding Fidelity Audit
+    import bake_chrono_tileset as _bct
+    if len(snes_tiles) > _bct.SNES_MAX_TILES:
         add("CRITICAL", "SNES", "SNES_VRAM_OVERFLOW",
-            f"Compiled SNES 4bpp BG1 tilebank ({len(snes_tiles)}) exceeds 510-tile VRAM budget")
-    if len(gen_tiles) > 415:
+            f"Compiled SNES 4bpp BG1 tilebank ({len(snes_tiles)}) exceeds {_bct.SNES_MAX_TILES}-tile VRAM budget")
+    if len(gen_tiles) > _bct.GENESIS_MAX_TILES:
         add("CRITICAL", "Genesis", "GEN_VRAM_OVERFLOW",
-            f"Compiled Genesis 4bpp BG tilebank ({len(gen_tiles)}) exceeds 415-tile VRAM budget")
+            f"Compiled Genesis 4bpp BG tilebank ({len(gen_tiles)}) exceeds {_bct.GENESIS_MAX_TILES}-tile VRAM budget")
     for target_lbl, mtiles in (("SNES", snes_meta_tiles), ("Genesis", gen_meta_tiles)):
         for mid, mname in enumerate(meta_names):
             if not mname.startswith("CM_OPQ_"):
@@ -707,10 +712,9 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
             if 0 in mt.px:
                 add("ERROR", target_lbl, "CONSOLE_OPQ_TRANSPARENT_LEAK",
                     f"{target_lbl} opaque canopy/overlay {mname} contains transparent pixel 0 (parallax shimmer)")
-    # Verify all primary animated water types (rivers, rapids, deep ocean, ocean v1, shallows, coral) animate on consoles!
-    import bake_chrono_tileset as _bct
+    # Verify animated water, prio hygiene, and SYSTEMIC per-metatile folding fidelity across SNES & Genesis!
     _frames4 = [_bct.build_all_metatiles(f) for f in range(4)]
-    for target_lbl, is_g, max_t in (("SNES", False, 510), ("Genesis", True, 415)):
+    for target_lbl, is_g, max_t in (("SNES", False, _bct.SNES_MAX_TILES), ("Genesis", True, _bct.GENESIS_MAX_TILES)):
         _t, _a, _m = _bct.compile_console_bank(_frames4, max_t, is_g)
         acnt = len(_a)
         for wname in ("T_WATER", "T_RAPIDS", "CM_WATER_V", "CM_RAPIDS_V", "T_WORLD_OCEAN", "CM_OCEAN_V1", "T_WORLD_SHALLOW", "T_WORLD_CORAL"):
@@ -730,6 +734,34 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
             if shared_p:
                 add("ERROR", target_lbl, "CONSOLE_PIER_COAST_FOLD",
                     f"{target_lbl} {cname} folded onto CM_PIER_WATER_EDGE piling tile(s) {sorted(shared_p)}")
+        # Systemic Tile-Folding Fidelity Check:
+        #   - Tier 0 (bridges, piers, fences, buildings, interiors, props, bushes, cliffs, graves, landmarks)
+        #     MUST be 100% lossless (0 pixel diff against Master source)!
+        #   - Tier 1 (canopies, shorelines, coastlines, shoals, outer GOAK, cobble/sand edges)
+        #     MUST stay <= 24/64 pixels diff per 8x8 quadrant!
+        for mid, mname in enumerate(_bct.META_NAMES):
+            tier = _bct.classify_console_meta_tier(mname, is_g)
+            if tier in (2, 3):
+                continue
+            src_tile = _frames4[0][mid]
+            max_q_err = 0
+            bad_q = -1
+            for qidx in range(4):
+                orig_q = _bct.extract_quad8(src_tile, qidx)
+                if is_g:
+                    orig_q, _ = _bct.remap_quad_for_genesis(orig_q, src_tile.qpal[qidx], mname)
+                tid, _pal, hf, vf, _prio = _m[mid][qidx]
+                baked_q = _bct.flip_q8(_t[tid], hf, vf)
+                err = sum(1 for a, b in zip(orig_q, baked_q) if a != b)
+                if err > max_q_err:
+                    max_q_err = err
+                    bad_q = qidx
+            if tier == 0 and max_q_err > 0:
+                add("ERROR", target_lbl, "CONSOLE_TIER0_TILE_CORRUPTED",
+                    f"{target_lbl} Tier-0 metatile {mname} q{bad_q} suffered lossy tile folding ({max_q_err}/64 px wrong)")
+            elif tier == 1 and max_q_err > 24:
+                add("ERROR", target_lbl, "CONSOLE_TIER1_TILE_DISTORTED",
+                    f"{target_lbl} Tier-1 metatile {mname} q{bad_q} exceeded fold distortion budget ({max_q_err}/64 > 24 px)")
         if is_g:
             pv_idx = _bct.META_IDX["CM_PEAK_VOLCANO"]
             for qi, qinfo in enumerate(_m[pv_idx]):
@@ -2812,7 +2844,7 @@ def main():
     print("========================================================================")
     print(f"  Cells audited: {len(dump['zones']) * 44 * 28 + g_info['w'] * g_info['h']:,} "
           f"({len(dump['zones'])} zones + 256x192 Globe [Master + SNES + Genesis])")
-    print(f"  VRAM footprint: SNES={dump['snes_tile_count']}/510 tiles | Genesis={dump['gen_tile_count']}/415 tiles")
+    print(f"  VRAM footprint: SNES={dump['snes_tile_count']}/510 tiles | Genesis={dump['gen_tile_count']}/535 tiles")
     print(f"  Console Audit : SNES/Genesis VRAM, OAM, Particles, HUD, Portraits & 816-tcc = "
           f"{'PASS (0 issues)' if not console_issues else f'{len(console_issues)} finding(s)'}")
     print(f"  Edge Transit. : Master + SNES BGR555 + Genesis BGR333 (Shoals/Sand/Cobble/Shores) = "
