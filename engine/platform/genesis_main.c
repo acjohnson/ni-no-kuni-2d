@@ -34,27 +34,27 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
 
 /* ============================================================================
  * VRAM TILE INDEX ALLOCATION (Strictly below SGDK 64x64 HSCROLL=1344 & SAT=1376!)
- *   Chrono/Mana 4bpp BG terrain (392t + 1 atmosphere mote): 16..415  (400 tiles)
- *   UI boxes + fishing gauge + battle lock badges:         416..439  (24 tiles)
- *   16x16 Hardware Sprites (61 slots x 4 tiles):           440..683  (244 tiles)
- *   Opaque 5x7 ASCII Font (64 glyphs):                     684..747  (64 tiles)
- *   Shared Full-Screen/Vista Block (mutually exclusive):   748..1227 (480 tiles)
+ *   Chrono/Mana 4bpp BG terrain (<=415t + 1 atmosphere mote): 16..431  (416 tiles)
+ *   UI boxes + fishing gauge + battle lock badges:            432..455 (24 tiles)
+ *   16x16 Hardware Sprites (61 slots x 4 tiles):              456..699 (244 tiles)
+ *   Opaque 5x7 ASCII Font (64 glyphs):                        700..763 (64 tiles)
+ *   Shared Full-Screen/Vista Block (mutually exclusive):      764..1243 (480 tiles)
  *     - Boot Splashes (40t) / Cinema CG (<=480t) / Vista (<=256t) / World Atlas (384t)
- *   Tall 16x24 Sprites (Rowan + 13 Adult NPCs x 6):       1228..1311 (84 tiles)
- *   Headroom below 64x64 HSCROLL (0xA800 = tile 1344):     32 tiles (1.0 KB) free!
+ *   Tall 16x24 Sprites (Rowan + 13 Adult NPCs x 6):           1244..1327 (84 tiles)
+ *   32x32 Dialogue Portrait (16 tiles, strictly < 1344!):     1328..1343 (16 tiles)
  * ============================================================================ */
 /* Pin strictly to tile 16 (0x0200) independent of SGDK LEGACY_FONT_LOCATION so tiles
- * 16..1311 (0x0200..0xA3FF) NEVER overlap 64x64 HSCROLL (0xA800 = 1344) or SAT (0xAC00 = 1376)! */
+ * 16..1343 (0x0200..0xA7FF) NEVER overlap 64x64 HSCROLL (0xA800 = 1344) or SAT (0xAC00 = 1376)! */
 #define VRAM_BG_BASE       16u
 #define VRAM_BG_MOTE_TILE  ((u16)(VRAM_BG_BASE + GEN_CHRONO_TILE_COUNT))
-#define VRAM_UI_BASE       ((u16)(VRAM_BG_BASE + 400u))
+#define VRAM_UI_BASE       ((u16)(VRAM_BG_BASE + 416u))
 #define VRAM_SPR_BASE      ((u16)(VRAM_UI_BASE + 24u))
 #define VRAM_FONT_BASE     ((u16)(VRAM_SPR_BASE + 244u))
-#define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 748..1227 (480 tiles): CG / Battle OR disjoint Vista+Atlas! */
-#define VRAM_VISTA_BASE    VRAM_CG_BASE                   /* 748..939  (192 tiles: Alpine Parallax Vista = 163 tiles) */
-#define VRAM_ATLAS_BASE    ((u16)(VRAM_CG_BASE + 192u))   /* 940..1227 (288 tiles: Deduplicated ROM Atlas = 174 tiles) */
+#define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 764..1243 (480 tiles): CG / Battle OR disjoint Vista+Atlas! */
+#define VRAM_VISTA_BASE    VRAM_CG_BASE                   /* 764..955  (192 tiles: Alpine Parallax Vista = 163 tiles) */
+#define VRAM_ATLAS_BASE    ((u16)(VRAM_CG_BASE + 192u))   /* 956..1243 (288 tiles: Deduplicated ROM Atlas = 174 tiles) */
 #define VRAM_TALL_SPR_BASE ((u16)(VRAM_CG_BASE + 480u))
-#define VRAM_PORTRAIT_BASE ((u16)(VRAM_TALL_SPR_BASE + 84u)) /* 1312..1327: 16 tiles (32x32 PAL2 dialogue portrait) */
+#define VRAM_PORTRAIT_BASE ((u16)(VRAM_TALL_SPR_BASE + 84u)) /* 1328..1343: 16 tiles (32x32 PAL1/PAL2 dialogue portrait) */
 
 /* Nestable atomic VDP bulk-upload guard: prevents _VINT from clobbering VDP control latches
  * during multi-millisecond CPU tile/plane/CRAM uploads and restores autoInc=2 after VRAM fills. */
@@ -700,20 +700,44 @@ static void bake_all_sprites(void) {
     p16_rect(2, 8, 12, 2, 7); p16_rect(7, 8, 2, 3, 15);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_CHEST * 4);
 
-    /* 14..17: Emotes (!, Heart, ?, Spark) (PAL3) */
-    p16_clear(); p16_rect(4, 2, 8, 10, 12); p16_rect(7, 3, 2, 5, 10); p16_rect(7, 9, 2, 2, 10);
+    /* 14..17: Emotes (!, Heart, ?, Spark) (PAL1 — always resident, never overwritten by zone terrain!) */
+    p16_clear();
+    p16_rect(3, 1, 10, 12, 1); p16_rect(4, 2, 8, 10, 11); p16_rect(4, 10, 8, 2, 10);
+    p16_rect(7, 3, 2, 5, 9); p16_rect(7, 9, 2, 2, 8);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_EMOTE_BANG * 4);
-    p16_clear(); p16_rect(4, 4, 3, 4, 10); p16_rect(9, 4, 3, 4, 10); p16_rect(5, 6, 6, 4, 10); p16_rect(7, 10, 2, 2, 10);
+
+    /* 15: SPR_EMOTE_HEART — vivid scarlet/crimson heart with dark outline & bright glint (PAL1) */
+    p16_clear();
+    p16_rect(3, 2, 4, 5, 1); p16_rect(9, 2, 4, 5, 1);
+    p16_rect(2, 3, 12, 4, 1); p16_rect(3, 7, 10, 2, 1);
+    p16_rect(4, 9, 8, 2, 1); p16_rect(5, 11, 6, 1, 1);
+    p16_rect(6, 12, 4, 1, 1); p16_rect(7, 13, 2, 1, 1);
+    p16_rect(3, 3, 4, 4, 9); p16_rect(9, 3, 4, 4, 9);
+    p16_rect(4, 4, 8, 4, 9); p16_rect(4, 7, 8, 2, 9);
+    p16_rect(5, 9, 6, 2, 9); p16_rect(6, 11, 4, 1, 9); p16_rect(7, 12, 2, 1, 9);
+    g_pix16[3*16+7] = 1; g_pix16[3*16+8] = 1;
+    p16_rect(11, 4, 2, 3, 8); p16_rect(10, 7, 2, 2, 8);
+    p16_rect(9, 9, 2, 2, 8); p16_rect(8, 11, 2, 1, 8); g_pix16[12*16+8] = 8;
+    g_pix16[4*16+4] = 14; g_pix16[4*16+5] = 14; g_pix16[5*16+4] = 14;
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_EMOTE_HEART * 4);
-    p16_clear(); p16_rect(5, 3, 6, 2, 11); p16_rect(9, 5, 2, 3, 11); p16_rect(7, 7, 2, 2, 11); p16_rect(7, 10, 2, 2, 11);
+
+    /* 16: SPR_EMOTE_QUESTION (PAL1) */
+    p16_clear();
+    p16_rect(4, 2, 8, 4, 1); p16_rect(8, 5, 4, 4, 1); p16_rect(6, 6, 4, 4, 1); p16_rect(6, 10, 4, 4, 1);
+    p16_rect(5, 3, 6, 2, 11); p16_rect(9, 5, 2, 3, 10); p16_rect(7, 7, 2, 2, 11); p16_rect(7, 11, 2, 2, 11);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_EMOTE_QUESTION * 4);
-    p16_clear(); p16_rect(7, 2, 2, 12, 11); p16_rect(2, 7, 12, 2, 11); p16_rect(5, 5, 6, 6, 12);
+
+    /* 17: SPR_EMOTE_SPARK (PAL1) */
+    p16_clear();
+    p16_rect(7, 2, 2, 12, 10); p16_rect(2, 7, 12, 2, 10);
+    p16_rect(5, 5, 6, 6, 11); p16_rect(6, 6, 4, 4, 14);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_EMOTE_SPARK * 4);
 
-    /* 18: SPR_HEART_ORB (Golden Courage Orb - PAL3) */
+    /* 18: SPR_HEART_ORB (Golden Courage Orb - PAL1) */
     p16_clear();
-    p16_rect(4, 4, 8, 8, 11); p16_rect(5, 5, 6, 6, 12);
-    p16_rect(7, 2, 2, 12, 12); p16_rect(2, 7, 12, 2, 12);
+    p16_rect(4, 4, 8, 8, 10); p16_rect(5, 5, 6, 6, 11);
+    p16_rect(7, 2, 2, 12, 11); p16_rect(2, 7, 12, 2, 11);
+    p16_rect(6, 6, 4, 4, 14);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_HEART_ORB * 4);
 
     /* 19: SPR_CHEST_OPEN (Opened Treasure Chest with flipped lid & empty interior - PAL2) */
@@ -1341,6 +1365,10 @@ static u8 gen_get_local_meta(u16 mx, u16 my, u16 idx, u16 mw, u16 mh) {
         flags |= 16u;
         if (g_hearth.ch1_step >= 6u || g_hearth.story_stage >= (u8)STORY_EVERTALE_AWAKENED) flags |= 32u;
     }
+    if (g_hearth.zone_id == (u8)ZONE_ROWAN_UPSTAIRS && g_hearth.ch1_step >= 6u &&
+        (g_hearth.time_of_day == (u8)TOD_NIGHT || g_hearth.story_stage < (u8)STORY_EVERTALE_AWAKENED)) {
+        flags |= 64u;
+    }
     m = hearth_resolve_chrono_meta(
         t, ov,
         p1[(u16)(n_off + mx)], p1[(u16)(s_off + mx)],
@@ -1772,7 +1800,9 @@ static void patch_genesis_single_tile(u16 mx, u16 my) {
         mx, my, (u8)(hearth_local_tile_flags(p1, mx, my, mw, mh) |
                      ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
                      ((g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE) ? 16u : 0u) |
-                     ((g_hearth.ch1_step >= 6u || g_hearth.story_stage >= (u8)STORY_EVERTALE_AWAKENED) ? 32u : 0u)));
+                     ((g_hearth.ch1_step >= 6u || g_hearth.story_stage >= (u8)STORY_EVERTALE_AWAKENED) ? 32u : 0u) |
+                     ((g_hearth.zone_id == (u8)ZONE_ROWAN_UPSTAIRS && g_hearth.ch1_step >= 6u &&
+                       (g_hearth.time_of_day == (u8)TOD_NIGHT || g_hearth.story_stage < (u8)STORY_EVERTALE_AWAKENED)) ? 64u : 0u)));
     VDP_setAutoInc(2);
     write_metatile((s16)mx, (s16)my);
 }
@@ -1949,7 +1979,7 @@ static void draw_intro_backdrop(u8 scene) {
     const uint16_t *mp = CINEMA_ROM_MAP_PTRS[p];
     const uint32_t *tp = CINEMA_GEN_TILE_PTRS[p];
     u16 cnt = CINEMA_ROM_TILE_COUNTS[p];
-    u16 bank0 = (cnt > 400u) ? 400u : cnt;
+    u16 bank0 = (cnt > 416u) ? 416u : cnt;
 
     gen_vdp_begin_bulk();
     gen_clear_plane(BG_B);
@@ -1957,15 +1987,15 @@ static void draw_intro_backdrop(u8 scene) {
     gen_vdp_end_bulk();
 
     /* Full-bleed 320x160 (40x20 = <=800 lossless tiles) across two disjoint idle VRAM banks:
-     *   Tiles   0..399 -> VRAM_BG_BASE (16..415, re-baked via 7-VBlank ROM DMA upon exiting cinema)
-     *   Tiles 400..799 -> VRAM_CG_BASE (748..1147, shared with Vista/Atlas/Battle)
-     * Leaves UI (416..439), 16x16 Sprites (440..683), Font (684..747), and Tall Sprites untouched! */
+     *   Tiles   0..415 -> VRAM_BG_BASE (16..431, re-baked via VBlank ROM DMA upon exiting cinema)
+     *   Tiles 416..799 -> VRAM_CG_BASE (764..1147, shared with Vista/Atlas/Battle)
+     * Leaves UI (432..455), 16x16 Sprites (456..699), Font (700..763), and Tall Sprites untouched! */
     g_terrain_vram_dirty = 1u;
     g_vista_vram_dirty = 1u;
     g_atlas_baked = 0u;
     gen_upload_rom_tiles_dma(tp, VRAM_BG_BASE, bank0);
-    if (cnt > 400u) {
-        gen_upload_rom_tiles_dma(tp + (u32)400u * 8u, VRAM_CG_BASE, (u16)(cnt - 400u));
+    if (cnt > 416u) {
+        gen_upload_rom_tiles_dma(tp + (u32)416u * 8u, VRAM_CG_BASE, (u16)(cnt - 416u));
     }
 
     gen_vdp_begin_bulk();
@@ -1983,8 +2013,8 @@ static void draw_intro_backdrop(u8 scene) {
             u16 vf = (u16)((w >> 12) & 1u);
             u16 hf = (u16)((w >> 11) & 1u);
             u16 tid = (u16)(w & 0x07FFu);
-            u16 vram_tid = (tid < 400u) ? (u16)(VRAM_BG_BASE + tid)
-                                        : (u16)(VRAM_CG_BASE + (u16)(tid - 400u));
+            u16 vram_tid = (tid < 416u) ? (u16)(VRAM_BG_BASE + tid)
+                                        : (u16)(VRAM_CG_BASE + (u16)(tid - 416u));
             VDP_setTileMapXY(BG_A,
                              TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid),
                              tx, ty);
@@ -2582,7 +2612,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
  * ============================================================================ */
 static u16 sprite_palette(u8 spr_id) {
     if (spr_id <= SPR_FAMILIAR_LUMINA || spr_id == SPR_PET_MILO ||
-        spr_id == SPR_BOBBER || spr_id == SPR_RAFT || spr_id == SPR_FAUNA_FROG) return PAL1;
+        spr_id == SPR_BOBBER || spr_id == SPR_RAFT || spr_id == SPR_FAUNA_FROG ||
+        (spr_id >= SPR_EMOTE_BANG && spr_id <= SPR_HEART_ORB)) return PAL1;
     if (spr_id <= SPR_NPC_GUARD || spr_id == SPR_WINDMILL_BLADES || spr_id == SPR_WAYSTONE ||
         spr_id == SPR_CHEST || spr_id == SPR_CHEST_OPEN || spr_id == SPR_NPC_MOUSE ||
         spr_id == SPR_NPC_PIG || spr_id == SPR_HOLLOW_OAK || spr_id == SPR_NPC_TOWNSFOLK ||

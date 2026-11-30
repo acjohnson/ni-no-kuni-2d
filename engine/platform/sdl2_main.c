@@ -1026,13 +1026,105 @@ static const BgmTrack BGM_TRACKS[BGM_COUNT] = {
     /* 16: BGM_TECH          */ { 32, 160, TECH_LEAD,     TECH_ARP,     TECH_BASS,     TECH_DRUM     }
 };
 
+/* ----------------------------------------------------------------------------
+ * Orchestral Wavetable & Concert Hall Reverb Engine (Zero external deps / -lm)
+ * ---------------------------------------------------------------------------- */
+enum {
+    BGM_INST_FLUTE = 0,
+    BGM_INST_OBOE,
+    BGM_INST_STRINGS,
+    BGM_INST_BRASS,
+    BGM_INST_HARP,
+    BGM_INST_PIANO,
+    BGM_INST_CELESTA,
+    BGM_INST_MARIMBA,
+    BGM_INST_CELLO_BASS,
+    BGM_INST_SINE,
+    BGM_INST_COUNT
+};
+
+static int16_t g_bgm_wt[BGM_INST_COUNT][256];
+static bool    g_bgm_wt_ready = false;
+
+static double sdl_fast_sin(double x) {
+    const double PI = 3.14159265358979323846;
+    const double TWO_PI = 6.28318530717958647692;
+    while (x > PI)  x -= TWO_PI;
+    while (x < -PI) x += TWO_PI;
+    double x2 = x * x;
+    return x * (1.0 - x2 * (1.0 / 6.0
+                  - x2 * (1.0 / 120.0
+                  - x2 * (1.0 / 5040.0
+                  - x2 * (1.0 / 362880.0)))));
+}
+
+static void bgm_build_wavetable(int inst, const double *harm, int nharm) {
+    const double TWO_PI = 6.28318530717958647692;
+    double buf[256];
+    double peak = 0.001;
+    for (int i = 0; i < 256; i++) {
+        double t = (double)i / 256.0;
+        double v = 0.0;
+        for (int h = 0; h < nharm; h++) {
+            v += harm[h] * sdl_fast_sin(TWO_PI * (double)(h + 1) * t);
+        }
+        buf[i] = v;
+        double av = (v < 0.0) ? -v : v;
+        if (av > peak) peak = av;
+    }
+    double scale = 31000.0 / peak;
+    for (int i = 0; i < 256; i++) {
+        double s = buf[i] * scale;
+        if (s > 32000.0) s = 32000.0;
+        if (s < -32000.0) s = -32000.0;
+        g_bgm_wt[inst][i] = (int16_t)s;
+    }
+}
+
+static void bgm_init_wavetables(void) {
+    if (g_bgm_wt_ready) return;
+    static const double H_FLUTE[]   = { 1.00, 0.30, 0.11, 0.04, 0.015 };
+    static const double H_OBOE[]    = { 0.52, 0.92, 0.86, 0.62, 0.36, 0.18, 0.08 };
+    static const double H_STRINGS[] = { 1.00, 0.72, 0.50, 0.36, 0.25, 0.18, 0.12, 0.08, 0.05 };
+    static const double H_BRASS[]   = { 0.84, 0.96, 0.78, 0.56, 0.38, 0.24, 0.14, 0.08 };
+    static const double H_HARP[]    = { 1.00, 0.48, 0.24, 0.12, 0.06, 0.03 };
+    static const double H_PIANO[]   = { 1.00, 0.58, 0.34, 0.20, 0.12, 0.07, 0.04 };
+    static const double H_CELESTA[] = { 1.00, 0.20, 0.08, 0.28, 0.04, 0.12 };
+    static const double H_MARIMBA[] = { 1.00, 0.06, 0.02, 0.26, 0.01 };
+    static const double H_CELLO[]   = { 1.00, 0.64, 0.36, 0.18, 0.09, 0.04 };
+    static const double H_SINE[]    = { 1.00 };
+
+    bgm_build_wavetable(BGM_INST_FLUTE,      H_FLUTE,   5);
+    bgm_build_wavetable(BGM_INST_OBOE,       H_OBOE,    7);
+    bgm_build_wavetable(BGM_INST_STRINGS,    H_STRINGS, 9);
+    bgm_build_wavetable(BGM_INST_BRASS,      H_BRASS,   8);
+    bgm_build_wavetable(BGM_INST_HARP,       H_HARP,    6);
+    bgm_build_wavetable(BGM_INST_PIANO,      H_PIANO,   7);
+    bgm_build_wavetable(BGM_INST_CELESTA,    H_CELESTA, 6);
+    bgm_build_wavetable(BGM_INST_MARIMBA,    H_MARIMBA, 5);
+    bgm_build_wavetable(BGM_INST_CELLO_BASS, H_CELLO,   6);
+    bgm_build_wavetable(BGM_INST_SINE,       H_SINE,    1);
+    g_bgm_wt_ready = true;
+}
+
 typedef struct {
-    uint8_t  wave;
+    uint8_t  inst;
+    uint8_t  drum_kind;    /* 0=melodic, 1=brush, 2=snare, 3=timpani */
+    bool     chorus;       /* dual detuned voice for strings/brass/pad */
+    bool     vibrato;      /* expressive delayed vibrato */
     uint32_t phase_acc;
+    uint32_t phase_acc2;
     uint32_t phase_inc;
+    uint32_t target_inc;   /* timpani/snare shell settle pitch */
     int32_t  base_vol;
-    int32_t  env_fp;      /* 0..65536 */
-    int32_t  decay_fp;    /* per-sample linear/exp-like decay */
+    int32_t  atk_fp;       /* 0..65536 smooth acoustic attack */
+    int32_t  atk_step;
+    int32_t  env_fp;       /* 0..65536 sustain/decay */
+    int32_t  decay_fp;
+    int32_t  lp_state;     /* 1-pole lowpass state */
+    int32_t  lp_alpha;     /* 16..256 dynamic cutoff (bright attack -> warm sustain) */
+    int32_t  lp_min;       /* warm resting cutoff */
+    uint32_t note_age;     /* samples elapsed since note-on (for delayed vibrato) */
     bool     gate;
     uint16_t lfsr;
 } BgmChannel;
@@ -1042,8 +1134,17 @@ typedef struct {
     uint8_t    step_idx;
     int32_t    samples_to_next;
     uint32_t   vib_phase;
-    BgmChannel ch[4]; /* 0=lead, 1=arp, 2=bass, 3=drum */
+    uint16_t   last_bass_hz;
+    uint8_t    reverb_wet;  /* 0..255 */
+    uint8_t    bar_len;     /* 6 for 3/4 & 6/8 waltz, 4 for 4/4 */
+    BgmChannel ch[5];       /* 0=lead, 1=arp/harp, 2=cello bass, 3=percussion, 4=string pad */
 } BgmSequencer;
+
+#define BGM_REV_LEN  8192u
+#define BGM_REV_MASK (BGM_REV_LEN - 1u)
+static int16_t  g_bgm_rev[BGM_REV_LEN];
+static uint32_t g_bgm_rev_idx = 0;
+static int32_t  g_bgm_rev_lp  = 0;
 
 static BgmSequencer g_bgm;
 
@@ -1053,16 +1154,132 @@ static uint32_t bgm_midi_to_inc(uint8_t midi) {
     return (uint32_t)(((uint64_t)hz << 32) / SYNTH_SAMPLE_RATE);
 }
 
+static void bgm_apply_track_ensemble(uint8_t track_id) {
+    /* Defaults: Pastoral Chamber Orchestra (Flute, Harp, Cello, Timpani, Warm Strings Pad) */
+    g_bgm.ch[0].inst    = BGM_INST_FLUTE;
+    g_bgm.ch[0].chorus  = false;
+    g_bgm.ch[0].vibrato = true;
+    g_bgm.ch[1].inst    = BGM_INST_HARP;
+    g_bgm.ch[1].chorus  = false;
+    g_bgm.ch[1].vibrato = false;
+    g_bgm.ch[2].inst    = BGM_INST_CELLO_BASS;
+    g_bgm.ch[2].chorus  = false;
+    g_bgm.ch[2].vibrato = false;
+    g_bgm.ch[3].inst    = BGM_INST_SINE;
+    g_bgm.ch[4].inst    = BGM_INST_STRINGS;
+    g_bgm.ch[4].chorus  = true;
+    g_bgm.ch[4].vibrato = true;
+    g_bgm.reverb_wet    = 92;
+    g_bgm.bar_len       = 4;
+
+    switch (track_id) {
+        case BGM_ALDERBROOK:
+            g_bgm.ch[0].inst = BGM_INST_FLUTE;
+            g_bgm.ch[1].inst = BGM_INST_PIANO;
+            g_bgm.reverb_wet = 104;
+            g_bgm.bar_len    = 6;
+            break;
+        case BGM_HAMLET:
+            g_bgm.ch[0].inst = BGM_INST_FLUTE;
+            g_bgm.ch[1].inst = BGM_INST_HARP;
+            g_bgm.reverb_wet = 98;
+            g_bgm.bar_len    = 6;
+            break;
+        case BGM_CINEMA_WONDER:
+            g_bgm.ch[0].inst = BGM_INST_CELESTA;
+            g_bgm.ch[0].vibrato = false;
+            g_bgm.ch[1].inst = BGM_INST_HARP;
+            g_bgm.reverb_wet = 114;
+            break;
+        case BGM_CINEMA_LULLABY:
+            g_bgm.ch[0].inst = BGM_INST_CELESTA;
+            g_bgm.ch[0].vibrato = false;
+            g_bgm.ch[1].inst = BGM_INST_PIANO;
+            g_bgm.reverb_wet = 118;
+            break;
+        case BGM_SHADOW:
+            g_bgm.ch[0].inst = BGM_INST_OBOE;
+            g_bgm.ch[1].inst = BGM_INST_CELESTA;
+            g_bgm.reverb_wet = 116;
+            break;
+        case BGM_SEWERS:
+            g_bgm.ch[0].inst = BGM_INST_FLUTE;
+            g_bgm.ch[1].inst = BGM_INST_HARP;
+            g_bgm.reverb_wet = 120;
+            break;
+        case BGM_WHISKERBURGH:
+            g_bgm.ch[0].inst = BGM_INST_OBOE;
+            g_bgm.ch[1].inst = BGM_INST_HARP;
+            g_bgm.reverb_wet = 82;
+            break;
+        case BGM_BATTLE:
+            g_bgm.ch[0].inst   = BGM_INST_STRINGS;
+            g_bgm.ch[0].chorus = true;
+            g_bgm.ch[1].inst   = BGM_INST_PIANO;
+            g_bgm.ch[4].inst   = BGM_INST_BRASS;
+            g_bgm.reverb_wet   = 76;
+            break;
+        case BGM_BOSS:
+        case BGM_BOARHOLD:
+        case BGM_VOLCANO:
+            g_bgm.ch[0].inst   = BGM_INST_BRASS;
+            g_bgm.ch[0].chorus = true;
+            g_bgm.ch[1].inst   = BGM_INST_STRINGS;
+            g_bgm.ch[4].inst   = BGM_INST_STRINGS;
+            g_bgm.reverb_wet   = 88;
+            break;
+        case BGM_VICTORY:
+            g_bgm.ch[0].inst   = BGM_INST_BRASS;
+            g_bgm.ch[0].chorus = true;
+            g_bgm.ch[1].inst   = BGM_INST_HARP;
+            g_bgm.reverb_wet   = 96;
+            break;
+        case BGM_DESERT:
+            g_bgm.ch[0].inst = BGM_INST_OBOE;
+            g_bgm.ch[1].inst = BGM_INST_HARP;
+            g_bgm.reverb_wet = 94;
+            break;
+        case BGM_PARADISE:
+            g_bgm.ch[0].inst    = BGM_INST_MARIMBA;
+            g_bgm.ch[0].vibrato = false;
+            g_bgm.ch[1].inst    = BGM_INST_HARP;
+            g_bgm.reverb_wet    = 96;
+            break;
+        case BGM_FROST:
+            g_bgm.ch[0].inst    = BGM_INST_CELESTA;
+            g_bgm.ch[0].vibrato = false;
+            g_bgm.ch[1].inst    = BGM_INST_HARP;
+            g_bgm.reverb_wet    = 118;
+            break;
+        case BGM_JUNGLE:
+            g_bgm.ch[0].inst    = BGM_INST_MARIMBA;
+            g_bgm.ch[0].vibrato = false;
+            g_bgm.ch[1].inst    = BGM_INST_FLUTE;
+            g_bgm.reverb_wet    = 90;
+            break;
+        case BGM_TECH:
+            g_bgm.ch[0].inst   = BGM_INST_PIANO;
+            g_bgm.ch[0].vibrato = false;
+            g_bgm.ch[1].inst   = BGM_INST_CELESTA;
+            g_bgm.reverb_wet   = 84;
+            break;
+        default:
+            break;
+    }
+}
+
 static void bgm_init(void) {
+    bgm_init_wavetables();
     memset(&g_bgm, 0, sizeof(g_bgm));
+    memset(g_bgm_rev, 0, sizeof(g_bgm_rev));
+    g_bgm_rev_idx = 0;
+    g_bgm_rev_lp  = 0;
     g_bgm.track_id = BGM_ALDERBROOK;
     g_bgm.step_idx = 0;
     g_bgm.samples_to_next = 0;
-    g_bgm.ch[0].wave = WAVE_TRIANGLE;
-    g_bgm.ch[1].wave = WAVE_SQUARE25;
-    g_bgm.ch[2].wave = WAVE_TRIANGLE;
-    g_bgm.ch[3].wave = WAVE_NOISE;
+    g_bgm.last_bass_hz = 98;
     g_bgm.ch[3].lfsr = 0xBEEFu;
+    bgm_apply_track_ensemble(BGM_ALDERBROOK);
 }
 
 static void bgm_set_track(uint8_t track_id) {
@@ -1071,28 +1288,13 @@ static void bgm_set_track(uint8_t track_id) {
     g_bgm.track_id = track_id;
     g_bgm.step_idx = 0;
     g_bgm.samples_to_next = 0;
-    for (int i = 0; i < 4; i++) {
-        g_bgm.ch[i].gate = false;
-        g_bgm.ch[i].env_fp = 0;
+    for (int i = 0; i < 5; i++) {
+        g_bgm.ch[i].gate     = false;
+        g_bgm.ch[i].env_fp   = 0;
+        g_bgm.ch[i].atk_fp   = 0;
+        g_bgm.ch[i].lp_state = 0;
     }
-    /* Tailor timbres to track mood */
-    if (track_id == BGM_HAMLET || track_id == BGM_ALDERBROOK ||
-        track_id == BGM_CINEMA_WONDER || track_id == BGM_CINEMA_LULLABY ||
-        track_id == BGM_FROST || track_id == BGM_PARADISE) {
-        g_bgm.ch[0].wave = WAVE_TRIANGLE;  /* Warm pastoral flute / winter chime */
-        g_bgm.ch[1].wave = WAVE_SQUARE25;  /* Plucked harp / celesta arpeggio */
-    } else if (track_id == BGM_SEWERS || track_id == BGM_SHADOW) {
-        g_bgm.ch[0].wave = WAVE_TRIANGLE;  /* Haunting hollow chime */
-        g_bgm.ch[1].wave = WAVE_SQUARE25;
-    } else if (track_id == BGM_BOSS || track_id == BGM_BOARHOLD || track_id == BGM_VOLCANO) {
-        g_bgm.ch[0].wave = WAVE_SQUARE50;  /* Bold dramatic brass/lead */
-        g_bgm.ch[1].wave = WAVE_SQUARE25;
-    } else {
-        g_bgm.ch[0].wave = WAVE_SQUARE25;  /* Bright heroic/caravan/tech lead */
-        g_bgm.ch[1].wave = WAVE_SQUARE50;
-    }
-    g_bgm.ch[2].wave = WAVE_TRIANGLE;
-    g_bgm.ch[3].wave = WAVE_NOISE;
+    bgm_apply_track_ensemble(track_id);
     if (g_audio_dev != 0) SDL_UnlockAudioDevice(g_audio_dev);
 }
 
@@ -1102,65 +1304,138 @@ static void bgm_trigger_step(void) {
     bool pastoral = (g_bgm.track_id == BGM_HAMLET || g_bgm.track_id == BGM_ALDERBROOK ||
                      g_bgm.track_id == BGM_SHADOW || g_bgm.track_id == BGM_CINEMA_WONDER ||
                      g_bgm.track_id == BGM_CINEMA_LULLABY || g_bgm.track_id == BGM_FROST ||
-                     g_bgm.track_id == BGM_PARADISE);
+                     g_bgm.track_id == BGM_PARADISE || g_bgm.track_id == BGM_SEWERS);
+    bool downbeat = ((s % g_bgm.bar_len) == 0u);
+    int32_t dyn_num = downbeat ? 106 : 96; /* subtle natural phrasing accent */
 
-    /* Lead */
+    /* Ch 0: Solo Lead */
     uint8_t n0 = tr->lead[s];
     if (n0 == BGM_REST) {
         g_bgm.ch[0].gate = false;
     } else if (n0 != BGM_HOLD) {
-        g_bgm.ch[0].phase_inc = bgm_midi_to_inc(n0);
-        g_bgm.ch[0].base_vol  = pastoral ? 1850 : 1450;
-        g_bgm.ch[0].env_fp    = 65536;
-        g_bgm.ch[0].decay_fp  = pastoral ? 3 : 5;
-        g_bgm.ch[0].gate      = true;
+        BgmChannel *c0 = &g_bgm.ch[0];
+        c0->phase_inc = bgm_midi_to_inc(n0);
+        c0->base_vol  = ((pastoral ? 2050 : 1850) * dyn_num) / 100;
+        c0->env_fp    = 65536;
+        c0->atk_fp    = 0;
+        c0->note_age  = 0;
+        if (c0->inst == BGM_INST_FLUTE || c0->inst == BGM_INST_OBOE) {
+            c0->atk_step = 42;  /* ~35ms smooth breath onset */
+            c0->decay_fp = pastoral ? 2 : 3;
+            c0->lp_alpha = 135;
+            c0->lp_min   = 96;
+        } else if (c0->inst == BGM_INST_STRINGS || c0->inst == BGM_INST_BRASS) {
+            c0->atk_step = (c0->inst == BGM_INST_STRINGS) ? 38 : 68;
+            c0->decay_fp = 3;
+            c0->lp_alpha = (c0->inst == BGM_INST_BRASS) ? 148 : 132;
+            c0->lp_min   = 78;
+        } else { /* Celesta / Marimba / Piano */
+            c0->atk_step = 260; /* crisp acoustic mallet/hammer */
+            c0->decay_fp = (c0->inst == BGM_INST_MARIMBA) ? 11 : 6;
+            c0->lp_alpha = 185;
+            c0->lp_min   = 72;
+        }
+        c0->gate = true;
     }
 
-    /* Harp / Harmony Arpeggio */
+    /* Ch 1: Harp / Piano / Accompaniment */
     uint8_t n1 = tr->arp[s];
     if (n1 == BGM_REST) {
         g_bgm.ch[1].gate = false;
     } else if (n1 != BGM_HOLD) {
-        g_bgm.ch[1].phase_inc = bgm_midi_to_inc(n1);
-        g_bgm.ch[1].base_vol  = pastoral ? 760 : 720;
-        g_bgm.ch[1].env_fp    = 65536;
-        g_bgm.ch[1].decay_fp  = pastoral ? 8 : 10;
-        g_bgm.ch[1].gate      = true;
+        BgmChannel *c1 = &g_bgm.ch[1];
+        c1->phase_inc = bgm_midi_to_inc(n1);
+        c1->base_vol  = ((pastoral ? 1020 : 940) * dyn_num) / 100;
+        c1->env_fp    = 65536;
+        c1->atk_fp    = 0;
+        c1->atk_step  = 240; /* crisp pluck / felt hammer without click */
+        c1->decay_fp  = pastoral ? 6 : 8;
+        c1->lp_alpha  = 168; /* bright pluck attack -> warms into wood resonance */
+        c1->lp_min    = 58;
+        c1->note_age  = 0;
+        c1->gate      = true;
     }
 
-    /* Bass */
+    /* Ch 2: Bowed Cello / Upright Acoustic Bass */
     uint8_t n2 = tr->bass[s];
     if (n2 == BGM_REST) {
         g_bgm.ch[2].gate = false;
     } else if (n2 != BGM_HOLD) {
-        g_bgm.ch[2].phase_inc = bgm_midi_to_inc(n2);
-        g_bgm.ch[2].base_vol  = pastoral ? 1750 : 1850;
-        g_bgm.ch[2].env_fp    = 65536;
-        g_bgm.ch[2].decay_fp  = pastoral ? 5 : 9;
-        g_bgm.ch[2].gate      = true;
+        BgmChannel *c2 = &g_bgm.ch[2];
+        if (n2 >= 36u && n2 < 96u) {
+            uint16_t bhz = BGM_NOTE_HZ[n2 - 36u];
+            if (bhz < 62u) bhz = (uint16_t)(bhz * 2u);
+            if (bhz > 135u) bhz = (uint16_t)(bhz / 2u);
+            g_bgm.last_bass_hz = bhz;
+        }
+        c2->phase_inc = bgm_midi_to_inc(n2);
+        c2->base_vol  = pastoral ? 1950 : 2100;
+        c2->env_fp    = 65536;
+        c2->atk_fp    = 0;
+        c2->atk_step  = pastoral ? 55 : 130;
+        c2->decay_fp  = pastoral ? 3 : 6;
+        c2->lp_alpha  = 86;  /* rich woody low end, zero buzz */
+        c2->lp_min    = 44;
+        c2->note_age  = 0;
+        c2->gate      = true;
     }
 
-    /* Percussion */
+    /* Ch 4: Automatic Velvety Orchestral String/Horn Pad on Bar Downbeats */
+    if (downbeat && n1 >= 36u && n1 < 96u) {
+        BgmChannel *c4 = &g_bgm.ch[4];
+        uint8_t pad_midi = n1;
+        while (pad_midi < 55u) pad_midi = (uint8_t)(pad_midi + 12u);
+        while (pad_midi > 74u) pad_midi = (uint8_t)(pad_midi - 12u);
+        c4->phase_inc = bgm_midi_to_inc(pad_midi);
+        c4->base_vol  = pastoral ? 780 : 880;
+        c4->env_fp    = 65536;
+        c4->atk_fp    = 0;
+        c4->atk_step  = 14;  /* ~105ms lush orchestral bow swell */
+        c4->decay_fp  = 1;   /* gentle sustain across the bar */
+        c4->lp_alpha  = 64;  /* warm velvety concert hall pad */
+        c4->lp_min    = 48;
+        c4->note_age  = 0;
+        c4->gate      = true;
+    } else if (n1 == BGM_REST && n0 == BGM_REST) {
+        g_bgm.ch[4].gate = false;
+    }
+
+    /* Ch 3: Acoustic Orchestral Percussion (Tuned Timpani / Concert Snare / Soft Brush) */
     uint8_t d = tr->drum[s];
     if (d != 0u) {
-        if (d == 3u) { /* Soft kick thump */
-            g_bgm.ch[3].wave      = WAVE_TRIANGLE;
-            g_bgm.ch[3].phase_inc = (uint32_t)(((uint64_t)95u << 32) / SYNTH_SAMPLE_RATE);
-            g_bgm.ch[3].base_vol  = pastoral ? 900 : 1650;
-            g_bgm.ch[3].decay_fp  = 24;
-        } else if (d == 2u) { /* Snare */
-            g_bgm.ch[3].wave      = WAVE_NOISE;
-            g_bgm.ch[3].phase_inc = (uint32_t)(((uint64_t)1800u << 32) / SYNTH_SAMPLE_RATE);
-            g_bgm.ch[3].base_vol  = 980;
-            g_bgm.ch[3].decay_fp  = 26;
-        } else { /* Soft brush / hi-hat */
-            g_bgm.ch[3].wave      = WAVE_NOISE;
-            g_bgm.ch[3].phase_inc = (uint32_t)(((uint64_t)4200u << 32) / SYNTH_SAMPLE_RATE);
-            g_bgm.ch[3].base_vol  = pastoral ? 340 : 520;
-            g_bgm.ch[3].decay_fp  = 42;
+        BgmChannel *c3 = &g_bgm.ch[3];
+        c3->drum_kind = d;
+        c3->env_fp    = 65536;
+        c3->atk_fp    = 0;
+        c3->note_age  = 0;
+        c3->gate      = true;
+        if (d == 3u) { /* Tuned Orchestral Timpani pitched to active bass tonic */
+            uint32_t target_hz = g_bgm.last_bass_hz ? g_bgm.last_bass_hz : 92u;
+            uint32_t start_hz  = (target_hz * 132u) / 100u;
+            c3->phase_inc  = (uint32_t)(((uint64_t)start_hz << 32) / SYNTH_SAMPLE_RATE);
+            c3->target_inc = (uint32_t)(((uint64_t)target_hz << 32) / SYNTH_SAMPLE_RATE);
+            c3->base_vol   = pastoral ? 1150 : 1850;
+            c3->atk_step   = 480; /* soft felt mallet bloom */
+            c3->decay_fp   = pastoral ? 9 : 13;
+            c3->lp_alpha   = 58;
+            c3->lp_min     = 34;
+        } else if (d == 2u) { /* Concert Snare (wood shell + filtered wire rattle) */
+            c3->phase_inc  = (uint32_t)(((uint64_t)195u << 32) / SYNTH_SAMPLE_RATE);
+            c3->target_inc = (uint32_t)(((uint64_t)130u << 32) / SYNTH_SAMPLE_RATE);
+            c3->base_vol   = pastoral ? 760 : 1120;
+            c3->atk_step   = 900;
+            c3->decay_fp   = 18;
+            c3->lp_alpha   = 112;
+            c3->lp_min     = 64;
+        } else { /* Silky Brushed Cymbal / Shaker */
+            c3->phase_inc  = (uint32_t)(((uint64_t)5400u << 32) / SYNTH_SAMPLE_RATE);
+            c3->target_inc = c3->phase_inc;
+            c3->base_vol   = pastoral ? 340 : 480;
+            c3->atk_step   = 520;
+            c3->decay_fp   = 28;
+            c3->lp_alpha   = 82;
+            c3->lp_min     = 82;
         }
-        g_bgm.ch[3].env_fp = 65536;
-        g_bgm.ch[3].gate   = true;
     }
 
     g_bgm.step_idx = (uint8_t)((s + 1u) % tr->length);
@@ -1322,49 +1597,129 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
     for (int s = 0; s < samples; s++) {
         int32_t mix = 0;
 
-        /* 1. Background Music Sequencer (4 Musical Voices) */
+        /* 1. Orchestral Background Music Sequencer (5 Acoustic Voices + Chamber Reverb) */
         if (!g_muted) {
             if (g_bgm.samples_to_next <= 0) {
                 bgm_trigger_step();
             }
             g_bgm.samples_to_next--;
-            g_bgm.vib_phase += 520u; /* Gentle ~5.3Hz vibrato for lead flute */
+            g_bgm.vib_phase += 515000u; /* ~5.3Hz natural instrumental vibrato @ 44.1kHz */
 
-            for (int c = 0; c < 4; c++) {
+            int32_t bgm_mix = 0;
+            for (int c = 0; c < 5; c++) {
                 BgmChannel *ch = &g_bgm.ch[c];
                 if (ch->env_fp <= 0) continue;
-                uint32_t prev = ch->phase_acc;
-                uint32_t inc  = ch->phase_inc;
-                if (c == 0 && g_bgm.track_id == BGM_HAMLET) {
-                    int32_t vib = HEARTH_SIN64[(g_bgm.vib_phase >> 26) & 63u];
-                    inc = (uint32_t)((int64_t)inc + ((int64_t)inc * vib) / 26000);
-                }
-                ch->phase_acc += inc;
-                if (c == 3 && ch->wave == WAVE_TRIANGLE && ch->phase_inc > 400000u) {
-                    ch->phase_inc -= 1800u; /* Pitch drop for punchy kick drum */
+
+                ch->note_age++;
+                if (ch->atk_fp < 65536) {
+                    ch->atk_fp += ch->atk_step;
+                    if (ch->atk_fp > 65536) ch->atk_fp = 65536;
                 }
 
-                int32_t env = (int32_t)(((int64_t)ch->base_vol * ch->env_fp) >> 16);
-                uint32_t top = ch->phase_acc >> 24;
-                int32_t sample = 0;
-                if (ch->wave == WAVE_SQUARE50) {
-                    sample = (top < 128u) ? env : -env;
-                } else if (ch->wave == WAVE_SQUARE25) {
-                    sample = (top < 64u) ? env : -env;
-                } else if (ch->wave == WAVE_TRIANGLE) {
-                    int32_t tri = (top < 128u) ? (int32_t)top * 2 - 128 : (int32_t)(255u - top) * 2 - 128;
-                    sample = (tri * env) >> 7;
-                } else {
-                    if (ch->phase_acc < prev) {
+                int32_t raw = 0;
+                if (c == 3) {
+                    /* Orchestral Percussion */
+                    if (ch->drum_kind == 3u) {
+                        /* Tuned Timpani: kettle pitch glides gently to bass tonic */
+                        if (ch->phase_inc > ch->target_inc) {
+                            uint32_t diff = ch->phase_inc - ch->target_inc;
+                            ch->phase_inc -= (diff >> 10) + 60u;
+                            if (ch->phase_inc < ch->target_inc) ch->phase_inc = ch->target_inc;
+                        }
+                        ch->phase_acc += ch->phase_inc;
+                        uint32_t idx = ch->phase_acc >> 24;
+                        uint32_t frac = (ch->phase_acc >> 16) & 255u;
+                        const int16_t *wt = g_bgm_wt[BGM_INST_CELLO_BASS];
+                        int32_t s0 = wt[idx];
+                        int32_t s1 = wt[(idx + 1u) & 255u];
+                        raw = s0 + (((s1 - s0) * (int32_t)frac) >> 8);
+                    } else if (ch->drum_kind == 2u) {
+                        /* Concert Snare: warm wooden shell + filtered snare wire rattle */
+                        if (ch->phase_inc > ch->target_inc) {
+                            ch->phase_inc -= 1400u;
+                        }
+                        ch->phase_acc += ch->phase_inc;
+                        uint32_t idx = ch->phase_acc >> 24;
+                        int32_t shell = g_bgm_wt[BGM_INST_FLUTE][idx];
+                        /* Advance LFSR every sample for silky wire texture */
                         uint16_t bit = (uint16_t)(((ch->lfsr >> 0) ^ (ch->lfsr >> 2) ^ (ch->lfsr >> 3) ^ (ch->lfsr >> 5)) & 1u);
                         ch->lfsr = (uint16_t)((ch->lfsr >> 1) | (bit << 15));
+                        int32_t wire = ((int32_t)(ch->lfsr & 0x7FFFu) - 16384);
+                        raw = (shell * 4 + wire * 6) / 10;
+                    } else {
+                        /* Brushed Cymbal / Shaker: high-passed soft noise */
+                        uint16_t bit = (uint16_t)(((ch->lfsr >> 0) ^ (ch->lfsr >> 2) ^ (ch->lfsr >> 3) ^ (ch->lfsr >> 5)) & 1u);
+                        ch->lfsr = (uint16_t)((ch->lfsr >> 1) | (bit << 15));
+                        int32_t n = ((int32_t)(ch->lfsr & 0x7FFFu) - 16384);
+                        int32_t hp = n - ch->lp_state;
+                        ch->lp_state += ((n - ch->lp_state) * 80) >> 8;
+                        raw = hp;
                     }
-                    sample = (ch->lfsr & 1u) ? env : -env;
+                } else {
+                    /* Melodic Acoustic Wavetable Voice */
+                    uint32_t inc = ch->phase_inc;
+                    if (ch->vibrato && ch->note_age > 3600u) {
+                        /* Smooth delayed vibrato bloom (~80ms delay -> full depth by 220ms) */
+                        uint32_t ramp = ch->note_age - 3600u;
+                        if (ramp > 6000u) ramp = 6000u;
+                        int32_t vib = HEARTH_SIN64[(g_bgm.vib_phase >> 26) & 63u];
+                        int64_t depth = ((int64_t)inc * vib * (int64_t)ramp) / (6000LL * 22000LL);
+                        inc = (uint32_t)((int64_t)inc + depth);
+                    }
+                    ch->phase_acc += inc;
+                    const int16_t *wt = g_bgm_wt[ch->inst];
+                    uint32_t idx  = ch->phase_acc >> 24;
+                    uint32_t frac = (ch->phase_acc >> 16) & 255u;
+                    int32_t s0 = wt[idx];
+                    int32_t s1 = wt[(idx + 1u) & 255u];
+                    raw = s0 + (((s1 - s0) * (int32_t)frac) >> 8);
+
+                    if (ch->chorus) {
+                        /* Dual-oscillator ensemble detune (+0.32%) for lush strings & brass */
+                        uint32_t inc2 = inc + (inc >> 8) - (inc >> 10);
+                        ch->phase_acc2 += inc2;
+                        uint32_t idx2  = ch->phase_acc2 >> 24;
+                        uint32_t frac2 = (ch->phase_acc2 >> 16) & 255u;
+                        int32_t b0 = wt[idx2];
+                        int32_t b1 = wt[(idx2 + 1u) & 255u];
+                        int32_t raw2 = b0 + (((b1 - b0) * (int32_t)frac2) >> 8);
+                        raw = (raw + raw2) >> 1;
+                    }
                 }
-                mix += sample;
-                ch->env_fp -= ch->gate ? ch->decay_fp : (ch->decay_fp * 4 + 24);
+
+                /* Dynamic 1-pole acoustic body lowpass filter (warm sustain) */
+                int32_t filtered;
+                if (c == 3 && ch->drum_kind == 1u) {
+                    filtered = raw; /* already high-passed brush */
+                } else {
+                    ch->lp_state += ((raw - ch->lp_state) * ch->lp_alpha) >> 8;
+                    filtered = ch->lp_state;
+                    if (ch->lp_alpha > ch->lp_min && (ch->note_age & 63u) == 0u) {
+                        ch->lp_alpha--;
+                    }
+                }
+
+                int32_t env = (int32_t)((((int64_t)ch->base_vol * ch->env_fp) >> 16) * ch->atk_fp >> 16);
+                bgm_mix += (int32_t)(((int64_t)filtered * env) >> 15);
+
+                ch->env_fp -= ch->gate ? ch->decay_fp : (ch->decay_fp * 4 + 28);
                 if (ch->env_fp < 0) ch->env_fp = 0;
             }
+
+            /* Warm Wooden Concert Hall Chamber Reverb (3 prime taps + lowpass damping) */
+            int32_t t1 = g_bgm_rev[(g_bgm_rev_idx - 1487u) & BGM_REV_MASK];
+            int32_t t2 = g_bgm_rev[(g_bgm_rev_idx - 3167u) & BGM_REV_MASK];
+            int32_t t3 = g_bgm_rev[(g_bgm_rev_idx - 5927u) & BGM_REV_MASK];
+            int32_t hall = (t1 * 4 + t2 * 3 + t3 * 3) / 10;
+            g_bgm_rev_lp += ((hall - g_bgm_rev_lp) * 76) >> 8;
+
+            int32_t fb = bgm_mix + ((g_bgm_rev_lp * 102) >> 8);
+            if (fb > 30000) fb = 30000;
+            if (fb < -30000) fb = -30000;
+            g_bgm_rev[g_bgm_rev_idx] = (int16_t)fb;
+            g_bgm_rev_idx = (g_bgm_rev_idx + 1u) & BGM_REV_MASK;
+
+            mix += bgm_mix + ((g_bgm_rev_lp * (int32_t)g_bgm.reverb_wet) >> 8);
         }
 
         /* 2. Foreground Sound Effects (8 Voices) */
@@ -3575,7 +3930,9 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
                     : (uint8_t)(hearth_local_tile_flags(st->map_bg1, mx_u, my_u, (uint16_t)mw, (uint16_t)mh) |
                                 ((st->zone_id == ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
                                 ((st->zone_id == ZONE_HOLLOW_GLADE) ? 16u : 0u) |
-                                ((st->ch1_step >= 6u || st->story_stage >= STORY_EVERTALE_AWAKENED) ? 32u : 0u));
+                                ((st->ch1_step >= 6u || st->story_stage >= STORY_EVERTALE_AWAKENED) ? 32u : 0u) |
+                                ((st->zone_id == ZONE_ROWAN_UPSTAIRS && st->ch1_step >= 6u &&
+                                  (st->time_of_day == TOD_NIGHT || st->story_stage < STORY_EVERTALE_AWAKENED)) ? 64u : 0u));
                 uint8_t meta = hearth_resolve_chrono_meta(tile, ov_here, tn, ts, tw, te,
                                                           tnw, tne, tsw, tse,
                                                           mx_u, my_u, meta_flags);

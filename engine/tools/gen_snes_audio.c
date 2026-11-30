@@ -139,10 +139,14 @@ typedef struct {
     uint32_t    c5speed;
     uint8_t     looped;
     uint8_t     vol;      /* 0..64 */
-    /* Simple 3-node volume envelope for instruments */
+    /* 4-node acoustic ADSR volume envelope for instruments */
     uint8_t     use_env;
-    uint8_t     env_v0, env_v1, env_v2;
-    uint16_t    env_t1, env_t2;
+    uint8_t     env_v0, env_v1, env_v2, env_v3;
+    uint16_t    env_t1, env_t2, env_t3;
+    /* Hardware IT sample vibrato (sine) */
+    uint8_t     vib_speed;
+    uint8_t     vib_depth;
+    uint8_t     vib_rate;
 } ItSampleSpec;
 
 static void write_it_instrument(Buf *b, uint8_t smp_1based, const ItSampleSpec *sp) {
@@ -173,15 +177,16 @@ static void write_it_instrument(Buf *b, uint8_t smp_1based, const ItSampleSpec *
         buf_u8(b, (uint8_t)n);
         buf_u8(b, smp_1based);
     }
-    /* Volume Envelope (82 bytes) */
+    /* Volume Envelope (82 bytes: 6 header + 4*3 nodes + 21*3 pad + 1 reserved) */
     if (sp->use_env) {
         buf_u8(b, 0x01); /* Flg: On */
-        buf_u8(b, 3);    /* 3 nodes */
+        buf_u8(b, 4);    /* 4 nodes (ADSR) */
         buf_u8(b, 0); buf_u8(b, 0); buf_u8(b, 0); buf_u8(b, 0);
         buf_u8(b, sp->env_v0); buf_u16(b, 0);
         buf_u8(b, sp->env_v1); buf_u16(b, sp->env_t1);
         buf_u8(b, sp->env_v2); buf_u16(b, sp->env_t2);
-        buf_zeros(b, 22 * 3 + 1);
+        buf_u8(b, sp->env_v3); buf_u16(b, sp->env_t3);
+        buf_zeros(b, 21 * 3 + 1);
     } else {
         buf_zeros(b, 82);
     }
@@ -208,7 +213,10 @@ static size_t write_it_sample_header(Buf *b, const ItSampleSpec *sp) {
     buf_u32(b, 0); /* SusLoopEnd */
     size_t ptr_off = b->len;
     buf_u32(b, 0); /* SamplePointer (patched later) */
-    buf_u8(b, 0); buf_u8(b, 0); buf_u8(b, 0); buf_u8(b, 0); /* Vibrato */
+    buf_u8(b, sp->vib_speed); /* ViS: vibrato speed */
+    buf_u8(b, sp->vib_depth); /* ViD: vibrato depth */
+    buf_u8(b, sp->vib_rate);  /* ViR: vibrato sweep/delay */
+    buf_u8(b, 0);             /* ViT: sine waveform */
     return ptr_off;
 }
 
@@ -254,11 +262,11 @@ static void write_it_module(
     buf_u32(&b, 0);          /* MessageOffset */
     buf_u32(&b, 0);          /* Reserved */
 
-    /* 64 Channel Pan values (0..64, +128 = disabled) */
+    /* 64 Channel Pan values (0..64, +128 = disabled): Orchestral Stereo Stage */
     for (int ch = 0; ch < 64; ch++) {
         if (ch < num_channels) {
-            static const uint8_t pans[4] = { 28, 42, 32, 36 };
-            buf_u8(&b, pans[ch & 3]);
+            static const uint8_t pans[5] = { 30, 44, 32, 36, 20 };
+            buf_u8(&b, pans[ch % 5]);
         } else {
             buf_u8(&b, 128);
         }
@@ -315,100 +323,181 @@ static void write_it_module(
 }
 
 /* ============================================================================
- * 3. PROCEDURAL 16-BIT WAVEFORM & SFX SYNTHESIZERS (Multiples of 16 samples!)
+ * 3. ORCHESTRAL 16-BIT BRR WAVEFORM & PERCUSSION SYNTHESIZERS (Multiples of 16!)
+ *    64 samples/cycle @ 16744 Hz = exact C4 (261.625 Hz) on C-5!
  * ============================================================================ */
 static int16_t *make_wave_flute(uint32_t *out_len) {
-    /* 32-sample warm ocarina/flute (fundamental + gentle 2nd & 3rd harmonics) */
-    const uint32_t N = 32;
+    /* 64-sample concert flute (silky fundamental + warm breath overtones) */
+    const uint32_t N = 64;
     const double TWO_PI = 6.28318530717958647692;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
     for (uint32_t i = 0; i < N; i++) {
         double t = (double)i / (double)N;
         double s = 0.72 * fast_sin(TWO_PI * t)
-                 + 0.22 * fast_sin(TWO_PI * 2.0 * t)
-                 + 0.06 * fast_sin(TWO_PI * 3.0 * t);
-        p[i] = clamp_s16(s * 25000.0);
+                 + 0.22 * fast_sin(TWO_PI * 2.0 * t + 0.15)
+                 + 0.08 * fast_sin(TWO_PI * 3.0 * t)
+                 + 0.03 * fast_sin(TWO_PI * 4.0 * t);
+        p[i] = clamp_s16(s * 24500.0);
+    }
+    *out_len = N;
+    return p;
+}
+
+static int16_t *make_wave_oboe(uint32_t *out_len) {
+    /* 64-sample expressive wooden oboe / folk double-reed */
+    const uint32_t N = 64;
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    for (uint32_t i = 0; i < N; i++) {
+        double t = (double)i / (double)N;
+        double s = 0.36 * fast_sin(TWO_PI * t)
+                 + 0.56 * fast_sin(TWO_PI * 2.0 * t)
+                 + 0.48 * fast_sin(TWO_PI * 3.0 * t + 0.3)
+                 + 0.30 * fast_sin(TWO_PI * 4.0 * t)
+                 + 0.14 * fast_sin(TWO_PI * 5.0 * t)
+                 + 0.06 * fast_sin(TWO_PI * 6.0 * t);
+        p[i] = clamp_s16(s * 16500.0);
+    }
+    *out_len = N;
+    return p;
+}
+
+static int16_t *make_wave_celesta(uint32_t *out_len) {
+    /* 256-sample (4-cycle) crystalline concert celesta / fairy music box */
+    const uint32_t N = 256;
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    for (uint32_t i = 0; i < N; i++) {
+        double cyc = (double)i / 64.0;      /* 4 fundamental cycles */
+        double env_mod = (double)i / (double)N;
+        /* Subtle shimmering bell-overtone phase beat across the 4 cycles */
+        double s = 0.68 * fast_sin(TWO_PI * cyc)
+                 + 0.16 * fast_sin(TWO_PI * 2.0 * cyc + 0.25 * fast_sin(TWO_PI * env_mod))
+                 + 0.22 * fast_sin(TWO_PI * 4.0 * cyc)
+                 + 0.09 * fast_sin(TWO_PI * 6.0 * cyc + 0.4)
+                 + 0.05 * fast_sin(TWO_PI * 3.0 * cyc);
+        p[i] = clamp_s16(s * 22500.0);
     }
     *out_len = N;
     return p;
 }
 
 static int16_t *make_wave_harp(uint32_t *out_len) {
-    /* 32-sample plucked celesta/harp harmonic timbre */
-    const uint32_t N = 32;
+    /* 64-sample warm plucked concert harp / grand piano body */
+    const uint32_t N = 64;
     const double TWO_PI = 6.28318530717958647692;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
     for (uint32_t i = 0; i < N; i++) {
         double t = (double)i / (double)N;
         double s = 0.56 * fast_sin(TWO_PI * t)
-                 + 0.28 * fast_sin(TWO_PI * 2.0 * t)
-                 + 0.14 * fast_sin(TWO_PI * 3.0 * t)
-                 + 0.08 * fast_sin(TWO_PI * 4.0 * t);
-        p[i] = clamp_s16(s * 24000.0);
+                 + 0.30 * fast_sin(TWO_PI * 2.0 * t + 0.1)
+                 + 0.15 * fast_sin(TWO_PI * 3.0 * t)
+                 + 0.08 * fast_sin(TWO_PI * 4.0 * t)
+                 + 0.04 * fast_sin(TWO_PI * 5.0 * t);
+        p[i] = clamp_s16(s * 23500.0);
+    }
+    *out_len = N;
+    return p;
+}
+
+static int16_t *make_wave_strings(uint32_t *out_len) {
+    /* 256-sample (4-cycle) lush symphonic string ensemble with natural chorus shimmer */
+    const uint32_t N = 256;
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    for (uint32_t i = 0; i < N; i++) {
+        double cyc = (double)i / 64.0;
+        double slow = (double)i / (double)N; /* 1 periodic chorus cycle across 256 samples */
+        double ph_a = 0.35 * fast_sin(TWO_PI * slow);
+        double ph_b = -0.35 * fast_sin(TWO_PI * slow + 1.1);
+        double v1 = 0.44 * fast_sin(TWO_PI * cyc + ph_a)
+                  + 0.30 * fast_sin(TWO_PI * 2.0 * cyc + 1.4 * ph_a)
+                  + 0.20 * fast_sin(TWO_PI * 3.0 * cyc + 1.8 * ph_a)
+                  + 0.13 * fast_sin(TWO_PI * 4.0 * cyc)
+                  + 0.08 * fast_sin(TWO_PI * 5.0 * cyc);
+        double v2 = 0.42 * fast_sin(TWO_PI * cyc + ph_b + 0.6)
+                  + 0.28 * fast_sin(TWO_PI * 2.0 * cyc + 1.5 * ph_b + 0.9)
+                  + 0.18 * fast_sin(TWO_PI * 3.0 * cyc + 2.0 * ph_b)
+                  + 0.10 * fast_sin(TWO_PI * 6.0 * cyc);
+        p[i] = clamp_s16((v1 + v2) * 12500.0);
     }
     *out_len = N;
     return p;
 }
 
 static int16_t *make_wave_lead_brass(uint32_t *out_len) {
-    /* 32-sample bright 16-bit JRPG battle brass/square-saw lead */
-    const uint32_t N = 32;
+    /* 256-sample (4-cycle) warm heroic French Horn / orchestral brass ensemble */
+    const uint32_t N = 256;
     const double TWO_PI = 6.28318530717958647692;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
     for (uint32_t i = 0; i < N; i++) {
-        double t = (double)i / (double)N;
-        double s = 0.58 * fast_sin(TWO_PI * t)
-                 + 0.30 * fast_sin(TWO_PI * 2.0 * t)
-                 + 0.24 * fast_sin(TWO_PI * 3.0 * t)
-                 + 0.10 * fast_sin(TWO_PI * 5.0 * t);
-        p[i] = clamp_s16(s * 22000.0);
+        double cyc = (double)i / 64.0;
+        double slow = (double)i / (double)N;
+        double shimmer = 0.22 * fast_sin(TWO_PI * slow);
+        double s = 0.48 * fast_sin(TWO_PI * cyc)
+                 + 0.52 * fast_sin(TWO_PI * 2.0 * cyc + shimmer)
+                 + 0.38 * fast_sin(TWO_PI * 3.0 * cyc + 1.5 * shimmer)
+                 + 0.24 * fast_sin(TWO_PI * 4.0 * cyc)
+                 + 0.14 * fast_sin(TWO_PI * 5.0 * cyc - shimmer)
+                 + 0.08 * fast_sin(TWO_PI * 6.0 * cyc);
+        p[i] = clamp_s16(s * 16500.0);
     }
     *out_len = N;
     return p;
 }
 
 static int16_t *make_wave_bass(uint32_t *out_len) {
-    /* 32-sample warm acoustic/triangle bass */
-    const uint32_t N = 32;
+    /* 64-sample warm bowed cello / acoustic contrabass */
+    const uint32_t N = 64;
     const double TWO_PI = 6.28318530717958647692;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
     for (uint32_t i = 0; i < N; i++) {
         double t = (double)i / (double)N;
-        double s = 0.78 * fast_sin(TWO_PI * t)
-                 + 0.18 * fast_sin(TWO_PI * 2.0 * t)
-                 - 0.07 * fast_sin(TWO_PI * 3.0 * t);
-        p[i] = clamp_s16(s * 26000.0);
+        double s = 0.66 * fast_sin(TWO_PI * t)
+                 + 0.34 * fast_sin(TWO_PI * 2.0 * t + 0.12)
+                 + 0.16 * fast_sin(TWO_PI * 3.0 * t)
+                 + 0.07 * fast_sin(TWO_PI * 4.0 * t)
+                 + 0.03 * fast_sin(TWO_PI * 5.0 * t);
+        p[i] = clamp_s16(s * 22500.0);
     }
     *out_len = N;
     return p;
 }
 
 static int16_t *make_drum_kick(uint32_t *out_len) {
-    const uint32_t N = 1280; /* 80ms @ 16kHz */
+    /* 1600-sample (100ms @ 16kHz) warm orchestral timpani kettle drum */
+    const uint32_t N = 1600;
     const double TWO_PI = 6.28318530717958647692;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    double phase = 0.0;
+    double ph1 = 0.0, ph2 = 0.0;
     for (uint32_t i = 0; i < N; i++) {
         double u = (double)i / (double)N;
-        double freq = 150.0 * (1.0 - 0.72 * u);
-        double env = (1.0 - u) * (1.0 - u);
-        phase += TWO_PI * freq / 16000.0;
-        p[i] = clamp_s16(fast_sin(phase) * env * 27000.0);
+        double atk = (i < 48u) ? ((double)i / 48.0) : 1.0; /* soft felt mallet bloom */
+        double freq = 88.0 + 46.0 * (1.0 - u) * (1.0 - u);
+        double env = atk * (1.0 - u) * (1.0 - u);
+        ph1 += TWO_PI * freq / 16000.0;
+        ph2 += TWO_PI * (freq * 1.50) / 16000.0; /* classic timpani fifth overtone */
+        double s = 0.78 * fast_sin(ph1) + 0.22 * (1.0 - u) * fast_sin(ph2);
+        p[i] = clamp_s16(s * env * 27000.0);
     }
     *out_len = N;
     return p;
 }
 
 static int16_t *make_drum_snare(uint32_t *out_len) {
-    const uint32_t N = 1280; /* 80ms @ 16kHz */
+    /* 1280-sample (80ms @ 16kHz) concert snare (wooden shell + smoothed snare wires) */
+    const uint32_t N = 1280;
     const double TWO_PI = 6.28318530717958647692;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
     double phase = 0.0;
+    double lp = 0.0;
     for (uint32_t i = 0; i < N; i++) {
         double u = (double)i / (double)N;
         double env = (1.0 - u) * (1.0 - u);
-        phase += TWO_PI * (210.0 - 90.0 * u) / 16000.0;
-        double s = 0.45 * fast_sin(phase) + 0.55 * next_noise();
+        phase += TWO_PI * (195.0 - 65.0 * u) / 16000.0;
+        double n = next_noise();
+        lp = lp + 0.42 * (n - lp); /* warm acoustic snare wire body */
+        double s = 0.42 * fast_sin(phase) + 0.58 * lp;
         p[i] = clamp_s16(s * env * 24000.0);
     }
     *out_len = N;
@@ -416,16 +505,20 @@ static int16_t *make_drum_snare(uint32_t *out_len) {
 }
 
 static int16_t *make_drum_hat(uint32_t *out_len) {
-    const uint32_t N = 640; /* 40ms @ 16kHz */
+    /* 640-sample (40ms @ 16kHz) silky brushed cymbal / orchestral shaker */
+    const uint32_t N = 640;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
     double prev = 0.0;
+    double lp = 0.0;
     for (uint32_t i = 0; i < N; i++) {
         double u = (double)i / (double)N;
-        double env = (1.0 - u) * (1.0 - u);
+        double atk = (i < 40u) ? ((double)i / 40.0) : 1.0;
+        double env = atk * (1.0 - u) * (1.0 - u);
         double n = next_noise();
-        double hp = n - 0.75 * prev;
+        double hp = n - 0.72 * prev;
         prev = n;
-        p[i] = clamp_s16(hp * env * 16000.0);
+        lp = lp + 0.55 * (hp - lp);
+        p[i] = clamp_s16(lp * env * 14500.0);
     }
     *out_len = N;
     return p;
@@ -841,7 +934,9 @@ static const uint8_t BOSS_DRUM[64] = {
     3, 1, 2, 1, 3, 3, 2, 2,  3, 2, 3, 2, 2, 2, 3, 2
 };
 
-/* Pack 4-channel pattern data: Ch0=Lead(inst 1), Ch1=Arp(inst 2), Ch2=Bass(inst 3), Ch3=Drums(inst 4/5/6) */
+/* Pack 5-channel orchestral pattern data (leaving 3 of 8 SPC700 voices free for SFX!):
+ * Ch0=Lead(inst 1), Ch1=Harp/Arp(inst 2), Ch2=Cello Bass(inst 3),
+ * Ch3=Orchestral Perc(inst 4/5/6), Ch4=Symphonic String Pad(inst 7) */
 static void pack_music_pattern(
     Buf *pat,
     uint16_t rows,
@@ -852,27 +947,32 @@ static void pack_music_pattern(
     uint8_t lead_vol,
     uint8_t arp_vol,
     uint8_t bass_vol,
-    uint8_t drum_vol
+    uint8_t drum_vol,
+    uint8_t pad_vol,
+    uint8_t bar_len
 ) {
     for (uint16_t r = 0; r < rows; r++) {
-        /* Channel 0: Lead */
+        int downbeat = ((r % bar_len) == 0u);
+        uint8_t lvol = downbeat ? lead_vol : (uint8_t)((lead_vol * 92u) / 100u);
+
+        /* Channel 0: Solo Lead */
         if (lead[r] == REST) {
             buf_u8(pat, (uint8_t)(1u | 0x80u));
             buf_u8(pat, 0x01u);
-            buf_u8(pat, 254u); /* Note Cut */
+            buf_u8(pat, 255u); /* Note Off for smooth acoustic release */
         } else if (lead[r] != HOLD) {
             buf_u8(pat, (uint8_t)(1u | 0x80u));
             buf_u8(pat, 0x07u);
             buf_u8(pat, lead[r]);
             buf_u8(pat, 1u);
-            buf_u8(pat, lead_vol);
+            buf_u8(pat, lvol);
         }
 
-        /* Channel 1: Harp / Chord Arp */
+        /* Channel 1: Concert Harp / Piano Arpeggio */
         if (arp[r] == REST) {
             buf_u8(pat, (uint8_t)(2u | 0x80u));
             buf_u8(pat, 0x01u);
-            buf_u8(pat, 254u);
+            buf_u8(pat, 255u);
         } else if (arp[r] != HOLD) {
             buf_u8(pat, (uint8_t)(2u | 0x80u));
             buf_u8(pat, 0x07u);
@@ -881,11 +981,11 @@ static void pack_music_pattern(
             buf_u8(pat, arp_vol);
         }
 
-        /* Channel 2: Bass */
+        /* Channel 2: Bowed Cello / Contrabass */
         if (bass[r] == REST) {
             buf_u8(pat, (uint8_t)(3u | 0x80u));
             buf_u8(pat, 0x01u);
-            buf_u8(pat, 254u);
+            buf_u8(pat, 255u);
         } else if (bass[r] != HOLD) {
             buf_u8(pat, (uint8_t)(3u | 0x80u));
             buf_u8(pat, 0x07u);
@@ -894,7 +994,7 @@ static void pack_music_pattern(
             buf_u8(pat, bass_vol);
         }
 
-        /* Channel 3: Percussion (1=hat inst 6, 2=snare inst 5, 3=kick inst 4) */
+        /* Channel 3: Orchestral Percussion (1=brush inst 6, 2=snare inst 5, 3=timpani inst 4) */
         if (drum[r] >= 1u && drum[r] <= 3u) {
             uint8_t inst = (drum[r] == 3u) ? 4u : ((drum[r] == 2u) ? 5u : 6u);
             uint8_t vol  = (drum[r] == 1u) ? (uint8_t)(drum_vol / 2u) : drum_vol;
@@ -905,13 +1005,31 @@ static void pack_music_pattern(
             buf_u8(pat, vol);
         }
 
+        /* Channel 4: Symphonic String Ensemble Pad (bar downbeat harmonic bloom) */
+        if (pad_vol > 0u) {
+            if (downbeat && arp[r] != REST && arp[r] != HOLD) {
+                uint8_t pnote = arp[r];
+                while (pnote < 55u) pnote = (uint8_t)(pnote + 12u);
+                while (pnote > 72u) pnote = (uint8_t)(pnote - 12u);
+                buf_u8(pat, (uint8_t)(5u | 0x80u));
+                buf_u8(pat, 0x07u);
+                buf_u8(pat, pnote);
+                buf_u8(pat, 7u);
+                buf_u8(pat, pad_vol);
+            } else if (lead[r] == REST && arp[r] == REST) {
+                buf_u8(pat, (uint8_t)(5u | 0x80u));
+                buf_u8(pat, 0x01u);
+                buf_u8(pat, 255u);
+            }
+        }
+
         /* End of row marker */
         buf_u8(pat, 0x00u);
     }
 }
 
 /* ============================================================================
- * 5. MAIN — EMIT ALL 4 .IT FILES INTO TARGET DIRECTORY
+ * 5. MAIN — EMIT ALL 8 .IT FILES INTO TARGET DIRECTORY
  * ============================================================================ */
 int main(int argc, char **argv) {
     const char *outdir = (argc > 1) ? argv[1] : ".";
@@ -933,15 +1051,15 @@ int main(int argc, char **argv) {
     int16_t *p_sp2 = make_sfx_splash_arp(SP2_NOTES, 4, 928u, 4320u, &l_sp2); /* 116ms steps, 540ms @ 8kHz */
 
     ItSampleSpec sfx_specs[9] = {
-        { "sfx_cursor",  p_cur, l_cur, 16000, 0, 56, 0, 64, 64, 0, 1, 2 },
-        { "sfx_confirm", p_cfm, l_cfm, 16000, 0, 58, 0, 64, 64, 0, 1, 2 },
-        { "sfx_step",    p_stp, l_stp, 16000, 0, 44, 0, 64, 64, 0, 1, 2 },
-        { "sfx_hit",     p_hit, l_hit, 16000, 0, 62, 0, 64, 64, 0, 1, 2 },
-        { "sfx_crit",    p_crt, l_crt, 16000, 0, 64, 0, 64, 64, 0, 1, 2 },
-        { "sfx_chime",   p_chm, l_chm, 16000, 0, 60, 0, 64, 64, 0, 1, 2 },
-        { "sfx_sp0",     p_sp0, l_sp0,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
-        { "sfx_sp1",     p_sp1, l_sp1,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
-        { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 0, 1, 2 }
+        { "sfx_cursor",  p_cur, l_cur, 16000, 0, 56, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_confirm", p_cfm, l_cfm, 16000, 0, 58, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_step",    p_stp, l_stp, 16000, 0, 44, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_hit",     p_hit, l_hit, 16000, 0, 62, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_crit",    p_crt, l_crt, 16000, 0, 64, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_chime",   p_chm, l_chm, 16000, 0, 60, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_sp0",     p_sp0, l_sp0,  8000, 0, 58, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_sp1",     p_sp1, l_sp1,  8000, 0, 58, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 },
+        { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 64, 0, 1, 2, 3, 0, 0, 0 }
     };
 
     /* Minimal dummy 12-row pattern referencing all 9 SFX instruments so smconv keeps them */
@@ -962,93 +1080,122 @@ int main(int argc, char **argv) {
     write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 9, sfx_pat.data, (uint16_t)sfx_pat.len, 12);
     free(sfx_pat.data);
 
-    /* 2. Synthesize shared compact Music Waveforms (32-sample single-cycle @ 8372 Hz = C4!) */
-    uint32_t l_flute, l_harp, l_brass, l_bass, l_kick, l_snare, l_hat;
-    int16_t *w_flute = make_wave_flute(&l_flute);
-    int16_t *w_harp  = make_wave_harp(&l_harp);
-    int16_t *w_brass = make_wave_lead_brass(&l_brass);
-    int16_t *w_bass  = make_wave_bass(&l_bass);
-    int16_t *w_kick  = make_drum_kick(&l_kick);
-    int16_t *w_snare = make_drum_snare(&l_snare);
-    int16_t *w_hat   = make_drum_hat(&l_hat);
+    /* 2. Synthesize Orchestral BRR Music Waveforms (64 samples/cycle @ 16744 Hz = exact C4!) */
+    uint32_t l_flute, l_oboe, l_celesta, l_harp, l_strings, l_brass, l_bass, l_kick, l_snare, l_hat;
+    int16_t *w_flute   = make_wave_flute(&l_flute);
+    int16_t *w_oboe    = make_wave_oboe(&l_oboe);
+    int16_t *w_celesta = make_wave_celesta(&l_celesta);
+    int16_t *w_harp    = make_wave_harp(&l_harp);
+    int16_t *w_strings = make_wave_strings(&l_strings);
+    int16_t *w_brass   = make_wave_lead_brass(&l_brass);
+    int16_t *w_bass    = make_wave_bass(&l_bass);
+    int16_t *w_kick    = make_drum_kick(&l_kick);
+    int16_t *w_snare   = make_drum_snare(&l_snare);
+    int16_t *w_hat     = make_drum_hat(&l_hat);
+
+    /* Orchestral Ensembles (7 instruments each, 5 active SPC700 music channels) */
+    ItSampleSpec pastoral_specs[7] = {
+        { "flute_lead", w_flute,   l_flute,   16744, 1, 56, 1, 20, 64, 52, 10,  4, 18, 60, 12, 4, 4 },
+        { "harp_arp",   w_harp,    l_harp,    16744, 1, 42, 1, 62, 36, 16,  0,  3, 12, 32,  0, 0, 0 },
+        { "cello_bass", w_bass,    l_bass,    16744, 1, 52, 1, 28, 64, 44,  6,  4, 16, 44,  8, 2, 6 },
+        { "timpani",    w_kick,    l_kick,    16000, 0, 38, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "conc_snare", w_snare,   l_snare,   16000, 0, 32, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "soft_brush", w_hat,     l_hat,     16000, 0, 26, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "string_pad", w_strings, l_strings, 16744, 1, 36, 1,  8, 54, 48, 12, 14, 42, 84, 10, 3, 6 }
+    };
+
+    ItSampleSpec celesta_specs[7] = {
+        { "celesta",    w_celesta, l_celesta, 16744, 1, 56, 1, 64, 48, 28,  4,  4, 18, 52,  0, 0, 0 },
+        { "harp_arp",   w_harp,    l_harp,    16744, 1, 42, 1, 62, 36, 16,  0,  3, 12, 32,  0, 0, 0 },
+        { "cello_bass", w_bass,    l_bass,    16744, 1, 52, 1, 24, 62, 42,  6,  5, 18, 46,  8, 2, 6 },
+        { "timpani",    w_kick,    l_kick,    16000, 0, 36, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "conc_snare", w_snare,   l_snare,   16000, 0, 30, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "soft_brush", w_hat,     l_hat,     16000, 0, 24, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "string_pad", w_strings, l_strings, 16744, 1, 38, 1,  6, 56, 50, 12, 16, 48, 92, 10, 3, 6 }
+    };
+
+    ItSampleSpec shadow_specs[7] = {
+        { "oboe_solo",  w_oboe,    l_oboe,    16744, 1, 52, 1, 18, 62, 48,  8,  5, 20, 56, 11, 5, 4 },
+        { "celesta_ap", w_celesta, l_celesta, 16744, 1, 38, 1, 62, 36, 14,  0,  3, 14, 34,  0, 0, 0 },
+        { "cello_bass", w_bass,    l_bass,    16744, 1, 54, 1, 24, 64, 46,  6,  4, 18, 48,  0, 0, 0 },
+        { "timpani",    w_kick,    l_kick,    16000, 0, 42, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "conc_snare", w_snare,   l_snare,   16000, 0, 34, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "soft_brush", w_hat,     l_hat,     16000, 0, 24, 0, 64, 64, 64,  0,  2,  4,  8,  0, 0, 0 },
+        { "dark_str",   w_strings, l_strings, 16744, 1, 40, 1,  6, 58, 52, 10, 16, 48, 92,  9, 3, 5 }
+    };
+
+    ItSampleSpec battle_specs[7] = {
+        { "horn_brass", w_brass,   l_brass,   16744, 1, 58, 1, 30, 64, 50,  8,  2, 10, 28, 14, 4, 5 },
+        { "harp_arp",   w_harp,    l_harp,    16744, 1, 40, 1, 60, 32, 12,  0,  2,  6, 14,  0, 0, 0 },
+        { "cello_bass", w_bass,    l_bass,    16744, 1, 56, 1, 42, 64, 38,  4,  2,  6, 16,  0, 0, 0 },
+        { "timpani",    w_kick,    l_kick,    16000, 0, 52, 0, 64, 64, 64,  0,  1,  2,  4,  0, 0, 0 },
+        { "conc_snare", w_snare,   l_snare,   16000, 0, 46, 0, 64, 64, 64,  0,  1,  2,  4,  0, 0, 0 },
+        { "soft_brush", w_hat,     l_hat,     16000, 0, 32, 0, 64, 64, 64,  0,  1,  2,  4,  0, 0, 0 },
+        { "battle_str", w_strings, l_strings, 16744, 1, 38, 1, 14, 58, 46,  8,  6, 18, 36, 12, 3, 6 }
+    };
 
     /* 2a. Alderbrook Overture ("Steam & Pine", 6/8 Waltz, 245ms/step -> IS=12, IT=122) */
-    ItSampleSpec hamlet_specs[6] = {
-        { "flute_lead", w_flute, l_flute, 8372, 1, 56, 1, 64, 48, 8, 12, 56 },
-        { "harp_arp",   w_harp,  l_harp,  8372, 1, 40, 1, 60, 20, 0,  6, 24 },
-        { "warm_bass",  w_bass,  l_bass,  8372, 1, 52, 1, 64, 34, 4, 10, 36 },
-        { "soft_kick",  w_kick,  l_kick,  16000, 0, 36, 0, 64, 64, 0,  2,  4 },
-        { "soft_snare", w_snare, l_snare, 16000, 0, 32, 0, 64, 64, 0,  2,  4 },
-        { "soft_brush", w_hat,   l_hat,   16000, 0, 28, 0, 64, 64, 0,  2,  4 }
-    };
     Buf pat_alder;
     buf_init(&pat_alder);
-    pack_music_pattern(&pat_alder, 96, ALDER_LEAD, ALDER_ARP, ALDER_BASS, ALDER_DRUM, 52, 34, 48, 28);
+    pack_music_pattern(&pat_alder, 96, ALDER_LEAD, ALDER_ARP, ALDER_BASS, ALDER_DRUM, 52, 36, 48, 28, 30, 6);
     snprintf(path, sizeof(path), "%s/hearth_alderbrook.it", outdir);
-    write_it_module(path, "Steam and Pine", 12, 122, 4, hamlet_specs, 6, pat_alder.data, (uint16_t)pat_alder.len, 96);
+    write_it_module(path, "Steam and Pine", 12, 122, 5, pastoral_specs, 7, pat_alder.data, (uint16_t)pat_alder.len, 96);
     free(pat_alder.data);
 
     /* 2b. Beyond the Hollow Oak (Cinema Wonder, 215ms/step -> IS=10, IT=116) */
     Buf pat_wonder;
     buf_init(&pat_wonder);
-    pack_music_pattern(&pat_wonder, 64, WONDER_LEAD, WONDER_ARP, WONDER_BASS, WONDER_DRUM, 54, 36, 48, 28);
+    pack_music_pattern(&pat_wonder, 64, WONDER_LEAD, WONDER_ARP, WONDER_BASS, WONDER_DRUM, 54, 38, 48, 28, 34, 4);
     snprintf(path, sizeof(path), "%s/hearth_wonder.it", outdir);
-    write_it_module(path, "Beyond Hollow Oak", 10, 116, 4, hamlet_specs, 6, pat_wonder.data, (uint16_t)pat_wonder.len, 64);
+    write_it_module(path, "Beyond Hollow Oak", 10, 116, 5, celesta_specs, 7, pat_wonder.data, (uint16_t)pat_wonder.len, 64);
     free(pat_wonder.data);
 
     /* 2c. The Hollow Mirror (Shadow Grandmother, 265ms/step -> IS=12, IT=113) */
     Buf pat_shadow;
     buf_init(&pat_shadow);
-    pack_music_pattern(&pat_shadow, 64, SHADOW_LEAD, SHADOW_ARP, SHADOW_BASS, SHADOW_DRUM, 50, 32, 52, 30);
+    pack_music_pattern(&pat_shadow, 64, SHADOW_LEAD, SHADOW_ARP, SHADOW_BASS, SHADOW_DRUM, 50, 34, 52, 30, 34, 4);
     snprintf(path, sizeof(path), "%s/hearth_shadow.it", outdir);
-    write_it_module(path, "The Hollow Mirror", 12, 113, 4, hamlet_specs, 6, pat_shadow.data, (uint16_t)pat_shadow.len, 64);
+    write_it_module(path, "The Hollow Mirror", 12, 113, 5, shadow_specs, 7, pat_shadow.data, (uint16_t)pat_shadow.len, 64);
     free(pat_shadow.data);
 
     /* 2d. Lantern Lullaby (Grandma Comfort & Pip's Window, 270ms/step -> IS=12, IT=111) */
     Buf pat_lullaby;
     buf_init(&pat_lullaby);
-    pack_music_pattern(&pat_lullaby, 64, LULLABY_LEAD, LULLABY_ARP, LULLABY_BASS, LULLABY_DRUM, 50, 34, 46, 22);
+    pack_music_pattern(&pat_lullaby, 64, LULLABY_LEAD, LULLABY_ARP, LULLABY_BASS, LULLABY_DRUM, 50, 36, 46, 22, 34, 4);
     snprintf(path, sizeof(path), "%s/hearth_lullaby.it", outdir);
-    write_it_module(path, "Lantern Lullaby", 12, 111, 4, hamlet_specs, 6, pat_lullaby.data, (uint16_t)pat_lullaby.len, 64);
+    write_it_module(path, "Lantern Lullaby", 12, 111, 5, celesta_specs, 7, pat_lullaby.data, (uint16_t)pat_lullaby.len, 64);
     free(pat_lullaby.data);
 
     /* 2e. Windmill Hamlet (3/4 Pastoral Waltz, 238ms/step -> IS=12, IT=126; T0=20000/126=158 <= 255!) */
     Buf pat_hamlet;
     buf_init(&pat_hamlet);
-    pack_music_pattern(&pat_hamlet, 48, HAMLET_LEAD, HAMLET_ARP, HAMLET_BASS, HAMLET_DRUM, 52, 34, 48, 30);
+    pack_music_pattern(&pat_hamlet, 48, HAMLET_LEAD, HAMLET_ARP, HAMLET_BASS, HAMLET_DRUM, 52, 36, 48, 30, 30, 6);
     snprintf(path, sizeof(path), "%s/hearth_hamlet.it", outdir);
-    write_it_module(path, "Windmill Hamlet", 12, 126, 4, hamlet_specs, 6, pat_hamlet.data, (uint16_t)pat_hamlet.len, 48);
+    write_it_module(path, "Windmill Hamlet", 12, 126, 5, pastoral_specs, 7, pat_hamlet.data, (uint16_t)pat_hamlet.len, 48);
     free(pat_hamlet.data);
 
     /* 2f. Whispering Meadow Battle (4/4 Heroic JRPG Battle, 155ms/step -> IS=6, IT=97) */
-    ItSampleSpec battle_specs[6] = {
-        { "battle_lead", w_brass, l_brass, 8372, 1, 58, 1, 64, 44, 6,  4, 18 },
-        { "battle_arp",  w_harp,  l_harp,  8372, 1, 38, 1, 58, 16, 0,  2,  8 },
-        { "battle_bass", w_bass,  l_bass,  8372, 1, 56, 1, 64, 32, 2,  3, 10 },
-        { "drum_kick",   w_kick,  l_kick,  16000, 0, 52, 0, 64, 64, 0,  1,  2 },
-        { "drum_snare",  w_snare, l_snare, 16000, 0, 48, 0, 64, 64, 0,  1,  2 },
-        { "drum_hat",    w_hat,   l_hat,   16000, 0, 36, 0, 64, 64, 0,  1,  2 }
-    };
     Buf pat_battle;
     buf_init(&pat_battle);
-    pack_music_pattern(&pat_battle, 64, BATTLE_LEAD, BATTLE_ARP, BATTLE_BASS, BATTLE_DRUM, 56, 36, 52, 46);
+    pack_music_pattern(&pat_battle, 64, BATTLE_LEAD, BATTLE_ARP, BATTLE_BASS, BATTLE_DRUM, 56, 36, 52, 44, 32, 4);
     snprintf(path, sizeof(path), "%s/hearth_battle.it", outdir);
-    write_it_module(path, "Meadow Battle", 6, 97, 4, battle_specs, 6, pat_battle.data, (uint16_t)pat_battle.len, 64);
+    write_it_module(path, "Meadow Battle", 6, 97, 5, battle_specs, 7, pat_battle.data, (uint16_t)pat_battle.len, 64);
     free(pat_battle.data);
 
     /* 2g. Briar Warden Boss (4/4 Urgent Shrine Boss, 140ms/step -> IS=6, IT=107) */
     Buf pat_boss;
     buf_init(&pat_boss);
-    pack_music_pattern(&pat_boss, 64, BOSS_LEAD, BOSS_ARP, BOSS_BASS, BOSS_DRUM, 58, 38, 56, 52);
+    pack_music_pattern(&pat_boss, 64, BOSS_LEAD, BOSS_ARP, BOSS_BASS, BOSS_DRUM, 58, 38, 56, 50, 36, 4);
     snprintf(path, sizeof(path), "%s/hearth_boss.it", outdir);
-    write_it_module(path, "Briar Warden Boss", 6, 107, 4, battle_specs, 6, pat_boss.data, (uint16_t)pat_boss.len, 64);
+    write_it_module(path, "Briar Warden Boss", 6, 107, 5, battle_specs, 7, pat_boss.data, (uint16_t)pat_boss.len, 64);
     free(pat_boss.data);
 
     free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm);
     free(p_sp0); free(p_sp1); free(p_sp2);
-    free(w_flute); free(w_harp); free(w_brass); free(w_bass);
+    free(w_flute); free(w_oboe); free(w_celesta); free(w_harp);
+    free(w_strings); free(w_brass); free(w_bass);
     free(w_kick); free(w_snare); free(w_hat);
 
-    printf("Generated 8 SNES SPC700 Impulse Tracker modules in %s/\n", outdir);
+    printf("Generated 8 orchestral SNES SPC700 Impulse Tracker modules in %s/\n", outdir);
     return 0;
 }

@@ -320,8 +320,8 @@ def build_tileset_cache(baker):
     snes_tiles, _snes_anim, snes_meta_quads = baker.compile_console_bank(frames, max_tiles=510, is_genesis=False)
     snes_meta_tiles = [reconstruct_snes_metatile(snes_tiles, qlist) for qlist in snes_meta_quads]
 
-    # Compile exact Sega Genesis 8x8 tilebank (<= 399 tiles) & reconstruct Genesis 16x16 metatiles
-    gen_tiles, _gen_anim, gen_meta_quads = baker.compile_console_bank(frames, max_tiles=399, is_genesis=True)
+    # Compile exact Sega Genesis 8x8 tilebank (<= 415 tiles) & reconstruct Genesis 16x16 metatiles
+    gen_tiles, _gen_anim, gen_meta_quads = baker.compile_console_bank(frames, max_tiles=415, is_genesis=True)
     gen_meta_tiles = [reconstruct_gen_metatile(gen_tiles, qlist) for qlist in gen_meta_quads]
 
     return (meta_names, name_to_id, pal_rgb, meta_tiles,
@@ -696,9 +696,9 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
     if len(snes_tiles) > 510:
         add("CRITICAL", "SNES", "SNES_VRAM_OVERFLOW",
             f"Compiled SNES 4bpp BG1 tilebank ({len(snes_tiles)}) exceeds 510-tile VRAM budget")
-    if len(gen_tiles) > 399:
+    if len(gen_tiles) > 415:
         add("CRITICAL", "Genesis", "GEN_VRAM_OVERFLOW",
-            f"Compiled Genesis 4bpp BG tilebank ({len(gen_tiles)}) exceeds 399-tile VRAM budget")
+            f"Compiled Genesis 4bpp BG tilebank ({len(gen_tiles)}) exceeds 415-tile VRAM budget")
     for target_lbl, mtiles in (("SNES", snes_meta_tiles), ("Genesis", gen_meta_tiles)):
         for mid, mname in enumerate(meta_names):
             if not mname.startswith("CM_OPQ_"):
@@ -710,7 +710,7 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
     # Verify all primary animated water types (rivers, rapids, deep ocean, ocean v1, shallows, coral) animate on consoles!
     import bake_chrono_tileset as _bct
     _frames4 = [_bct.build_all_metatiles(f) for f in range(4)]
-    for target_lbl, is_g, max_t in (("SNES", False, 510), ("Genesis", True, 399)):
+    for target_lbl, is_g, max_t in (("SNES", False, 510), ("Genesis", True, 415)):
         _t, _a, _m = _bct.compile_console_bank(_frames4, max_t, is_g)
         acnt = len(_a)
         for wname in ("T_WATER", "T_RAPIDS", "CM_WATER_V", "CM_RAPIDS_V", "T_WORLD_OCEAN", "CM_OCEAN_V1", "T_WORLD_SHALLOW", "T_WORLD_CORAL"):
@@ -2812,7 +2812,7 @@ def main():
     print("========================================================================")
     print(f"  Cells audited: {len(dump['zones']) * 44 * 28 + g_info['w'] * g_info['h']:,} "
           f"({len(dump['zones'])} zones + 256x192 Globe [Master + SNES + Genesis])")
-    print(f"  VRAM footprint: SNES={dump['snes_tile_count']}/510 tiles | Genesis={dump['gen_tile_count']}/399 tiles")
+    print(f"  VRAM footprint: SNES={dump['snes_tile_count']}/510 tiles | Genesis={dump['gen_tile_count']}/415 tiles")
     print(f"  Console Audit : SNES/Genesis VRAM, OAM, Particles, HUD, Portraits & 816-tcc = "
           f"{'PASS (0 issues)' if not console_issues else f'{len(console_issues)} finding(s)'}")
     print(f"  Edge Transit. : Master + SNES BGR555 + Genesis BGR333 (Shoals/Sand/Cobble/Shores) = "

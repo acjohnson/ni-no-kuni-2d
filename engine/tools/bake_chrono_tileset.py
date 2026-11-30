@@ -578,6 +578,8 @@ META_NAMES = [
     "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L", "CM_GOAK_DOOR_BOT",
     "CM_GOAK_JAMB_R", "CM_GOAK_ROOT_R", "CM_GOAK_ROOT_FR",
     "CM_GOAK_ARCH_SHUT", "CM_GOAK_DOOR_SHUT",
+    # 255: Grandma Mara tucked peacefully asleep in her patchwork quilt bed at night!
+    "CM_BED_MARA_SLEEP",
 ]
 META_IDX = {name: i for i, name in enumerate(META_NAMES)}
 
@@ -1738,6 +1740,37 @@ def make_bed_foot():
     # Carved cedar footboard & bottom ground shadow
     t.rect(1, 13, 14, 2, 10); t.hline(2, 13, 12, 12)
     t.hline(1, 15, 14, 1)
+    return t
+
+def make_bed_mara_sleep():
+    """Upper half of Grandma Mara's bed at night: Mara peacefully tucked asleep under the patchwork quilt!"""
+    t = make_bed_quilt()
+    # Soft pillow contour around her head (cool silver-white pillow so warm peach face pops cleanly)
+    t.rect(3, 3, 10, 6, 11); t.rect(4, 3, 8, 5, 9)
+    # Grandma Mara's signature silver-white top bun resting against the cedar headboard
+    t.hline(6, 0, 4, 1); t.p(5, 1, 1); t.p(10, 1, 1); t.p(5, 2, 1); t.p(10, 2, 1)
+    t.rect(6, 1, 4, 2, 9); t.hline(7, 1, 2, 15)
+    # Rounded silver-white hair framing her face
+    t.rect(5, 3, 6, 2, 9); t.hline(6, 3, 4, 15)
+    t.p(4, 4, 1); t.p(4, 5, 1); t.p(4, 6, 1); t.p(4, 7, 1)
+    t.p(11, 4, 1); t.p(11, 5, 1); t.p(11, 6, 1); t.p(11, 7, 1)
+    t.p(5, 3, 1); t.p(10, 3, 1)
+    # Warm cozy sleeping face (index 5 = peach skin on SNES/PC AND warm peach on Genesis PAL3[14]!)
+    t.rect(5, 5, 6, 4, 5)
+    t.hline(6, 5, 4, 5)
+    t.p(5, 7, 4); t.p(10, 7, 4)  # rosy sleeping cheeks (index 4 -> coral-rose on both SNES & Genesis!)
+    t.p(6, 6, 1); t.p(9, 6, 1)   # peaceful closed eyes
+    t.hline(7, 8, 2, 4)          # gentle content smile
+    t.p(5, 8, 1); t.p(10, 8, 1)  # soft chin contour
+    # Crisp turned-down sheet & patchwork quilt pulled snugly right up to her chin!
+    t.hline(2, 9, 12, 9); t.hline(2, 10, 12, 15)
+    t.rect(2, 11, 12, 5, 3)
+    for qy in (11, 14):
+        for qx in (2, 5, 8, 11):
+            col = 4 if (((qx + qy) // 3) & 1) else 7
+            t.rect(qx, qy, 3, min(3, 16 - qy), col)
+            if qy + 1 < 16:
+                t.p(qx + 1, qy + 1, 12 if col == 4 else 8)
     return t
 
 def make_attic_chest():
@@ -3976,8 +4009,9 @@ def build_all_metatiles(frame=0):
     t = make_wood_floor(0); paint_indoor_planter(t); M["CM_FLOWERBED_WOOD"] = t
     t = make_wood_floor(0); paint_indoor_counter(t); M["CM_COUNTER_WOOD"] = t
     t = make_wood_floor(0); paint_indoor_lectern(t); M["CM_LECTERN_WOOD"] = t
-    M["CM_INTERIOR_CAP"] = make_interior_cap()
-    M["CM_BED_FOOT"]     = make_bed_foot()
+    M["CM_INTERIOR_CAP"]   = make_interior_cap()
+    M["CM_BED_FOOT"]       = make_bed_foot()
+    M["CM_BED_MARA_SLEEP"] = make_bed_mara_sleep()
 
     # All 12 Evertale Shallow & Deep Ocean Coastlines + Deep-to-Shallow Shoal Transitions & Empty
     for e in ('N', 'S', 'W', 'E', 'NW', 'NE', 'SW', 'SE', 'INW', 'INE', 'ISW', 'ISE'):
@@ -4243,7 +4277,12 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
     # grass/stone/water sub-variants (typical Hamming distance <= 6 px out of 64!).
     if len(static_tiles) > max_tiles:
         remap = list(range(len(static_tiles)))
-        # Protect primary repeating ground tiles, feathered edge transitions, and state-toggle props
+        # Two-tier protection:
+        #   - hard_protected: base ground tiles, distinctive indoor furniture/stairs/beds/fireplaces/chests/rugs,
+        #     state-toggle props, doors/windows, bridges, and Great Hollow Oak portal center (NEVER folded!).
+        #   - soft_protected: shorelines, shoals, canopies, extra graves, and outer Great Hollow Oak tiles
+        #     (2.5x fold cost penalty so near-identical leaf/shore quadrants gracefully merge BEFORE any
+        #     distinctive furniture or architecture tile is ever harmed!).
         base_ground_tids = set()
         for gname in (
             "T_GRASS", "T_GRASS_ALT", "T_DIRT", "T_COBBLE", "T_ROCKY_PATH",
@@ -4259,16 +4298,27 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
         # Foreground prop tiles must never be dropped AND must never absorb generic ground/water tiles!
         no_absorb_tids = set()
         for pname in (
-            "CM_LAMP_UNLIT", "CM_LAMP_COBBLE", "CM_PIER_WATER_EDGE",
+            "CM_LAMP_UNLIT", "CM_LAMP_COBBLE", "CM_LAMP_WOOD", "CM_FLOWERBED_WOOD",
+            "CM_COUNTER_WOOD", "CM_LECTERN_WOOD", "CM_PIER_WATER_EDGE",
             "T_DOCK_PIER", "T_SIGNPOST", "T_LANTERN_POST", "T_BOULDER",
             "T_SHRINE_PILLAR", "T_SHRINE_RUNE", "CM_MEMORIAL_ALTAR",
             "CM_WIDE_TRUNK_L", "CM_WIDE_TRUNK_R",
+            "T_BED_QUILT", "CM_BED_FOOT", "CM_BED_MARA_SLEEP",
+            "T_STONE_STAIRS", "T_FIREPLACE", "T_ATTIC_CHEST", "T_HEARTH_RUG",
+            "T_INTERIOR_WALL", "CM_INTERIOR_CAP", "T_FLOWER_BED",
+            "T_BRIDGE", "T_BRIDGE_RAIL_N", "T_BRIDGE_RAIL_S",
+            "T_WALL_DOOR", "T_WALL_WINDOW", "T_WALL_WOOD", "T_ROOF_BODY", "T_ROOF_TOP",
+            "T_RAIL_TRACK", "T_MAPLE_TRUNK", "T_PINE_TRUNK", "T_TREE_TRUNK",
+            "CM_GRAVE_ARCH", "CM_GRAVE_CROSS",
+            "CM_GOAK_ARCH_TOP", "CM_GOAK_DOOR_BOT", "CM_GOAK_ARCH_SHUT", "CM_GOAK_DOOR_SHUT",
         ):
             if pname in META_IDX:
                 for qinfo in meta_quads[META_IDX[pname]]:
                     protected_tids.add(qinfo[0])
                     if qinfo[0] not in base_ground_tids:
                         no_absorb_tids.add(qinfo[0])
+
+        soft_protected_tids = set()
         for ename in (
             "CM_OCEAN_V1",
             "CM_COBBLE_EDGE_N", "CM_COBBLE_EDGE_S", "CM_COBBLE_EDGE_W", "CM_COBBLE_EDGE_E",
@@ -4285,18 +4335,19 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
             "CM_OPQ_CANOPY_TL", "CM_OPQ_CANOPY_BL", "CM_OPQ_OAK_CROWN", "CM_OPQ_OAK_TOP",
             "CM_OV_CANOPY_TL", "CM_OV_CANOPY_BL", "CM_OV_OAK_CROWN", "CM_OV_OAK_TOP",
             "CM_BOULDER_COBBLE", "CM_BOULDER_SAND", "CM_PEAK_VOLCANO", "CM_PEAK_SNOW",
-            "T_RAIL_TRACK", "T_MAPLE_TRUNK", "T_PINE_TRUNK", "T_TREE_TRUNK",
-            "CM_GRAVE_ARCH", "CM_GRAVE_CROSS", "CM_GRAVE_TILT", "CM_GRAVE_PAIR", "CM_GRAVE_OBELISK",
-            "T_WALL_DOOR", "T_WALL_WINDOW", "T_WALL_WOOD", "T_ROOF_BODY", "T_ROOF_TOP",
+            "CM_GRAVE_TILT", "CM_GRAVE_PAIR", "CM_GRAVE_OBELISK",
             "CM_GOAK_TOP_L", "CM_GOAK_TOP_ML", "CM_GOAK_TOP_C",
             "CM_GOAK_CAN_L", "CM_GOAK_CAN_ML", "CM_GOAK_CAN_IL", "CM_GOAK_CAN_C",
             "CM_GOAK_BOUGH_L", "CM_GOAK_LIMB_L", "CM_GOAK_FORK_L", "CM_GOAK_FORK_C",
-            "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ARCH_TOP", "CM_GOAK_ARCH_SHUT",
-            "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L", "CM_GOAK_DOOR_BOT", "CM_GOAK_DOOR_SHUT",
+            "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L",
         ):
             if ename in META_IDX:
                 for qinfo in meta_quads[META_IDX[ename]]:
-                    protected_tids.add(qinfo[0])
+                    if qinfo[0] not in protected_tids:
+                        if not is_genesis:
+                            protected_tids.add(qinfo[0])
+                        else:
+                            soft_protected_tids.add(qinfo[0])
         active = list(range(1 + anim_count, len(static_tiles)))
         # Never allow opaque tiles to fold into transparent tiles (or vice versa), which would punch
         # parallax-shimmering pixel holes through CM_OPQ_* canopies & shrine arches on Genesis/SNES!
@@ -4307,7 +4358,7 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
         def find_nearest(ti, pool):
             qi = static_tiles[ti]
             ti_trans = has_trans[ti]
-            bd = 9999
+            bd = 99999
             bo = -1
             for oj in pool:
                 if oj == ti:
@@ -4335,14 +4386,17 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
         nn = {ti: find_nearest(ti, active) for ti in active}
         max_folded_d = 0
         while len(active) + 1 + anim_count > max_tiles:
-            # Pick active tile with smallest Hamming distance to another surviving active tile (never drop protected)
+            # Pick active tile with smallest weighted Hamming distance (never drop hard_protected;
+            # soft_protected tiles get a 2.5x penalty so near-duplicates merge smoothly!)
             droppable = [ti for ti in active if ti not in protected_tids]
-            best_t = min(droppable, key=lambda ti: nn[ti][0])
+            best_t = min(droppable, key=lambda ti: (nn[ti][0] * 5) // 2 if ti in soft_protected_tids else nn[ti][0])
             bd, bo = nn[best_t]
             if bd > max_folded_d:
                 max_folded_d = bd
             # Fold the droppable tile into its nearest surviving partner
             if bo in protected_tids:
+                drop, keep_t = best_t, bo
+            elif bo in soft_protected_tids and best_t not in soft_protected_tids:
                 drop, keep_t = best_t, bo
             else:
                 drop, keep_t = (best_t, bo) if best_t > bo else (bo, best_t)
@@ -4689,6 +4743,9 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("    }")
     out.append("    if (t == T_BED_QUILT && tn == T_BED_QUILT) {")
     out.append("        return (uint8_t)CM_BED_FOOT;")
+    out.append("    }")
+    out.append("    if (t == T_BED_QUILT && (flags & 64u) != 0u && ts == T_BED_QUILT) {")
+    out.append("        return (uint8_t)CM_BED_MARA_SLEEP;")
     out.append("    }")
     out.append("    if (!is_world && t == T_BRIDGE && is_ns_bridge) {")
     out.append("        return (uint8_t)CM_BRIDGE_NS;")
@@ -5284,6 +5341,7 @@ def emit_web_ts(zone_pals, frames_meta):
         "  }",
         "  if (t === 45 && (ts === 45 || ts === 28 || ts === 15 || ts === 40 || ts === 14)) return CM_INTERIOR_CAP;",
         "  if (t === 41 && tn === 41) return CM_BED_FOOT;",
+        "  if (t === 41 && (flags & 64) !== 0 && ts === 41) return CM_BED_MARA_SLEEP;",
         "  if (!isWorld && t === 8 && isNsBridge) return CM_BRIDGE_NS;",
         "  if (t === 62 && isWaterLike(ts)) return CM_PIER_WATER_EDGE;",
         "  if (t === 6 || t === 7 || t === 34 || t === 54 || t === 46 || t === 59) {",
@@ -5475,7 +5533,7 @@ def main():
     frames_meta = [build_all_metatiles(f) for f in range(4)]
 
     snes_tiles, snes_anim, snes_meta = compile_console_bank(frames_meta, max_tiles=510, is_genesis=False)
-    gen_tiles,  gen_anim,  gen_meta  = compile_console_bank(frames_meta, max_tiles=399, is_genesis=True)
+    gen_tiles,  gen_anim,  gen_meta  = compile_console_bank(frames_meta, max_tiles=415, is_genesis=True)
 
     emit_snes_asm(snes_tiles, snes_anim)
     emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_meta, gen_tiles, gen_anim, gen_meta)
@@ -5484,7 +5542,7 @@ def main():
     print(f"[OK] Baked Chrono/Mana Unified 16-Bit Tileset:")
     print(f"     Metatiles: {len(META_NAMES)}  |  Biome Moods: {len(zone_pals)} x 4 sub-palettes (60 colors!)")
     print(f"     SNES:    {len(snes_tiles)} / 510 BG1 tiles ({len(snes_tiles)*32} B ROM) + {len(snes_anim)} anim tiles ({len(snes_anim)*32} B VBlank DMA)")
-    print(f"     Genesis: {len(gen_tiles)} / 399 BG tiles ({len(gen_tiles)*32} B ROM) + {len(gen_anim)} anim tiles ({len(gen_anim)*32} B VBlank DMA)")
+    print(f"     Genesis: {len(gen_tiles)} / 415 BG tiles ({len(gen_tiles)*32} B ROM) + {len(gen_anim)} anim tiles ({len(gen_anim)*32} B VBlank DMA)")
     print(f"     Emitted: {os.path.relpath(OUT_H, ROOT)}, {os.path.relpath(OUT_ASM, ROOT)}, {os.path.relpath(OUT_TS, ROOT)}")
 
 if __name__ == "__main__":

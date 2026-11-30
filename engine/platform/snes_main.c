@@ -1886,6 +1886,10 @@ static u8 snes_get_local_meta(u16 mx, u16 my, u16 idx) {
             flags = (u8)(flags | 32u);
         }
     }
+    if (g_hearth.zone_id == (u8)ZONE_ROWAN_UPSTAIRS && g_hearth.ch1_step >= 6u &&
+        (g_hearth.time_of_day == (u8)TOD_NIGHT || g_hearth.story_stage < (u8)STORY_EVERTALE_AWAKENED)) {
+        flags = (u8)(flags | 64u);
+    }
     m = hearth_resolve_chrono_meta(t, ov, tn, ts, tw, te, tnw, tne, tsw, tse, mx, my, flags);
     g_world_meta[idx] = m;
     return m;
@@ -1929,7 +1933,9 @@ static void patch_single_world_tile(u16 mx, u16 my) {
                                        (u8)(hearth_local_tile_flags(p1, mx, my, mw, mh) |
                                             ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
                                             ((g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE) ? 16u : 0u) |
-                                            ((g_hearth.ch1_step >= 6u || g_hearth.story_stage >= (u8)STORY_EVERTALE_AWAKENED) ? 32u : 0u)));
+                                            ((g_hearth.ch1_step >= 6u || g_hearth.story_stage >= (u8)STORY_EVERTALE_AWAKENED) ? 32u : 0u) |
+                                            ((g_hearth.zone_id == (u8)ZONE_ROWAN_UPSTAIRS && g_hearth.ch1_step >= 6u &&
+                                              (g_hearth.time_of_day == (u8)TOD_NIGHT || g_hearth.story_stage < (u8)STORY_EVERTALE_AWAKENED)) ? 64u : 0u)));
     }
     g_world_meta[idx] = m;
     half_col = (u16)((mx & 15u) << 1);

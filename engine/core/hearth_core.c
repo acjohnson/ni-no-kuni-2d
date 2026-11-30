@@ -598,15 +598,20 @@ static void clear_zone_entities(HearthState *st) {
     st->is_world_map = false;
 }
 
+static bool is_mara_asleep_upstairs(const HearthState *st) {
+    ST_UNUSED(st);
+    return (HS.ch1_step >= 6u && (HS.time_of_day == TOD_NIGHT || HS.story_stage < STORY_EVERTALE_AWAKENED));
+}
+
 static void populate_zone_rowan_home(HearthState *st) {
     st->terrain_pal_id = ZPAL_COTTAGE_INTERIOR;
     st->bgm_id = (st->time_of_day == TOD_NIGHT) ? (uint8_t)BGM_CINEMA_LULLABY : (uint8_t)BGM_ALDERBROOK;
     st->zone_is_dark = (st->time_of_day == TOD_NIGHT);
     st->pip_visible = false;
 
-    if (st->ch1_step < 6u) {
+    if (!is_mara_asleep_upstairs(st)) {
         set_npc(&st->npcs[0], 0, "Grandma Mara", SPR_NPC_MARA, 19, 12, DIR_DOWN, AURA_NONE);
-        if (st->time_of_day != TOD_NIGHT) {
+        if (st->time_of_day != TOD_NIGHT && st->ch1_step < 6u) {
             set_npc(&st->npcs[1], 1, "Mido", SPR_PET_MILO, 22, 11, DIR_LEFT, AURA_NONE);
         }
     }
@@ -620,9 +625,8 @@ static void populate_zone_rowan_upstairs(HearthState *st) {
     st->zone_is_dark = (st->time_of_day == TOD_NIGHT);
     st->pip_visible = false;
 
-    if (st->ch1_step >= 6u) {
-        set_npc(&st->npcs[0], 0, "Grandma Mara", SPR_NPC_MARA, 17, 12, DIR_LEFT, AURA_NONE);
-    }
+    /* At night Grandma Mara sleeps tucked under the quilt in her bed at (15,11)-(15,12),
+     * rendered directly via CM_BED_MARA_SLEEP and inspected via prop 36 (no standing NPC beside the bed!). */
     set_portal_rect(&st->portals[0], 28, 16, 1, 2, ZONE_ROWAN_HOME, 28, 9, 0, "Go Downstairs");
 }
 
@@ -4188,9 +4192,10 @@ static int find_ch1_prop_interactable(const HearthState *st, int16_t hx, int16_t
             return 14;
         }
         nx = (int16_t)(15 * 16 + 8);
-        ny = (int16_t)(11 * 16 + 12);
-        if (near_point_px(hx, hy, nx, ny, 24)) {
-            *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Mara's Bed";
+        ny = (int16_t)(11 * 16 + 14);
+        if (near_point_px(hx, hy, nx, ny, 26)) {
+            *ox = nx; *oy = (int16_t)(ny - 20);
+            *olabel = is_mara_asleep_upstairs(st) ? "Grandma Mara" : "Mara's Bed";
             return 36;
         }
     } else if (HS.zone_id == ZONE_WHISPERING_WOODS) {
@@ -5139,8 +5144,13 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
                 2, rest_opts);
         }
     } else if (hit == 36) {
-        open_dialogue(st, "Grandma Mara's Bed", SFX_TEXT_HERO,
-            "Always made with the corner folded just so.", 0, NULL);
+        if (is_mara_asleep_upstairs(st)) {
+            open_dialogue(st, "Grandma Mara", SFX_TEXT_ELDER,
+                "Grandma Mara is fast asleep in her bed. Better not wake her.", 0, NULL);
+        } else {
+            open_dialogue(st, "Grandma Mara's Bed", SFX_TEXT_HERO,
+                "Always made with the corner folded just so.", 0, NULL);
+        }
     } else if (hit >= 16 && hit <= 18) {
         static const uint8_t SHRINE_COORDS[3][2] = { { 12u, 17u }, { 26u, 15u }, { 33u, 9u } };
         uint8_t sidx_num = (uint8_t)(hit - 16);
@@ -5322,124 +5332,119 @@ static void try_interact(HearthState *st) {
 /* Dynamic Ch1 Night Chase: Mido scampers ahead along walkable paths across Alderbrook,
  * Whispering Woods, and Hollow Glade, pausing at glance-back checkpoints so Rowan sees him
  * running on every screen until they reunite beside the glowing Great Hollow Oak!
- * Waypoint tuples: { tx, ty, action }
+ * Uses flat 1D ROM tables + direct HS.npcs[slot] WRAM access + 16-bit pixel delta math
+ * so WDC 65816 (SNES 816-tcc) never truncates 24-bit ROM pointers or mangles 32-bit args!
  *   action: 0=run-through, 1=glance-back wait until Rowan within 96px,
  *           2=zone-exit vanish into next screen, 3=final wait beside glowing Hollow Oak,
  *           4=wait until Rowan within 96px AND all 3 Whispering Woods lanterns lit */
-static const uint8_t MIDO_WP_ALDER[7][3] = {
-    { 16u, 15u, 0u },
-    { 24u, 15u, 1u },
-    { 34u, 15u, 0u },
-    { 35u, 14u, 0u },
-    { 38u, 13u, 1u },
-    { 38u, 10u, 0u },
-    { 43u, 10u, 2u }
-};
-static const uint8_t MIDO_WP_WOODS[10][3] = {
-    { 14u, 21u, 0u },
-    { 14u, 15u, 0u },
-    { 23u, 15u, 1u },
-    { 25u, 16u, 0u },
-    { 28u, 16u, 0u },
-    { 29u, 15u, 0u },
-    { 35u, 15u, 0u },
-    { 35u, 10u, 4u },
-    { 37u, 10u, 0u },
-    { 37u,  4u, 2u }
-};
-static const uint8_t MIDO_WP_GLADE[2][3] = {
-    { 21u, 15u, 0u },
-    { 19u, 13u, 3u }
-};
+static const uint8_t MIDO_ALDER_X[7]  = { 16u, 24u, 34u, 35u, 38u, 38u, 43u };
+static const uint8_t MIDO_ALDER_Y[7]  = { 15u, 15u, 15u, 14u, 13u, 10u, 10u };
+static const uint8_t MIDO_ALDER_A[7]  = {  0u,  1u,  0u,  0u,  1u,  0u,  2u };
 
-static void step_mido_arrive(HearthState *st, HearthNpc *m, uint8_t act, uint8_t wp_count) {
+static const uint8_t MIDO_WOODS_X[10] = { 14u, 14u, 23u, 25u, 28u, 29u, 35u, 35u, 37u, 37u };
+static const uint8_t MIDO_WOODS_Y[10] = { 21u, 15u, 15u, 16u, 16u, 15u, 15u, 10u, 10u,  4u };
+static const uint8_t MIDO_WOODS_A[10] = {  0u,  0u,  1u,  0u,  0u,  0u,  0u,  4u,  0u,  2u };
+
+static const uint8_t MIDO_GLADE_X[2]  = { 21u, 19u };
+static const uint8_t MIDO_GLADE_Y[2]  = { 15u, 13u };
+static const uint8_t MIDO_GLADE_A[2]  = {  0u,  3u };
+
+static void step_mido_arrive(HearthState *st, uint8_t slot, uint8_t act, uint8_t wp_count) {
     int16_t hdx, hdy;
     ST_UNUSED(st);
 
     if (act == 1u || act == 4u) {
         /* Glance back and wait faithfully until Rowan catches up into sight */
-        hdx = (int16_t)(FP_PX(HS.hero_fx) - FP_PX(m->fx));
-        hdy = (int16_t)(FP_PX(HS.hero_fy) - FP_PX(m->fy));
+        hdx = (int16_t)(FP_PX(HS.hero_fx) - FP_PX(HS.npcs[slot].fx));
+        hdy = (int16_t)(FP_PX(HS.hero_fy) - FP_PX(HS.npcs[slot].fy));
         if (hdx < 0) {
-            m->dir = (uint8_t)DIR_LEFT;
+            HS.npcs[slot].dir = (uint8_t)DIR_LEFT;
             hdx = (int16_t)(-hdx);
         } else {
-            m->dir = (uint8_t)DIR_RIGHT;
+            HS.npcs[slot].dir = (uint8_t)DIR_RIGHT;
         }
         if (hdy < 0) hdy = (int16_t)(-hdy);
         if (hdx > 96 || hdy > 80) return;
         if (act == 4u && (HS.woods_shrines_mask & 7u) != 7u) return;
-        m->emote = (uint8_t)SPR_EMOTE_BANG;
-        m->emote_frames = 24;
+        HS.npcs[slot].emote = (uint8_t)SPR_EMOTE_BANG;
+        HS.npcs[slot].emote_frames = 24;
         HS.mido_chase_wait = 12u;
         HS.mido_chase_wp++;
         return;
     }
     if (act == 2u) {
         /* Slipped cleanly into the next screen */
-        spawn_burst(st, 0, FP_PX(m->fx), FP_PX(m->fy), 5, 0, 11, false);
-        m->active = false;
+        spawn_burst(st, 0, FP_PX(HS.npcs[slot].fx), FP_PX(HS.npcs[slot].fy), 5, 0, 11, false);
+        HS.npcs[slot].active = false;
         HS.mido_chase_wp = wp_count;
         return;
     }
     if (act == 3u) {
         /* Arrived beside the glowing Great Hollow Oak — face portal & wait happily! */
-        m->dir = (uint8_t)DIR_RIGHT;
-        m->emote = (uint8_t)SPR_EMOTE_HEART;
-        m->emote_frames = 60;
+        HS.npcs[slot].dir = (uint8_t)DIR_RIGHT;
+        HS.npcs[slot].emote = (uint8_t)SPR_EMOTE_HEART;
+        HS.npcs[slot].emote_frames = 60;
         HS.mido_chase_wp = wp_count;
         return;
     }
     HS.mido_chase_wp++;
 }
 
-static bool step_mido_move_toward(HearthState *st, HearthNpc *m, fp16_t tx_fp, fp16_t ty_fp) {
-    fp16_t dx, dy, adx, ady, step_off;
+static bool step_mido_move_toward(HearthState *st, uint8_t slot, int16_t tx_px, int16_t ty_px) {
+    int16_t mx, my, dx, dy, adx, ady, vx, vy;
+    fp16_t nfx, nfy;
     ST_UNUSED(st);
 
-    dx = tx_fp - m->fx;
-    dy = ty_fp - m->fy;
-    adx = (dx < 0) ? -dx : dx;
-    ady = (dy < 0) ? -dy : dy;
-    /* ~1.81 px/frame (464) lively fox-kit trot (readable, brisker than walk) */
-    if (adx <= 464 && ady <= 464) {
-        m->fx = tx_fp;
-        m->fy = ty_fp;
+    mx = FP_PX(HS.npcs[slot].fx);
+    my = FP_PX(HS.npcs[slot].fy);
+    dx = (int16_t)(tx_px - mx);
+    dy = (int16_t)(ty_px - my);
+    adx = (dx < 0) ? (int16_t)(-dx) : dx;
+    ady = (dy < 0) ? (int16_t)(-dy) : dy;
+
+    /* Arrived within 2 px of target waypoint -> snap cleanly onto waypoint center */
+    if (adx <= 2 && ady <= 2) {
+        HS.npcs[slot].fx = TO_FP(tx_px);
+        HS.npcs[slot].fy = TO_FP(ty_px);
         return true;
     }
 
     HS.mido_chasing = true;
+    vx = 0;
+    vy = 0;
+    /* ~1.81 px/frame (464 subpx) lively fox-kit trot (pure 16-bit velocity -> 816-tcc safe!) */
     if (adx >= ady) {
         if (dx < 0) {
-            m->dir = (uint8_t)DIR_LEFT;
-            m->fx -= 464;
+            HS.npcs[slot].dir = (uint8_t)DIR_LEFT;
+            vx = -464;
         } else {
-            m->dir = (uint8_t)DIR_RIGHT;
-            m->fx += 464;
+            HS.npcs[slot].dir = (uint8_t)DIR_RIGHT;
+            vx = 464;
         }
         if (ady > 0) {
-            step_off = (ady > 232) ? 232 : ady;
-            if (dy < 0) m->fy -= step_off;
-            else m->fy += step_off;
+            vy = (dy < 0) ? (int16_t)(-232) : (int16_t)232;
         }
     } else {
         if (dy < 0) {
-            m->dir = (uint8_t)DIR_UP;
-            m->fy -= 464;
+            HS.npcs[slot].dir = (uint8_t)DIR_UP;
+            vy = -464;
         } else {
-            m->dir = (uint8_t)DIR_DOWN;
-            m->fy += 464;
+            HS.npcs[slot].dir = (uint8_t)DIR_DOWN;
+            vy = 464;
         }
         if (adx > 0) {
-            step_off = (adx > 232) ? 232 : adx;
-            if (dx < 0) m->fx -= step_off;
-            else m->fx += step_off;
+            vx = (dx < 0) ? (int16_t)(-232) : (int16_t)232;
         }
     }
 
+    nfx = HS.npcs[slot].fx + (fp16_t)vx;
+    nfy = HS.npcs[slot].fy + (fp16_t)vy;
+    HS.npcs[slot].fx = nfx;
+    HS.npcs[slot].fy = nfy;
+
 #if !defined(HEARTH_TARGET_SNES)
     if ((HS.frame_count & 7u) == 0u) {
-        spawn_particle(st, 0, FP_PX(m->fx), (int16_t)(FP_PX(m->fy) + 1),
+        spawn_particle(st, 0, FP_PX(HS.npcs[slot].fx), (int16_t)(FP_PX(HS.npcs[slot].fy) + 1),
             hearth_prng_range(&HS.prng, -16, 16), -14, 16, 2, 0, 11, false);
     }
 #endif
@@ -5447,53 +5452,55 @@ static bool step_mido_move_toward(HearthState *st, HearthNpc *m, fp16_t tx_fp, f
 }
 
 static void step_mido_chase(HearthState *st) {
-    const uint8_t (*wps)[3];
-    uint8_t wp_count;
-    uint8_t slot;
-    uint8_t act;
-    HearthNpc *m;
-    fp16_t tx_fp, ty_fp;
+    uint8_t wp_count, slot, wp, wtx, wty, act;
+    int16_t tx_px, ty_px;
 
     ST_UNUSED(st);
     HS.mido_chasing = false;
     if (HS.mode != MODE_EXPLORE || HS.dialogue.active || HS.warp_pending) return;
     if (HS.ch1_step < 6u || HS.story_stage >= STORY_EVERTALE_AWAKENED) return;
 
+    wp = HS.mido_chase_wp;
     if (HS.zone_id == ZONE_ALDERBROOK) {
-        if (HS.ch1_step != 6u) return;
-        wps = MIDO_WP_ALDER;
+        if (HS.ch1_step != 6u || wp >= 7u) return;
         wp_count = 7u;
         slot = 0u;
+        wtx = MIDO_ALDER_X[wp];
+        wty = MIDO_ALDER_Y[wp];
+        act = MIDO_ALDER_A[wp];
     } else if (HS.zone_id == ZONE_WHISPERING_WOODS) {
-        wps = MIDO_WP_WOODS;
+        if (wp >= 10u) return;
         wp_count = 10u;
         slot = 1u;
+        wtx = MIDO_WOODS_X[wp];
+        wty = MIDO_WOODS_Y[wp];
+        act = MIDO_WOODS_A[wp];
     } else if (HS.zone_id == ZONE_HOLLOW_GLADE) {
-        wps = MIDO_WP_GLADE;
+        if (wp >= 2u) return;
         wp_count = 2u;
         slot = 0u;
+        wtx = MIDO_GLADE_X[wp];
+        wty = MIDO_GLADE_Y[wp];
+        act = MIDO_GLADE_A[wp];
     } else {
         return;
     }
 
-    m = &HS.npcs[slot];
-    if (!m->active || m->sprite_id != (uint8_t)SPR_PET_MILO) return;
-    if (HS.mido_chase_wp >= wp_count) return;
+    if (!HS.npcs[slot].active || HS.npcs[slot].sprite_id != (uint8_t)SPR_PET_MILO) return;
 
     if (HS.mido_chase_wait > 0u) {
         HS.mido_chase_wait--;
         /* Glance toward Rowan while pausing */
-        if (FP_PX(HS.hero_fx) < FP_PX(m->fx)) m->dir = (uint8_t)DIR_LEFT;
-        else m->dir = (uint8_t)DIR_RIGHT;
+        if (FP_PX(HS.hero_fx) < FP_PX(HS.npcs[slot].fx)) HS.npcs[slot].dir = (uint8_t)DIR_LEFT;
+        else HS.npcs[slot].dir = (uint8_t)DIR_RIGHT;
         return;
     }
 
-    tx_fp = TO_FP((int16_t)wps[HS.mido_chase_wp][0] * 16 + 8);
-    ty_fp = TO_FP((int16_t)wps[HS.mido_chase_wp][1] * 16 + 8);
-    act = wps[HS.mido_chase_wp][2];
+    tx_px = (int16_t)((int16_t)wtx * 16 + 8);
+    ty_px = (int16_t)((int16_t)wty * 16 + 8);
 
-    if (step_mido_move_toward(st, m, tx_fp, ty_fp)) {
-        step_mido_arrive(st, m, act, wp_count);
+    if (step_mido_move_toward(st, slot, tx_px, ty_px)) {
+        step_mido_arrive(st, slot, act, wp_count);
     }
 }
 
