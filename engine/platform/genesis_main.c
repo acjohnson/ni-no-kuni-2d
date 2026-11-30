@@ -23,13 +23,12 @@
 #define HEARTH_INCLUDE_GENESIS_BATTLE_BG 1
 #include "battle_bg_rom.h"
 #include "atlas_gen_rom.h"
+#include "genesis_audio.h"
 
 /* Placed statically in Sega Genesis 64KB 68000 Work RAM (zero malloc!) */
 static HearthState g_hearth;
 static u8 g_boot_stage = 0u;
 
-static void psg_tick_60hz_vint(u8 bgm_id);
-static void gen_vint_psg_cb(void);
 static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, u8 has_outdoor_tod, TransferMethod tm);
 
 /* ============================================================================
@@ -2968,382 +2967,8 @@ static void render_sprites(const HearthPpuPacket *ppu) {
     }
 }
 
-/* ============================================================================
- * 6. CLEAN SN76489 PSG SFX + MULTI-ZONE BGM SEQUENCER
- *    - Z80 halted at boot so 68000 has exclusive PSG bus ownership
- *    - Mute-before-latch inside SYS_disableInts() eliminates 2-byte pitch blips
- *    - Fixed noise clock dividers (no TONE3 cross-talk with SFX channel 2)
- * ============================================================================ */
-static u8  g_psg_env[4]   = { 15, 15, 15, 15 };
-static u8  g_psg_decay[4] = { 4, 4, 2, 2 };
-static u8  g_psg_cnt[4]   = { 0, 0, 0, 0 };
-static u8  g_bgm_step     = 0;
-static u8  g_bgm_timer    = 0;
-static u8  g_last_bgm_id  = 255;
-
-/* Windmill Hamlet (3/4 Pastoral Waltz) */
-static const u16 PSG_HAMLET_LEAD[24] = {
-    392, 494, 587, 587, 659, 587,  494, 494, 392, 0,   440, 494,
-    523, 523, 659, 587, 523, 494,  440, 440, 494, 523, 587, 392
-};
-static const u16 PSG_HAMLET_BASS[24] = {
-    196, 294, 294, 165, 247, 247,  196, 294, 294, 147, 220, 220,
-    262, 196, 196, 147, 220, 220,  220, 165, 147, 220, 196, 196
-};
-/* Alderbrook Overture — "Steam & Pine" (32-step 6/8 Waltz, C Major) */
-static const u16 PSG_ALDER_LEAD[32] = {
-    330, 392, 523, 494, 440, 392, 330, 0,
-    349, 440, 392, 349, 330, 294, 262, 0,
-    330, 392, 523, 587, 659, 587, 523, 440,
-    392, 440, 494, 587, 523, 523, 0,   0
-};
-static const u16 PSG_ALDER_BASS[32] = {
-    262, 196, 196, 220, 165, 165, 220, 196,
-    175, 262, 262, 196, 147, 262, 196, 196,
-    262, 196, 196, 220, 165, 175, 262, 220,
-    196, 147, 196, 247, 262, 196, 262, 0
-};
-/* "Beyond the Hollow Oak" — Cinema Wonder (32 steps, D Major) */
-static const u16 PSG_WONDER_LEAD[32] = {
-    587, 740, 880, 784, 740, 659, 587, 494,
-    587, 440, 0,   440, 494, 587, 740, 659,
-    740, 784, 880, 988, 880, 740, 659, 740,
-    784, 740, 587, 494, 440, 554, 587, 0
-};
-static const u16 PSG_WONDER_BASS[32] = {
-    294, 220, 196, 294, 247, 185, 220, 165,
-    196, 294, 294, 220, 220, 165, 294, 220,
-    294, 220, 196, 294, 220, 165, 247, 185,
-    196, 294, 220, 165, 294, 220, 294, 0
-};
-/* "Lantern Lullaby" — Cinema Comfort & Pip's Window (32 steps, F Major) */
-static const u16 PSG_LULLABY_LEAD[32] = {
-    440, 523, 587, 523, 440, 392, 440, 349,
-    0,   466, 587, 523, 440, 392, 440, 0,
-    523, 698, 659, 587, 523, 587, 523, 440,
-    392, 440, 466, 440, 392, 330, 349, 0
-};
-static const u16 PSG_LULLABY_BASS[32] = {
-    175, 262, 233, 175, 262, 196, 175, 262,
-    233, 175, 220, 262, 147, 220, 262, 196,
-    175, 262, 262, 196, 233, 175, 262, 196,
-    147, 220, 262, 196, 175, 262, 175, 0
-};
-/* "The Hollow Mirror" — Shadow Grandmother (32 steps, C Minor) */
-static const u16 PSG_SHADOW_LEAD[32] = {
-    523, 622, 587, 494, 523, 415, 392, 0,
-    622, 740, 698, 587, 622, 587, 523, 0,
-    784, 740, 698, 622, 587, 523, 494, 392,
-    415, 523, 494, 587, 523, 523, 0,   0
-};
-static const u16 PSG_SHADOW_BASS[32] = {
-    131, 131, 247, 247, 208, 208, 196, 196,
-    131, 131, 175, 175, 208, 196, 131, 0,
-    131, 131, 247, 247, 208, 208, 196, 196,
-    175, 175, 196, 196, 131, 131, 0,   0
-};
-/* Whiskerburgh Mouse Market (Bouncy Ragtime) */
-static const u16 PSG_MOUSE_LEAD[16] = {
-    587, 659, 740, 880, 740, 659, 587, 494,
-    523, 587, 659, 784, 659, 587, 523, 440
-};
-static const u16 PSG_MOUSE_BASS[16] = {
-    294, 220, 294, 220, 247, 196, 247, 196,
-    262, 196, 262, 196, 220, 165, 220, 196
-};
-/* Sunken Sewers / Shadow Mood (Suspenseful Minor) */
-static const u16 PSG_SEWER_LEAD[16] = {
-    330, 0,   392, 370, 330, 0,   294, 247,
-    330, 0,   440, 392, 370, 330, 247, 0
-};
-static const u16 PSG_SEWER_BASS[16] = {
-    165, 165, 196, 165, 147, 147, 165, 147,
-    131, 131, 165, 131, 123, 147, 165, 123
-};
-/* Boarhold Citadel (Sturdy Brass March) */
-static const u16 PSG_BOAR_LEAD[16] = {
-    392, 392, 466, 523, 587, 523, 466, 392,
-    440, 440, 523, 587, 659, 587, 523, 440
-};
-static const u16 PSG_BOAR_BASS[16] = {
-    196, 147, 196, 147, 233, 175, 233, 175,
-    220, 165, 220, 165, 262, 196, 220, 165
-};
-/* Battle & Boss Theme */
-static const u16 PSG_BATTLE_LEAD[16] = {
-    440, 523, 659, 880, 784, 659, 587, 659,
-    523, 659, 784, 880, 784, 659, 587, 494
-};
-static const u16 PSG_BATTLE_BASS[16] = {
-    220, 220, 262, 220, 196, 196, 220, 196,
-    262, 262, 294, 262, 165, 196, 220, 247
-};
-/* Milestone 4 Regional Continent PSG Themes */
-static const u16 PSG_DESERT_LEAD[16] = {
-    587, 622, 740, 784, 740, 622, 587, 440,
-    466, 587, 622, 740, 622, 587, 466, 440
-};
-static const u16 PSG_DESERT_BASS[16] = {
-    147, 220, 147, 220, 156, 220, 147, 220,
-    147, 220, 156, 220, 147, 220, 147, 147
-};
-static const u16 PSG_PARADISE_LEAD[16] = {
-    523, 659, 784, 659, 880, 784, 659, 587,
-    659, 784, 880, 1047, 880, 784, 659, 523
-};
-static const u16 PSG_PARADISE_BASS[16] = {
-    262, 196, 262, 196, 175, 220, 196, 247,
-    262, 196, 220, 165, 175, 196, 262, 196
-};
-static const u16 PSG_FROST_LEAD[16] = {
-    659, 659, 659, 0,   659, 659, 659, 0,
-    659, 784, 523, 587, 659, 0,   784, 587
-};
-static const u16 PSG_FROST_BASS[16] = {
-    262, 196, 262, 196, 262, 196, 262, 196,
-    262, 196, 175, 196, 262, 196, 196, 147
-};
-static const u16 PSG_JUNGLE_LEAD[16] = {
-    440, 523, 587, 659, 587, 523, 440, 392,
-    440, 587, 659, 784, 659, 587, 523, 440
-};
-static const u16 PSG_JUNGLE_BASS[16] = {
-    147, 147, 220, 147, 175, 175, 220, 175,
-    147, 147, 220, 147, 196, 196, 220, 147
-};
-static const u16 PSG_VOLCANO_LEAD[16] = {
-    294, 311, 294, 0,   349, 330, 311, 294,
-    440, 466, 440, 392, 349, 330, 294, 0
-};
-static const u16 PSG_VOLCANO_BASS[16] = {
-    147, 147, 156, 147, 147, 147, 175, 147,
-    147, 156, 147, 131, 147, 147, 147, 131
-};
-static const u16 PSG_TECH_LEAD[16] = {
-    523, 784, 659, 988, 523, 784, 659, 1047,
-    587, 880, 740, 1175, 659, 988, 784, 1047
-};
-static const u16 PSG_TECH_BASS[16] = {
-    131, 262, 131, 262, 147, 294, 147, 294,
-    165, 330, 165, 330, 196, 392, 196, 262
-};
-
-static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash decay, 2=active 60Hz BGM+decay */
-static volatile u8 g_psg_bgm_id    = 0u;
-
-static void psg_trigger_tone_raw(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
-    if (hz < 110u) return;
-    PSG_setEnvelope(ch, PSG_ENVELOPE_MIN);
-    PSG_setFrequency(ch, hz);
-    PSG_setEnvelope(ch, start_env);
-    g_psg_env[ch]   = start_env;
-    g_psg_decay[ch] = decay_frames;
-    g_psg_cnt[ch]   = 0;
-}
-
-static void psg_trigger_tone(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
-    if (hz < 110u) return;
-    SYS_disableInts();
-    psg_trigger_tone_raw(ch, hz, start_env, decay_frames);
-    SYS_enableInts();
-}
-
-static void psg_trigger_noise(u8 type, u8 freq, u8 start_env, u8 decay_frames) {
-    SYS_disableInts();
-    PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
-    PSG_setNoise(type, freq);
-    PSG_setEnvelope(3, start_env);
-    g_psg_env[3]   = start_env;
-    g_psg_decay[3] = decay_frames;
-    g_psg_cnt[3]   = 0;
-    SYS_enableInts();
-}
-
-static void play_genesis_sfx(uint8_t sfx) {
-    switch (sfx) {
-        case SFX_STEP:
-        case SFX_GRASS_RUSTLE:
-            psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK2, 11, 1);
-            break;
-        case SFX_DASH:
-        case SFX_WATER_SPLASH:
-            psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK4, 8, 2);
-            break;
-        case SFX_CURSOR:
-            psg_trigger_tone(2, 660, 7, 1);
-            break;
-        case SFX_CONFIRM:
-        case SFX_EMOTE:
-            psg_trigger_tone(2, 880, 6, 2);
-            break;
-        case SFX_CANCEL:
-            psg_trigger_tone(2, 330, 7, 2);
-            break;
-        case SFX_TEXT_HERO:
-        case SFX_TEXT_PIP:
-        case SFX_TEXT_ELDER:
-            psg_trigger_tone(2, (sfx == SFX_TEXT_PIP) ? 740 : 420, 10, 1);
-            break;
-        case SFX_HIT_NORMAL:
-        case SFX_HURT:
-            psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8, 5, 2);
-            psg_trigger_tone(2, 220, 6, 2);
-            break;
-        case SFX_HIT_CRITICAL:
-        case SFX_PARRY_CLANG:
-        case SFX_LOCK_BREAK:
-        case SFX_LOCK_ALL_BREAK:
-            psg_trigger_tone(2, 1047, 4, 3);
-            psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK2, 6, 2);
-            break;
-        case SFX_COIN:
-            psg_trigger_tone(2, 1175, 5, 2);
-            break;
-        case SFX_FISH_BITE:
-            psg_trigger_tone(2, 988, 4, 3);
-            psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK4, 6, 2);
-            break;
-        case SFX_FISH_REEL:
-            psg_trigger_tone(2, 523, 8, 1);
-            break;
-        case SFX_PORTAL:
-            /* Keep scene/door transitions silent on PSG so no harsh square-wave ding hangs across VDP reloads */
-            break;
-        case SFX_FISH_CATCH:
-        case SFX_HEAL:
-        case SFX_HEART_TAKE:
-        case SFX_HEART_GIVE:
-        case SFX_CHEST_OPEN:
-        case SFX_VICTORY_FANFARE:
-            psg_trigger_tone(2, 784, 5, 4);
-            break;
-        default:
-            break;
-    }
-}
-
-/* Hardware 60Hz VInt PSG sequencer: touches ONLY PSG_PORT (zero VDP access!) so BGM tempo
- * stays crystal-locked to 60.00Hz regardless of main-loop scroll or DMA load! */
-static void psg_decay_all_raw(void) {
-    for (u8 ch = 0u; ch < 4u; ch++) {
-        if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
-            g_psg_cnt[ch]++;
-            if (g_psg_cnt[ch] >= g_psg_decay[ch]) {
-                g_psg_cnt[ch] = 0u;
-                g_psg_env[ch]++;
-                PSG_setEnvelope(ch, g_psg_env[ch]);
-            }
-        }
-    }
-}
-
-static void psg_tick_60hz_vint(u8 bgm_id) {
-    /* 0. Cleanly reset BGM voices whenever active track changes */
-    if (bgm_id != g_last_bgm_id) {
-        g_last_bgm_id = bgm_id;
-        g_bgm_step = 0u;
-        g_bgm_timer = 0u;
-        PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
-        PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
-        g_psg_env[0] = PSG_ENVELOPE_MIN;
-        g_psg_env[1] = PSG_ENVELOPE_MIN;
-    }
-
-    /* 1. Decay all 4 PSG channels smoothly back to silence (PSG_ENVELOPE_MIN = 15) */
-    psg_decay_all_raw();
-
-    /* 2. Step clean 2-channel PSG BGM (Ch 0 lead, Ch 1 bass) */
-    if (g_bgm_timer > 0u) {
-        g_bgm_timer--;
-        return;
-    }
-    if (bgm_id == BGM_BATTLE || bgm_id == BGM_BOSS) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone_raw(0, PSG_BATTLE_LEAD[idx], 8, 3);
-        psg_trigger_tone_raw(1, PSG_BATTLE_BASS[idx], 10, 3);
-        g_bgm_timer = (bgm_id == BGM_BOSS) ? 9u : 11u;
-    } else if (bgm_id == BGM_ALDERBROOK) {
-        u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_ALDER_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_ALDER_LEAD[idx], 9, 5);
-        if (PSG_ALDER_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_ALDER_BASS[idx], 11, 5);
-        g_bgm_timer = 15u;
-    } else if (bgm_id == BGM_CINEMA_WONDER) {
-        u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_WONDER_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_WONDER_LEAD[idx], 8, 5);
-        if (PSG_WONDER_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_WONDER_BASS[idx], 11, 5);
-        g_bgm_timer = 14u;
-    } else if (bgm_id == BGM_CINEMA_LULLABY) {
-        u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_LULLABY_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_LULLABY_LEAD[idx], 9, 6);
-        if (PSG_LULLABY_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_LULLABY_BASS[idx], 11, 6);
-        g_bgm_timer = 17u;
-    } else if (bgm_id == BGM_SHADOW) {
-        u8 idx = (u8)(g_bgm_step & 31u);
-        if (PSG_SHADOW_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_SHADOW_LEAD[idx], 8, 6);
-        if (PSG_SHADOW_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_SHADOW_BASS[idx], 10, 6);
-        g_bgm_timer = 17u;
-    } else if (bgm_id == BGM_WHISKERBURGH) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone_raw(0, PSG_MOUSE_LEAD[idx], 8, 3);
-        psg_trigger_tone_raw(1, PSG_MOUSE_BASS[idx], 10, 3);
-        g_bgm_timer = 12u;
-    } else if (bgm_id == BGM_SEWERS) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        if (PSG_SEWER_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_SEWER_LEAD[idx], 9, 5);
-        if (PSG_SEWER_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_SEWER_BASS[idx], 11, 5);
-        g_bgm_timer = 18u;
-    } else if (bgm_id == BGM_BOARHOLD) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone_raw(0, PSG_BOAR_LEAD[idx], 8, 3);
-        psg_trigger_tone_raw(1, PSG_BOAR_BASS[idx], 10, 4);
-        g_bgm_timer = 13u;
-    } else if (bgm_id == BGM_DESERT) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone_raw(0, PSG_DESERT_LEAD[idx], 8, 4);
-        psg_trigger_tone_raw(1, PSG_DESERT_BASS[idx], 10, 4);
-        g_bgm_timer = 13u;
-    } else if (bgm_id == BGM_PARADISE) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone_raw(0, PSG_PARADISE_LEAD[idx], 8, 4);
-        psg_trigger_tone_raw(1, PSG_PARADISE_BASS[idx], 10, 4);
-        g_bgm_timer = 12u;
-    } else if (bgm_id == BGM_FROST) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        if (PSG_FROST_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_FROST_LEAD[idx], 8, 5);
-        psg_trigger_tone_raw(1, PSG_FROST_BASS[idx], 11, 5);
-        g_bgm_timer = 14u;
-    } else if (bgm_id == BGM_JUNGLE) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone_raw(0, PSG_JUNGLE_LEAD[idx], 8, 3);
-        psg_trigger_tone_raw(1, PSG_JUNGLE_BASS[idx], 10, 3);
-        g_bgm_timer = 11u;
-    } else if (bgm_id == BGM_VOLCANO) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        if (PSG_VOLCANO_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_VOLCANO_LEAD[idx], 8, 4);
-        psg_trigger_tone_raw(1, PSG_VOLCANO_BASS[idx], 10, 4);
-        g_bgm_timer = 12u;
-    } else if (bgm_id == BGM_TECH) {
-        u8 idx = (u8)(g_bgm_step & 15u);
-        psg_trigger_tone_raw(0, PSG_TECH_LEAD[idx], 8, 3);
-        psg_trigger_tone_raw(1, PSG_TECH_BASS[idx], 10, 3);
-        g_bgm_timer = 10u;
-    } else {
-        u8 idx = (u8)(g_bgm_step % 24u);
-        if (PSG_HAMLET_LEAD[idx] > 0u) psg_trigger_tone_raw(0, PSG_HAMLET_LEAD[idx], 9, 4);
-        if (PSG_HAMLET_BASS[idx] > 0u) psg_trigger_tone_raw(1, PSG_HAMLET_BASS[idx], 11, 4);
-        g_bgm_timer = 15u;
-    }
-    g_bgm_step++;
-}
-
-static void gen_vint_psg_cb(void) {
-    u8 mode = g_psg_vint_mode;
-    if (mode == 2u) {
-        psg_tick_60hz_vint(g_psg_bgm_id);
-    } else if (mode == 1u) {
-        psg_decay_all_raw();
-    }
-}
+/* Section 6 (Remastered YM2612 6-Ch Stereo FM + SN76489 PSG Audio Engine)
+ * lives in engine/platform/genesis_audio.h (included at top of file). */
 
 /* ============================================================================
  * 7. INPUT & MAIN LOOP
@@ -4018,7 +3643,7 @@ static void run_genesis_boot_splashes(void) {
         g_psg_env[ch] = PSG_ENVELOPE_MIN;
         g_psg_cnt[ch] = 0u;
     }
-    g_last_bgm_id = 255u;
+    g_fm_track_id = 255u;
     SYS_enableInts();
 
     gen_run_boot_stage(2u);
@@ -4088,9 +3713,11 @@ static void gen_reset_host_state(void) {
     g_psg_cnt[1] = 0u;
     g_psg_cnt[2] = 0u;
     g_psg_cnt[3] = 0u;
-    g_bgm_step = 0u;
-    g_bgm_timer = 0u;
-    g_last_bgm_id = 255u;
+    g_fm_track_id = 255u;
+    g_fm_step_idx = 0u;
+    g_fm_ms3_acc = 0u;
+    g_fm_echo_midi = GFM_REST;
+    g_fm_timp_sweep = 0u;
     g_psg_vint_mode = 0u;
     g_psg_bgm_id = 0u;
 }
@@ -4102,9 +3729,10 @@ int main(bool hard_reset) {
     gen_reset_host_state();
     DMA_clearQueue();
 
-    /* Halt Z80 PSG bus contention before initializing SN76489 hardware! */
+    /* Halt Z80 bus contention before initializing SN76489 PSG + Yamaha YM2612 FM hardware! */
     Z80_loadDriver(Z80_DRIVER_NULL, TRUE);
     PSG_reset();
+    gen_audio_init_fm();
     SYS_setVIntCallback(gen_vint_psg_cb);
     VDP_setScreenWidth320();
     VDP_setScreenHeight224();
@@ -4243,18 +3871,8 @@ int main(bool hard_reset) {
                  * direct switches (Title/Battle/Atlas/Skip) smoothly fade the old screen to black! */
                 gen_fade_out_now();
 
-                /* Mute active PSG voices before multi-millisecond VDP reloads so no tone pauses/drags out! */
-                SYS_disableInts();
-                g_psg_vint_mode = 0u;
-                PSG_setEnvelope(0, PSG_ENVELOPE_MIN);
-                PSG_setEnvelope(1, PSG_ENVELOPE_MIN);
-                PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
-                PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
-                g_psg_env[0] = PSG_ENVELOPE_MIN;
-                g_psg_env[1] = PSG_ENVELOPE_MIN;
-                g_psg_env[2] = PSG_ENVELOPE_MIN;
-                g_psg_env[3] = PSG_ENVELOPE_MIN;
-                SYS_enableInts();
+                /* Mute active YM2612 FM + PSG voices before multi-millisecond VDP reloads so no tone drags out! */
+                gen_audio_silence_bgm();
             }
 
             if (map_changed && !(same_zone_edit && g_hearth.has_dirty_tile)) {

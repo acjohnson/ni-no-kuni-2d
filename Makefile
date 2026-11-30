@@ -45,6 +45,7 @@ ROM_CG_HDR      := $(PLAT_DIR)/cinema_cg_rom.h
 HERO24_HDR      := $(PLAT_DIR)/hearth_hero24.h
 ROWAN_GEN_HDR   := $(PLAT_DIR)/rowan_gen_rom.h
 ATLAS_GEN_HDR   := $(PLAT_DIR)/atlas_gen_rom.h
+GENESIS_AUDIO_HDR := $(PLAT_DIR)/genesis_audio.h
 ATLAS_SNES_HDR  := $(PLAT_DIR)/atlas_snes_rom.h
 TERRAIN_ROM_HDR := $(PLAT_DIR)/hearth_terrain_rom.h
 BATTLE_BG_ROM_HDR := $(PLAT_DIR)/battle_bg_rom.h
@@ -292,10 +293,10 @@ test-full:
 # ------------------------------------------------------------------------------
 # 5. SEGA GENESIS / MEGA DRIVE ROM (Implicit Docker SGDK — Zero Manual Setup!)
 # ------------------------------------------------------------------------------
-genesis-stage: $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR)
+genesis-stage: $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_SRC) $(GENESIS_AUDIO_HDR) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR)
 	@rm -rf $(BUILD_DIR)/genesis/src $(BUILD_DIR)/genesis/out
 	@mkdir -p $(BUILD_DIR)/genesis/src $(BUILD_DIR)/genesis/res $(BUILD_DIR)/genesis/inc
-	@cp $(CORE_SRCS) $(CORE_HDRS) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(BUILD_DIR)/genesis/src/
+	@cp $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_AUDIO_HDR) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(BUILD_DIR)/genesis/src/
 	@cp $(GENESIS_SRC) $(BUILD_DIR)/genesis/src/main.c
 
 genesis: genesis-stage
