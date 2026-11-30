@@ -997,8 +997,12 @@ int main(void) {
             g_st.hero_fx = TO_FP(36 * 16 + 8);
             g_st.hero_fy = TO_FP(13 * 16 + 8);
             for (int f = 0; f < 140; f++) hearth_step_60hz(&g_st, 0);
-            CHECK(!g_st.npcs[0].active,
+            CHECK(!g_st.npcs[0].active && g_st.mido_chase_stage == 1u,
                   "Mido darts cleanly off Alderbrook east road toward Whispering Woods");
+            /* Backtracking into Alderbrook must NOT replay Mido's Alderbrook run */
+            hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 11u, 14u);
+            CHECK(!g_st.npcs[0].active,
+                  "Backtracking to Alderbrook after Mido leaves does not respawn or replay Mido");
 
             /* Whispering Woods: Mido runs across bridge, waits for Rowan & 3 lanterns, then slips north */
             g_st.woods_shrines_mask = 0u;
@@ -1011,14 +1015,25 @@ int main(void) {
             g_st.hero_fx = TO_FP(22 * 16 + 8);
             g_st.hero_fy = TO_FP(15 * 16 + 8);
             for (int f = 0; f < 260; f++) hearth_step_60hz(&g_st, 0);
-            CHECK(g_st.npcs[1].active && FP_PX(g_st.npcs[1].fx) >= 34 * 16,
+            CHECK(g_st.npcs[1].active && FP_PX(g_st.npcs[1].fx) >= 34 * 16 && g_st.mido_chase_stage == 2u,
                   "Mido pauses near north trail while Whispering Woods shrine lanterns remain unlit");
+            /* Leaving and returning before lighting lanterns keeps Mido waiting at (35,10) without replaying bridge run */
+            hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 41u, 9u);
+            CHECK(!g_st.npcs[0].active,
+                  "Backtracking from Whispering Woods to Alderbrook does not respawn Mido");
+            hearth_enter_zone(&g_st, ZONE_WHISPERING_WOODS, 2u, 21u);
+            CHECK(g_st.npcs[1].active && FP_PX(g_st.npcs[1].fx) == 35 * 16 + 8 && FP_PX(g_st.npcs[1].fy) == 10 * 16 + 8,
+                  "Returning to Whispering Woods keeps Mido waiting at north gate without replaying bridge run");
             g_st.woods_shrines_mask = 7u;
             g_st.hero_fx = TO_FP(34 * 16 + 8);
             g_st.hero_fy = TO_FP(10 * 16 + 8);
             for (int f = 0; f < 160; f++) hearth_step_60hz(&g_st, 0);
-            CHECK(!g_st.npcs[1].active,
+            CHECK(!g_st.npcs[1].active && g_st.mido_chase_stage == 3u,
                   "Once lanterns are lit and Rowan approaches, Mido dashes north into Hollow Glade");
+            /* Backtracking into Whispering Woods after Mido leaves must NOT respawn Mido */
+            hearth_enter_zone(&g_st, ZONE_WHISPERING_WOODS, 37u, 6u);
+            CHECK(!g_st.npcs[1].active,
+                  "Backtracking to Whispering Woods after Mido leaves does not respawn or replay Mido");
 
             /* Hollow Glade: Mido runs up the steps to wait beside the glowing Hollow Oak portal */
             hearth_enter_zone(&g_st, ZONE_HOLLOW_GLADE, 21u, 25u);
@@ -1028,8 +1043,20 @@ int main(void) {
             CHECK(g_st.npcs[0].active &&
                   FP_PX(g_st.npcs[0].fx) == 19 * 16 + 8 &&
                   FP_PX(g_st.npcs[0].fy) == 13 * 16 + 8 &&
-                  g_st.npcs[0].dir == DIR_RIGHT,
+                  g_st.npcs[0].dir == DIR_RIGHT &&
+                  g_st.mido_chase_stage == 4u,
                   "Mido runs up Hollow Glade stairs and waits happily beside the glowing Hollow Oak");
+            /* Backtracking out of Hollow Glade and returning keeps Mido waiting at the Oak without replaying */
+            hearth_enter_zone(&g_st, ZONE_WHISPERING_WOODS, 37u, 6u);
+            CHECK(!g_st.npcs[1].active,
+                  "Backtracking from Hollow Glade to Whispering Woods does not respawn Mido");
+            hearth_enter_zone(&g_st, ZONE_HOLLOW_GLADE, 21u, 25u);
+            CHECK(g_st.npcs[0].active &&
+                  FP_PX(g_st.npcs[0].fx) == 19 * 16 + 8 &&
+                  FP_PX(g_st.npcs[0].fy) == 13 * 16 + 8 &&
+                  g_st.npcs[0].dir == DIR_RIGHT &&
+                  g_st.mido_chase_wp == 2u,
+                  "Returning to Hollow Glade keeps Mido waiting beside the Oak without replaying stairs run");
         }
 
         printf("[PASS] Milestone 8: Alderbrook Expansion (5 zones, 4 CGs, 2 portraits, Moon-Reed quest, Edge Portals, Mido Chase)\n");

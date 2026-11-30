@@ -657,7 +657,7 @@ static void populate_zone_alderbrook(HearthState *st) {
     st->chest.reward_kind = 0;
 
     if (st->time_of_day == TOD_NIGHT) {
-        if (st->ch1_step == 6u && st->story_stage < STORY_EVERTALE_AWAKENED) {
+        if (st->ch1_step == 6u && st->story_stage < STORY_EVERTALE_AWAKENED && st->mido_chase_stage == 0u) {
             set_npc(&st->npcs[0], 0, "Mido", SPR_PET_MILO, 15, 14, DIR_RIGHT, AURA_NONE);
             st->npcs[0].emote = (uint8_t)SPR_EMOTE_BANG;
             st->npcs[0].emote_frames = 36;
@@ -705,9 +705,17 @@ static void populate_zone_whispering_woods(HearthState *st) {
 
     set_npc(&st->npcs[0], 0, "Jasper", SPR_NPC_JASPER, 12, 11, DIR_DOWN, AURA_NONE);
     if (st->ch1_step >= 6u && st->story_stage < STORY_EVERTALE_AWAKENED) {
-        set_npc(&st->npcs[1], 1, "Mido", SPR_PET_MILO, 8, 21, DIR_RIGHT, AURA_NONE);
-        st->npcs[1].emote = (uint8_t)SPR_EMOTE_BANG;
-        st->npcs[1].emote_frames = 36;
+        if (st->mido_chase_stage < 1u) st->mido_chase_stage = 1u;
+        if (st->mido_chase_stage == 1u) {
+            set_npc(&st->npcs[1], 1, "Mido", SPR_PET_MILO, 8, 21, DIR_RIGHT, AURA_NONE);
+            st->npcs[1].emote = (uint8_t)SPR_EMOTE_BANG;
+            st->npcs[1].emote_frames = 36;
+        } else if (st->mido_chase_stage == 2u) {
+            /* Already reached north shrine gate while waiting for the 3 lanterns: stay there! */
+            set_npc(&st->npcs[1], 1, "Mido", SPR_PET_MILO, 35, 10, DIR_LEFT, AURA_NONE);
+            st->mido_chase_wp = 7u;
+            st->mido_chase_wait = 0u;
+        }
     }
 
     set_portal_rect(&st->portals[0],  0, 20, 1, 3, ZONE_ALDERBROOK,   41,  9, 0, "To Alderbrook");
@@ -832,9 +840,17 @@ static void populate_zone_hollow_glade(HearthState *st) {
     st->pip_visible = (st->ch2_step >= 3u || st->flag_has_familiar);
 
     if (st->ch1_step >= 6u && st->story_stage < STORY_EVERTALE_AWAKENED) {
-        set_npc(&st->npcs[0], 0, "Mido", SPR_PET_MILO, 21, 20, DIR_UP, AURA_NONE);
-        st->npcs[0].emote = (uint8_t)SPR_EMOTE_BANG;
-        st->npcs[0].emote_frames = 32;
+        if (st->mido_chase_stage < 3u) st->mido_chase_stage = 3u;
+        if (st->mido_chase_stage == 3u) {
+            set_npc(&st->npcs[0], 0, "Mido", SPR_PET_MILO, 21, 20, DIR_UP, AURA_NONE);
+            st->npcs[0].emote = (uint8_t)SPR_EMOTE_BANG;
+            st->npcs[0].emote_frames = 32;
+        } else {
+            /* Already arrived beside the glowing Great Hollow Oak: wait there without replaying run-up! */
+            set_npc(&st->npcs[0], 0, "Mido", SPR_PET_MILO, 19, 13, DIR_RIGHT, AURA_NONE);
+            st->mido_chase_wp = 2u;
+            st->mido_chase_wait = 0u;
+        }
     }
     set_portal_rect(&st->portals[0], 20, 27, 3, 1, ZONE_WHISPERING_WOODS, 37, 6, 0, "Whispering Woods");
 }
@@ -1504,7 +1520,10 @@ static void finish_cinema_mode(HearthState *st, bool play_sfx) {
         /* Pip Dream Return CG finished -> Moonlit Night awakens Rowan beside his bed (story-locked at Night!) */
         set_tod_phase_quarter(st, TOD_NIGHT);
         st->tod_locked = true;
-        if (st->ch1_step < 6u) st->ch1_step = 6u;
+        if (st->ch1_step < 6u) {
+            st->ch1_step = 6u;
+            st->mido_chase_stage = 0u;
+        }
         st->mode = MODE_EXPLORE;
         hearth_enter_zone(st, ZONE_ROWAN_HOME, 16, 15);
         st->hero_dir = DIR_RIGHT;
@@ -1786,6 +1805,7 @@ void hearth_start_story(HearthState *st) {
     set_tod_phase_quarter(st, TOD_MORNING);
     st->tod_locked = false;
     st->ch1_step = 0u;
+    st->mido_chase_stage = 0u;
     st->ch2_step = 0u;
     st->ch1_errands_mask = 0u;
     st->woods_shrines_mask = 0u;
@@ -5354,6 +5374,10 @@ static void step_mido_arrive(HearthState *st, uint8_t slot, uint8_t act, uint8_t
     ST_UNUSED(st);
 
     if (act == 1u || act == 4u) {
+        /* Remember that Mido already made it to the Whispering Woods shrine gate */
+        if (act == 4u && HS.zone_id == ZONE_WHISPERING_WOODS && HS.mido_chase_stage < 2u) {
+            HS.mido_chase_stage = 2u;
+        }
         /* Glance back and wait faithfully until Rowan catches up into sight */
         hdx = (int16_t)(FP_PX(HS.hero_fx) - FP_PX(HS.npcs[slot].fx));
         hdy = (int16_t)(FP_PX(HS.hero_fy) - FP_PX(HS.npcs[slot].fy));
@@ -5373,7 +5397,12 @@ static void step_mido_arrive(HearthState *st, uint8_t slot, uint8_t act, uint8_t
         return;
     }
     if (act == 2u) {
-        /* Slipped cleanly into the next screen */
+        /* Slipped cleanly into the next screen — mark this screen's chase leg complete! */
+        if (HS.zone_id == ZONE_ALDERBROOK && HS.mido_chase_stage < 1u) {
+            HS.mido_chase_stage = 1u;
+        } else if (HS.zone_id == ZONE_WHISPERING_WOODS && HS.mido_chase_stage < 3u) {
+            HS.mido_chase_stage = 3u;
+        }
         spawn_burst(st, 0, FP_PX(HS.npcs[slot].fx), FP_PX(HS.npcs[slot].fy), 5, 0, 11, false);
         HS.npcs[slot].active = false;
         HS.mido_chase_wp = wp_count;
@@ -5381,6 +5410,7 @@ static void step_mido_arrive(HearthState *st, uint8_t slot, uint8_t act, uint8_t
     }
     if (act == 3u) {
         /* Arrived beside the glowing Great Hollow Oak — face portal & wait happily! */
+        if (HS.mido_chase_stage < 4u) HS.mido_chase_stage = 4u;
         HS.npcs[slot].dir = (uint8_t)DIR_RIGHT;
         HS.npcs[slot].emote = (uint8_t)SPR_EMOTE_HEART;
         HS.npcs[slot].emote_frames = 60;
