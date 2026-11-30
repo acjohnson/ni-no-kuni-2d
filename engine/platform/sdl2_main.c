@@ -155,7 +155,10 @@ static void init_palettes(void) {
     }
     for (unsigned ai = 0; ai < SDL_CHRONO_ANIM_META_COUNT; ai++) {
         uint8_t mid = SDL_CHRONO_ANIM_IDS[ai];
-        if (mid < CHRONO_META_COUNT) {
+#if CHRONO_META_COUNT < 256u
+        if (mid < CHRONO_META_COUNT)
+#endif
+        {
             g_chrono_anim_lut[mid] = (int8_t)ai;
         }
     }
@@ -1769,7 +1772,9 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
  *    and renders living biome atmosphere (sunbeams, lantern halos, particles).
  * ============================================================================ */
 static void draw_chrono_meta16(int sx, int sy, uint8_t meta_id, uint8_t anim_frame) {
+#if CHRONO_META_COUNT < 256u
     if (meta_id >= CHRONO_META_COUNT) meta_id = T_GRASS;
+#endif
     if (sx <= -16 || sy <= -16 || sx >= (int)g_ppu_w || sy >= (int)g_ppu_h) return;
 
     int8_t aslot = g_chrono_anim_lut[meta_id];
