@@ -17,6 +17,7 @@ import {
   O_MAPLE_TOP,
   O_MAPLE_TR,
   O_OAK_CROWN,
+  O_OAK_TOP,
   O_PINE_TOP,
   O_ROOF_EAVE,
   O_SHRINE_ARCH,
@@ -40,6 +41,7 @@ import {
   CM_OV_MAPLE_TOP,
   CM_OV_MAPLE_TR,
   CM_OV_OAK_CROWN,
+  CM_OV_OAK_TOP,
   CM_OV_PINE_TOP,
   CM_OV_ROOF_EAVE,
   CM_OV_SHRINE_ARCH,
@@ -393,6 +395,7 @@ export class PixelAtlas {
     bindOv(O_OAK_CROWN, CM_OV_OAK_CROWN);
     bindOv(O_MAPLE_MID, CM_OV_MAPLE_MID);
     bindOv(O_MAPLE_TOP, CM_OV_MAPLE_TOP);
+    bindOv(O_OAK_TOP, CM_OV_OAK_TOP);
   }
 
   /* ========================================================================

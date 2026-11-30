@@ -72,7 +72,7 @@ T_WORLD_TECH, T_PALM_TREE, T_DOCK_PIER, T_LANTERN_UNLIT = 60, 61, 62, 63
 
 O_NONE, O_CANOPY_TL, O_CANOPY_TR, O_CANOPY_BL, O_CANOPY_BR = 0, 1, 2, 3, 4
 O_ROOF_EAVE, O_SHRINE_ARCH, O_MAPLE_TL, O_MAPLE_TR = 5, 6, 7, 8
-O_PINE_TOP, O_OAK_CROWN, O_MAPLE_MID, O_MAPLE_TOP = 9, 10, 11, 12
+O_PINE_TOP, O_OAK_CROWN, O_MAPLE_MID, O_MAPLE_TOP, O_OAK_TOP = 9, 10, 11, 12, 13
 
 COL_WALKABLE, COL_SOLID, COL_TALL_GRASS = 0, 1, 2
 COL_SHALLOW, COL_WATER, COL_LAVA = 3, 4, 5
@@ -594,15 +594,15 @@ def render_genesis_zone_rgb(w, h, cells, gen_pal_rgb, gen_meta_tiles, pal_id, ha
             if not is_globe and has_mountain_vista:
                 if bg1 == T_MTN_SKY:
                     fill_rect_rgb(buf, img_w, img_h, cx * 16, cy * 16, 16, 16, sky_rgb)
-                    if 1 <= bg2 <= 12:
+                    if 1 <= bg2 <= O_OAK_TOP:
                         blit_tile(cx, cy, gen_meta_tiles[ov_base + (bg2 - 1)], transparent0=True)
-                elif 1 <= bg2 <= 12:
+                elif 1 <= bg2 <= O_OAK_TOP:
                     blit_tile(cx, cy, gen_meta_tiles[opq_base + (bg2 - 1)], transparent0=False)
                 else:
                     blit_tile(cx, cy, gen_meta_tiles[meta], transparent0=False)
             else:
                 blit_tile(cx, cy, gen_meta_tiles[meta], transparent0=False)
-                if 1 <= bg2 <= 12:
+                if 1 <= bg2 <= O_OAK_TOP:
                     blit_tile(cx, cy, gen_meta_tiles[ov_base + (bg2 - 1)], transparent0=True)
     return img_w, img_h, buf
 
@@ -636,7 +636,7 @@ def render_snes_zone_rgb(w, h, cells, snes_pal_rgb, snes_meta_tiles, pal_id, has
             if is_globe:
                 # Exact SNES stream_world_row/col rule: non-zero bg2 -> CM_OPQ_OAK_CROWN
                 use_meta = oak_crown_opq if bg2 > 0 else meta
-            elif 1 <= bg2 <= 12:
+            elif 1 <= bg2 <= O_OAK_TOP:
                 use_meta = opq_base + (bg2 - 1)
             else:
                 use_meta = meta
@@ -1257,12 +1257,12 @@ def audit_genesis_zone_seams(zone_info, cells, meta_names, gen_meta_tiles, gen_p
             mname = meta_names[meta]
 
             # 1. Opaque mountain-vista canopy corner/edge match against adjacent grass
-            if has_vista and 1 <= bg2 <= 12 and bg1 != T_MTN_SKY:
+            if has_vista and 1 <= bg2 <= O_OAK_TOP and bg1 != T_MTN_SKY:
                 omid = opq_base + (bg2 - 1)
                 omname = meta_names[omid]
                 # Only check canopies that expose background corners (TL, TR, TOP, PINE_TOP)
                 if omname in ("CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_TR", "CM_OPQ_MAPLE_TOP",
-                              "CM_OPQ_CANOPY_TL", "CM_OPQ_CANOPY_TR", "CM_OPQ_PINE_TOP"):
+                              "CM_OPQ_CANOPY_TL", "CM_OPQ_CANOPY_TR", "CM_OPQ_PINE_TOP", "CM_OPQ_OAK_TOP"):
                     grass_nbs = []
                     for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
                         if 0 <= nx < w and 0 <= ny < h:
@@ -1730,14 +1730,14 @@ def audit_local_zone(zone, cells, all_zones_by_id, inbound_spawns, meta_names, m
                     if y + 1 >= h or ts != T_PINE_TRUNK:
                         add_issue("ERROR", "OVERLAY", "FLOATING_PINE_TOP", x, y,
                                   f"O_PINE_TOP has no T_PINE_TRUNK directly south (south={T_NAMES.get(ts, ts)})")
-                elif bg2 == O_OAK_CROWN:
+                elif bg2 in (O_OAK_CROWN, O_OAK_TOP):
                     found_oak = any(cell(x + dx, y + dy)[0] in (T_HOLLOW_OAK, T_TREE_TRUNK) for dy in (0, 1, 2, 3) for dx in (-2, -1, 0, 1, 2))
                     if not found_oak:
                         add_issue("ERROR", "OVERLAY", "FLOATING_OAK_CROWN", x, y,
-                                  "O_OAK_CROWN has no T_HOLLOW_OAK or T_TREE_TRUNK anchor below")
+                                  f"BG2={bg2} has no T_HOLLOW_OAK or T_TREE_TRUNK anchor below")
                 # Tree canopies must never overhang water, bridges, or stone roads (causes opaque grass box on SNES/Genesis!)
                 if bg2 in (O_CANOPY_TL, O_CANOPY_TR, O_CANOPY_BL, O_CANOPY_BR,
-                           O_MAPLE_TL, O_MAPLE_TR, O_MAPLE_MID, O_MAPLE_TOP, O_PINE_TOP, O_OAK_CROWN):
+                           O_MAPLE_TL, O_MAPLE_TR, O_MAPLE_MID, O_MAPLE_TOP, O_PINE_TOP, O_OAK_CROWN, O_OAK_TOP):
                     if bg1 in (WATER_TILES | {T_BRIDGE, T_COBBLE, T_ROCKY_PATH, T_RAIL_TRACK, T_STONE_STAIRS}):
                         add_issue("ERROR", "OVERLAY", "CANOPY_OVER_WATER_OR_ROAD", x, y,
                                   f"Tree canopy BG2={bg2} overhangs {T_NAMES.get(bg1, bg1)} (creates opaque grass box on SNES/Genesis)")

@@ -223,6 +223,7 @@ export const O_PINE_TOP = 9;
 export const O_OAK_CROWN = 10;
 export const O_MAPLE_MID = 11;
 export const O_MAPLE_TOP = 12;
+export const O_OAK_TOP = 13;
 
 export const COL_WALKABLE = 0;
 export const COL_SOLID = 1;

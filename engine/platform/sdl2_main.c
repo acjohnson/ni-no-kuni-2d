@@ -3608,7 +3608,7 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
                 } else {
                     ov = st->map_bg2[ty * mw + tx];
                 }
-                if (ov != O_NONE && ov <= O_MAPLE_TOP) {
+                if (ov != O_NONE && ov <= O_OAK_TOP) {
                     draw_chrono_meta16(tx * HEARTH_TILE_SIZE - cam_x,
                                        ty * HEARTH_TILE_SIZE - cam_y,
                                        (uint8_t)(CM_OV_CANOPY_TL + (ov - 1u)), 0u);

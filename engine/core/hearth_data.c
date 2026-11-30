@@ -330,11 +330,37 @@ static void fill_rect(uint8_t *bg1, uint8_t *col, int x0, int y0, int w, int h, 
 static void place_tree(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty) {
     set_bg1(bg1, col, tx, ty, T_TREE_TRUNK, COL_SOLID);
     set_bg2(bg2, tx - 1, ty - 2, O_CANOPY_TL);
-    set_bg2(bg2, tx,     ty - 2, O_OAK_CROWN);
+    set_bg2(bg2, tx,     ty - 2, O_OAK_TOP);
     set_bg2(bg2, tx + 1, ty - 2, O_CANOPY_TR);
     set_bg2(bg2, tx - 1, ty - 1, O_CANOPY_BL);
     set_bg2(bg2, tx,     ty - 1, O_OAK_CROWN);
     set_bg2(bg2, tx + 1, ty - 1, O_CANOPY_BR);
+}
+
+static void place_oak_sapling(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty) {
+    set_bg1(bg1, col, tx, ty, T_TREE_TRUNK, COL_SOLID);
+    set_bg2(bg2, tx, ty - 1, O_OAK_TOP);
+}
+
+static void place_oak_medium(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty) {
+    set_bg1(bg1, col, tx, ty, T_TREE_TRUNK, COL_SOLID);
+    set_bg2(bg2, tx,     ty - 2, O_OAK_TOP);
+    set_bg2(bg2, tx - 1, ty - 1, O_CANOPY_BL);
+    set_bg2(bg2, tx,     ty - 1, O_OAK_CROWN);
+    set_bg2(bg2, tx + 1, ty - 1, O_CANOPY_BR);
+}
+
+static void place_oak_wide(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty, int lean_dir) {
+    int trunk_x = (lean_dir < 0) ? (tx + 1) : tx;
+    set_bg1(bg1, col, trunk_x, ty, T_TREE_TRUNK, COL_SOLID);
+    set_bg2(bg2, tx - 1, ty - 2, O_CANOPY_TL);
+    set_bg2(bg2, tx,     ty - 2, O_OAK_TOP);
+    set_bg2(bg2, tx + 1, ty - 2, O_OAK_TOP);
+    set_bg2(bg2, tx + 2, ty - 2, O_CANOPY_TR);
+    set_bg2(bg2, tx - 1, ty - 1, O_CANOPY_BL);
+    set_bg2(bg2, tx,     ty - 1, O_OAK_CROWN);
+    set_bg2(bg2, tx + 1, ty - 1, O_OAK_CROWN);
+    set_bg2(bg2, tx + 2, ty - 1, O_CANOPY_BR);
 }
 
 static void place_autumn_maple(uint8_t *bg1, uint8_t *bg2, uint8_t *col, int tx, int ty) {
@@ -750,27 +776,28 @@ static void build_zone_whispering_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col
 static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     int x, y, hash;
     uint16_t i;
-    /* Dense surrounding ancient oak forest (34 gnarled oaks framing the glade & spring!) */
-    static const int8_t oaks[][2] = {
-        /* Upper-west grove flanking the Great Hollow Oak */
-        {6, 9}, {10, 9}, {14, 9}, {5, 13}, {8, 12}, {12, 12}, {16, 12},
-        /* Mid-west woods around the highland spring */
-        {5, 17}, {14, 16}, {17, 18},
-        /* Lower-west woods framing the southern approach */
-        {6, 21}, {10, 20}, {14, 20}, {17, 22}, {5, 25}, {9, 24}, {13, 24}, {16, 25},
-        /* Upper-east grove flanking the Great Hollow Oak */
-        {27, 9}, {31, 9}, {35, 9}, {38, 10}, {26, 12}, {30, 12}, {34, 12},
-        /* Mid-east woods */
-        {28, 15}, {32, 16}, {37, 15}, {25, 18}, {30, 19}, {35, 19}, {38, 21},
-        /* Lower-east woods */
-        {26, 22}, {31, 23}, {35, 23}, {28, 25}, {33, 25}, {38, 25}
+    /* Airy, natural multi-size woodland glade: wide elder oaks, broad oaks,
+     * medium rounded oaks, young saplings, evergreens, shrubs & mossy stones. */
+    static const int8_t wide_oaks[][3] = {
+        {7, 10, 1}, {7, 23, -1}, {33, 10, -1}, {31, 21, 1}
+    };
+    static const int8_t broad_oaks[][2] = {
+        {14, 10}, {28, 11}, {15, 22}, {26, 24}, {37, 15}
+    };
+    static const int8_t medium_oaks[][2] = {
+        {5, 16}, {13, 16}, {11, 25}, {27, 17}, {36, 24}
+    };
+    static const int8_t sapling_oaks[][2] = {
+        {11, 12}, {16, 12}, {17, 19}, {25, 10}, {30, 14}, {34, 18}
     };
     static const int8_t pines[][2] = {
-        {17, 9}, {25, 9}, {4, 22}, {39, 13}
+        {5, 11}, {17, 9}, {38, 10}, {38, 20}
+    };
+    static const int8_t bushes[][2] = {
+        {10, 11}, {15, 14}, {26, 14}, {33, 14}, {16, 24}, {29, 24}
     };
     static const int8_t boulders[][2] = {
-        {16, 15}, {26, 15}, {18, 23}, {24, 21},
-        {7, 16}, {12, 17}
+        {7, 18}, {13, 18}, {18, 23}, {24, 21}
     };
 
     hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
@@ -826,8 +853,20 @@ static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     for (i = 0; i < sizeof(boulders) / sizeof(boulders[0]); i++) {
         set_bg1(bg1, col, boulders[i][0], boulders[i][1], T_BOULDER, COL_SOLID);
     }
-    for (i = 0; i < sizeof(oaks) / sizeof(oaks[0]); i++) {
-        place_tree(bg1, bg2, col, oaks[i][0], oaks[i][1]);
+    for (i = 0; i < sizeof(bushes) / sizeof(bushes[0]); i++) {
+        set_bg1(bg1, col, bushes[i][0], bushes[i][1], T_BUSH, COL_SOLID);
+    }
+    for (i = 0; i < sizeof(wide_oaks) / sizeof(wide_oaks[0]); i++) {
+        place_oak_wide(bg1, bg2, col, wide_oaks[i][0], wide_oaks[i][1], wide_oaks[i][2]);
+    }
+    for (i = 0; i < sizeof(broad_oaks) / sizeof(broad_oaks[0]); i++) {
+        place_tree(bg1, bg2, col, broad_oaks[i][0], broad_oaks[i][1]);
+    }
+    for (i = 0; i < sizeof(medium_oaks) / sizeof(medium_oaks[0]); i++) {
+        place_oak_medium(bg1, bg2, col, medium_oaks[i][0], medium_oaks[i][1]);
+    }
+    for (i = 0; i < sizeof(sapling_oaks) / sizeof(sapling_oaks[0]); i++) {
+        place_oak_sapling(bg1, bg2, col, sapling_oaks[i][0], sapling_oaks[i][1]);
     }
     for (i = 0; i < sizeof(pines) / sizeof(pines[0]); i++) {
         place_alpine_pine(bg1, bg2, col, pines[i][0], pines[i][1]);

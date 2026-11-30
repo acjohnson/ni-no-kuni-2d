@@ -93,7 +93,8 @@ enum {
     O_PINE_TOP    = 9,
     O_OAK_CROWN   = 10,
     O_MAPLE_MID   = 11,
-    O_MAPLE_TOP   = 12
+    O_MAPLE_TOP   = 12,
+    O_OAK_TOP     = 13
 };
 
 /* Collision Codes */

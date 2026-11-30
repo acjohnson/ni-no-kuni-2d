@@ -1853,7 +1853,7 @@ static u8 snes_get_local_meta(u16 mx, u16 my, u16 idx) {
     p2 = g_hearth.map_bg2;
     t  = p1[idx];
     ov = p2[idx];
-    if (ov != 0u && ov <= (u8)O_MAPLE_TOP) {
+    if (ov != 0u && ov <= (u8)O_OAK_TOP) {
         m = (u8)(CM_OPQ_CANOPY_TL + (ov - 1u));
         g_world_meta[idx] = m;
         return m;
@@ -1912,7 +1912,7 @@ static void patch_single_world_tile(u16 mx, u16 my) {
     idx = (u16)(row_off + mx);
     t  = p1[idx];
     ov = p2[idx];
-    if (ov != 0u && ov <= (u8)O_MAPLE_TOP) {
+    if (ov != 0u && ov <= (u8)O_OAK_TOP) {
         m = (u8)(CM_OPQ_CANOPY_TL + (ov - 1u));
     } else if (g_hearth.has_mountain_vista && t == (u8)T_MTN_SKY) {
         m = (u8)CM_EMPTY;
