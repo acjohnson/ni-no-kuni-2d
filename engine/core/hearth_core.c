@@ -5779,17 +5779,11 @@ static uint16_t build_explore_ppu_props_and_actors(
         }
     }
 
-    /* 2. Hollow Oak Gateway Arch Sprite in Hollow Glade & Windmill Hamlet */
-    if (HS.zone_id == ZONE_HOLLOW_GLADE || HS.zone_id == ZONE_HAMLET) {
-        if (HS.zone_id == ZONE_HOLLOW_GLADE) {
-            ny = (int16_t)(12 * 16 + 4);
-            sx = (int16_t)(21 * 16 + 8 - cx);
-            sy = (int16_t)(ny - cy);
-        } else {
-            ny = (int16_t)(13 * 16 + 8);
-            sx = (int16_t)(2 * 16 + 8 - cx);
-            sy = (int16_t)(ny - cy);
-        }
+    /* 2. Hollow Oak Gateway Arch Sprite in Windmill Hamlet (Hollow Glade renders the monumental 7x5 Great Hollow Oak!) */
+    if (HS.zone_id == ZONE_HAMLET) {
+        ny = (int16_t)(13 * 16 + 8);
+        sx = (int16_t)(2 * 16 + 8 - cx);
+        sy = (int16_t)(ny - cy);
         if (sx >= -24 && sx <= max_sx && sy >= -24 && sy <= 248 && cnt < HEARTH_MAX_OAM) {
             OAM_SET_IDX(p, cnt, sx, sy, SPR_HOLLOW_OAK, npc_f, DIR_DOWN, OAM_FLAG_SHADOW,
                 FP_ONE, FP_ONE, AURA_NONE, 1, (int16_t)(sy - 4), 0);
@@ -6303,7 +6297,13 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                 }
             }
 #if !defined(HEARTH_TARGET_SNES)
-            if (HS.zone_id == ZONE_ALDER_GRAVEYARD && ((HS.frame_count & 15u) == 0u)) {
+            if (HS.zone_id == ZONE_HOLLOW_GLADE && ((HS.frame_count & 15u) == 0u)) {
+                /* Warm golden fireflies drifting gently out of the Great Hollow Oak doorway & canopy */
+                int16_t px = (int16_t)(21 * 16 + 8 + hearth_prng_range(&HS.prng, -28, 28));
+                int16_t py = (int16_t)(11 * 16 + hearth_prng_range(&HS.prng, -18, 12));
+                spawn_particle(st, 3, px, py, hearth_prng_range(&HS.prng, -12, 12),
+                    hearth_prng_range(&HS.prng, -24, -8), 58, 2, 3, 14, false);
+            } else if (HS.zone_id == ZONE_ALDER_GRAVEYARD && ((HS.frame_count & 15u) == 0u)) {
                 /* Drifting spectral graveyard will-o'-wisps & creeping cold ground mist */
                 int16_t px = (int16_t)(FP_PX(HS.cam_fx) + hearth_prng_range(&HS.prng, 16, 304));
                 int16_t py = (int16_t)(FP_PX(HS.cam_fy) + hearth_prng_range(&HS.prng, 48, 212));

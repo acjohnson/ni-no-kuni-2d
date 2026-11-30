@@ -1893,14 +1893,35 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
             break;
         }
         case SPR_HOLLOW_OAK: {
-            /* The Hollow Oak Portal — Ancient Gnarled Trunk with Shimmering Starlight Arch */
-            int pulse = 5 + (((int)frame >> 3) & 2);
-            spr_box(ox, oy, -11, -24, 22, 24, 0xFF583824u, flip, flash, sx, sy);
-            spr_box(ox, oy,  -9, -22, 18, 20, 0xFF724B30u, flip, flash, sx, sy);
-            fill_ellipse_alpha(ox, oy - 9, pulse + 2, 8, 0xFF5AD2F4u, 110);
-            fill_ellipse_alpha(ox, oy - 9, 5, 7, 0xFFFFF1A8u, 220);
-            fill_ellipse_alpha(ox, oy - 24, 15, 8, 0xFF3E7C44u, 255);
-            fill_ellipse_alpha(ox, oy - 27, 11, 6, 0xFF68B058u, 255);
+            /* Miniature Great Hollow Oak Gateway (Windmill Hamlet & Evertale Globe — gnarled roots, lush crown, glowing arch) */
+            int pulse = ((int)frame >> 4) & 1;
+            /* Sprawling flared buttress roots & cast ground shadow */
+            fill_ellipse_alpha(ox, oy + 1, 18, 5, 0xFF1A281Cu, 150);
+            spr_box(ox, oy, -16, -4, 32, 5, 0xFF281A14u, flip, flash, sx, sy);
+            spr_box(ox, oy, -15, -3,  7, 3, 0xFF6B4228u, flip, flash, sx, sy);
+            spr_box(ox, oy,   8, -3,  7, 3, 0xFF6B4228u, flip, flash, sx, sy);
+            /* Colossal gnarled furrowed trunk & branching shoulders */
+            spr_box(ox, oy, -12, -19, 24, 18, 0xFF281A14u, flip, flash, sx, sy);
+            spr_box(ox, oy, -11, -18, 22, 16, 0xFF5A3722u, flip, flash, sx, sy);
+            spr_box(ox, oy,  -9, -18,  4, 15, 0xFF7E4F30u, flip, flash, sx, sy);
+            spr_box(ox, oy,   5, -18,  4, 15, 0xFF7E4F30u, flip, flash, sx, sy);
+            spr_box(ox, oy, -10, -17,  2, 13, 0xFFA67248u, flip, flash, sx, sy);
+            spr_box(ox, oy,   7, -17,  2, 13, 0xFFA67248u, flip, flash, sx, sy);
+            /* Tall pointed luminous hollow archway (NO face!) */
+            fill_ellipse_alpha(ox, oy - 7, 6, 8, 0xFF1B1418u, 255);
+            fill_ellipse_alpha(ox, oy - 7, 5 + pulse, 7, 0xFFF4B844u, 200);
+            fill_ellipse_alpha(ox, oy - 7, 3, 5, 0xFFFFF4C0u, 245);
+            /* Multi-tiered billowing ancient oak canopy crown */
+            fill_ellipse_alpha(ox - 11, oy - 21,  9, 7, 0xFF1B3324u, 255);
+            fill_ellipse_alpha(ox + 11, oy - 21,  9, 7, 0xFF1B3324u, 255);
+            fill_ellipse_alpha(ox,      oy - 25, 16, 9, 0xFF1B3324u, 255);
+            fill_ellipse_alpha(ox - 10, oy - 22,  8, 6, 0xFF346A3Eu, 255);
+            fill_ellipse_alpha(ox + 10, oy - 22,  8, 6, 0xFF346A3Eu, 255);
+            fill_ellipse_alpha(ox,      oy - 26, 15, 8, 0xFF3E7C44u, 255);
+            fill_ellipse_alpha(ox - 7,  oy - 25,  7, 5, 0xFF64A452u, 255);
+            fill_ellipse_alpha(ox + 7,  oy - 25,  7, 5, 0xFF64A452u, 255);
+            fill_ellipse_alpha(ox,      oy - 29, 10, 5, 0xFF88C464u, 255);
+            fill_ellipse_alpha(ox - 2,  oy - 31,  5, 2, 0xFFC2E682u, 255);
             break;
         }
         case SPR_BOBBER: {
@@ -3552,7 +3573,8 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
                 uint8_t meta_flags = st->is_world_map
                     ? 1u
                     : (uint8_t)(hearth_local_tile_flags(st->map_bg1, mx_u, my_u, (uint16_t)mw, (uint16_t)mh) |
-                                ((st->zone_id == ZONE_ALDER_GRAVEYARD) ? 8u : 0u));
+                                ((st->zone_id == ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
+                                ((st->zone_id == ZONE_HOLLOW_GLADE) ? 16u : 0u));
                 uint8_t meta = hearth_resolve_chrono_meta(tile, ov_here, tn, ts, tw, te,
                                                           tnw, tne, tsw, tse,
                                                           mx_u, my_u, meta_flags);

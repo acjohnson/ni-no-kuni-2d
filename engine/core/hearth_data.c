@@ -799,20 +799,18 @@ static void build_zone_hollow_glade(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     set_bg1(bg1, col, 9,  15, T_RAPIDS, COL_WATER);
     set_bg1(bg1, col, 10, 16, T_RAPIDS, COL_WATER);
 
-    /* Ancient Moss-Ringed Glade Sanctuary & The Monumental Hollow Oak! */
-    fill_rect(bg1, col, 16, 10, 11, 8, T_SHRINE_FLOOR, COL_WALKABLE);
-    fill_rect(bg1, col, 19, 12, 5,  3, T_ROCKY_PATH,   COL_WALKABLE);
-    set_bg1(bg1, col, 20, 11, T_HOLLOW_OAK, COL_SOLID);
-    set_bg1(bg1, col, 21, 11, T_HOLLOW_OAK, COL_SOLID);
-    set_bg1(bg1, col, 22, 11, T_HOLLOW_OAK, COL_SOLID);
+    /* Natural Mossy Glade Clearing & The Monumental 7x5 Great Hollow Oak! */
+    fill_rect(bg1, col, 19, 13, 5, 3, T_ROCKY_PATH, COL_WALKABLE);
+    fill_rect(bg1, col, 20, 12, 3, 7, T_ROCKY_PATH, COL_WALKABLE);
     set_bg1(bg1, col, 21, 12, T_SHRINE_RUNE, COL_WALKABLE); /* Glowing Threshold */
-    for (x = 19; x <= 23; x++) {
-        set_bg2(bg2, x, 8,  O_OAK_CROWN);
-        set_bg2(bg2, x, 9,  O_OAK_CROWN);
-        set_bg2(bg2, x, 10, O_OAK_CROWN);
-    }
-    set_bg1(bg1, col, 17, 16, T_LANTERN_POST, COL_SOLID);
-    set_bg1(bg1, col, 25, 16, T_LANTERN_POST, COL_SOLID);
+    /* Monumental 7x5 Great Hollow Oak Footprint (112x80px continuous tree art!) */
+    fill_rect(bg1, col, 19, 7,  5, 1, T_HOLLOW_OAK, COL_SOLID); /* Upper Crown Dome */
+    fill_rect(bg1, col, 18, 8,  7, 1, T_HOLLOW_OAK, COL_SOLID); /* Wide Lush Canopy */
+    fill_rect(bg1, col, 18, 9,  7, 1, T_HOLLOW_OAK, COL_SOLID); /* Overhanging Boughs & Limbs */
+    fill_rect(bg1, col, 19, 10, 5, 1, T_HOLLOW_OAK, COL_SOLID); /* Furrowed Trunk & Upper Arch */
+    fill_rect(bg1, col, 18, 11, 7, 1, T_HOLLOW_OAK, COL_SOLID); /* Sprawling Roots & Glowing Portal */
+    set_bg1(bg1, col, 17, 13, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 25, 13, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 19, 19, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 23, 19, T_LANTERN_POST, COL_SOLID);
 

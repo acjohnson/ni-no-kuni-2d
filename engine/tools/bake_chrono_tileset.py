@@ -567,6 +567,14 @@ META_NAMES = [
     # 219..226: Gothic Memorial Hill Graveyard Metatiles (Headstones, Crosses, Iron Fence & Dead Trees!)
     "CM_GRAVE_ARCH", "CM_GRAVE_CROSS", "CM_GRAVE_TILT", "CM_GRAVE_PAIR",
     "CM_GRAVE_OBELISK", "CM_IRON_FENCE", "CM_IRON_FENCE_COBBLE", "CM_DEAD_TREE",
+    # 227..254: Monumental 7x5 Great Hollow Oak Sanctuary Tree (112x80px, symmetrical H-flip VRAM dedup!)
+    "CM_GOAK_TOP_L", "CM_GOAK_TOP_ML", "CM_GOAK_TOP_C", "CM_GOAK_TOP_MR", "CM_GOAK_TOP_R",
+    "CM_GOAK_CAN_L", "CM_GOAK_CAN_IN", "CM_GOAK_CAN_IN2", "CM_GOAK_CAN_R",
+    "CM_GOAK_BOUGH_L", "CM_GOAK_LIMB_L", "CM_GOAK_FORK_L", "CM_GOAK_FORK_C",
+    "CM_GOAK_FORK_R", "CM_GOAK_LIMB_R", "CM_GOAK_BOUGH_R",
+    "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ARCH_TOP", "CM_GOAK_ARCH_R", "CM_GOAK_TRUNK_R",
+    "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L", "CM_GOAK_DOOR_BOT",
+    "CM_GOAK_JAMB_R", "CM_GOAK_ROOT_R", "CM_GOAK_ROOT_FR",
 ]
 META_IDX = {name: i for i, name in enumerate(META_NAMES)}
 
@@ -1853,18 +1861,452 @@ def make_shrine_arch():
     return t
 
 def make_hollow_oak():
-    """Monumental gnarled ancient Hollow Oak portal archway with starlit moss."""
-    t = Tile16(TPAL_FOLIAGE, 2)
-    t.rect(0, 0, 16, 16, 7)
-    t.rect(1, 0, 14, 16, 8)
-    t.vline(2, 0, 16, 9); t.vline(13, 0, 16, 7)
-    # Glowing misty hollow opening
-    t.disc(7.5, 10, 4.5, 5.5, 1)
-    t.disc(7.5, 10, 3.2, 4.2, 14)
-    t.disc(7.5, 10, 1.8, 2.5, 11)
-    # Overhanging verdant moss & root flares
-    t.hline(0, 0, 16, 3); t.hline(1, 1, 14, 4); t.hline(3, 2, 10, 5)
+    """Standalone ancient gnarled Hollow Oak trunk with flared roots & glowing portal (Evertale Globe)."""
+    t = make_grass(0)
+    # Soft cast ground shadow under wide gnarled roots
+    for y in range(11, 16):
+        for x in range(1, 15):
+            if ((x - 7.5) / 6.8) ** 2 + ((y - 13.5) / 2.6) ** 2 <= 1.0:
+                t.p(x, y, 2)
+    # Wide flared buttress roots & furrowed ancient trunk
+    for y in range(1, 15):
+        flare = max(0, (y - 9) * 0.9)
+        hw = 4.6 + flare
+        for x in range(16):
+            dx = abs(x - 7.5)
+            if dx <= hw:
+                if dx >= hw - 0.9 or (y >= 13 and int(dx) in (2, 5)):
+                    t.p(x, y, 1)
+                elif dx >= hw - 2.0:
+                    t.p(x, y, 7)
+                elif ((x + (y >> 1)) % 3) == 0:
+                    t.p(x, y, 9)
+                else:
+                    t.p(x, y, 8)
+    # Pointed glowing hollow doorway in the heart of the trunk
+    for y in range(6, 15):
+        if y == 6:
+            hw = 1.0
+        elif y == 7:
+            hw = 2.0
+        else:
+            hw = 2.6
+        for x in range(4, 12):
+            dx = abs(x - 7.5)
+            if dx <= hw + 0.8:
+                t.p(x, y, 1)
+            if dx <= hw:
+                if dx <= hw - 1.3 and y >= 8 and y <= 13:
+                    t.p(x, y, 11)
+                elif y >= 7 and y <= 13:
+                    t.p(x, y, 12)
+                else:
+                    t.p(x, y, 7)
+    # Overhanging emerald moss drape along crown join
+    for x in range(1, 15):
+        t.p(x, 0, 2 if (x in (1, 2, 13, 14)) else 3)
+        if x in (2, 3, 4, 7, 8, 11, 12, 13):
+            t.p(x, 1, 4 if (x in (3, 7, 12)) else 3)
+        if x in (3, 7, 8, 12):
+            t.p(x, 2, 2)
     return t
+
+
+def build_great_hollow_oak_tiles():
+    """
+    Paint ONE continuous 112x80 pixel (7x5 tile) monumental Great Hollow Oak Sanctuary Tree
+    (Great Deku Tree grandeur with ZERO face — ancient gnarled trunk, sweeping buttress roots,
+    massive branching boughs, lush multi-tiered oak crown, and a tall pointed glowing doorway!)
+    Symmetrical around cx=55.5 so every right-side tile is exact flip_h() of its left mirror
+    for 2x VRAM efficiency on SNES & Sega Genesis!
+    """
+    W, H = 112, 80
+    CX = 55.5
+    autumn_bg = make_autumn_grass(0)
+
+    # Start with exact repeating T_AUTUMN_GRASS backdrop so outer silhouette blends with 0.0 seam!
+    px = [[autumn_bg.px[y & 15][x & 15] for x in range(W)] for y in range(H)]
+
+    def sp(x, y, c):
+        ix, iy = int(x), int(y)
+        if 0 <= ix < W and 0 <= iy < H:
+            px[iy][ix] = c
+
+    def sym_p(x, y, c):
+        ix, iy = int(x), int(y)
+        if 0 <= ix < W and 0 <= iy < H:
+            px[iy][ix] = c
+            px[iy][W - 1 - ix] = c
+
+    def sym_disc(cx, cy, rx, ry, c, only_on=None):
+        x0 = max(0, int(cx - rx - 1))
+        x1 = min(W - 1, int(cx + rx + 1))
+        y0 = max(0, int(cy - ry - 1))
+        y1 = min(H - 1, int(cy + ry + 1))
+        for y in range(y0, y1 + 1):
+            dy = (y - cy) / max(0.5, ry)
+            dy2 = dy * dy
+            if dy2 > 1.0:
+                continue
+            for x in range(x0, x1 + 1):
+                dx = (x - cx) / max(0.5, rx)
+                if dx * dx + dy2 <= 1.0:
+                    if only_on is None or px[y][x] in only_on:
+                        sym_p(x, y, c)
+
+    def draw_sym_tube(pts, rad_fn, col_outline, col_dark, col_mid, col_lit, col_hi):
+        """Draw a thick, organically curving cylindrical wood root/limb symmetrically."""
+        samples = []
+        for i in range(len(pts) - 1):
+            x0, y0 = pts[i]
+            x1, y1 = pts[i + 1]
+            steps = max(8, int(math.hypot(x1 - x0, y1 - y0) * 2.5))
+            for s in range(steps + 1):
+                t_local = s / steps
+                t_global = (i + t_local) / (len(pts) - 1)
+                sx = x0 + (x1 - x0) * t_local
+                sy = y0 + (y1 - y0) * t_local
+                samples.append((sx, sy, rad_fn(t_global)))
+        # Pass 1: Dark outline
+        for sx, sy, r in samples:
+            sym_disc(sx, sy, r + 1.1, (r + 1.1) * 0.88, col_outline)
+        # Pass 2: Deep bark shadow
+        for sx, sy, r in samples:
+            sym_disc(sx, sy, r, r * 0.86, col_dark)
+        # Pass 3: Mid warm oak bark (slightly shifted upward for 3D roundness)
+        for sx, sy, r in samples:
+            if r > 1.6:
+                sym_disc(sx, sy - 0.8, r * 0.78, r * 0.68, col_mid)
+        # Pass 4: Sunlit upper bark ridge
+        for sx, sy, r in samples:
+            if r > 2.2:
+                sym_disc(sx, sy - 1.5, r * 0.52, r * 0.42, col_lit)
+        # Pass 5: Crisp highlight along upper crest
+        for sx, sy, r in samples:
+            if r > 3.2:
+                sym_disc(sx, sy - 2.0, r * 0.25, r * 0.22, col_hi)
+
+    # ------------------------------------------------------------------
+    # 1. SOFT GROUND CAST SHADOW UNDER ROOTS & OVERHANGING BOUGHS
+    # ------------------------------------------------------------------
+    sym_disc(30.0, 74.0, 27.0, 6.2, 15)
+    sym_disc(36.0, 74.5, 22.0, 5.2, 2)
+    sym_disc(13.0, 75.5, 11.5, 4.0, 2)
+    sym_disc(26.0, 50.0, 14.0, 5.5, 15)  # soft bough shade behind upper trunk waist
+
+    # ------------------------------------------------------------------
+    # 2. COLOSSAL FURROWED TRUNK BODY & SPRAWLING BUTTRESS ROOTS
+    # ------------------------------------------------------------------
+    # Broad main ancient trunk silhouette (y=34..76, flaring smoothly from waist to root base!)
+    for y in range(34, 77):
+        if y < 44:
+            # Upper V-flare spreading into heavy main limbs
+            hw = 27.0 + (44 - y) * 1.45
+        elif y < 58:
+            # Colossal stout ancient trunk waist (~60-66px thick!)
+            hw = 28.0 + math.sin((y - 44) * 0.22) * 1.8
+        else:
+            # Sweeping Great-Deku-Tree buttress flare toward earth
+            dy = y - 58
+            hw = 28.0 + (dy * dy) * 0.085 + dy * 0.55
+        hw = min(45.0, hw)
+        for x in range(int(CX - hw - 1), int(CX) + 1):
+            d = CX - x
+            if d > hw:
+                continue
+            # Organic fluted bark ribs (curved furrows flowing vertically from crown into roots!)
+            rib_phase = d * 0.58 - (y - 52) * 0.14 * (1.0 if y > 54 else -0.6)
+            rib = math.sin(rib_phase)
+            if d >= hw - 1.3 or (y >= 74 and d > 13.0 and (int(d) % 5 == 0)):
+                c = 1
+            elif d >= hw - 3.6:
+                c = 7 if rib > -0.2 else 1
+            elif rib < -0.58:
+                c = 1 if (y > 46 and ((x + y) & 1)) else 7
+            elif rib < -0.05:
+                c = 7
+            elif rib < 0.52:
+                c = 8
+            elif rib < 0.86:
+                c = 9
+            else:
+                c = 10 if (y < 72) else 9
+            sym_p(x, y, c)
+
+    # Heavy gnarled wooden limbs sweeping outward under the canopy (y=32..47)
+    draw_sym_tube([(38, 43), (26, 39), (16, 36), (11, 35)],
+                  lambda t: 6.2 - t * 3.0, 1, 7, 8, 9, 10)
+    draw_sym_tube([(34, 47), (23, 45), (17, 43)],
+                  lambda t: 4.0 - t * 1.8, 1, 7, 8, 9, 10)
+
+    # Sprawling Great-Deku-Tree Buttress Roots (3 sculpted muscular root tiers per side!)
+    # Far-outer sweeping root gripping x=4..26, y=62..77
+    draw_sym_tube([(30, 59), (20, 66), (11, 72), (5, 74)],
+                  lambda t: 5.8 - t * 3.5, 1, 7, 8, 9, 10)
+    # Secondary low root claw branching toward (13, 77)
+    draw_sym_tube([(18, 69), (14, 74), (12, 76)],
+                  lambda t: 3.4 - t * 1.8, 1, 7, 8, 9, 10)
+    # Bold mid-left buttress leg sweeping down to (20, 77)
+    draw_sym_tube([(36, 54), (28, 64), (23, 72), (20, 76)],
+                  lambda t: 6.6 - t * 2.8, 1, 7, 8, 9, 10)
+    # Inner portal framing root jamb curving down beside doorway to (35, 77) & toe at (42, 77)
+    draw_sym_tube([(43, 50), (39, 62), (37, 72), (34, 76)],
+                  lambda t: 5.4 - t * 1.6, 1, 7, 8, 9, 10)
+    draw_sym_tube([(43, 68), (42, 74), (44, 77)],
+                  lambda t: 3.2 - t * 1.1, 1, 7, 8, 9, 10)
+
+    # Lush emerald moss cushions nestled on the ancient root tops & trunk shoulders!
+    for mx, my, rx, ry in [
+        (13.5, 68.5, 3.8, 2.0), (24.0, 62.5, 4.4, 2.4), (31.5, 53.0, 4.0, 2.2),
+        (22.0, 72.5, 3.2, 1.8), (37.5, 73.5, 3.4, 1.8), (27.5, 36.5, 4.8, 2.4),
+    ]:
+        sym_disc(mx, my, rx, ry, 2, only_on={7, 8, 9, 10})
+        sym_disc(mx, my - 0.5, rx * 0.72, ry * 0.65, 3, only_on={2, 7, 8, 9, 10})
+        sym_disc(mx - 0.4, my - 0.9, rx * 0.42, ry * 0.40, 4, only_on={3, 2})
+
+    # ------------------------------------------------------------------
+    # 3. TALL POINTED LUMINOUS HOLLOW DOORWAY (x=45..66, y=49..78 — NO FACE!)
+    # ------------------------------------------------------------------
+    # Curled ancient bark doorway arch framing the warm glowing portal
+    for y in range(47, 79):
+        if y < 56:
+            # Pointed organic gothic-oak arch apex
+            frac = (y - 47) / 9.0
+            inner_hw = max(0.0, (frac ** 0.78) * 7.8)
+        elif y < 74:
+            # Welcoming tall portal cavity (~17px wide inside!)
+            inner_hw = 7.8 + math.sin((y - 56) * 0.17) * 0.9
+        else:
+            # Mossy root sill at bottom of doorway
+            inner_hw = max(5.5, 8.2 - (y - 74) * 0.5)
+
+        rim_hw = inner_hw + 3.4
+        for x in range(42, int(CX) + 1):
+            d = CX - x
+            if d <= rim_hw and d > inner_hw:
+                # Thick curled wooden arch jamb (warm rim-lit near the glowing opening!)
+                if d <= inner_hw + 1.1:
+                    sym_p(x, y, 1)  # crisp dark hollow lip
+                elif d <= inner_hw + 2.2:
+                    sym_p(x, y, 9 if (y > 50 and y < 76) else 8)  # warm golden rim reflection!
+                else:
+                    sym_p(x, y, 7 if ((x + y) & 1) else 8)
+            elif d <= inner_hw and y >= 49:
+                # Deep interior of hollow archway (in TPAL_FOLIAGE first; center col x=48..63 re-coded to TPAL_ARCH!)
+                if y >= 76:
+                    # Mossy stepping root threshold at bottom of opening
+                    sym_p(x, y, 12 if d < 4.5 else (3 if d < 7.0 else 7))
+                elif d <= inner_hw - 3.2 and y >= 55 and y <= 73:
+                    # Radiant lantern-cream starlight core
+                    swirl = math.sin(d * 0.8 + y * 0.45)
+                    sym_p(x, y, 11 if (d < 3.6 or swirl > -0.15) else 12)
+                elif d <= inner_hw - 1.2 and y >= 52 and y <= 75:
+                    # Warm golden-amber glow halo
+                    sym_p(x, y, 12 if ((x + y) & 1 or d < inner_hw - 2.0) else 9)
+                else:
+                    # Deep shadowy wooden hollow edge
+                    sym_p(x, y, 1 if (y <= 51 or d > inner_hw - 0.7) else 7)
+
+    # ------------------------------------------------------------------
+    # 4. COLOSSAL MULTI-TIERED BILLOWING OAK CROWN (x=1..110, y=1..46!)
+    # Rich deep ancient emerald-moss canopy (2/15/3 main body, 4/5/6 sunlit upper crests)
+    # that pops dramatically against the golden-ochre autumn meadow with ZERO horizontal seams!
+    # ------------------------------------------------------------------
+    # Seamless dense emerald canopy core for Row 1 (y=16..31, x=16..95):
+    # Top edge (y=0..3) blends smoothly into sunlit Row 0; bottom edge (y=12..15) deepens into shaded Row 2!
+    can_in = Tile16(TPAL_FOLIAGE, 15)
+    # Soft staggered foliage billows across the 16x16 core (top-lit, bottom-shaded -> zero flat band!)
+    for cx_l, cy_l, rx_l, ry_l in [
+        (3.5, 4.0, 5.8, 4.8), (11.5, 5.0, 5.8, 4.8),
+        (7.5, 10.5, 6.4, 5.2), (1.0, 11.5, 4.5, 4.4), (15.0, 11.5, 4.5, 4.4),
+    ]:
+        can_in.disc(cx_l, cy_l, rx_l, ry_l, 3)
+    # Deep forest-emerald shade valleys between bough clusters (mostly lower half)
+    for cx_l, cy_l, rx_l, ry_l in [(7.5, 14.5, 4.6, 2.5), (0.5, 14.5, 3.4, 2.2), (15.5, 14.5, 3.4, 2.2), (7.5, 6.5, 2.6, 1.8)]:
+        can_in.disc(cx_l, cy_l, rx_l, ry_l, 2)
+    # Sunlit olive-moss upper leaf highlights (upper half of each billow)
+    for cx_l, cy_l, rx_l, ry_l in [(3.5, 2.5, 3.6, 2.6), (11.5, 3.5, 3.6, 2.6), (7.5, 8.8, 3.8, 2.6)]:
+        can_in.disc(cx_l, cy_l, rx_l, ry_l, 4)
+    for lx, ly in [(2, 1), (3, 1), (4, 2), (10, 2), (11, 2), (12, 3), (6, 7), (7, 7), (8, 8)]:
+        can_in.p(lx, ly, 5)
+    for lx, ly in [(3, 1), (11, 2), (7, 7)]:
+        can_in.p(lx, ly, 6)
+    can_in2 = can_in.flip_h()
+
+    # Build the grand multi-lobed Great Deku Tree crown silhouette!
+    crown_lobes = [
+        # Soaring central crest dome (y=1..22)
+        (55.5, 12.5, 20.5, 12.2),
+        # Upper-mid shoulder domes (y=4..26)
+        (36.5, 15.0, 17.0, 11.5),
+        (24.5, 19.0, 12.5, 9.8),
+        # Broad sweeping outer canopy clouds (x=1..30, y=16..42!)
+        (13.5, 27.5, 12.6, 11.4),
+        (8.0,  34.5, 7.4,  8.2),
+        (18.5, 36.5, 9.6,  7.4),
+        # Mid-canopy lush overhanging bough clusters above trunk fork (y=26..42)
+        (33.0, 33.0, 12.6, 8.2),
+        (46.0, 33.5, 11.6, 8.4),
+        (55.5, 34.5, 10.8, 7.8),
+    ]
+    # Pass 1: Deepest cool forest outline (1)
+    for cx_l, cy_l, rx_l, ry_l in crown_lobes:
+        sym_disc(cx_l, cy_l, rx_l + 1.2, ry_l + 1.1, 1)
+    # Pass 2: Deep ancient pine-emerald shadow body (2)
+    for cx_l, cy_l, rx_l, ry_l in crown_lobes:
+        sym_disc(cx_l, cy_l, rx_l, ry_l, 2)
+    # Pass 3: Lush forest-emerald mid volume (15)
+    for cx_l, cy_l, rx_l, ry_l in crown_lobes:
+        sym_disc(cx_l, cy_l - 1.0, rx_l * 0.90, ry_l * 0.85, 15)
+    # Pass 4: Rich sunlit emerald-moss upper body (3)
+    for cx_l, cy_l, rx_l, ry_l in crown_lobes:
+        sym_disc(cx_l, cy_l - 2.0, rx_l * 0.80, ry_l * 0.72, 3)
+
+    # Stamp exact seamless CAN_IN / CAN_IN2 into Row 1 interior (x=16..95, y=16..31)
+    for tx in range(1, 6):
+        src = can_in if ((tx & 1) == 1) else can_in2
+        for ly in range(16):
+            for lx in range(16):
+                px[16 + ly][tx * 16 + lx] = src.px[ly][lx]
+
+    # Sculpted 3D sunlit leaf billows on Row 0 (y=1..15), outer Row 1 (x=0..15, 96..111) & Row 2 (y=32..46)!
+    # Keep Row 1 interior (x=16..95, y=16..31) UNTOUCHED so CAN_IN / CAN_IN2 stay 100% seamless!
+    def sym_disc_outside_row1(cx_l, cy_l, rx_l, ry_l, c, allow_set=None):
+        x0 = max(0, int(cx_l - rx_l - 1))
+        x1 = min(W - 1, int(cx_l + rx_l + 1))
+        y0 = max(0, int(cy_l - ry_l - 1))
+        y1 = min(H - 1, int(cy_l + ry_l + 1))
+        for y in range(y0, y1 + 1):
+            dy = (y - cy_l) / max(0.5, ry_l)
+            dy2 = dy * dy
+            if dy2 > 1.0:
+                continue
+            for x in range(x0, x1 + 1):
+                if 16 <= y < 32 and 16 <= x < 96:
+                    continue
+                dx = (x - cx_l) / max(0.5, rx_l)
+                if dx * dx + dy2 <= 1.0:
+                    if allow_set is None or px[y][x] in allow_set:
+                        sym_p(x, y, c)
+
+    # Upper crown dome billows (sunlit 3 -> 4 -> 5 -> 6, tapering into matching 3/15 along y=15!)
+    upper_puffs = [
+        (55.5, 7.0, 11.5, 5.5), (43.5, 9.0, 9.0, 5.0), (32.5, 11.0, 8.2, 4.6),
+        (23.5, 14.0, 5.8, 3.6), (50.5, 12.5, 7.8, 4.0), (38.5, 13.5, 7.2, 3.8),
+        # Outer sweeping left/right canopy cloud (x=2..15, y=17..35)
+        (11.5, 22.0, 6.6, 5.0), (7.0, 27.5, 5.6, 4.6), (12.0, 31.5, 6.2, 4.2),
+    ]
+    for cx_l, cy_l, rx_l, ry_l in upper_puffs:
+        sym_disc_outside_row1(cx_l, cy_l, rx_l, ry_l, 4, allow_set={2, 15, 3, 4, 5, 6})
+    for cx_l, cy_l, rx_l, ry_l in upper_puffs:
+        sym_disc_outside_row1(cx_l - 0.6, cy_l - 1.4, rx_l * 0.56, ry_l * 0.48, 5, allow_set={3, 4, 5, 6})
+
+    # Lower overhanging bough billows (Row 2 y=32..42): deeper rich emerald (15 -> 3 -> subtle 4 crests)
+    # so Row 2 feels like the shaded undersides of colossal boughs rather than a bright stripe!
+    lower_puffs = [
+        (6.5,  35.5, 4.4, 3.4), (15.5, 36.2, 6.0, 3.8),
+        (26.5, 35.0, 6.2, 3.6), (37.5, 34.5, 6.4, 3.6),
+        (48.0, 35.2, 6.2, 3.6), (55.5, 35.5, 6.0, 3.6),
+    ]
+    for cx_l, cy_l, rx_l, ry_l in lower_puffs:
+        sym_disc_outside_row1(cx_l, cy_l, rx_l, ry_l, 3, allow_set={2, 15, 3, 4})
+    for cx_l, cy_l, rx_l, ry_l in lower_puffs:
+        sym_disc_outside_row1(cx_l - 0.5, cy_l - 1.0, rx_l * 0.55, ry_l * 0.46, 4, allow_set={3, 4})
+    # Feather Row 0 bottom (y=14..15) & Row 2 top (y=32..33) to match Row 1 seamlessly!
+    for x in range(16, 56):
+        if px[16][x] in (2, 15) and px[15][x] in (4, 5):
+            sym_p(x, 15, 3)
+        if px[31][x] == 2 and px[32][x] in (3, 4):
+            sym_p(x, 32, 15)
+
+    # Crisp golden sunlit crown leaf tips (6) ONLY on the highest sun-kissed foliage peaks!
+    for tx_s, ty_s in [
+        (55, 2), (54, 3), (51, 4), (45, 5), (42, 6), (35, 7), (32, 8), (27, 10), (24, 12),
+        (11, 18), (9, 20), (6, 24), (11, 28),
+        (26, 33), (37, 33), (48, 33), (54, 33),
+    ]:
+        sym_p(tx_s, ty_s, 6)
+
+    # Rich hanging emerald moss tendrils draping softly over trunk brow (y=39..47, NO face!)
+    for tx_m, ty_m, ln in [
+        (42, 39, 6), (45, 40, 7), (49, 40, 6), (53, 41, 5),
+        (21, 40, 5), (14, 40, 4), (9, 41, 3),
+    ]:
+        for k in range(ln):
+            c_m = 4 if k == 0 else (3 if k < ln - 2 else (15 if k < ln - 1 else 2))
+            sym_p(tx_m, ty_m + k, c_m)
+
+    # Organic leaf-tuft edge break on upper dome & outer silhouette (breaks any smooth oval arcs!)
+    for y in range(1, 44):
+        for x in range(1, 56):
+            if 16 <= y < 32 and 16 <= x < 96:
+                continue
+            if px[y][x] == 1:
+                bg_above = (y > 0 and px[y - 1][x] == autumn_bg.px[(y - 1) & 15][x & 15])
+                bg_left = (x > 0 and px[y][x - 1] == autumn_bg.px[y & 15][(x - 1) & 15])
+                if (bg_above or bg_left) and ((x * 5 + y * 3) & 3) == 0:
+                    sym_p(x, y, autumn_bg.px[y & 15][x & 15])
+
+    # ------------------------------------------------------------------
+    # 5. SLICE CONTINUOUS 112x80 CANVAS INTO 28 METATILES (15 UNIQUE!)
+    # ------------------------------------------------------------------
+    def slice_tile(tx, ty):
+        t = Tile16(TPAL_FOLIAGE, 0)
+        ox, oy = tx * 16, ty * 16
+        for ly in range(16):
+            for lx in range(16):
+                t.px[ly][lx] = px[oy + ly][ox + lx]
+        return t
+
+    # Convert center doorway tiles (3, 3) & (3, 4) into TPAL_ARCH so the portal glows warmly
+    # at Dusk & Night (`skip_glow=True` indices 13=amber & 14=cream) while bark indices match 1:1!
+    FOL_TO_ARCH_DOOR = {
+        0: 1, 1: 1, 2: 6, 3: 15, 4: 15, 5: 15, 6: 13,
+        7: 6, 8: 7, 9: 8, 10: 9, 11: 14, 12: 13, 13: 13, 14: 14, 15: 6,
+    }
+    def slice_door_tile(tx, ty):
+        t = Tile16(TPAL_ARCH, 0)
+        ox, oy = tx * 16, ty * 16
+        for ly in range(16):
+            for lx in range(16):
+                t.px[ly][lx] = FOL_TO_ARCH_DOOR[px[oy + ly][ox + lx]]
+        return t
+
+    G = {}
+    # Row 0 (y=7): Crown Dome
+    G["CM_GOAK_TOP_L"]    = slice_tile(1, 0)
+    G["CM_GOAK_TOP_ML"]   = slice_tile(2, 0)
+    G["CM_GOAK_TOP_C"]    = slice_tile(3, 0)
+    G["CM_GOAK_TOP_MR"]   = G["CM_GOAK_TOP_ML"].flip_h()
+    G["CM_GOAK_TOP_R"]    = G["CM_GOAK_TOP_L"].flip_h()
+    # Row 1 (y=8): Wide Lush Canopy (112px wide!)
+    G["CM_GOAK_CAN_L"]    = slice_tile(0, 1)
+    G["CM_GOAK_CAN_IN"]   = can_in
+    G["CM_GOAK_CAN_IN2"]  = can_in2
+    G["CM_GOAK_CAN_R"]    = G["CM_GOAK_CAN_L"].flip_h()
+    # Row 2 (y=9): Overhanging Boughs, Massive Limbs & Trunk Fork
+    G["CM_GOAK_BOUGH_L"]  = slice_tile(0, 2)
+    G["CM_GOAK_LIMB_L"]   = slice_tile(1, 2)
+    G["CM_GOAK_FORK_L"]   = slice_tile(2, 2)
+    G["CM_GOAK_FORK_C"]   = slice_tile(3, 2)
+    G["CM_GOAK_FORK_R"]   = G["CM_GOAK_FORK_L"].flip_h()
+    G["CM_GOAK_LIMB_R"]   = G["CM_GOAK_LIMB_L"].flip_h()
+    G["CM_GOAK_BOUGH_R"]  = G["CM_GOAK_BOUGH_L"].flip_h()
+    # Row 3 (y=10): Colossal Furrowed Trunk & Upper Glowing Hollow Archway
+    G["CM_GOAK_TRUNK_L"]  = slice_tile(1, 3)
+    G["CM_GOAK_ARCH_L"]   = slice_tile(2, 3)
+    G["CM_GOAK_ARCH_TOP"] = slice_door_tile(3, 3)
+    G["CM_GOAK_ARCH_R"]   = G["CM_GOAK_ARCH_L"].flip_h()
+    G["CM_GOAK_TRUNK_R"]  = G["CM_GOAK_TRUNK_L"].flip_h()
+    # Row 4 (y=11): Sprawling Great-Deku-Tree Buttress Roots & Glowing Portal Doorway
+    G["CM_GOAK_ROOT_FL"]  = slice_tile(0, 4)
+    G["CM_GOAK_ROOT_L"]   = slice_tile(1, 4)
+    G["CM_GOAK_JAMB_L"]   = slice_tile(2, 4)
+    G["CM_GOAK_DOOR_BOT"] = slice_door_tile(3, 4)
+    G["CM_GOAK_JAMB_R"]   = G["CM_GOAK_JAMB_L"].flip_h()
+    G["CM_GOAK_ROOT_R"]   = G["CM_GOAK_ROOT_L"].flip_h()
+    G["CM_GOAK_ROOT_FR"]  = G["CM_GOAK_ROOT_FL"].flip_h()
+    return G
 
 # ------------------------------------------------------------------------------
 # TRANSPARENT PROPS & COMPOSITED PROP-ON-GROUND BUILDERS (ZERO GREEN BOXES!)
@@ -3097,6 +3539,9 @@ def build_all_metatiles(frame=0):
     t = make_cobble(0); paint_iron_fence(t, TPAL_ARCH); M["CM_IRON_FENCE_COBBLE"] = t
     M["CM_DEAD_TREE"]         = make_dead_tree()
 
+    # Monumental 7x5 Great Hollow Oak Sanctuary Tree (112x80 continuous pixel art!)
+    M.update(build_great_hollow_oak_tiles())
+
     # Opaque-backed overhead canopies & eaves (for SNES BG1 & Genesis Parallax mode!)
     def make_opq_canopy(ov_tile, bg_tile, prio=1):
         out_t = bg_tile.clone()
@@ -3366,6 +3811,13 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
             "CM_OCEAN_COAST_N", "CM_OCEAN_COAST_S", "CM_OCEAN_COAST_W", "CM_OCEAN_COAST_E",
             "CM_OPQ_MAPLE_TL", "CM_OPQ_MAPLE_MID", "CM_OPQ_MAPLE_TOP", "CM_OPQ_PINE_TOP",
             "CM_BOULDER_COBBLE", "CM_BOULDER_SAND", "CM_PEAK_VOLCANO", "CM_PEAK_SNOW",
+            "T_RAIL_TRACK", "T_MAPLE_TRUNK", "T_PINE_TRUNK", "T_TREE_TRUNK",
+            "T_WALL_DOOR", "T_WALL_WINDOW", "T_WALL_WOOD", "T_ROOF_BODY", "T_ROOF_TOP",
+            "CM_GOAK_TOP_L", "CM_GOAK_TOP_ML", "CM_GOAK_TOP_C",
+            "CM_GOAK_CAN_L", "CM_GOAK_CAN_IN",
+            "CM_GOAK_BOUGH_L", "CM_GOAK_LIMB_L", "CM_GOAK_FORK_L", "CM_GOAK_FORK_C",
+            "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ARCH_TOP",
+            "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L", "CM_GOAK_DOOR_BOT",
         ):
             if ename in META_IDX:
                 for qinfo in meta_quads[META_IDX[ename]]:
@@ -3664,8 +4116,31 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("    uint8_t is_ns_river = (uint8_t)((flags & 2u) != 0u);")
     out.append("    uint8_t is_ns_bridge = (uint8_t)((flags & 4u) != 0u);")
     out.append("    uint8_t is_graveyard = (uint8_t)((flags & 8u) != 0u);")
+    out.append("    uint8_t is_hollow_glade = (uint8_t)((flags & 16u) != 0u);")
     out.append("    uint8_t gnd;")
-    out.append("    /* 0. Memorial Hill Graveyard Context Props (Real Headstones, Crosses, Iron Fence & Dead Trees!) */")
+    out.append("    /* 0a. Hollow Glade Monumental 7x5 Great Hollow Oak Sanctuary Tree (x=18..24, y=7..11) */")
+    out.append("    if (is_hollow_glade && t == T_HOLLOW_OAK && mx >= 18u && mx <= 24u && my >= 7u && my <= 11u) {")
+    out.append("        uint8_t dx = (uint8_t)(mx - 18u);")
+    out.append("        uint8_t dy = (uint8_t)(my - 7u);")
+    out.append("        if (dy == 0u) {")
+    out.append("            if (dx == 1u) return (uint8_t)CM_GOAK_TOP_L;")
+    out.append("            if (dx == 2u) return (uint8_t)CM_GOAK_TOP_ML;")
+    out.append("            if (dx == 3u) return (uint8_t)CM_GOAK_TOP_C;")
+    out.append("            if (dx == 4u) return (uint8_t)CM_GOAK_TOP_MR;")
+    out.append("            if (dx == 5u) return (uint8_t)CM_GOAK_TOP_R;")
+    out.append("        } else if (dy == 1u) {")
+    out.append("            if (dx == 0u) return (uint8_t)CM_GOAK_CAN_L;")
+    out.append("            if (dx == 6u) return (uint8_t)CM_GOAK_CAN_R;")
+    out.append("            return (uint8_t)(((dx & 1u) != 0u) ? CM_GOAK_CAN_IN : CM_GOAK_CAN_IN2);")
+    out.append("        } else if (dy == 2u) {")
+    out.append("            return (uint8_t)(CM_GOAK_BOUGH_L + dx);")
+    out.append("        } else if (dy == 3u) {")
+    out.append("            if (dx >= 1u && dx <= 5u) return (uint8_t)(CM_GOAK_TRUNK_L + (dx - 1u));")
+    out.append("        } else if (dy == 4u) {")
+    out.append("            return (uint8_t)(CM_GOAK_ROOT_FL + dx);")
+    out.append("        }")
+    out.append("    }")
+    out.append("    /* 0b. Memorial Hill Graveyard Context Props (Real Headstones, Crosses, Iron Fence & Dead Trees!) */")
     out.append("    if (is_graveyard) {")
     out.append("        if (t == T_SHRINE_PILLAR) {")
     out.append("            gnd = hearth_infer_prop_ground(tn, ts, tw, te);")
@@ -4257,7 +4732,29 @@ def emit_web_ts(zone_pals, frames_meta):
         "  const isNsRiver = (flags & 2) !== 0;",
         "  const isNsBridge = (flags & 4) !== 0;",
         "  const isGraveyard = (flags & 8) !== 0;",
+        "  const isHollowGlade = (flags & 16) !== 0;",
         "  const v = (((mx * 3 + my * 5) ^ (mx >> 1)) & 3);",
+        "  if (isHollowGlade && t === 43 && mx >= 18 && mx <= 24 && my >= 7 && my <= 11) {",
+        "    const dx = mx - 18;",
+        "    const dy = my - 7;",
+        "    if (dy === 0) {",
+        "      if (dx === 1) return CM_GOAK_TOP_L;",
+        "      if (dx === 2) return CM_GOAK_TOP_ML;",
+        "      if (dx === 3) return CM_GOAK_TOP_C;",
+        "      if (dx === 4) return CM_GOAK_TOP_MR;",
+        "      if (dx === 5) return CM_GOAK_TOP_R;",
+        "    } else if (dy === 1) {",
+        "      if (dx === 0) return CM_GOAK_CAN_L;",
+        "      if (dx === 6) return CM_GOAK_CAN_R;",
+        "      return (dx & 1) !== 0 ? CM_GOAK_CAN_IN : CM_GOAK_CAN_IN2;",
+        "    } else if (dy === 2) {",
+        "      return CM_GOAK_BOUGH_L + dx;",
+        "    } else if (dy === 3) {",
+        "      if (dx >= 1 && dx <= 5) return CM_GOAK_TRUNK_L + (dx - 1);",
+        "    } else if (dy === 4) {",
+        "      return CM_GOAK_ROOT_FL + dx;",
+        "    }",
+        "  }",
         "  if (isGraveyard) {",
         "    if (t === 24) {",
         "      const gnd = inferPropGround(tn, ts, tw, te);",

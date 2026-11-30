@@ -865,11 +865,24 @@ static void bake_all_sprites(void) {
         "...1111..1111...");
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOSS_IRONFANG * 4);
 
-    /* 29: SPR_HOLLOW_OAK (Ancient Hollow Oak Tree Gate - PAL2) */
-    p16_clear();
-    p16_rect(1, 0, 14, 15, 11); p16_rect(2, 1, 12, 13, 12);/* Gnarled oak bark */
-    p16_rect(5, 4, 6, 11, 1);                              /* Deep hollow doorway */
-    p16_rect(6, 5, 4, 8, 9); p16_rect(7, 6, 2, 6, 15);     /* Shimmering Evertale light */
+    /* 29: SPR_HOLLOW_OAK (Miniature Gnarled Ancient Hollow Oak Tree Gate - PAL2) */
+    p16_art(
+        "....11111111...."
+        "..116788887611.."
+        ".16788777788761."
+        "1677778888777761"
+        "1667766776677661"
+        ".16666666666661."
+        "..111b6666b111.."
+        "...1bbccccbb1..."
+        "...1bc1111cb1..."
+        "..1bbc1991cbb1.."
+        "..1bc19ff91cb1.."
+        "..1bc19ff91cb1.."
+        ".1bbc19ff91cbb1."
+        "1bbb11999911bbb1"
+        "1bb1..1111..1bb1"
+        ".11..........11.");
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_HOLLOW_OAK * 4);
 
     /* 30: SPR_BOBBER (Fishing Bobber - PAL1) */
@@ -1324,6 +1337,7 @@ static u8 gen_get_local_meta(u16 mx, u16 my, u16 idx, u16 mw, u16 mh) {
     u8 flags = (t == (u8)T_WATER || t == (u8)T_FORD || t == (u8)T_RAPIDS || t == (u8)T_BRIDGE)
         ? hearth_local_tile_flags(p1, mx, my, mw, mh) : 0u;
     if (g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) flags |= 8u;
+    if (g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE)    flags |= 16u;
     m = hearth_resolve_chrono_meta(
         t, ov,
         p1[(u16)(n_off + mx)], p1[(u16)(s_off + mx)],
@@ -1753,7 +1767,8 @@ static void patch_genesis_single_tile(u16 mx, u16 my) {
         p1[(u16)(n_off + mx_l)], p1[(u16)(n_off + mx_r)],
         p1[(u16)(s_off + mx_l)], p1[(u16)(s_off + mx_r)],
         mx, my, (u8)(hearth_local_tile_flags(p1, mx, my, mw, mh) |
-                     ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u)));
+                     ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
+                     ((g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE) ? 16u : 0u)));
     VDP_setAutoInc(2);
     write_metatile((s16)mx, (s16)my);
 }

@@ -1194,11 +1194,24 @@ static void bake_obj_sprites_part4(void) {
         "...1111..1111...");
     upload_obj_sprite16(SPR_BOSS_IRONFANG);
 
-    /* 29: SPR_HOLLOW_OAK */
-    p16_clear();
-    p16_rect(1, 0, 14, 15, 11); p16_rect(2, 1, 12, 13, 12);
-    p16_rect(5, 4, 6, 11, 1);
-    p16_rect(6, 5, 4, 8, 9);    p16_rect(7, 6, 2, 6, 15);
+    /* 29: SPR_HOLLOW_OAK (Miniature Gnarled Ancient Hollow Oak — PAL2) */
+    p16_art(
+        "....11111111...."
+        "..116788887611.."
+        ".16788777788761."
+        "1677778888777761"
+        "1667766776677661"
+        ".16666666666661."
+        "..111b6666b111.."
+        "...1bbccccbb1..."
+        "...1bc1111cb1..."
+        "..1bbc1991cbb1.."
+        "..1bc19ff91cb1.."
+        "..1bc19ff91cb1.."
+        ".1bbc19ff91cbb1."
+        "1bbb11999911bbb1"
+        "1bb1..1111..1bb1"
+        ".11..........11.");
     upload_obj_sprite16(SPR_HOLLOW_OAK);
 
     /* 30: SPR_BOBBER */
@@ -1867,6 +1880,7 @@ static u8 snes_get_local_meta(u16 mx, u16 my, u16 idx) {
     flags = (t == (u8)T_WATER || t == (u8)T_FORD || t == (u8)T_RAPIDS || t == (u8)T_BRIDGE)
         ? hearth_local_tile_flags(p1, mx, my, mw, mh) : 0u;
     if (g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) flags = (u8)(flags | 8u);
+    if (g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE)    flags = (u8)(flags | 16u);
     m = hearth_resolve_chrono_meta(t, ov, tn, ts, tw, te, tnw, tne, tsw, tse, mx, my, flags);
     g_world_meta[idx] = m;
     return m;
@@ -1908,7 +1922,8 @@ static void patch_single_world_tile(u16 mx, u16 my) {
         tse = p1[(u16)(s_off + mx_r)];
         m = hearth_resolve_chrono_meta(t, ov, tn, ts, tw, te, tnw, tne, tsw, tse, mx, my,
                                        (u8)(hearth_local_tile_flags(p1, mx, my, mw, mh) |
-                                            ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u)));
+                                            ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
+                                            ((g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE) ? 16u : 0u)));
     }
     g_world_meta[idx] = m;
     half_col = (u16)((mx & 15u) << 1);

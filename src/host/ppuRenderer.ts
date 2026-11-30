@@ -222,7 +222,9 @@ export class SoftwarePpuRenderer {
             tse,
             c,
             r,
-            getLocalTileFlags(bg1, c, r, mapW, mapH) | (packet.zoneId === 26 ? 8 : 0)
+            getLocalTileFlags(bg1, c, r, mapW, mapH) |
+              (packet.zoneId === 26 ? 8 : 0) |
+              (packet.zoneId === 7 ? 16 : 0)
           );
           const img = atlas.getBg1Tile(metaId, animTick);
           ctx.drawImage(img, sx, sy, TILE_SIZE, TILE_SIZE);
