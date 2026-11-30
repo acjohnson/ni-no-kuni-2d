@@ -966,11 +966,94 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
     c_scan_files.append(snes_c_path)
     for fpath in c_scan_files:
         rel = os.path.relpath(fpath, ROOT)
-        for lineno, line in enumerate(open(fpath, "r"), 1):
+        raw_lines = open(fpath, "r").readlines()
+        for lineno, line in enumerate(raw_lines, 1):
             code = line.split("/*")[0]
             if ptr_null_pat.search(code) or ptr_truthy_pat.search(code):
                 add("ERROR", "SNES-816TCC", "SNES_816TCC_PTR_BOOL",
                     f"{rel}:{lineno} mixes 24-bit pointer test with &&/|| (miscompiles under PVSnesLib 816-tcc — split into nested if)")
+
+        # Static 65816 (816-tcc) stack-frame budget check:
+        # wla-65816 stack-relative addressing (`sta N,s`) is strictly 8-bit (<= 255 bytes) and
+        # 816-tcc never overlaps sibling-block locals or frees expression/macro temporaries.
+        snes_lines = []
+        skip_depth = 0
+        for lineno, line in enumerate(raw_lines, 1):
+            st = line.strip()
+            if skip_depth > 0:
+                if st.startswith("#if"):
+                    skip_depth += 1
+                elif st.startswith("#endif"):
+                    skip_depth -= 1
+                elif st.startswith("#else") and skip_depth == 1:
+                    skip_depth = 0
+                continue
+            if re.match(r"#if\s+!defined\(HEARTH_TARGET_SNES\)|#ifndef\s+HEARTH_TARGET_SNES", st):
+                skip_depth = 1
+                continue
+            snes_lines.append((lineno, line))
+
+        depth = 0
+        cur_sig = []
+        in_fn = False
+        fn_name = ""
+        fn_start = 0
+        fn_body = []
+        decl_pat = re.compile(
+            r"^\s*(?:const\s+)?(uint8_t|int8_t|uint16_t|int16_t|uint32_t|int32_t|fp16_t|bool|int|char|Hearth\w+)\s+([^;]+);",
+            re.M,
+        )
+        for lineno, line in snes_lines:
+            clean = re.sub(r"/\*.*?\*/", "", line)
+            clean = re.sub(r'"(?:\\.|[^"\\])*"', '""', clean)
+            opens = clean.count("{")
+            closes = clean.count("}")
+            if depth == 0:
+                if opens > 0:
+                    sig = " ".join(cur_sig + [clean.split("{")[0]]).strip()
+                    m_fn = re.search(r"([A-Za-z_]\w*)\s*\([^)]*\)\s*$", sig)
+                    if m_fn and not sig.startswith(("struct", "enum", "typedef", "static const", "const")):
+                        in_fn = True
+                        fn_name = m_fn.group(1)
+                        fn_start = lineno
+                        fn_body = [line]
+                    cur_sig = []
+                else:
+                    if clean.strip() and not clean.strip().startswith("#"):
+                        cur_sig = [] if ";" in clean else cur_sig + [clean.strip()]
+                    else:
+                        cur_sig = []
+                depth += opens - closes
+            else:
+                if in_fn:
+                    fn_body.append(line)
+                depth += opens - closes
+                if depth == 0 and in_fn:
+                    body_str = "".join(fn_body)
+                    oam_sets = len(re.findall(r"\bOAM_SET_IDX\s*\(", body_str))
+                    ternaries = body_str.count("?")
+                    fp32_decls = len(re.findall(r"\b(fp16_t|int32_t|uint32_t)\b", body_str))
+                    vbytes = 0
+                    for ty, names in decl_pat.findall(body_str):
+                        sz = 1 if ty in ("uint8_t", "int8_t", "bool", "char") else (
+                            4 if ty in ("uint32_t", "int32_t", "fp16_t") else (
+                                16 if ty.startswith("Hearth") else 2
+                            )
+                        )
+                        for part in names.split(","):
+                            if "*" in part:
+                                vsz = 4
+                            else:
+                                am = re.search(r"\[\s*(\d+)\s*\]", part)
+                                vsz = sz * int(am.group(1)) if am else sz
+                            vbytes += max(2, vsz)
+                    est_stack = vbytes + oam_sets * 22 + ternaries * 6 + fp32_decls * 4
+                    if oam_sets > 4 or est_stack > 200:
+                        add("ERROR", "SNES-816TCC", "SNES_816TCC_STACK_RISK",
+                            f"{rel}:{fn_start} {fn_name}() exceeds 65816 stack-frame safety budget "
+                            f"(est={est_stack}B, locals={vbytes}B, OAM_SET_IDX={oam_sets}, ?={ternaries}) — "
+                            f"split into smaller helpers to avoid wla-65816 >255B sta offset errors")
+                    in_fn = False
 
     if "* 512u" in snes_src:
         add("ERROR", "SNES-816TCC", "SNES_PORTRAIT_MUL512",
