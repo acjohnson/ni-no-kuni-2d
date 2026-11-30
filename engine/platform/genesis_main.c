@@ -1337,7 +1337,10 @@ static u8 gen_get_local_meta(u16 mx, u16 my, u16 idx, u16 mw, u16 mh) {
     u8 flags = (t == (u8)T_WATER || t == (u8)T_FORD || t == (u8)T_RAPIDS || t == (u8)T_BRIDGE)
         ? hearth_local_tile_flags(p1, mx, my, mw, mh) : 0u;
     if (g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) flags |= 8u;
-    if (g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE)    flags |= 16u;
+    if (g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE) {
+        flags |= 16u;
+        if (g_hearth.ch1_step >= 6u || g_hearth.story_stage >= (u8)STORY_EVERTALE_AWAKENED) flags |= 32u;
+    }
     m = hearth_resolve_chrono_meta(
         t, ov,
         p1[(u16)(n_off + mx)], p1[(u16)(s_off + mx)],
@@ -1768,7 +1771,8 @@ static void patch_genesis_single_tile(u16 mx, u16 my) {
         p1[(u16)(s_off + mx_l)], p1[(u16)(s_off + mx_r)],
         mx, my, (u8)(hearth_local_tile_flags(p1, mx, my, mw, mh) |
                      ((g_hearth.zone_id == (u8)ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
-                     ((g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE) ? 16u : 0u)));
+                     ((g_hearth.zone_id == (u8)ZONE_HOLLOW_GLADE) ? 16u : 0u) |
+                     ((g_hearth.ch1_step >= 6u || g_hearth.story_stage >= (u8)STORY_EVERTALE_AWAKENED) ? 32u : 0u)));
     VDP_setAutoInc(2);
     write_metatile((s16)mx, (s16)my);
 }

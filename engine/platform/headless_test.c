@@ -972,7 +972,67 @@ int main(void) {
         CHECK(g_st.zone_id == ZONE_ALDERBROOK && !g_st.warp_pending,
               "Walking horizontally along Alderbrook main street never accidentally triggers cottage/bakery doors");
 
-        printf("[PASS] Milestone 8: Alderbrook Expansion (5 zones, 4 CGs, 2 portraits, Moon-Reed quest, Edge Portals)\n");
+        /* 13e. Verify dynamic running Mido night chase across Alderbrook, Whispering Woods & Hollow Glade */
+        {
+            hearth_init(&g_st);
+            g_st.story_stage = STORY_AGE10_ALDERBROOK;
+            g_st.ch1_step = 6u;
+            g_st.time_of_day = TOD_NIGHT;
+            g_st.tod_phase = 820u;
+            g_st.mode = MODE_EXPLORE;
+
+            /* Alderbrook: Mido spawns outside cottage, runs to checkpoint (24,15) and waits for Rowan */
+            hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 11u, 14u);
+            CHECK(g_st.npcs[0].active && g_st.npcs[0].sprite_id == SPR_PET_MILO,
+                  "Night chase spawns Mido outside Rowan's cottage in Alderbrook");
+            for (int f = 0; f < 160; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(g_st.npcs[0].active && FP_PX(g_st.npcs[0].fx) > 22 * 16,
+                  "Mido runs east down Alderbrook main street to first glance-back checkpoint");
+            /* Rowan catches up to first and second checkpoints -> Mido slips off east road into Woods */
+            g_st.hero_fx = TO_FP(22 * 16 + 8);
+            g_st.hero_fy = TO_FP(15 * 16 + 8);
+            for (int f = 0; f < 220; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(g_st.npcs[0].active && FP_PX(g_st.npcs[0].fx) >= 36 * 16,
+                  "Mido runs ahead to Alderbrook east bridge checkpoint when Rowan catches up");
+            g_st.hero_fx = TO_FP(36 * 16 + 8);
+            g_st.hero_fy = TO_FP(13 * 16 + 8);
+            for (int f = 0; f < 140; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(!g_st.npcs[0].active,
+                  "Mido darts cleanly off Alderbrook east road toward Whispering Woods");
+
+            /* Whispering Woods: Mido runs across bridge, waits for Rowan & 3 lanterns, then slips north */
+            g_st.woods_shrines_mask = 0u;
+            hearth_enter_zone(&g_st, ZONE_WHISPERING_WOODS, 2u, 21u);
+            CHECK(g_st.npcs[1].active && g_st.npcs[1].sprite_id == SPR_PET_MILO,
+                  "Night chase spawns Mido on Whispering Woods entry trail");
+            for (int f = 0; f < 240; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(g_st.npcs[1].active && FP_PX(g_st.npcs[1].fx) >= 22 * 16,
+                  "Mido runs across Whispering Woods wooden bridge and waits for Rowan");
+            g_st.hero_fx = TO_FP(22 * 16 + 8);
+            g_st.hero_fy = TO_FP(15 * 16 + 8);
+            for (int f = 0; f < 260; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(g_st.npcs[1].active && FP_PX(g_st.npcs[1].fx) >= 34 * 16,
+                  "Mido pauses near north trail while Whispering Woods shrine lanterns remain unlit");
+            g_st.woods_shrines_mask = 7u;
+            g_st.hero_fx = TO_FP(34 * 16 + 8);
+            g_st.hero_fy = TO_FP(10 * 16 + 8);
+            for (int f = 0; f < 160; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(!g_st.npcs[1].active,
+                  "Once lanterns are lit and Rowan approaches, Mido dashes north into Hollow Glade");
+
+            /* Hollow Glade: Mido runs up the steps to wait beside the glowing Hollow Oak portal */
+            hearth_enter_zone(&g_st, ZONE_HOLLOW_GLADE, 21u, 25u);
+            CHECK(g_st.npcs[0].active && g_st.npcs[0].sprite_id == SPR_PET_MILO,
+                  "Night chase spawns Mido on Hollow Glade stone steps");
+            for (int f = 0; f < 180; f++) hearth_step_60hz(&g_st, 0);
+            CHECK(g_st.npcs[0].active &&
+                  FP_PX(g_st.npcs[0].fx) == 19 * 16 + 8 &&
+                  FP_PX(g_st.npcs[0].fy) == 13 * 16 + 8 &&
+                  g_st.npcs[0].dir == DIR_RIGHT,
+                  "Mido runs up Hollow Glade stairs and waits happily beside the glowing Hollow Oak");
+        }
+
+        printf("[PASS] Milestone 8: Alderbrook Expansion (5 zones, 4 CGs, 2 portraits, Moon-Reed quest, Edge Portals, Mido Chase)\n");
     }
 
     printf("ALL PURE C99 CORE TESTS PASSED!\n");

@@ -936,6 +936,8 @@ export class WasmHearthEngine {
       todPhase: i32[s + 174] & 1023,
       hasMountainVista: i32[s + 148] !== 0,
       hasOutdoorTod: i32[s + 175] !== 0,
+      ch1Step: i32[s + 150],
+      storyStage: i32[s + 101],
       objectiveText: this.readCString(i32[s + 149]),
       heroWorldX: fromFp(i32[s + 18]),
       heroWorldY: fromFp(i32[s + 19]),

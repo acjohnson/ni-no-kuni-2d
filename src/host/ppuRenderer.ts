@@ -224,7 +224,8 @@ export class SoftwarePpuRenderer {
             r,
             getLocalTileFlags(bg1, c, r, mapW, mapH) |
               (packet.zoneId === 26 ? 8 : 0) |
-              (packet.zoneId === 7 ? 16 : 0)
+              (packet.zoneId === 7 ? 16 : 0) |
+              (packet.ch1Step >= 6 || packet.storyStage >= 2 ? 32 : 0)
           );
           const img = atlas.getBg1Tile(metaId, animTick);
           ctx.drawImage(img, sx, sy, TILE_SIZE, TILE_SIZE);
@@ -391,6 +392,9 @@ export class SoftwarePpuRenderer {
             }
           }
         }
+        if (packet.zoneId === 7 && (packet.ch1Step >= 6 || packet.storyStage >= 2)) {
+          punchLight(21 * TILE_SIZE + 8 - camX, 11 * TILE_SIZE - 4 - camY, 74 + flicker);
+        }
       }
       dctx.globalCompositeOperation = 'source-over';
       ctx.drawImage(this.darkCanvas, 0, 0);
@@ -526,6 +530,17 @@ export class SoftwarePpuRenderer {
             ctx.fillRect(lx - rad, ly - rad, rad * 2, rad * 2);
           }
         }
+      }
+      if (packet.zoneId === 7 && (packet.ch1Step >= 6 || packet.storyStage >= 2)) {
+        const px = 21 * TILE_SIZE + 8 - camX;
+        const py = 11 * TILE_SIZE - 2 - camY;
+        const prad = 44 + flicker * 1.4;
+        const pg = ctx.createRadialGradient(px, py, 3, px, py, prad);
+        pg.addColorStop(0, `rgba(255, 244, 184, ${(haloAlpha * 1.9).toFixed(3)})`);
+        pg.addColorStop(0.5, `rgba(255, 196, 86, ${(haloAlpha * 0.95).toFixed(3)})`);
+        pg.addColorStop(1, 'rgba(255, 152, 48, 0)');
+        ctx.fillStyle = pg;
+        ctx.fillRect(px - prad, py - prad, prad * 2, prad * 2);
       }
     }
 

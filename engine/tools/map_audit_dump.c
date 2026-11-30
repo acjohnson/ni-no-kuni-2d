@@ -92,7 +92,7 @@ int main(int argc, char **argv) {
                 uint8_t tse = sample_zone_bg1(&g_st, x + 1, y + 1);
                 uint8_t flags = hearth_local_tile_flags(g_st.map_bg1, (uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h);
                 if (z == ZONE_ALDER_GRAVEYARD) flags |= 8u;
-                if (z == ZONE_HOLLOW_GLADE)    flags |= 16u;
+                if (z == ZONE_HOLLOW_GLADE)    flags |= (16u | 32u);
                 uint8_t meta = hearth_resolve_chrono_meta(
                     bg1, bg2, tn, ts, tw, te, tnw, tne, tsw, tse,
                     (uint16_t)x, (uint16_t)y, flags);

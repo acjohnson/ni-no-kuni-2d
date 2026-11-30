@@ -148,6 +148,9 @@ typedef struct {
     HearthNpc        npcs[HEARTH_MAX_NPCS];
     HearthFieldEnemy field_enemies[HEARTH_MAX_FIELD_ENEMIES];
     HearthHeartOrb   heart_orb;
+    uint8_t          mido_chase_wp;   /* Active waypoint during Ch1 night chase across Alderbrook/Woods/Glade */
+    uint8_t          mido_chase_wait; /* Brief glance-back / startup pause timer for running Mido */
+    bool             mido_chasing;    /* True while Mido is actively scampering (fast trot + dust puffs) */
 
     /* Dialogue, Intro, Cutscene VM, Shop & Fishing */
     HearthDialogue          dialogue;

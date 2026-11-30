@@ -688,6 +688,8 @@ export interface PpuFramePacket {
   todPhase: number; // 0..1023 smooth real-time day/night progression
   hasMountainVista: boolean;
   hasOutdoorTod: boolean;
+  ch1Step: number;
+  storyStage: number;
   objectiveText: string;
   heroWorldX: number;
   heroWorldY: number;

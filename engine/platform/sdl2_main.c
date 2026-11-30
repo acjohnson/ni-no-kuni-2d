@@ -3574,7 +3574,8 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
                     ? 1u
                     : (uint8_t)(hearth_local_tile_flags(st->map_bg1, mx_u, my_u, (uint16_t)mw, (uint16_t)mh) |
                                 ((st->zone_id == ZONE_ALDER_GRAVEYARD) ? 8u : 0u) |
-                                ((st->zone_id == ZONE_HOLLOW_GLADE) ? 16u : 0u));
+                                ((st->zone_id == ZONE_HOLLOW_GLADE) ? 16u : 0u) |
+                                ((st->ch1_step >= 6u || st->story_stage >= STORY_EVERTALE_AWAKENED) ? 32u : 0u));
                 uint8_t meta = hearth_resolve_chrono_meta(tile, ov_here, tn, ts, tw, te,
                                                           tnw, tne, tsw, tse,
                                                           mx_u, my_u, meta_flags);
@@ -3707,6 +3708,13 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
                             lcnt++;
                         }
                     }
+                }
+                if (st->zone_id == ZONE_HOLLOW_GLADE &&
+                    (st->ch1_step >= 6u || st->story_stage >= STORY_EVERTALE_AWAKENED) &&
+                    lcnt < 16) {
+                    lx[lcnt] = 21 * HEARTH_TILE_SIZE + 8 - cam_x;
+                    ly[lcnt] = 11 * HEARTH_TILE_SIZE - 4 - cam_y;
+                    lcnt++;
                 }
             }
             for (int py = 0; py < h; py++) {

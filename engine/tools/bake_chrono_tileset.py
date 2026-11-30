@@ -522,9 +522,9 @@ META_NAMES = [
     "CM_GRASS_SHAD_N", "CM_GRASS_SHAD_W", "CM_COBBLE_SHAD_N", "CM_COBBLE_SHAD_W",
     "CM_DIRT_SHAD_N", "CM_AUTUMN_SHAD_N", "CM_ROCKY_SHAD_N", "CM_WOOD_SHAD_N",
     "CM_GRASS_DAPPLE", "CM_AUTUMN_DAPPLE",
-    # 117..127: Seamless Ground-Composited Props (ZERO green boxes on stone/pier/dirt!)
+    # 117..125: Seamless Ground-Composited Props (ZERO green boxes on stone/pier/dirt!)
     "CM_LAMP_COBBLE", "CM_SIGN_COBBLE", "CM_FLOWERBED_COBBLE",
-    "CM_FENCE_COBBLE", "CM_SIGN_PIER", "CM_BOULDER_PIER",
+    "CM_FENCE_COBBLE",
     "CM_LAMP_AUTUMN", "CM_BOULDER_AUTUMN",
     "CM_LAMP_DIRT", "CM_SIGN_DIRT", "CM_PIER_WATER_EDGE",
     # 131..135: Evertale Coastlines & Empty Vista Sky (reclaimed 4 obsolete legacy battle backdrop slots!)
@@ -567,7 +567,7 @@ META_NAMES = [
     # 219..226: Gothic Memorial Hill Graveyard Metatiles (Headstones, Crosses, Iron Fence & Dead Trees!)
     "CM_GRAVE_ARCH", "CM_GRAVE_CROSS", "CM_GRAVE_TILT", "CM_GRAVE_PAIR",
     "CM_GRAVE_OBELISK", "CM_IRON_FENCE", "CM_IRON_FENCE_COBBLE", "CM_DEAD_TREE",
-    # 224..254: Monumental 7x5 Great Hollow Oak Sanctuary Tree (31 continuous tiles, 18 unique via H-flip!)
+    # 222..254: Monumental 7x5 Great Hollow Oak Sanctuary Tree (31 continuous tiles + 2 closed-portal tiles!)
     "CM_GOAK_TOP_L", "CM_GOAK_TOP_ML", "CM_GOAK_TOP_C", "CM_GOAK_TOP_MR", "CM_GOAK_TOP_R",
     "CM_GOAK_CAN_L", "CM_GOAK_CAN_ML", "CM_GOAK_CAN_IL", "CM_GOAK_CAN_C",
     "CM_GOAK_CAN_IR", "CM_GOAK_CAN_MR", "CM_GOAK_CAN_R",
@@ -576,6 +576,7 @@ META_NAMES = [
     "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ARCH_TOP", "CM_GOAK_ARCH_R", "CM_GOAK_TRUNK_R",
     "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L", "CM_GOAK_DOOR_BOT",
     "CM_GOAK_JAMB_R", "CM_GOAK_ROOT_R", "CM_GOAK_ROOT_FR",
+    "CM_GOAK_ARCH_SHUT", "CM_GOAK_DOOR_SHUT",
 ]
 META_IDX = {name: i for i, name in enumerate(META_NAMES)}
 
@@ -2066,6 +2067,59 @@ def build_great_hollow_oak_tiles():
         sym_disc(mx - 0.4, my - 0.9, rx * 0.42, ry * 0.40, 4, only_on={3, 2})
 
     # ------------------------------------------------------------------
+    # 2b. CAPTURE CLOSED / DORMANT BARK DOORWAY TILES (before awakening night!)
+    # Same gnarled oak trunk with a subtle, sealed ancient knot-arch seam & mossy roots (NO glow!)
+    # ------------------------------------------------------------------
+    shut_arch = Tile16(TPAL_FOLIAGE, 0)
+    shut_door = Tile16(TPAL_FOLIAGE, 0)
+    for ly in range(16):
+        for lx in range(16):
+            shut_arch.px[ly][lx] = px[48 + ly][48 + lx]
+            shut_door.px[ly][lx] = px[64 + ly][48 + lx]
+    for y in range(47, 79):
+        if y < 56:
+            frac = (y - 47) / 9.0
+            inner_hw = max(0.0, (frac ** 0.78) * 7.4)
+        elif y < 74:
+            inner_hw = 7.4 + math.sin((y - 56) * 0.17) * 0.7
+        else:
+            inner_hw = max(5.2, 7.8 - (y - 74) * 0.5)
+        for lx in range(16):
+            x = 48 + lx
+            d = abs(CX - x)
+            if y < 48 or y >= 80:
+                continue
+            target = shut_arch if y < 64 else shut_door
+            ty_l = y - 48 if y < 64 else y - 64
+            if d <= inner_hw + 0.9 and d > inner_hw - 0.5:
+                # Subtle hairline dark bark seam tracing the dormant arch contour
+                target.px[ty_l][lx] = 1 if ((x + y) & 1) else 7
+            elif d <= inner_hw - 0.5 and y >= 49:
+                # Deep weathered ancient knotwood panel sealed shut inside the arch
+                if y >= 76:
+                    target.px[ty_l][lx] = 2 if d < 4.5 else (3 if d < 6.8 else 7)
+                elif d < 0.9 and y >= 55 and y <= 75:
+                    # Faint central vertical bark fissure where the oak will split open!
+                    target.px[ty_l][lx] = 1 if ((y & 3) != 0) else 7
+                else:
+                    grain = math.sin(d * 1.15 + math.sin(y * 0.25) * 0.8)
+                    if y <= 52 or d > inner_hw - 1.8:
+                        target.px[ty_l][lx] = 7
+                    elif grain < -0.35:
+                        target.px[ty_l][lx] = 7
+                    elif grain < 0.45:
+                        target.px[ty_l][lx] = 8
+                    else:
+                        target.px[ty_l][lx] = 9 if y < 72 else 8
+    # Tiny emerald moss tufts nestled on the dormant closed oak threshold
+    for mx_s, my_s, c_s in [
+        (4, 12, 2), (5, 12, 3), (10, 12, 3), (11, 12, 2),
+        (6, 13, 3), (7, 13, 15), (8, 13, 15), (9, 13, 3),
+        (5, 14, 2), (6, 14, 3), (9, 14, 3), (10, 14, 2),
+    ]:
+        shut_door.px[my_s][mx_s] = c_s
+
+    # ------------------------------------------------------------------
     # 3. TALL POINTED LUMINOUS HOLLOW DOORWAY (x=45..66, y=49..78 — NO FACE!)
     # ------------------------------------------------------------------
     # Curled ancient bark doorway arch framing the warm glowing portal
@@ -2330,8 +2384,11 @@ def build_great_hollow_oak_tiles():
     G["CM_GOAK_JAMB_L"]   = slice_tile(2, 4)
     G["CM_GOAK_DOOR_BOT"] = slice_door_tile(3, 4)
     G["CM_GOAK_JAMB_R"]   = G["CM_GOAK_JAMB_L"].flip_h()
-    G["CM_GOAK_ROOT_R"]   = G["CM_GOAK_ROOT_L"].flip_h()
-    G["CM_GOAK_ROOT_FR"]  = G["CM_GOAK_ROOT_FL"].flip_h()
+    G["CM_GOAK_ROOT_R"]    = G["CM_GOAK_ROOT_L"].flip_h()
+    G["CM_GOAK_ROOT_FR"]   = G["CM_GOAK_ROOT_FL"].flip_h()
+    # Dormant Closed Portal Center Tiles (before Ch1 night chase!)
+    G["CM_GOAK_ARCH_SHUT"] = shut_arch
+    G["CM_GOAK_DOOR_SHUT"] = shut_door
     return G
 
 # ------------------------------------------------------------------------------
@@ -3515,9 +3572,6 @@ def build_all_metatiles(frame=0):
     t = make_cobble(0); paint_flower_bed(t, TPAL_ARCH); M["CM_FLOWERBED_COBBLE"] = t
     t = make_cobble(0); paint_fence(t, TPAL_ARCH); M["CM_FENCE_COBBLE"] = t
 
-    t = make_dock_pier(); paint_signpost(t, TPAL_ARCH); M["CM_SIGN_PIER"] = t
-    t = make_dock_pier(); paint_boulder(t, TPAL_ARCH); M["CM_BOULDER_PIER"] = t
-
     t = make_autumn_grass(0); paint_lantern(t, TPAL_FOLIAGE); M["CM_LAMP_AUTUMN"] = t
     t = make_autumn_grass(0); paint_boulder(t, TPAL_FOLIAGE); M["CM_BOULDER_AUTUMN"] = t
 
@@ -3839,8 +3893,8 @@ def compile_console_bank(frames_meta, max_tiles, is_genesis=False):
             "CM_GOAK_TOP_L", "CM_GOAK_TOP_ML", "CM_GOAK_TOP_C",
             "CM_GOAK_CAN_L", "CM_GOAK_CAN_ML", "CM_GOAK_CAN_IL", "CM_GOAK_CAN_C",
             "CM_GOAK_BOUGH_L", "CM_GOAK_LIMB_L", "CM_GOAK_FORK_L", "CM_GOAK_FORK_C",
-            "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ARCH_TOP",
-            "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L", "CM_GOAK_DOOR_BOT",
+            "CM_GOAK_TRUNK_L", "CM_GOAK_ARCH_L", "CM_GOAK_ARCH_TOP", "CM_GOAK_ARCH_SHUT",
+            "CM_GOAK_ROOT_FL", "CM_GOAK_ROOT_L", "CM_GOAK_JAMB_L", "CM_GOAK_DOOR_BOT", "CM_GOAK_DOOR_SHUT",
         ):
             if ename in META_IDX:
                 for qinfo in meta_quads[META_IDX[ename]]:
@@ -4140,6 +4194,7 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("    uint8_t is_ns_bridge = (uint8_t)((flags & 4u) != 0u);")
     out.append("    uint8_t is_graveyard = (uint8_t)((flags & 8u) != 0u);")
     out.append("    uint8_t is_hollow_glade = (uint8_t)((flags & 16u) != 0u);")
+    out.append("    uint8_t is_oak_open = (uint8_t)((flags & 32u) != 0u);")
     out.append("    uint8_t gnd;")
     out.append("    /* 0a. Hollow Glade Monumental 7x5 Great Hollow Oak Sanctuary Tree (x=18..24, y=7..11) */")
     out.append("    if (is_hollow_glade && t == T_HOLLOW_OAK && mx >= 18u && mx <= 24u && my >= 7u && my <= 11u) {")
@@ -4156,8 +4211,10 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("        } else if (dy == 2u) {")
     out.append("            return (uint8_t)(CM_GOAK_BOUGH_L + dx);")
     out.append("        } else if (dy == 3u) {")
+    out.append("            if (dx == 3u) return (uint8_t)(is_oak_open ? CM_GOAK_ARCH_TOP : CM_GOAK_ARCH_SHUT);")
     out.append("            if (dx >= 1u && dx <= 5u) return (uint8_t)(CM_GOAK_TRUNK_L + (dx - 1u));")
     out.append("        } else if (dy == 4u) {")
+    out.append("            if (dx == 3u) return (uint8_t)(is_oak_open ? CM_GOAK_DOOR_BOT : CM_GOAK_DOOR_SHUT);")
     out.append("            return (uint8_t)(CM_GOAK_ROOT_FL + dx);")
     out.append("        }")
     out.append("    }")
@@ -4210,9 +4267,6 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("            if (t == T_FLOWER_BED)   return (uint8_t)CM_FLOWERBED_COBBLE;")
     out.append("            if (t == T_FENCE)        return (uint8_t)CM_FENCE_COBBLE;")
     out.append("            if (t == T_BOULDER)      return (uint8_t)CM_BOULDER_COBBLE;")
-    out.append("        } else if (gnd == 2u) { /* Timber Pier */")
-    out.append("            if (t == T_SIGNPOST)     return (uint8_t)CM_SIGN_PIER;")
-    out.append("            if (t == T_BOULDER)      return (uint8_t)CM_BOULDER_PIER;")
     out.append("        } else if (gnd == 3u) { /* Autumn Mountain */")
     out.append("            if (t == T_LANTERN_POST) return (uint8_t)CM_LAMP_AUTUMN;")
     out.append("            if (t == T_BOULDER)      return (uint8_t)CM_BOULDER_AUTUMN;")
@@ -4751,6 +4805,7 @@ def emit_web_ts(zone_pals, frames_meta):
         "  const isNsBridge = (flags & 4) !== 0;",
         "  const isGraveyard = (flags & 8) !== 0;",
         "  const isHollowGlade = (flags & 16) !== 0;",
+        "  const isOakOpen = (flags & 32) !== 0;",
         "  const v = (((mx * 3 + my * 5) ^ (mx >> 1)) & 3);",
         "  if (isHollowGlade && t === 43 && mx >= 18 && mx <= 24 && my >= 7 && my <= 11) {",
         "    const dx = mx - 18;",
@@ -4766,8 +4821,10 @@ def emit_web_ts(zone_pals, frames_meta):
         "    } else if (dy === 2) {",
         "      return CM_GOAK_BOUGH_L + dx;",
         "    } else if (dy === 3) {",
+        "      if (dx === 3) return isOakOpen ? CM_GOAK_ARCH_TOP : CM_GOAK_ARCH_SHUT;",
         "      if (dx >= 1 && dx <= 5) return CM_GOAK_TRUNK_L + (dx - 1);",
         "    } else if (dy === 4) {",
+        "      if (dx === 3) return isOakOpen ? CM_GOAK_DOOR_BOT : CM_GOAK_DOOR_SHUT;",
         "      return CM_GOAK_ROOT_FL + dx;",
         "    }",
         "  }",
@@ -4811,9 +4868,6 @@ def emit_web_ts(zone_pals, frames_meta):
         "      if (t === 27) return CM_FLOWERBED_COBBLE;",
         "      if (t === 11) return CM_FENCE_COBBLE;",
         "      if (t === 31) return CM_BOULDER_COBBLE;",
-        "    } else if (gnd === 2) {",
-        "      if (t === 25) return CM_SIGN_PIER;",
-        "      if (t === 31) return CM_BOULDER_PIER;",
         "    } else if (gnd === 3) {",
         "      if (t === 26) return CM_LAMP_AUTUMN;",
         "      if (t === 31) return CM_BOULDER_AUTUMN;",
