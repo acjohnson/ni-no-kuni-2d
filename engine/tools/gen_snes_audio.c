@@ -206,7 +206,9 @@ static size_t write_it_sample_header(Buf *b, const ItSampleSpec *sp) {
     buf_u8(b, 0x01); /* Cvt: signed PCM */
     buf_u8(b, 32);   /* DfP */
     buf_u32(b, sp->length);
-    buf_u32(b, 0);
+    /* For 128-sample orchestral waveforms (64-sample smooth attack + 64-sample periodic cycle),
+     * loop from sample 64 so the BRR 2nd-order IIR predictor history matches seamlessly across wraps! */
+    buf_u32(b, (sp->looped && sp->length == 128u) ? 64u : 0u);
     buf_u32(b, sp->looped ? sp->length : 0u);
     buf_u32(b, sp->c5speed);
     buf_u32(b, 0); /* SusLoopBegin */
@@ -325,143 +327,82 @@ static void write_it_module(
 /* ============================================================================
  * 3. ORCHESTRAL 16-BIT BRR WAVEFORM & PERCUSSION SYNTHESIZERS (Multiples of 16!)
  *    64 samples/cycle @ 16744 Hz = exact C4 (261.625 Hz) on C-5!
+ *
+ *    All looped orchestral tones use 128 samples (64-sample smooth fade-in
+ *    lead-in + 64-sample pure zero-phase periodic cycle, loop_begin=64..128):
+ *      - Zero subharmonic f0/4 FM buzz (true ~5Hz shimmer comes from IT vibrato)
+ *      - Exact BRR IIR predictor continuity across the sample 127 -> 64 wrap
+ *      - Clean peak headroom (~21000) preventing 4-bit BRR filter overflow grit
  * ============================================================================ */
-static int16_t *make_wave_flute(uint32_t *out_len) {
-    /* 64-sample concert flute (silky fundamental + warm breath overtones) */
-    const uint32_t N = 64;
+static int16_t *make_brr_harmonic_wave(const double *harm, int num_harm, double target_peak, uint32_t *out_len) {
+    const uint32_t CYC = 64u;
+    const uint32_t N   = 128u; /* 64-sample lead-in + 64-sample seamless periodic loop */
     const double TWO_PI = 6.28318530717958647692;
+    double cyc_buf[64];
+    double max_abs = 1e-9;
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+
+    for (uint32_t i = 0; i < CYC; i++) {
+        double t = (double)i / (double)CYC;
+        double s = 0.0;
+        for (int h = 0; h < num_harm; h++) {
+            s += harm[h] * fast_sin(TWO_PI * (double)(h + 1) * t);
+        }
+        cyc_buf[i] = s;
+        double a = (s < 0.0) ? -s : s;
+        if (a > max_abs) max_abs = a;
+    }
+
+    double scale = target_peak / max_abs;
     for (uint32_t i = 0; i < N; i++) {
-        double t = (double)i / (double)N;
-        double s = 0.72 * fast_sin(TWO_PI * t)
-                 + 0.22 * fast_sin(TWO_PI * 2.0 * t + 0.15)
-                 + 0.08 * fast_sin(TWO_PI * 3.0 * t)
-                 + 0.03 * fast_sin(TWO_PI * 4.0 * t);
-        p[i] = clamp_s16(s * 24500.0);
+        /* Smooth 16-sample raised ramp on initial attack, full steady cycle for samples 16..127 */
+        double env = (i < 16u) ? ((double)i / 16.0) : 1.0;
+        p[i] = clamp_s16(cyc_buf[i & 63u] * scale * env);
     }
     *out_len = N;
     return p;
+}
+
+static int16_t *make_wave_flute(uint32_t *out_len) {
+    /* Silky concert flute: warm fundamental + gentle 2nd/3rd breath overtones */
+    static const double h[4] = { 0.78, 0.19, 0.06, 0.02 };
+    return make_brr_harmonic_wave(h, 4, 21500.0, out_len);
 }
 
 static int16_t *make_wave_oboe(uint32_t *out_len) {
-    /* 64-sample expressive wooden oboe / folk double-reed */
-    const uint32_t N = 64;
-    const double TWO_PI = 6.28318530717958647692;
-    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    for (uint32_t i = 0; i < N; i++) {
-        double t = (double)i / (double)N;
-        double s = 0.36 * fast_sin(TWO_PI * t)
-                 + 0.56 * fast_sin(TWO_PI * 2.0 * t)
-                 + 0.48 * fast_sin(TWO_PI * 3.0 * t + 0.3)
-                 + 0.30 * fast_sin(TWO_PI * 4.0 * t)
-                 + 0.14 * fast_sin(TWO_PI * 5.0 * t)
-                 + 0.06 * fast_sin(TWO_PI * 6.0 * t);
-        p[i] = clamp_s16(s * 16500.0);
-    }
-    *out_len = N;
-    return p;
+    /* Expressive wooden chamber oboe (warm double-reed without harsh upper buzz) */
+    static const double h[5] = { 0.44, 0.52, 0.34, 0.16, 0.06 };
+    return make_brr_harmonic_wave(h, 5, 20500.0, out_len);
 }
 
 static int16_t *make_wave_celesta(uint32_t *out_len) {
-    /* 256-sample (4-cycle) crystalline concert celesta / fairy music box */
-    const uint32_t N = 256;
-    const double TWO_PI = 6.28318530717958647692;
-    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    for (uint32_t i = 0; i < N; i++) {
-        double cyc = (double)i / 64.0;      /* 4 fundamental cycles */
-        double env_mod = (double)i / (double)N;
-        /* Subtle shimmering bell-overtone phase beat across the 4 cycles */
-        double s = 0.68 * fast_sin(TWO_PI * cyc)
-                 + 0.16 * fast_sin(TWO_PI * 2.0 * cyc + 0.25 * fast_sin(TWO_PI * env_mod))
-                 + 0.22 * fast_sin(TWO_PI * 4.0 * cyc)
-                 + 0.09 * fast_sin(TWO_PI * 6.0 * cyc + 0.4)
-                 + 0.05 * fast_sin(TWO_PI * 3.0 * cyc);
-        p[i] = clamp_s16(s * 22500.0);
-    }
-    *out_len = N;
-    return p;
+    /* Crystalline concert celesta / fairy music box (pure harmonic bell overtones, zero FM buzz) */
+    static const double h[6] = { 0.72, 0.15, 0.04, 0.18, 0.02, 0.05 };
+    return make_brr_harmonic_wave(h, 6, 21500.0, out_len);
 }
 
 static int16_t *make_wave_harp(uint32_t *out_len) {
-    /* 64-sample warm plucked concert harp / grand piano body */
-    const uint32_t N = 64;
-    const double TWO_PI = 6.28318530717958647692;
-    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    for (uint32_t i = 0; i < N; i++) {
-        double t = (double)i / (double)N;
-        double s = 0.56 * fast_sin(TWO_PI * t)
-                 + 0.30 * fast_sin(TWO_PI * 2.0 * t + 0.1)
-                 + 0.15 * fast_sin(TWO_PI * 3.0 * t)
-                 + 0.08 * fast_sin(TWO_PI * 4.0 * t)
-                 + 0.04 * fast_sin(TWO_PI * 5.0 * t);
-        p[i] = clamp_s16(s * 23500.0);
-    }
-    *out_len = N;
-    return p;
+    /* Warm plucked concert harp / felt piano body */
+    static const double h[5] = { 0.62, 0.28, 0.13, 0.06, 0.02 };
+    return make_brr_harmonic_wave(h, 5, 21500.0, out_len);
 }
 
 static int16_t *make_wave_strings(uint32_t *out_len) {
-    /* 256-sample (4-cycle) lush symphonic string ensemble with natural chorus shimmer */
-    const uint32_t N = 256;
-    const double TWO_PI = 6.28318530717958647692;
-    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    for (uint32_t i = 0; i < N; i++) {
-        double cyc = (double)i / 64.0;
-        double slow = (double)i / (double)N; /* 1 periodic chorus cycle across 256 samples */
-        double ph_a = 0.35 * fast_sin(TWO_PI * slow);
-        double ph_b = -0.35 * fast_sin(TWO_PI * slow + 1.1);
-        double v1 = 0.44 * fast_sin(TWO_PI * cyc + ph_a)
-                  + 0.30 * fast_sin(TWO_PI * 2.0 * cyc + 1.4 * ph_a)
-                  + 0.20 * fast_sin(TWO_PI * 3.0 * cyc + 1.8 * ph_a)
-                  + 0.13 * fast_sin(TWO_PI * 4.0 * cyc)
-                  + 0.08 * fast_sin(TWO_PI * 5.0 * cyc);
-        double v2 = 0.42 * fast_sin(TWO_PI * cyc + ph_b + 0.6)
-                  + 0.28 * fast_sin(TWO_PI * 2.0 * cyc + 1.5 * ph_b + 0.9)
-                  + 0.18 * fast_sin(TWO_PI * 3.0 * cyc + 2.0 * ph_b)
-                  + 0.10 * fast_sin(TWO_PI * 6.0 * cyc);
-        p[i] = clamp_s16((v1 + v2) * 12500.0);
-    }
-    *out_len = N;
-    return p;
+    /* Lush warm symphonic string ensemble (smooth bowed roll-off; IT vibrato supplies true shimmer) */
+    static const double h[6] = { 0.64, 0.34, 0.19, 0.10, 0.05, 0.02 };
+    return make_brr_harmonic_wave(h, 6, 20500.0, out_len);
 }
 
 static int16_t *make_wave_lead_brass(uint32_t *out_len) {
-    /* 256-sample (4-cycle) warm heroic French Horn / orchestral brass ensemble */
-    const uint32_t N = 256;
-    const double TWO_PI = 6.28318530717958647692;
-    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    for (uint32_t i = 0; i < N; i++) {
-        double cyc = (double)i / 64.0;
-        double slow = (double)i / (double)N;
-        double shimmer = 0.22 * fast_sin(TWO_PI * slow);
-        double s = 0.48 * fast_sin(TWO_PI * cyc)
-                 + 0.52 * fast_sin(TWO_PI * 2.0 * cyc + shimmer)
-                 + 0.38 * fast_sin(TWO_PI * 3.0 * cyc + 1.5 * shimmer)
-                 + 0.24 * fast_sin(TWO_PI * 4.0 * cyc)
-                 + 0.14 * fast_sin(TWO_PI * 5.0 * cyc - shimmer)
-                 + 0.08 * fast_sin(TWO_PI * 6.0 * cyc);
-        p[i] = clamp_s16(s * 16500.0);
-    }
-    *out_len = N;
-    return p;
+    /* Warm heroic French Horn / orchestral brass ensemble (zero audio-rate FM buzz) */
+    static const double h[6] = { 0.56, 0.46, 0.28, 0.15, 0.07, 0.03 };
+    return make_brr_harmonic_wave(h, 6, 21000.0, out_len);
 }
 
 static int16_t *make_wave_bass(uint32_t *out_len) {
-    /* 64-sample warm bowed cello / acoustic contrabass */
-    const uint32_t N = 64;
-    const double TWO_PI = 6.28318530717958647692;
-    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    for (uint32_t i = 0; i < N; i++) {
-        double t = (double)i / (double)N;
-        double s = 0.66 * fast_sin(TWO_PI * t)
-                 + 0.34 * fast_sin(TWO_PI * 2.0 * t + 0.12)
-                 + 0.16 * fast_sin(TWO_PI * 3.0 * t)
-                 + 0.07 * fast_sin(TWO_PI * 4.0 * t)
-                 + 0.03 * fast_sin(TWO_PI * 5.0 * t);
-        p[i] = clamp_s16(s * 22500.0);
-    }
-    *out_len = N;
-    return p;
+    /* Warm bowed cello / acoustic contrabass */
+    static const double h[5] = { 0.70, 0.32, 0.14, 0.05, 0.02 };
+    return make_brr_harmonic_wave(h, 5, 21500.0, out_len);
 }
 
 static int16_t *make_drum_kick(uint32_t *out_len) {
