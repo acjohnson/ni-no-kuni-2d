@@ -3622,180 +3622,6 @@ static int wrap_delta(int a, int b, int period) {
     return d;
 }
 
-/* Grand Multi-Tile Storybook Landmarks across all 7 Continents of the 256x192 Evertale Globe */
-static void render_sdl_world_landmarks(int cam_x, int cam_y, uint32_t frame) {
-    int w = (int)g_ppu_w;
-    int h = (int)g_ppu_h;
-    int gw_px = HEARTH_GLOBE_W * HEARTH_TILE_SIZE;
-    int gh_px = HEARTH_GLOBE_H * HEARTH_TILE_SIZE;
-    int flutter = ((frame >> 4) & 1u) ? 1 : 0;
-
-    for (uint8_t idx = 0; idx < HEARTH_GLOBE_LANDMARK_COUNT; idx++) {
-        const HearthGlobeLandmark *lm = &HEARTH_GLOBE_LANDMARKS[idx];
-        int sx = w / 2 + wrap_delta((int)lm->tx * 16 + 8, cam_x + w / 2, gw_px);
-        int sy = h / 2 + wrap_delta((int)lm->ty * 16 + 8, cam_y + h / 2, gh_px);
-        if (sx < -56 || sx > w + 56 || sy < -56 || sy > h + 56) continue;
-
-        switch (idx) {
-            case 0: /* Hollow Oak Gate */
-                fill_ellipse_alpha(sx, sy + 6, 22, 7, 0xFF142214u, 90);
-                fill_rect_px(sx - 9, sy - 14, 18, 22, 0xFF6B4228u);
-                fill_rect_px(sx - 6, sy - 12, 12, 18, 0xFF825434u);
-                fill_ellipse_alpha(sx, sy - 2, 6, 8, 0xFF5AD2F4u, 150);
-                fill_ellipse_alpha(sx, sy - 2, 4, 6, 0xFFFFF1A8u, 235);
-                fill_ellipse_alpha(sx, sy - 20, 22, 11, 0xFF2E6B38u, 255);
-                fill_ellipse_alpha(sx - 8, sy - 24, 14, 8, 0xFF4E924Au, 255);
-                fill_ellipse_alpha(sx + 8, sy - 23, 13, 8, 0xFF6AB258u, 255);
-                break;
-            case 1: { /* Windmill Hamlet */
-                fill_ellipse_alpha(sx, sy + 8, 26, 8, 0xFF142214u, 85);
-                fill_rect_px(sx - 20, sy - 4, 14, 12, 0xFFF2E6CCu);
-                fill_rect_px(sx - 22, sy - 10, 18, 6, 0xFFC24C3Cu);
-                fill_rect_px(sx + 6, sy - 2, 14, 10, 0xFFF2E6CCu);
-                fill_rect_px(sx + 4, sy - 8, 18, 6, 0xFFC24C3Cu);
-                fill_rect_px(sx - 5, sy - 20, 12, 26, 0xFFECE2CEu);
-                fill_rect_px(sx - 7, sy - 26, 16, 7, 0xFF9E3A32u);
-                fill_rect_px(sx - 1, sy - 3, 4, 9, 0xFF5A3824u);
-                int ang = (int)((frame >> 1) & 63u);
-                for (int arm = 0; arm < 4; arm++) {
-                    int a = (ang + arm * 16) & 63;
-                    int ex = sx + 1 + (HEARTH_SIN64[(a + 16) & 63] * 14) / 127;
-                    int ey = sy - 18 + (HEARTH_SIN64[a] * 14) / 127;
-                    draw_line_px(sx + 1, sy - 18, ex, ey, 0xFFFFF6E0u);
-                }
-                break;
-            }
-            case 2: /* Sunhill Market */
-                fill_ellipse_alpha(sx, sy + 10, 34, 10, 0xFF182218u, 95);
-                fill_rect_px(sx - 30, sy - 2, 60, 12, 0xFFC8BCA4u);
-                fill_rect_px(sx - 26, sy - 14, 14, 14, 0xFFF6ECD8u);
-                fill_rect_px(sx - 28, sy - 20, 18, 6, 0xFFD25A3Cu);
-                fill_rect_px(sx + 12, sy - 14, 14, 14, 0xFFF6ECD8u);
-                fill_rect_px(sx + 10, sy - 20, 18, 6, 0xFFD25A3Cu);
-                fill_rect_px(sx - 10, sy - 20, 20, 20, 0xFFFAF2E0u);
-                fill_rect_px(sx - 12, sy - 28, 24, 8, 0xFFE29C38u);
-                fill_rect_px(sx - 3, sy - 8, 6, 8, 0xFF5A3824u);
-                fill_rect_px(sx - 20, sy + 1, 10, 5, 0xFFE05248u);
-                fill_rect_px(sx + 10, sy + 1, 10, 5, 0xFF3E84B8u);
-                break;
-            case 3: /* Castle Aurelia */
-                fill_ellipse_alpha(sx, sy + 12, 42, 11, 0xFF141824u, 105);
-                fill_rect_px(sx - 36, sy - 10, 72, 22, 0xFFE2DAC8u);
-                fill_rect_px(sx - 38, sy - 28, 14, 40, 0xFFEEE8D8u);
-                fill_rect_px(sx + 24, sy - 28, 14, 40, 0xFFEEE8D8u);
-                fill_rect_px(sx - 14, sy - 38, 28, 50, 0xFFF8F4E8u);
-                fill_rect_px(sx - 40, sy - 36, 18, 8, 0xFF3462A4u);
-                fill_rect_px(sx + 22, sy - 36, 18, 8, 0xFF3462A4u);
-                fill_rect_px(sx - 16, sy - 48, 32, 10, 0xFF285292u);
-                fill_rect_px(sx - 6, sy - 2, 12, 14, 0xFF3A2820u);
-                fill_rect_px(sx - 1, sy - 56, 2, 8, 0xFFF5B841u);
-                fill_rect_px(sx + 1, sy - 55 + flutter, 8, 4, 0xFFE04448u);
-                break;
-            case 4: /* Bramblewood Crossing */
-                fill_ellipse_alpha(sx, sy + 8, 28, 8, 0xFF102014u, 95);
-                for (int k = -1; k <= 1; k++) {
-                    int btx = sx + k * 14;
-                    int bty = sy + ((k == 0) ? -4 : 2);
-                    fill_rect_px(btx - 3, bty - 4, 6, 12, 0xFF5C3A24u);
-                    fill_ellipse_alpha(btx, bty - 14, 13, 11, 0xFF245830u, 255);
-                    fill_ellipse_alpha(btx - 2, bty - 17, 9, 7, 0xFF428444u, 255);
-                }
-                break;
-            case 5: /* Sunken Watchtower */
-                fill_ellipse_alpha(sx, sy + 8, 24, 7, 0xFF141820u, 90);
-                fill_rect_px(sx - 18, sy - 10, 8, 18, 0xFF8C90A0u);
-                fill_rect_px(sx + 10, sy - 14, 8, 22, 0xFF7C8090u);
-                fill_rect_px(sx - 8, sy - 26, 16, 34, 0xFF9EA2B2u);
-                fill_rect_px(sx - 6, sy - 24, 12, 4, 0xFF4C7C46u);
-                fill_rect_px(sx - 3, sy - 8, 6, 10, 0xFF282438u);
-                fill_ellipse_alpha(sx, sy - 16, 4, 4, 0xFF5AD2F4u, 150);
-                break;
-            case 6: /* Whiskerburgh */
-                fill_ellipse_alpha(sx, sy + 8, 28, 8, 0xFF14222Au, 95);
-                fill_rect_px(sx - 24, sy - 6, 16, 14, 0xFFF2E6D0u);
-                fill_rect_px(sx - 26, sy - 12, 20, 6, 0xFF3E689Au);
-                fill_rect_px(sx - 6, sy - 14, 18, 22, 0xFFF8EED8u);
-                fill_rect_px(sx - 8, sy - 20, 22, 6, 0xFFB8443Eu);
-                fill_rect_px(sx + 14, sy - 18, 8, 26, 0xFFEAE4D8u);
-                fill_rect_px(sx + 15, sy - 22, 6, 4, 0xFFFFE478u);
-                break;
-            case 7: /* Heartland Timber Pier (Boathouse at 104..106, 112..113; Dock at 107..109, 114..116) */
-                fill_rect_px(sx - 22, sy - 4, 44, 12, 0xFF7C4E2Cu);
-                fill_rect_px(sx - 20, sy - 2, 40, 8, 0xFFA66E42u);
-                fill_rect_px(sx - 58, sy - 28, 36, 18, 0xFFE8D8B8u);
-                fill_rect_px(sx - 60, sy - 35, 40, 8, 0xFF3E6E9Cu);
-                fill_rect_px(sx - 44, sy - 18, 8, 8, 0xFF5A3824u);
-                fill_rect_px(sx + 8, sy - 10, 12, 10, 0xFFB07242u);
-                fill_rect_px(sx + 13, sy - 22, 2, 14, 0xFF6E4424u);
-                fill_rect_px(sx + 15, sy - 21 + flutter, 7, 4, 0xFFF5C45Au);
-                break;
-            case 8: /* Suncrest Coral Cove */
-                fill_ellipse_alpha(sx, sy + 6, 26, 8, 0xFF287C98u, 110);
-                fill_rect_px(sx - 20, sy - 8, 16, 12, 0xFFF6E6C4u);
-                fill_rect_px(sx - 22, sy - 15, 20, 7, 0xFFE89C44u);
-                fill_rect_px(sx + 4, sy - 10, 16, 14, 0xFFF6E6C4u);
-                fill_rect_px(sx + 2, sy - 17, 20, 7, 0xFF42B8A8u);
-                fill_rect_px(sx - 3, sy - 26, 4, 18, 0xFF8C5832u);
-                fill_ellipse_alpha(sx - 1, sy - 28, 12, 5, 0xFF3E9C52u, 255);
-                fill_rect_px(sx + 10, sy - 24 + flutter, 7, 4, 0xFF20222Cu);
-                break;
-            case 9: /* Oasis of Babana */
-                fill_ellipse_alpha(sx, sy + 6, 30, 9, 0xFF9C7238u, 90);
-                fill_ellipse_alpha(sx, sy + 2, 18, 7, 0xFF44BCD4u, 235);
-                fill_rect_px(sx - 22, sy - 14, 16, 16, 0xFFF2DFB4u);
-                fill_rect_px(sx - 20, sy - 22, 12, 8, 0xFFE8B43Cu);
-                fill_rect_px(sx + 6, sy - 12, 16, 14, 0xFFEED4A2u);
-                fill_rect_px(sx + 4, sy - 17, 20, 5, 0xFFE4503Cu);
-                fill_rect_px(sx + 10, sy - 10, 8, 3, 0xFFFFD838u); /* Golden Babana pyramid! */
-                break;
-            case 10: /* Frostmere Noel Village */
-                fill_ellipse_alpha(sx, sy + 8, 28, 8, 0xFF80A4C8u, 95);
-                fill_rect_px(sx - 22, sy - 8, 16, 14, 0xFF7C4E34u);
-                fill_rect_px(sx - 24, sy - 15, 20, 7, 0xFFF4F8FFu);
-                fill_rect_px(sx + 6, sy - 8, 16, 14, 0xFF7C4E34u);
-                fill_rect_px(sx + 4, sy - 15, 20, 7, 0xFFF4F8FFu);
-                /* Festive Evergreen Tree with Star */
-                fill_rect_px(sx - 2, sy - 4, 4, 10, 0xFF5C3A24u);
-                fill_rect_px(sx - 9, sy - 12, 18, 8, 0xFF266E44u);
-                fill_rect_px(sx - 6, sy - 20, 12, 8, 0xFF348854u);
-                fill_rect_px(sx - 3, sy - 26, 6, 6, 0xFF48A464u);
-                fill_rect_px(sx - 2, sy - 30, 4, 4, 0xFFFFE460u);
-                put_px(sx - 4, sy - 10, 0xFFE84048u);
-                put_px(sx + 4, sy - 16, 0xFF5AD2F4u);
-                break;
-            case 11: /* Canopy Treetop Village */
-                fill_ellipse_alpha(sx, sy + 8, 30, 8, 0xFF102818u, 110);
-                fill_rect_px(sx - 18, sy - 18, 8, 24, 0xFF6E4424u);
-                fill_rect_px(sx + 10, sy - 18, 8, 24, 0xFF6E4424u);
-                fill_rect_px(sx - 22, sy - 18, 44, 6, 0xFFA67242u); /* Elevated wooden platform */
-                fill_rect_px(sx - 16, sy - 28, 14, 10, 0xFFE6D4A8u);
-                fill_rect_px(sx + 2, sy - 28, 14, 10, 0xFFE6D4A8u);
-                fill_ellipse_alpha(sx, sy - 32, 26, 8, 0xFF2E8442u, 255);
-                break;
-            case 12: /* Cinderpeak Caldera Gate */
-                fill_ellipse_alpha(sx, sy + 8, 32, 9, 0xFF281010u, 115);
-                fill_rect_px(sx - 26, sy - 10, 52, 18, 0xFF44363Au);
-                fill_rect_px(sx - 18, sy - 24, 36, 16, 0xFF5A4448u);
-                fill_rect_px(sx - 10, sy - 34, 20, 12, 0xFF6E4E52u);
-                fill_rect_px(sx - 6, sy - 34, 12, 5, 0xFFFF7828u);
-                fill_rect_px(sx - 3, sy - 32 + flutter, 6, 4, 0xFFFFE058u);
-                fill_rect_px(sx - 6, sy - 4, 12, 12, 0xFF201014u);
-                break;
-            case 13: /* Aetheris Citadel Spire */
-                fill_ellipse_alpha(sx, sy + 10, 32, 9, 0xFF101C2Cu, 120);
-                fill_rect_px(sx - 24, sy - 12, 48, 22, 0xFF344864u);
-                fill_rect_px(sx - 14, sy - 32, 28, 42, 0xFF6482A8u);
-                fill_rect_px(sx - 6, sy - 48, 12, 56, 0xFF9CB8D8u);
-                fill_rect_px(sx - 2, sy - 46, 4, 44, 0xFF4AF2FFu);
-                fill_ellipse_alpha(sx, sy - 50, 7 + flutter, 7 + flutter, 0xFF4AF2FFu, 150);
-                fill_rect_px(sx - 2, sy - 52, 4, 4, 0xFFFFFFFFu);
-                break;
-            default:
-                break;
-        }
-    }
-}
-
 static void render_sdl_world_banners(const HearthState *st, const HearthPpuPacket *ppu, int cam_x, int cam_y) {
     int w = (int)g_ppu_w;
     int h = (int)g_ppu_h;
@@ -3813,8 +3639,10 @@ static void render_sdl_world_banners(const HearthState *st, const HearthPpuPacke
         /* Avoid stacking a duplicate static landmark title directly on top of the active [A] prompt */
         if (ppu && ppu->interact_active && d2 < 40 * 40) continue;
         if (d2 < 92 * 92) {
+            int lift = (i == 3u) ? 74 : ((i == 1u) ? 66 : ((i == 2u || i == 6u) ? 58 : 42));
             int sx = w / 2 + wrap_delta(lx, cam_x + w / 2, gw_px);
-            int sy = h / 2 + wrap_delta(ly, cam_y + h / 2, gh_px) - 34;
+            int sy = h / 2 + wrap_delta(ly, cam_y + h / 2, gh_px) - lift;
+            if (sy < 22) sy = 22;
             int bw = (int)strlen(lm->name) * 6 + 10;
             fill_rect_alpha(sx - bw / 2, sy - 5, bw, 11, 0xFF141120u, 215);
             draw_rect_outline(sx - bw / 2, sy - 5, bw, 11, 0xFFE8B852u);
@@ -4012,10 +3840,7 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
             }
         }
 
-        /* World Map Large Multi-Tile Storybook Landmarks across all 7 Continents */
-        if (st->is_world_map) {
-            render_sdl_world_landmarks(cam_x, cam_y, ppu->frame_count);
-        }
+        /* World Map landmarks render natively via unified 16-bit Chrono metatiles & OAM across all 4 platforms! */
 
         /* Layer 2: Y-Sorted OAM Sprites (o->x, o->y are already screen-relative from hearth_core.c) */
         for (uint8_t i = 0; i < ppu->oam_count; i++) {

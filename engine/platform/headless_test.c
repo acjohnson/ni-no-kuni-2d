@@ -293,8 +293,18 @@ int main(void) {
         CHECK(b1 == T_WALL_DOOR && col == COL_SOLID, "Heartland Timber Pier Boathouse sits visibly at (105,113)");
         hearth_globe_cell(78u, 83u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_WINDMILL_ROOF && col == COL_SOLID, "World Map Windmill Hamlet displays central windmill roof");
+        hearth_globe_cell(77u, 84u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_ROOF_TOP && col == COL_SOLID, "World Map Windmill Hamlet displays west flanking cottage roof");
+        hearth_globe_cell(79u, 84u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_ROOF_TOP && col == COL_SOLID, "World Map Windmill Hamlet displays east flanking cottage roof");
         hearth_globe_cell(104u, 81u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_WALL_DOOR && col == COL_SOLID, "World Map Sunhill Market displays central Market Hall door");
+        hearth_globe_cell(104u, 64u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_WORLD_CASTLE && col == COL_SOLID, "World Map Castle Aurelia displays soaring royal cobalt spire");
+        hearth_globe_cell(104u, 67u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_WINDMILL_DOOR && col == COL_SOLID, "World Map Castle Aurelia displays arched gatehouse door");
+        hearth_globe_cell(104u, 68u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_COBBLE && col == COL_WALKABLE, "World Map Castle Aurelia cobblestone boulevard reaches gate");
         CHECK(HEARTH_GLOBE_LANDMARKS[7].tx == 108u && HEARTH_GLOBE_LANDMARKS[7].ty == 114u,
               "Heartland Timber Pier enter trigger aligns with pier threshold (108,114)");
     }

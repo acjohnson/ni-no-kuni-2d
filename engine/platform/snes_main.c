@@ -143,6 +143,7 @@ static u8  g_bg0_dirty        = 0;
 static u8  g_bg1_dirty_l      = 0;
 static u8  g_full_pal_dirty   = 0;
 static u8  g_bg2_enabled      = 0;
+static u8  g_snes_bg2_castle  = 0u; /* 0 = Alpine peaks only, 1 = Distant Castle Aurelia spires (Sunhill/Castle Gate) */
 static u8  g_bg1_dirty_r      = 0;
 static u8  g_bg1_row_dirty    = 0;
 static u16 g_bg1_dirty_row_off = 0u;
@@ -1599,12 +1600,62 @@ static u8 vista_pine_y(u16 px) {
     return (u8)(base - spire - vary);
 }
 
+/* Distant Castle Aurelia 3-tower royal silhouette for Sunhill Market & Castle Gate 2bpp BG2 parallax (PAL5)
+ * Sits cleanly in py=14..39 (ty=1..4) above the PAL6 green spruce treeline (ty=5..6) for zero attribute seam! */
+static u8 snes_vista_castle_px(u16 px, u16 py) {
+    s16 dx, adx, hw, tdx, atdx;
+    if (px < 156u || px > 212u || py < 14u || py > 39u) return 0u;
+    dx = (s16)px - 184;
+    adx = (dx < 0) ? (s16)(-dx) : dx;
+
+    /* Central Keep royal spire peak & fluttering banner (py 14..24) */
+    if (py <= 16u) {
+        if (dx == 0) return 3u;
+        if (py <= 15u && dx >= 1 && dx <= 6) return 1u;
+        return 0u;
+    }
+    if (py <= 24u && adx <= 10) {
+        hw = (s16)(2 + ((s16)py - 17));
+        if (adx <= hw) {
+            return (dx < 0 && adx < hw) ? 2u : 1u;
+        }
+    }
+    /* Central Keep gleaming white ivory tower (py 25..39, adx <= 9) */
+    if (py >= 25u && adx <= 9) {
+        if (adx == 9 || py == 25u) return 1u;
+        if (py >= 34u && adx <= 3) return 1u;
+        if (py >= 28u && py <= 31u && (adx == 4 || adx == 5)) return 1u;
+        return (dx > 3) ? 2u : 3u;
+    }
+    /* Flanking West & East Watchtowers centered at dx = +/-22 (py 19..39) */
+    tdx = (s16)(adx - 22);
+    atdx = (tdx < 0) ? (s16)(-tdx) : tdx;
+    if (py >= 19u && py <= 20u && atdx == 0) return 3u;
+    if (py >= 21u && py <= 27u && atdx <= 6) {
+        hw = (s16)(1 + ((((s16)py - 21) * 5) / 6));
+        if (atdx <= hw) {
+            return (tdx < 0 && atdx < hw) ? 2u : 1u;
+        }
+    }
+    if (py >= 28u && atdx <= 5) {
+        if (atdx == 5 || py == 28u) return 1u;
+        if (py >= 31u && py <= 35u && atdx <= 1) return 1u;
+        return (tdx > 1) ? 2u : 3u;
+    }
+    /* Crenellated white-marble curtain walls connecting towers to keep (py 32..39) */
+    if (py >= 32u && adx >= 9 && adx <= 22) {
+        if (py <= 33u) return ((adx & 3) <= 1) ? 3u : 0u;
+        return (py <= 35u) ? 3u : 2u;
+    }
+    return 0u;
+}
+
 /* Bake full-resolution 256x72px (32x9 tiles) 2bpp Mode-1 BG2 Hardware Parallax Alpine Vista!
  * Stored at 4KB-aligned VRAM_BG2_GFX (0x1000..0x1FFF, capacity 512 2bpp tiles).
  * Uses dedicated time-of-day palettes in CGRAM 16..31 (2bpp PAL4..PAL7) -> ZERO crimson red! */
-static void bake_bg2_parallax_vista(void) {
+static void bake_bg2_parallax_vista(u8 with_castle) {
     u16 tx, ty, lx, ly, px, py, next_t, off, half, col, entry, i;
-    u8 my, pine_y, lit, c, snow_d, use_pal, has_mtn, has_pine, has_cloud;
+    u8 my, pine_y, lit, c, cc, snow_d, use_pal, has_mtn, has_pine, has_cloud, has_castle;
     u8 *mtn_y_lut  = g_world_meta;
     u8 *mtn_lit_lut = g_world_meta + 256u;
     u8 *pine_y_lut = g_world_meta + 512u;
@@ -1645,24 +1696,25 @@ static void bake_bg2_parallax_vista(void) {
             has_mtn = 0u;
             has_pine = 0u;
             has_cloud = 0u;
+            has_castle = (u8)((with_castle && px0 + 7u >= 156u && px0 <= 212u && py1 >= 14u && py0 <= 39u) ? 1u : 0u);
             for (lx = 0u; lx < 8u; lx++) {
                 px = (u16)(px0 + lx);
                 my = mtn_y_lut[px];
                 pine_y = pine_y_lut[px];
                 if (py1 >= (u16)pine_y) has_pine = 1u;
                 if (py1 >= (u16)my && py0 < (u16)pine_y) has_mtn = 1u;
-                if (ty <= 1u && ((px >= 14u && px <= 46u) || (px >= 166u && px <= 198u))) {
+                if (ty <= 1u && ((px >= 14u && px <= 46u) || (!with_castle && px >= 166u && px <= 198u))) {
                     u16 cx = (px < 100u) ? (u16)(px - 14u) : (u16)(px - 166u);
                     u8 top_c = (cx >= 10u && cx <= 22u) ? 6u : ((cx >= 4u && cx <= 28u) ? 9u : 11u);
                     if (py1 >= (u16)top_c && py0 <= 13u && (u16)top_c < (u16)my) has_cloud = 1u;
                 }
             }
 
-            if (!has_mtn && !has_pine && !has_cloud) {
+            if (!has_mtn && !has_pine && !has_cloud && !has_castle) {
                 if (ty == 0u)      entry = SNES_TILE(0u, 4u, 0u);
                 else if (ty == 1u) entry = SNES_TILE(2u, 4u, 0u);
                 else               entry = SNES_TILE(1u, 4u, 0u);
-            } else if (has_pine && !has_mtn && ty >= 7u) {
+            } else if (has_pine && !has_mtn && !has_castle && ty >= 7u) {
                 /* Pine treeline silhouette tile (PAL6: 1=deep spruce, 2=lit spruce, 3=mountain base) */
                 use_pal = 6u;
                 for (ly = 0u; ly < 8u; ly++) {
@@ -1683,7 +1735,7 @@ static void bake_bg2_parallax_vista(void) {
                 upload_bg2_tile_2bpp(next_t);
                 entry = SNES_TILE(next_t, use_pal, 0u);
                 next_t++;
-            } else if (has_cloud && !has_mtn && !has_pine) {
+            } else if (has_cloud && !has_mtn && !has_pine && !has_castle) {
                 /* Soft cumulus cloud tile (PAL7: 1=zenith sky, 2=cloud shadow, 3=sunlit puff) */
                 use_pal = 7u;
                 for (ly = 0u; ly < 8u; ly++) {
@@ -1691,7 +1743,7 @@ static void bake_bg2_parallax_vista(void) {
                     for (lx = 0u; lx < 8u; lx++) {
                         px = (u16)(px0 + lx);
                         c = 1u;
-                        if ((px >= 14u && px <= 46u) || (px >= 166u && px <= 198u)) {
+                        if ((px >= 14u && px <= 46u) || (!with_castle && px >= 166u && px <= 198u)) {
                             u16 cx = (px < 100u) ? (u16)(px - 14u) : (u16)(px - 166u);
                             u8 top_c = (cx >= 10u && cx <= 22u) ? 6u : ((cx >= 4u && cx <= 28u) ? 9u : 11u);
                             if (py >= (u16)top_c && py <= 13u) {
@@ -1704,7 +1756,7 @@ static void bake_bg2_parallax_vista(void) {
                 upload_bg2_tile_2bpp(next_t);
                 entry = SNES_TILE(next_t, use_pal, 0u);
                 next_t++;
-            } else if (has_pine) {
+            } else if (has_pine && !has_castle) {
                 /* Transition row where spruce silhouettes rise over shaded mountain flanks */
                 use_pal = 6u;
                 for (ly = 0u; ly < 8u; ly++) {
@@ -1729,7 +1781,7 @@ static void bake_bg2_parallax_vista(void) {
                 entry = SNES_TILE(next_t, use_pal, 0u);
                 next_t++;
             } else {
-                /* Snow-capped alpine granite mountain tile (PAL5: 0=sky backdrop, 1=shadow, 2=lit, 3=snow) */
+                /* Snow-capped alpine granite mountain & distant Castle Aurelia tile (PAL5) */
                 use_pal = 5u;
                 for (ly = 0u; ly < 8u; ly++) {
                     py = (u16)(py0 + ly);
@@ -1737,18 +1789,22 @@ static void bake_bg2_parallax_vista(void) {
                         px = (u16)(px0 + lx);
                         my = mtn_y_lut[px];
                         lit = mtn_lit_lut[px];
-                        if (py < (u16)my) {
+                        pine_y = pine_y_lut[px];
+                        cc = (has_castle && py < (u16)pine_y) ? snes_vista_castle_px(px, py) : 0u;
+                        if (py >= (u16)pine_y) {
+                            c = 1u; /* Dark alpine treeline foreground */
+                        } else if (cc != 0u) {
+                            c = cc;
+                        } else if (py < (u16)my) {
                             c = 0u; /* Transparent -> CGRAM[0] mid-sky seamlessly! */
                         } else {
                             snow_d = (u8)(py - (u16)my);
                             if (lit) {
-                                /* Sunlit left slope: rich snowcap with organic snow gullies */
                                 u8 snow_lim = (u8)(8u + (((px * 3u) >> 2) & 3u));
                                 if (snow_d < snow_lim) c = 3u;
                                 else if (snow_d < (u8)(snow_lim + 14u)) c = 2u;
                                 else c = ((((px * 3u + py * 5u) & 7u) == 0u) ? 2u : 1u);
                             } else {
-                                /* Shadowed right slope: crisp snow rim + blue-slate shadow + subtle crag */
                                 u8 rim_lim = (u8)(3u + ((px >> 1) & 1u));
                                 if (snow_d < rim_lim) c = 3u;
                                 else if (snow_d < 8u && (((px + py) & 3u) == 0u)) c = 2u;
@@ -1772,6 +1828,7 @@ static void bake_bg2_parallax_vista(void) {
         }
     }
     dmaCopyVram((u8 *)g_bg1_map, VRAM_BG2_MAP, 4096u);
+    g_snes_bg2_castle = with_castle;
 }
 
 /* BG1 animated terrain frames (32 tiles x 4 frames) are pre-baked in ROM (snes_chrono_anim_frames)! */
@@ -1891,14 +1948,35 @@ static u8 snes_get_local_meta(u16 mx, u16 my, u16 idx) {
         g_world_meta[idx] = (u8)CM_EMPTY;
         return (u8)CM_EMPTY;
     }
+    /* Fast path for 100% neighbor-independent local tiles (zero JSL/stack overhead on 65816!) */
+    if (ov == 0u &&
+        (t == (u8)T_FLOWERS || t == (u8)T_TALL_GRASS ||
+         t == (u8)T_BRIDGE_RAIL_N || t == (u8)T_BRIDGE_RAIL_S ||
+         (t >= (u8)T_WALL_WOOD && t <= (u8)T_SHRINE_FLOOR) ||
+         t == (u8)T_AUTUMN_GRASS || t == (u8)T_ROCKY_PATH || t == (u8)T_RAIL_TRACK ||
+         t == (u8)T_MAPLE_TRUNK || t == (u8)T_PINE_TRUNK ||
+         t == (u8)T_WOOD_FLOOR || t == (u8)T_HEARTH_RUG || t == (u8)T_FIREPLACE ||
+         t == (u8)T_ATTIC_CHEST || t == (u8)T_STONE_STAIRS)) {
+        g_world_meta[idx] = t;
+        return t;
+    }
     mw = (u16)(g_hearth.map_w ? g_hearth.map_w : HEARTH_MAP_W);
     mh = (u16)(g_hearth.map_h ? g_hearth.map_h : HEARTH_MAP_H);
     row_off = (u16)(idx - mx);
     n_off = (my > 0u) ? (u16)(row_off - mw) : row_off;
+    tn = p1[(u16)(n_off + mx)];
+    /* Fast path for open-field grass (not shadowed by a building north): ~40% of outdoor local tiles! */
+    if (ov == 0u && t == (u8)T_GRASS &&
+        !(tn >= (u8)T_WALL_WOOD && tn <= (u8)T_WINDMILL_DOOR) &&
+        tn != (u8)T_CLIFF_WALL && tn != (u8)T_CLIFF_LEDGE && tn != (u8)T_INTERIOR_WALL) {
+        u8 v = (u8)(((mx * 3u + my * 5u) ^ (mx >> 1)) & 3u);
+        m = v ? (u8)(CM_GRASS_V1 + (v - 1u)) : (u8)T_GRASS;
+        g_world_meta[idx] = m;
+        return m;
+    }
     s_off = ((u16)(my + 1u) < mh) ? (u16)(row_off + mw) : row_off;
     mx_l = (mx > 0u) ? (u16)(mx - 1u) : mx;
     mx_r = ((u16)(mx + 1u) < mw) ? (u16)(mx + 1u) : mx;
-    tn  = p1[(u16)(n_off + mx)];
     ts  = p1[(u16)(s_off + mx)];
     tw  = p1[(u16)(row_off + mx_l)];
     te  = p1[(u16)(row_off + mx_r)];
@@ -2560,6 +2638,7 @@ static void stream_world_col(s16 mx, s16 my_start) {
         step_world_strip_job(1u);
         return;
     }
+    g_streamed_frame = 1u;
 
     half_col = (u16)(((u16)mx & 15u) << 1);
     if (((u16)mx & 16u) == 0u) {
@@ -2623,6 +2702,7 @@ static void stream_world_row(s16 mx_start, s16 my) {
         step_world_strip_job(1u);
         return;
     }
+    g_streamed_frame = 1u;
 
     row_off = (u16)(((u16)my & 15u) << 6);
     if (!g_bg1_dirty_l && !g_bg1_dirty_r) {
@@ -3869,18 +3949,17 @@ static const u16 SPR_TILE_ATTR_LUT[52] = {
 
 static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
 
-/* Emit one SNES OAM entry under OBJ_SIZE8_L16 (is_large=1 -> 16x16, is_large=0 -> 8x8) */
+/* Emit one SNES OAM entry under OBJ_SIZE8_L16 (is_large=1 -> 16x16, is_large=0 -> 8x8) via sequential pointer */
 #define EMIT_SNES_OAM(ox_, oy_, otile_, oattr_, is_large_) do { \
-    oamMemory[oidx]               = (u8)(ox_); \
-    oamMemory[(u16)(oidx + 1u)]   = (u8)(oy_); \
-    oamMemory[(u16)(oidx + 2u)]   = (u8)(otile_); \
-    oamMemory[(u16)(oidx + 3u)]   = (u8)(oattr_); \
-    oidx = (u16)(oidx + 4u); \
+    *op++ = (u8)(ox_); \
+    *op++ = (u8)(oy_); \
+    *op++ = (u8)(otile_); \
+    *op++ = (u8)(oattr_); \
     if ((ox_) < 0) hi_byte |= hi_mask; \
     if (is_large_) hi_byte |= (u16)(hi_mask << 1); \
     hi_mask <<= 2; \
     if (hi_mask >= 0x0100u) { \
-        oamMemory[hi_idx++] = (u8)hi_byte; \
+        *hp++ = (u8)hi_byte; \
         hi_byte = 0u; \
         hi_mask = 1u; \
     } \
@@ -3888,16 +3967,19 @@ static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
 } while (0)
 
 static void render_snes_sprites(const HearthPpuPacket *ppu) {
-    u16 i, n, count, sid, ta, flg, oidx, hi_idx, hi_byte, hi_mask, prev_cnt, end_lane, idx;
+    u16 i, n, count, sid, ta, flg, hi_byte, hi_mask, prev_cnt, end_lane;
     s16 sx, sy, sy_bot, sx_r, shx, shy, min_y, max_y, min_y_tall, max_y_tall;
     u16 prog, rem, rpal, pi, burst_drawn;
     u8 boot_tile, hdir, hpose, rkey, hflip, bt_l, bt_r, battr;
+    u8 *op;
+    u8 *hp;
+    const HearthOamSprite *optr;
     const HearthParticle *pt;
     (void)ppu;
 
     count = 0u;
-    oidx = 0u;
-    hi_idx = 512u;
+    op = oamMemory;
+    hp = oamMemory + 512u;
     hi_byte = 0u;
     hi_mask = 1u;
 
@@ -3933,19 +4015,20 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
 
         n = (u16)g_hearth.ppu.oam_count;
         if (n > 48u) n = 48u;
-        /* Reverse iterate ppu->oam: SNES OAM draws LOWER sprite indices IN FRONT of higher indices! */
+        /* Reverse iterate ppu->oam via pointer: SNES OAM draws LOWER sprite indices IN FRONT of higher indices! */
+        optr = g_hearth.ppu.oam + n;
         for (i = n; i > 0u && count < 118u; i--) {
-            idx = (u16)(i - 1u);
-            flg = (u16)g_hearth.ppu.oam[idx].flags;
-            sid = (u16)g_hearth.ppu.oam[idx].sprite_id;
+            optr--;
+            flg = (u16)optr->flags;
+            sid = (u16)optr->sprite_id;
             if (sid >= SPR_COUNT) sid = 0u;
             boot_tile = SPR_BOOT_TILE_LUT[sid];
 
             if (boot_tile != 0u) {
                 /* Tall 16x24 JRPG character: 1x 16x16 (OBJ_LARGE) + 2x 8x8 boot tiles (OBJ_SMALL) */
-                sy = (s16)(g_hearth.ppu.oam[idx].y - 24 + shy);
+                sy = (s16)(optr->y - 24 + shy);
                 if (sy < min_y_tall || sy >= max_y_tall) continue;
-                sx = (s16)(g_hearth.ppu.oam[idx].x - 8 + shx);
+                sx = (s16)(optr->x - 8 + shx);
                 if (sx < -15 || sx >= 256) continue;
 
                 if (sid == 0u) {
@@ -3982,27 +4065,24 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                     }
                 }
             } else if (sid == (u16)SPR_WINDMILL_BLADES) {
-                /* Full 32x32 spinning windmill wheel (4 x 16x16 quads via exact 180-deg HV-flip symmetry) */
-                static const s8 WM_DX[4] = { -16, 0, -16, 0 };
-                static const s8 WM_DY[4] = { -16, -16, 0, 0 };
-                /* OBJ priority 2 (0x24/0xE4): in front of BG1 terrain (prio 0), smoothly hardware-clipped behind BG0 HUD (prio 1) */
-                static const u8 WM_TI[4] = { 0x26u, 0xC0u, 0xC0u, 0x26u };
-                static const u8 WM_AT[4] = { 0x24u, 0x24u, 0xE4u, 0xE4u };
-                s16 wcx, wcy, qx, qy;
-                u8 q;
-                wcx = (s16)(g_hearth.ppu.oam[idx].x + shx);
-                wcy = (s16)(g_hearth.ppu.oam[idx].y + shy);
-                for (q = 0u; q < 4u && count < 118u; q++) {
-                    qx = (s16)(wcx + WM_DX[q]);
-                    qy = (s16)(wcy + WM_DY[q]);
-                    if (qx < -15 || qx >= 256 || qy < -15 || qy >= max_y) continue;
-                    EMIT_SNES_OAM(qx, qy, WM_TI[q], WM_AT[q], 1u);
+                /* Full 32x32 spinning windmill wheel (unrolled 4x 16x16 quads, OBJ prio 2 hardware-clipped by BG0 HUD) */
+                s16 wcx = (s16)(optr->x + shx);
+                s16 wcy = (s16)(optr->y + shy);
+                s16 lx  = (s16)(wcx - 16);
+                s16 ty  = (s16)(wcy - 16);
+                if (ty >= -15 && ty < max_y) {
+                    if (lx >= -15 && lx < 256 && count < 118u) EMIT_SNES_OAM(lx,  ty,  0x26u, 0x24u, 1u);
+                    if (wcx >= -15 && wcx < 256 && count < 118u) EMIT_SNES_OAM(wcx, ty,  0xC0u, 0x24u, 1u);
+                }
+                if (wcy >= -15 && wcy < max_y) {
+                    if (lx >= -15 && lx < 256 && count < 118u) EMIT_SNES_OAM(lx,  wcy, 0xC0u, 0xE4u, 1u);
+                    if (wcx >= -15 && wcx < 256 && count < 118u) EMIT_SNES_OAM(wcx, wcy, 0x26u, 0xE4u, 1u);
                 }
             } else {
                 /* Standard 16x16 sprite (OBJ_LARGE under OBJ_SIZE8_L16) */
-                sy = (s16)(g_hearth.ppu.oam[idx].y - ((flg & OAM_FLAG_LAYER2) ? 8 : 16) + shy);
+                sy = (s16)(optr->y - ((flg & OAM_FLAG_LAYER2) ? 8 : 16) + shy);
                 if (sy < min_y || sy >= max_y) continue;
-                sx = (s16)(g_hearth.ppu.oam[idx].x - 8 + shx);
+                sx = (s16)(optr->x - 8 + shx);
                 if (sx < -15 || sx >= 256) continue;
 
                 if (sid == 1u) {
@@ -4117,7 +4197,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                     } else {
                         p_tile = OBJ_TILE_AMBIENT_LEAF;  p_pal = 0x32u;
                     }
-                    for (ap = 0u; ap < 6u; ap++) {
+                    for (ap = 0u; ap < (g_hearth.has_windmill ? 2u : 3u); ap++) {
                         s16 ax, ay;
                         if (p_tile == OBJ_TILE_AMBIENT_MOTE) {
                             if (((fc16 + (u16)AMB_PH19[ap]) & 31u) >= 20u) continue;
@@ -4176,13 +4256,13 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     /* Delta OAM hide: clear previously used slots (x=255, y=240, x8=1, size=0 -> 8x8 offscreen) */
     prev_cnt = (u16)g_prev_oam_cnt;
     for (i = count; i < prev_cnt; i++) {
-        oamMemory[oidx]             = 0xFFu;
-        oamMemory[(u16)(oidx + 1u)] = 0xF0u;
-        oidx = (u16)(oidx + 4u);
+        op[0] = 0xFFu;
+        op[1] = 0xF0u;
+        op += 4;
         hi_byte |= hi_mask;
         hi_mask <<= 2;
         if (hi_mask >= 0x0100u) {
-            oamMemory[hi_idx++] = (u8)hi_byte;
+            *hp++ = (u8)hi_byte;
             hi_byte = 0u;
             hi_mask = 1u;
         }
@@ -4191,7 +4271,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     /* Flush any partial 4-sprite high-table byte cleanly (unused upper lanes keep x8=1, size=0) */
     end_lane = (u16)(((count > prev_cnt) ? count : prev_cnt) & 3u);
     if (end_lane != 0u) {
-        oamMemory[hi_idx] = (u8)(hi_byte | (u16)HI_TAIL_MASK[end_lane]);
+        *hp = (u8)(hi_byte | (u16)HI_TAIL_MASK[end_lane]);
     }
     g_prev_oam_cnt = (u8)count;
 }
@@ -4794,7 +4874,7 @@ static void snes_run_boot_stage(u8 target_stage) {
         bake_obj_sprites_part6();
         bake_obj_sprites_part7();
         bake_obj_sprites_hero_ext();
-        bake_bg2_parallax_vista();
+        bake_bg2_parallax_vista(0u);
         g_boot_stage = 3u;
     }
 }
@@ -5020,6 +5100,14 @@ int main(void) {
                     /* Blank display immediately BEFORE rebuilding full tilemap so old scene never hangs dimly! */
                     setScreenOff();
                     g_last_bright = 0u;
+                }
+                if (scene_kind == 0u && ppu->has_mountain_vista) {
+                    u8 want_castle = (u8)((g_hearth.zone_id == ZONE_SUNHILL_MARKET ||
+                                           g_hearth.zone_id == ZONE_CASTLE_GATE) ? 1u : 0u);
+                    if (want_castle != g_snes_bg2_castle) {
+                        if (g_last_bright != 0u) { setScreenOff(); g_last_bright = 0u; }
+                        bake_bg2_parallax_vista(want_castle);
+                    }
                 }
                 bake_world_tile_cache();
                 if (scene_kind == 0u) {

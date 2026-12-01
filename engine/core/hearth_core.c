@@ -896,6 +896,8 @@ static int16_t g_trig_cx = -1;
 static int16_t g_trig_cy = -1;
 static int16_t g_int_cx = -1;
 static int16_t g_int_cy = -1;
+static uint8_t g_int_dir = 255u;
+static uint8_t g_int_rev = 255u;
 static int16_t g_int_ox = 0;
 static int16_t g_int_oy = 0;
 static const char *g_int_lbl = NULL;
@@ -1334,6 +1336,8 @@ void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t t
     g_trig_cy = -1;
     g_int_cx = -1;
     g_int_cy = -1;
+    g_int_dir = 255u;
+    g_int_rev = 255u;
     g_int_hit = -1;
 #endif
     st->map_revision++;
@@ -2021,13 +2025,16 @@ static bool collides_world_px(const HearthState *st, int16_t cx, int16_t cy) {
         }
     }
 
-    for (i = 0; i < HEARTH_MAX_NPCS; i++) {
-        if (!HS.npcs[i].active) continue;
-        if (HS.mido_chasing && HS.npcs[i].sprite_id == (uint8_t)SPR_PET_MILO) continue;
-        dx = (int16_t)(cx - FP_PX(HS.npcs[i].fx));
-        if (dx > -12 && dx < 12) {
-            dy = (int16_t)(cy - FP_PX(HS.npcs[i].fy));
-            if (dy > -10 && dy < 10) return true;
+    {
+        const HearthNpc *np = HS.npcs;
+        for (i = 0; i < HEARTH_MAX_NPCS; i++, np++) {
+            if (!np->active) continue;
+            if (HS.mido_chasing && np->sprite_id == (uint8_t)SPR_PET_MILO) continue;
+            dx = (int16_t)(cx - FP_PX(np->fx));
+            if (dx > -12 && dx < 12) {
+                dy = (int16_t)(cy - FP_PX(np->fy));
+                if (dy > -10 && dy < 10) return true;
+            }
         }
     }
     if (HS.has_waystone) {
@@ -4130,32 +4137,44 @@ static void step_field_enemies(HearthState *st, bool can_engage) {
         e->anim_frame++;
         if (e->alert_frames > 0) e->alert_frames--;
 
-        if (globe || check_aggro) {
-            ex = FP_PX(e->fx);
-            dx = world_dx(st, hx, ex);
-            if (globe && (dx < -208 || dx > 208)) {
-                e->alerted = false;
-                continue;
-            }
-            ey = FP_PX(e->fy);
-            dy = world_dy(st, hy, ey);
-            /* On the giant 4096x3072 globe, skip patrol/collision AI for far off-screen enemies */
-            if (globe && (dy < -184 || dy > 184)) {
-                e->alerted = false;
-                continue;
-            }
-            if (check_aggro) {
-                sight = e->is_boss ? 52 : 66;
-                if (dx > -sight && dx < sight && dy > -sight && dy < sight) {
-                    adx = (dx < 0) ? (int16_t)(-dx) : dx;
-                    ady = (dy < 0) ? (int16_t)(-dy) : dy;
-                    doct = (adx > ady) ? (int16_t)(adx + (ady >> 1)) : (int16_t)(ady + (adx >> 1));
-                    if (doct < (e->is_boss ? 56 : 71)) {
-                        if (step_enemy_chase(st, e, (int)i, dx, dy, ex, ey)) {
-                            return;
-                        }
-                        continue;
+        ex = FP_PX(e->fx);
+        dx = globe ? WRAP_DELTA_X((int16_t)(hx - ex)) : (int16_t)(hx - ex);
+#if defined(HEARTH_TARGET_SNES)
+        if (dx < -160 || dx > 160) {
+            e->alerted = false;
+            continue;
+        }
+        ey = FP_PX(e->fy);
+        dy = globe ? wrap_delta_y((int16_t)(hy - ey)) : (int16_t)(hy - ey);
+        /* Skip patrol/collision AI for off-screen enemies (>32px past SNES 256x224 edge) */
+        if (dy < -144 || dy > 144) {
+            e->alerted = false;
+            continue;
+        }
+#else
+        if (dx < -208 || dx > 208) {
+            e->alerted = false;
+            continue;
+        }
+        ey = FP_PX(e->fy);
+        dy = globe ? wrap_delta_y((int16_t)(hy - ey)) : (int16_t)(hy - ey);
+        /* Skip patrol/collision AI for far off-screen enemies */
+        if (dy < -184 || dy > 184) {
+            e->alerted = false;
+            continue;
+        }
+#endif
+        if (check_aggro) {
+            sight = e->is_boss ? 52 : 66;
+            if (dx > -sight && dx < sight && dy > -sight && dy < sight) {
+                adx = (dx < 0) ? (int16_t)(-dx) : dx;
+                ady = (dy < 0) ? (int16_t)(-dy) : dy;
+                doct = (adx > ady) ? (int16_t)(adx + (ady >> 1)) : (int16_t)(ady + (adx >> 1));
+                if (doct < (e->is_boss ? 56 : 71)) {
+                    if (step_enemy_chase(st, e, (int)i, dx, dy, ex, ey)) {
+                        return;
                     }
+                    continue;
                 }
             }
         }
@@ -4320,13 +4339,16 @@ static int find_interactable(const HearthState *st, int16_t *ox, int16_t *oy, co
     else if (HS.hero_dir == DIR_LEFT) px -= 15;
     else px += 15;
 
-    for (i = 0; i < HEARTH_MAX_NPCS; i++) {
-        if (!HS.npcs[i].active) continue;
-        nx = FP_PX(HS.npcs[i].fx);
-        ny = FP_PX(HS.npcs[i].fy);
-        if (near_point_px(hx, hy, nx, ny, 22) || near_point_px(px, py, nx, ny, 19)) {
-            *ox = nx; *oy = (int16_t)(ny - 24); *olabel = HS.npcs[i].name;
-            return (int)i;
+    {
+        const HearthNpc *np = HS.npcs;
+        for (i = 0; i < HEARTH_MAX_NPCS; i++, np++) {
+            if (!np->active) continue;
+            nx = FP_PX(np->fx);
+            ny = FP_PX(np->fy);
+            if (near_point_px(hx, hy, nx, ny, 22) || near_point_px(px, py, nx, ny, 19)) {
+                *ox = nx; *oy = (int16_t)(ny - 24); *olabel = np->name;
+                return (int)i;
+            }
         }
     }
     ch1_hit = find_ch1_prop_interactable(st, hx, hy, ox, oy, olabel);
@@ -4364,21 +4386,24 @@ static int find_interactable(const HearthState *st, int16_t *ox, int16_t *oy, co
             return 13;
         }
     }
-    for (i = 0; i < HEARTH_MAX_PORTALS; i++) {
-        int16_t x0, y0, x1, y1, cx, cy;
-        uint8_t pw, ph;
-        if (!HS.portals[i].active) continue;
-        pw = HS.portals[i].tw ? HS.portals[i].tw : 1u;
-        ph = HS.portals[i].th ? HS.portals[i].th : 1u;
-        x0 = (int16_t)((int16_t)HS.portals[i].tx * 16);
-        y0 = (int16_t)((int16_t)HS.portals[i].ty * 16);
-        x1 = (int16_t)(x0 + (int16_t)pw * 16 - 1);
-        y1 = (int16_t)(y0 + (int16_t)ph * 16 - 1);
-        cx = (hx < x0) ? x0 : ((hx > x1) ? x1 : hx);
-        cy = (hy < y0) ? y0 : ((hy > y1) ? y1 : hy);
-        if (near_point_px(hx, hy, cx, cy, 18)) {
-            *ox = cx; *oy = (int16_t)(cy - 20); *olabel = HS.portals[i].label;
-            return 20 + (int)i;
+    {
+        const HearthPortal *pt = HS.portals;
+        for (i = 0; i < HEARTH_MAX_PORTALS; i++, pt++) {
+            int16_t x0, y0, x1, y1, cx, cy;
+            uint8_t pw, ph;
+            if (!pt->active) continue;
+            pw = pt->tw ? pt->tw : 1u;
+            ph = pt->th ? pt->th : 1u;
+            x0 = (int16_t)((int16_t)pt->tx << 4);
+            y0 = (int16_t)((int16_t)pt->ty << 4);
+            x1 = (int16_t)(x0 + ((int16_t)pw << 4) - 1);
+            y1 = (int16_t)(y0 + ((int16_t)ph << 4) - 1);
+            cx = (hx < x0) ? x0 : ((hx > x1) ? x1 : hx);
+            cy = (hy < y0) ? y0 : ((hy > y1) ? y1 : hy);
+            if (near_point_px(hx, hy, cx, cy, 18)) {
+                *ox = cx; *oy = (int16_t)(cy - 20); *olabel = pt->label;
+                return 20 + (int)i;
+            }
         }
     }
     return -1;
@@ -5318,6 +5343,9 @@ static void try_interact(HearthState *st) {
     int16_t ox = 0, oy = 0;
     const char *lbl = NULL;
     int hit = find_interactable(st, &ox, &oy, &lbl);
+#if defined(HEARTH_TARGET_SNES) || defined(SGDK_GCC)
+    g_int_cx = -1;
+#endif
     if (hit < 0) return;
 
     if (hit == 10) {
@@ -5577,15 +5605,17 @@ static void check_local_portal_triggers(HearthState *st, int16_t hx, int16_t hy)
 
     mw = HS.map_w ? HS.map_w : (uint8_t)HEARTH_MAP_W;
     /* Automatic walk-in portal transitions (full-width edge rects, doorways, stairs & archways) */
-    for (i = 0; i < HEARTH_MAX_PORTALS; i++) {
-        pt = &HS.portals[i];
+    pt = HS.portals;
+    for (i = 0; i < HEARTH_MAX_PORTALS; i++, pt++) {
         if (!pt->active) continue;
         tw = (pt->tw > 0u) ? (int16_t)pt->tw : (int16_t)1;
         th = (pt->th > 0u) ? (int16_t)pt->th : (int16_t)1;
-        x0 = (int16_t)((int16_t)pt->tx * 16);
-        y0 = (int16_t)((int16_t)pt->ty * 16);
-        x1 = (int16_t)(x0 + tw * 16);
-        y1 = (int16_t)(y0 + th * 16);
+        x0 = (int16_t)((int16_t)pt->tx << 4);
+        y0 = (int16_t)((int16_t)pt->ty << 4);
+        x1 = (int16_t)(x0 + (tw << 4));
+        y1 = (int16_t)(y0 + (th << 4));
+        /* Fast reject BEFORE map_bg1 lookup (avoids software multiply per portal every frame on 65816!) */
+        if (hx < x0 || hx >= x1 || hy < y0 || hy >= y1) continue;
         /* Exterior building doorstep directly south of T_WALL_DOOR / T_WINDMILL_DOOR:
          * trigger cleanly on the upper doorway threshold so walking past on the street never sucks you in. */
         if (tw == 1 && th == 1 && pt->ty > 0u) {
@@ -5594,19 +5624,18 @@ static void check_local_portal_triggers(HearthState *st, int16_t hx, int16_t hy)
                 x0 = (int16_t)(x0 + 2);
                 x1 = (int16_t)(x1 - 2);
                 y1 = (int16_t)(y0 + 11);
+                if (hx < x0 || hx >= x1 || hy >= y1) continue;
             }
         }
-        if (hx >= x0 && hx < x1 && hy >= y0 && hy < y1) {
-            if ((HS.zone_id == ZONE_WHISPERING_WOODS && pt->dst_zone == ZONE_HOLLOW_GLADE &&
-                 HS.time_of_day == TOD_NIGHT && (HS.woods_shrines_mask & 7u) != 7u) ||
-                (pt->req_stage > 0u && HS.story_stage < pt->req_stage)) {
-                HS.hero_fy = TO_FP((int16_t)(y1 + 8));
-                interact_portal(st, i);
-                return;
-            }
-            request_zone_warp(st, pt->dst_zone, pt->dst_tx, pt->dst_ty);
+        if ((HS.zone_id == ZONE_WHISPERING_WOODS && pt->dst_zone == ZONE_HOLLOW_GLADE &&
+             HS.time_of_day == TOD_NIGHT && (HS.woods_shrines_mask & 7u) != 7u) ||
+            (pt->req_stage > 0u && HS.story_stage < pt->req_stage)) {
+            HS.hero_fy = TO_FP((int16_t)(y1 + 8));
+            interact_portal(st, i);
             return;
         }
+        request_zone_warp(st, pt->dst_zone, pt->dst_tx, pt->dst_ty);
+        return;
     }
 }
 
@@ -6047,24 +6076,27 @@ static uint16_t build_explore_ppu_npcs_and_misc(
     ST_UNUSED(st);
 
     /* 3. Active Zone NPCs (suppress heart-aura sparkles until Hearthglass Pendant!) */
-    for (i = 0; i < HEARTH_MAX_NPCS && cnt < HEARTH_MAX_OAM; i++) {
-        if (!HS.npcs[i].active) continue;
-        sx = (int16_t)(FP_PX(HS.npcs[i].fx) - cx);
-        if (sx < -24 || sx > max_sx) continue;
-        sy = (int16_t)(FP_PX(HS.npcs[i].fy) - cy);
-        if (sy < -24 || sy > 248) continue;
-        nflags = (uint8_t)OAM_FLAG_SHADOW;
-        nframe = npc_f;
-        if (HS.npcs[i].sprite_id == (uint8_t)SPR_PET_MILO) {
-            if (HS.npcs[i].dir == (uint8_t)DIR_LEFT) nflags = (uint8_t)(nflags | OAM_FLAG_FLIP_X);
-            if (HS.mido_chasing) {
-                nframe = (uint8_t)((fc16 >> 2) & 3u);
-                nflags = (uint8_t)(nflags | OAM_FLAG_WALK_BIT);
-                if ((nframe & 1u) != 0u) sy = (int16_t)(sy - 2);
+    {
+        const HearthNpc *np = HS.npcs;
+        for (i = 0; i < HEARTH_MAX_NPCS && cnt < HEARTH_MAX_OAM; i++, np++) {
+            if (!np->active) continue;
+            sx = (int16_t)(FP_PX(np->fx) - cx);
+            if (sx < -24 || sx > max_sx) continue;
+            sy = (int16_t)(FP_PX(np->fy) - cy);
+            if (sy < -24 || sy > 248) continue;
+            nflags = (uint8_t)OAM_FLAG_SHADOW;
+            nframe = npc_f;
+            if (np->sprite_id == (uint8_t)SPR_PET_MILO) {
+                if (np->dir == (uint8_t)DIR_LEFT) nflags = (uint8_t)(nflags | OAM_FLAG_FLIP_X);
+                if (HS.mido_chasing) {
+                    nframe = (uint8_t)((fc16 >> 2) & 3u);
+                    nflags = (uint8_t)(nflags | OAM_FLAG_WALK_BIT);
+                    if ((nframe & 1u) != 0u) sy = (int16_t)(sy - 2);
+                }
             }
+            naura = HS.flag_has_heart_vessel ? np->aura : (uint8_t)AURA_NONE;
+            cnt = push_explore_oam(p, cnt, sx, sy, np->sprite_id, nframe, np->dir, nflags, naura, sy);
         }
-        naura = HS.flag_has_heart_vessel ? HS.npcs[i].aura : (uint8_t)AURA_NONE;
-        cnt = push_explore_oam(p, cnt, sx, sy, HS.npcs[i].sprite_id, nframe, HS.npcs[i].dir, nflags, naura, sy);
     }
 
     /* 4. Waystone */
@@ -6137,24 +6169,39 @@ static uint16_t build_explore_ppu_layer2(
 
     if (HS.has_windmill) {
         if (HS.zone_id == ZONE_EVERTALE_WORLD) {
+            /* Dual stacked-blade central windmill at Windmill Hamlet (78, 83..85) across all 4 platforms */
             sx = world_dx(st, (int16_t)(78 * 16 + 8), cx);
-            sy = world_dy(st, (int16_t)(84 * 16 + 2), cy);
+            if (sx >= -24 && sx <= max_sx) {
+                sy = world_dy(st, (int16_t)(83 * 16 + 14), cy);
+                if (sy >= -24 && sy <= 248 && cnt < HEARTH_MAX_OAM) {
+                    OAM_SET_IDX(p, cnt, sx, sy, SPR_WINDMILL_BLADES, 0, DIR_DOWN, 0, FP_ONE, FP_ONE, AURA_NONE, 2, 2000,
+                        HS.windmill_rot);
+                    cnt++;
+                }
+                sy = world_dy(st, (int16_t)(85 * 16 + 4), cy);
+                if (sy >= -24 && sy <= 248 && cnt < HEARTH_MAX_OAM) {
+                    OAM_SET_IDX(p, cnt, sx, sy, SPR_WINDMILL_BLADES, 0, DIR_DOWN, 0, FP_ONE, FP_ONE, AURA_NONE, 2, 2000,
+                        (uint16_t)((HS.windmill_rot + 22u) % 360u));
+                    cnt++;
+                }
+            }
         } else {
             sx = (int16_t)(6 * 16 + 8 - cx);
             sy = (int16_t)(5 * 16 + 8 - cy);
-        }
-        if (sx >= -24 && sx <= max_sx && sy >= -24 && sy <= 248 && cnt < HEARTH_MAX_OAM) {
-            OAM_SET_IDX(p, cnt, sx, sy, SPR_WINDMILL_BLADES, 0, DIR_DOWN, 0, FP_ONE, FP_ONE, AURA_NONE, 2, 2000,
-                HS.windmill_rot);
-            cnt++;
+            if (sx >= -24 && sx <= max_sx && sy >= -24 && sy <= 248 && cnt < HEARTH_MAX_OAM) {
+                OAM_SET_IDX(p, cnt, sx, sy, SPR_WINDMILL_BLADES, 0, DIR_DOWN, 0, FP_ONE, FP_ONE, AURA_NONE, 2, 2000,
+                    HS.windmill_rot);
+                cnt++;
+            }
         }
     }
 
     if (!HS.is_world_map) {
-        for (i = 0; i < HEARTH_MAX_NPCS && cnt < HEARTH_MAX_OAM; i++) {
-            if (HS.npcs[i].active && HS.npcs[i].emote_frames > 0 && HS.npcs[i].emote != 0) {
-                emit_emote_oam(p, cnt++, (int16_t)(FP_PX(HS.npcs[i].fx) - cx),
-                    (int16_t)(FP_PX(HS.npcs[i].fy) - 25 - cy), HS.npcs[i].emote);
+        const HearthNpc *np = HS.npcs;
+        for (i = 0; i < HEARTH_MAX_NPCS && cnt < HEARTH_MAX_OAM; i++, np++) {
+            if (np->active && np->emote_frames > 0 && np->emote != 0) {
+                emit_emote_oam(p, cnt++, (int16_t)(FP_PX(np->fx) - cx),
+                    (int16_t)(FP_PX(np->fy) - 25 - cy), np->emote);
             }
         }
     }
@@ -6250,42 +6297,41 @@ static uint16_t emit_pip_explore_oam(
 }
 
 static void update_explore_interact_prompt(HearthState *st, int16_t cx, int16_t cy) {
-    int16_t ix, iy;
-    const char *ilbl;
 #if defined(HEARTH_TARGET_SNES) || defined(SGDK_GCC)
     int16_t c4x, c4y;
-#endif
     ST_UNUSED(st);
 
     if (HS.mode != MODE_EXPLORE || HS.dialogue.active || HS.atlas_open) return;
 
-#if defined(HEARTH_TARGET_SNES) || defined(SGDK_GCC)
-    if (HS.is_world_map) {
-        c4x = (int16_t)(FP_PX(HS.hero_fx) >> 2);
-        c4y = (int16_t)(FP_PX(HS.hero_fy) >> 2);
-        if (c4x != g_int_cx || c4y != g_int_cy) {
-            g_int_cx = c4x;
-            g_int_cy = c4y;
-            g_int_hit = find_interactable(st, &g_int_ox, &g_int_oy, &g_int_lbl);
-        }
-        if (g_int_hit >= 0) {
-            HP.interact_active = true;
-            HP.interact_x = world_dx(st, g_int_ox, cx);
-            HP.interact_y = world_dy(st, g_int_oy, cy);
-            HP.interact_label = g_int_lbl;
-        }
-        return;
+    c4x = (int16_t)(FP_PX(HS.hero_fx) >> 2);
+    c4y = (int16_t)(FP_PX(HS.hero_fy) >> 2);
+    if (HS.mido_chasing || c4x != g_int_cx || c4y != g_int_cy ||
+        HS.hero_dir != g_int_dir || HS.map_revision != g_int_rev) {
+        g_int_cx  = c4x;
+        g_int_cy  = c4y;
+        g_int_dir = HS.hero_dir;
+        g_int_rev = HS.map_revision;
+        g_int_hit = find_interactable(st, &g_int_ox, &g_int_oy, &g_int_lbl);
     }
-#endif
-    ix = 0;
-    iy = 0;
-    ilbl = NULL;
+    if (g_int_hit >= 0) {
+        HP.interact_active = true;
+        HP.interact_x = HS.is_world_map ? WRAP_DELTA_X((int16_t)(g_int_ox - cx)) : (int16_t)(g_int_ox - cx);
+        HP.interact_y = HS.is_world_map ? wrap_delta_y((int16_t)(g_int_oy - cy)) : (int16_t)(g_int_oy - cy);
+        HP.interact_label = g_int_lbl;
+    }
+#else
+    int16_t ix = 0, iy = 0;
+    const char *ilbl = NULL;
+    ST_UNUSED(st);
+
+    if (HS.mode != MODE_EXPLORE || HS.dialogue.active || HS.atlas_open) return;
     if (find_interactable(st, &ix, &iy, &ilbl) >= 0) {
         HP.interact_active = true;
         HP.interact_x = world_dx(st, ix, cx);
         HP.interact_y = world_dy(st, iy, cy);
         HP.interact_label = ilbl;
     }
+#endif
 }
 
 static void build_explore_ppu_oam(HearthState *st, HearthPpuPacket *p) {
@@ -6468,8 +6514,9 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
     if (HS.hero_emote_frames > 0) HS.hero_emote_frames--; else HS.hero_emote = 0;
     if (HS.pip_emote_frames > 0) HS.pip_emote_frames--; else HS.pip_emote = 0;
     if (!HS.is_world_map) {
-        for (i = 0; i < HEARTH_MAX_NPCS; i++) {
-            if (HS.npcs[i].emote_frames > 0) HS.npcs[i].emote_frames--; else HS.npcs[i].emote = 0;
+        HearthNpc *np = HS.npcs;
+        for (i = 0; i < HEARTH_MAX_NPCS; i++, np++) {
+            if (np->emote_frames > 0) np->emote_frames--; else np->emote = 0;
         }
     }
 

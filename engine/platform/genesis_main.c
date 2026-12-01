@@ -662,6 +662,7 @@ static const uint32_t ATLAS_PAL_RGB[16] = {
 
 static u8 g_atlas_baked = 0u;
 static u8 g_vista_vram_dirty = 1u;
+static u8 g_vista_has_castle = 255u;
 static u8 g_terrain_vram_dirty = 0u;
 
 /* Instant ROM DMA upload of the pre-baked deduplicated 174-tile Evertale World Atlas (3 VBlanks = 50ms!)
@@ -1511,10 +1512,72 @@ static u8 gen_vista_pine_y(u16 px) {
     return (u8)(base - spire - vary);
 }
 
+static u8 gen_want_vista_castle(void) {
+    return (u8)((g_hearth.zone_id == ZONE_SUNHILL_MARKET ||
+                 g_hearth.zone_id == ZONE_CASTLE_GATE) ? 1u : 0u);
+}
+
+/* Distant Castle Aurelia 3-tower royal silhouette for Sunhill Market & Castle Gate BG_B parallax (PAL3) */
+static u8 gen_vista_castle_px(u16 px, u16 py) {
+    s16 dx, adx, hw, tdx, atdx;
+    if (px < 152u || px > 216u || py < 14u || py > 52u) return 0u;
+    dx = (s16)px - 184;
+    adx = (dx < 0) ? (s16)(-dx) : dx;
+
+    /* Central Keep royal crimson pennant & golden finial (py 14..16) */
+    if (py <= 16u) {
+        if (dx == 0) return 14u;
+        if (py <= 15u && dx >= 1 && dx <= 6) return 13u;
+        return 0u;
+    }
+    /* Central Keep pitched royal cobalt spire (py 17..25) */
+    if (py <= 25u && adx <= 10) {
+        hw = (s16)(2 + ((s16)py - 17));
+        if (adx <= hw) {
+            if (adx == hw) return 1u;
+            return (dx < 0) ? 3u : 2u;
+        }
+    }
+    /* Central Keep gleaming white-marble tower (py 26..52, adx <= 9) */
+    if (py >= 26u && adx <= 9) {
+        if (adx == 9) return 1u;
+        if (py == 26u) return 1u;
+        if (py >= 43u && adx <= 3) return 1u; /* Arched portcullis gate */
+        if (py >= 30u && py <= 35u && (adx == 4 || adx == 5)) return 1u; /* Keep lancet windows */
+        if (py >= 28u && py <= 30u && adx <= 1) return 14u; /* Golden sun crest */
+        return (dx > 3) ? 8u : ((dx < -3) ? 5u : 9u);
+    }
+    /* Flanking West & East Watchtowers centered at dx = +/-22 */
+    tdx = (s16)(adx - 22);
+    atdx = (tdx < 0) ? (s16)(-tdx) : tdx;
+    if (py >= 20u && py <= 21u && atdx == 0) return 14u;
+    if (py >= 22u && py <= 29u && atdx <= 6) {
+        hw = (s16)(1 + ((((s16)py - 22) * 5) / 7));
+        if (atdx <= hw) {
+            if (atdx == hw) return 1u;
+            return (tdx < 0) ? 3u : 2u;
+        }
+    }
+    if (py >= 30u && atdx <= 5) {
+        if (atdx == 5 || py == 30u) return 1u;
+        if (py >= 34u && py <= 38u && atdx <= 1) return 1u;
+        return (tdx > 1) ? 8u : ((tdx < -1) ? 5u : 9u);
+    }
+    /* Crenellated white-marble curtain walls connecting towers to keep (py 36..52) */
+    if (py >= 36u && adx >= 9 && adx <= 22) {
+        if (py <= 37u) {
+            return ((adx & 3) <= 1) ? 5u : 0u;
+        }
+        if (py == 38u) return 5u;
+        return (py == 39u) ? 9u : 8u;
+    }
+    return 0u;
+}
+
 /* Bake full-resolution 256x64px (32x8 tiles) 4bpp Alpine Parallax Vista into VRAM_VISTA_BASE!
  * Uses PAL3 Chrono sky/snow/rock indices (2..4 sky, 5 snow/clouds, 6..9 rock, 1/10 foothills)
  * so the skyline shifts seamlessly across Morning, Afternoon, Dusk & Night! */
-static void bake_genesis_parallax_vista(void) {
+static void bake_genesis_parallax_vista(u8 with_castle) {
     static u8 mtn_y_lut[256];
     static u8 mtn_lit_lut[256];
     static u8 pine_y_lut[256];
@@ -1544,7 +1607,10 @@ static void bake_genesis_parallax_vista(void) {
         u16 py1 = (u16)(py0 + 7u);
         for (u16 tx = 0u; tx < 32u; tx++) {
             u16 px0 = (u16)(tx << 3);
-            u8 has_mtn = 0u, has_pine = 0u, has_cloud = 0u, all_pine = 1u;
+            u8 has_mtn = 0u, has_pine = 0u, has_cloud = 0u, has_castle = 0u, all_pine = 1u;
+            if (with_castle && px0 + 7u >= 152u && px0 <= 216u && py1 >= 14u && py0 <= 52u) {
+                has_castle = 1u;
+            }
             for (u16 lx = 0u; lx < 8u; lx++) {
                 u16 px = (u16)(px0 + lx);
                 u8 my = mtn_y_lut[px];
@@ -1553,7 +1619,7 @@ static void bake_genesis_parallax_vista(void) {
                 if (py0 < (u16)pine_y) {
                     all_pine = 0u;
                     if (py1 >= (u16)my) has_mtn = 1u;
-                    if (ty <= 1u && ((px >= 14u && px <= 46u) || (px >= 166u && px <= 198u))) {
+                    if (ty <= 1u && ((px >= 14u && px <= 46u) || (!with_castle && px >= 166u && px <= 198u))) {
                         u16 cx = (px < 100u) ? (u16)(px - 14u) : (u16)(px - 166u);
                         u8 top_c = (cx >= 10u && cx <= 22u) ? 6u : ((cx >= 4u && cx <= 28u) ? 9u : 11u);
                         if (py1 >= (u16)top_c && py0 <= 13u && (u16)top_c < (u16)my) has_cloud = 1u;
@@ -1563,7 +1629,7 @@ static void bake_genesis_parallax_vista(void) {
 
             if (all_pine) {
                 g_vista_map[ty][tx] = (u16)(VRAM_VISTA_BASE + 3u);
-            } else if (!has_mtn && !has_pine && !has_cloud) {
+            } else if (!has_mtn && !has_pine && !has_cloud && !has_castle) {
                 u16 st = (ty == 0u) ? 0u : ((ty == 1u) ? 2u : 1u);
                 g_vista_map[ty][tx] = (u16)(VRAM_VISTA_BASE + st);
             } else {
@@ -1575,8 +1641,11 @@ static void bake_genesis_parallax_vista(void) {
                         u8 lit = mtn_lit_lut[px];
                         u8 pine_y = pine_y_lut[px];
                         u8 col;
+                        u8 cc = (has_castle && py < (u16)pine_y) ? gen_vista_castle_px(px, py) : 0u;
                         if (py >= (u16)pine_y) {
                             col = (py <= (u16)(pine_y + 2u) && ((px & 7u) <= 3u)) ? 6u : 10u;
+                        } else if (cc != 0u) {
+                            col = cc;
                         } else if (py >= (u16)my) {
                             u8 snow_d = (u8)(py - (u16)my);
                             if (lit) {
@@ -1597,7 +1666,7 @@ static void bake_genesis_parallax_vista(void) {
                                 : ((py < 13u) ? ((((px + py) & 1u) == 0u) ? 2u : 3u)
                                 : ((py < 24u) ? 3u : ((((px + py) & 1u) == 0u) ? 3u : 4u)));
                             if (py >= 5u && py <= 14u &&
-                                ((px >= 14u && px <= 46u) || (px >= 166u && px <= 198u))) {
+                                ((px >= 14u && px <= 46u) || (!with_castle && px >= 166u && px <= 198u))) {
                                 u16 cx = (px < 100u) ? (u16)(px - 14u) : (u16)(px - 166u);
                                 u8 top_c = (cx >= 10u && cx <= 22u) ? 6u : ((cx >= 4u && cx <= 28u) ? 9u : 11u);
                                 if (py >= (u16)top_c && py <= 13u) col = (py >= 12u) ? 9u : 5u;
@@ -1618,6 +1687,7 @@ static void bake_genesis_parallax_vista(void) {
     }
     gen_dma_stage_flush();
     g_vista_vram_dirty = 0u;
+    g_vista_has_castle = with_castle;
     /* Disjoint from VRAM_ATLAS_BASE (940..1227) — World Atlas stays hot in VRAM! */
 }
 
@@ -3701,6 +3771,7 @@ static void gen_reset_host_state(void) {
     g_last_env_frame = 255u;
     g_atlas_baked = 0u;
     g_vista_vram_dirty = 1u;
+    g_vista_has_castle = 255u;
     g_terrain_vram_dirty = 0u;
     gen_invalidate_globe_cache();
     g_last_cam_mx = -999;
@@ -3826,8 +3897,8 @@ int main(bool hard_reset) {
 
         /* Pre-bake vista outside bulk lock if starting on an alpine exterior */
         if (g_hearth.mode != MODE_INTRO && !g_hearth.is_world_map &&
-            boot_ppu->has_mountain_vista && g_vista_vram_dirty) {
-            bake_genesis_parallax_vista();
+            boot_ppu->has_mountain_vista && (g_vista_vram_dirty || g_vista_has_castle != gen_want_vista_castle())) {
+            bake_genesis_parallax_vista(gen_want_vista_castle());
         }
 
         if (g_hearth.mode == MODE_INTRO) {
@@ -3969,8 +4040,9 @@ int main(bool hard_reset) {
                 draw_full_world_viewport(ppu->cam_x, ppu->cam_y);
                 VDP_setAutoInc(2);
             } else {
-                if (!g_hearth.is_world_map && ppu->has_mountain_vista && g_vista_vram_dirty) {
-                    bake_genesis_parallax_vista();
+                if (!g_hearth.is_world_map && ppu->has_mountain_vista &&
+                    (g_vista_vram_dirty || g_vista_has_castle != gen_want_vista_castle())) {
+                    bake_genesis_parallax_vista(gen_want_vista_castle());
                 }
                 gen_vdp_begin_bulk();
                 if (g_cinema_pals_active) {
@@ -3998,13 +4070,14 @@ int main(bool hard_reset) {
 
         /* 2b. Restore Alpine Parallax Vista tiles outside bulk lock if World Atlas just closed */
         if (!did_scene_transition && scene_mode == 0u && !g_hearth.atlas_open &&
-            g_vista_vram_dirty && !g_hearth.is_world_map && ppu->has_mountain_vista) {
+            (g_vista_vram_dirty || g_vista_has_castle != gen_want_vista_castle()) &&
+            !g_hearth.is_world_map && ppu->has_mountain_vista) {
             if (g_win_layout == 7u) {
                 gen_vdp_begin_bulk();
                 VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 8, 3, 24, 16);
                 gen_vdp_end_bulk();
             }
-            bake_genesis_parallax_vista();
+            bake_genesis_parallax_vista(gen_want_vista_castle());
             gen_vdp_begin_bulk();
             draw_genesis_parallax_vista();
             gen_vdp_end_bulk();

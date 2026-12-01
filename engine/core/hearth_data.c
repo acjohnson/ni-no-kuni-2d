@@ -1398,18 +1398,55 @@ static const uint8_t GLOBE_CHAR_BASE_COL[128] = {
 static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_t *p_bg2, uint8_t *p_col) {
     if (y <= 76u) {
         if (x >= 101u && x <= 107u) {
-            if (y >= 69u && x >= 103u && x <= 105u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
-            if (y >= 65u && y <= 67u) { *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID; }
+            if (y >= 68u && x >= 103u && x <= 105u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
+            if (y == 68u && (x == 102u || x == 106u)) {
+                *p_bg1 = T_LANTERN_POST; *p_col = COL_SOLID;
+            } else if ((y == 68u && (x == 101u || x == 107u)) || (y == 69u && x == 106u)) {
+                *p_bg1 = T_GRASS; *p_col = COL_WALKABLE;
+            } else if (y == 67u) {
+                /* Grand White-Marble Castle Aurelia Base & Arched Portcullis Gatehouse */
+                if (x == 104u) *p_bg1 = T_WINDMILL_DOOR;
+                else if (x == 101u || x == 103u || x == 105u || x == 107u) *p_bg1 = T_SHRINE_PILLAR;
+                else *p_bg1 = T_WORLD_TOWN;
+                *p_col = COL_SOLID;
+            } else if (y == 66u) {
+                /* Crenellated White-Marble Curtain Walls & Royal Keep */
+                *p_bg1 = (x == 104u) ? T_SHRINE_PILLAR : T_WORLD_TOWN;
+                *p_col = COL_SOLID;
+            } else if (y == 65u) {
+                /* Flanking Royal Cobalt Watchtower Spires + Central White-Marble Upper Keep */
+                if (x == 101u || x == 107u) {
+                    *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID;
+                } else if (x >= 103u && x <= 105u) {
+                    *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID;
+                }
+            } else if (y == 64u && x == 104u) {
+                /* Soaring Grand Central Royal Cobalt Spire */
+                *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID;
+            }
         } else if (x >= 130u && x <= 140u) {
             if (y >= 75u && x <= 132u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
             if (y >= 74u && x >= 131u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-            if (y >= 72u && y <= 73u && x >= 136u) { *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID; }
+            if (x >= 136u) {
+                if (y == 71u && x >= 137u && x <= 139u) {
+                    *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID;
+                } else if (y == 72u) {
+                    *p_bg1 = (x >= 137u && x <= 139u) ? T_ROOF_BODY : T_ROOF_TOP;
+                    *p_col = COL_SOLID;
+                } else if (y == 73u) {
+                    if (x == 138u) *p_bg1 = T_WALL_DOOR;
+                    else if (x == 137u || x == 139u) *p_bg1 = T_WALL_WOOD;
+                    else *p_bg1 = T_WALL_WINDOW;
+                    *p_col = COL_SOLID;
+                }
+            }
         }
         return;
     }
     if (y <= 88u) {
         if (x <= 79u) {
             if (x >= 77u) {
+                /* Classic Windmill Hamlet (Central Dual-Blade Stone Windmill 78 flanked by Cottages 77 & 79) */
                 if (y >= 86u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
                 else if (y == 85u) {
                     *p_bg1 = (x == 78u) ? T_WINDMILL_DOOR : T_WALL_WINDOW;
@@ -1489,7 +1526,17 @@ static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_
             }
             if (x == 74u && y == 109u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
         }
-        if (y >= 104u && y <= 105u && x >= 129u && x <= 131u) { *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID; }
+        if (x >= 129u && x <= 131u) {
+            if (y == 103u && x == 130u) {
+                *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID;
+            } else if (y == 104u) {
+                *p_bg1 = (x == 130u) ? T_WINDMILL_WALL : T_SHRINE_PILLAR;
+                *p_col = COL_SOLID;
+            } else if (y == 105u) {
+                *p_bg1 = (x == 130u) ? T_WINDMILL_DOOR : T_WORLD_RUINS;
+                *p_col = COL_SOLID;
+            }
+        }
     } else if (y <= 116u && x >= 107u && x <= 109u) {
         *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE;
     }
@@ -1499,17 +1546,26 @@ static void globe_apply_outer_landmarks(uint16_t x, uint16_t y, uint8_t *p_bg1, 
     if (y >= 143u && y <= 157u) {
         if (x >= 49u && x <= 55u && y <= 149u) {
             *p_bg1 = T_WORLD_BEACH; *p_col = COL_WALKABLE;
-            if (x >= 51u && x <= 53u && y >= 144u && y <= 145u) { *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID; }
+            if (x >= 51u && x <= 53u) {
+                if (y == 144u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+                else if (y == 145u) { *p_bg1 = (x == 52u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+            }
             if (x == 52u && y == 147u) { *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE; }
         } else if (x >= 129u && x <= 135u && y >= 151u) {
             *p_bg1 = T_GRASS; *p_col = COL_WALKABLE;
-            if (x >= 131u && x <= 133u && y >= 152u && y <= 153u) { *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID; }
+            if (x >= 131u && x <= 133u) {
+                if (y == 152u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+                else if (y == 153u) { *p_bg1 = (x == 132u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+            }
             if ((x == 129u || x == 135u) && y == 153u) { *p_bg1 = T_PALM_TREE; *p_col = COL_SOLID; }
         }
     } else if (y <= 24u) {
         if (y >= 20u && x >= 126u && x <= 130u) {
             *p_bg1 = T_WORLD_SNOW; *p_col = COL_WALKABLE;
-            if (x >= 127u && x <= 129u && y == 21u) { *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID; }
+            if (x >= 127u && x <= 129u) {
+                if (y == 20u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+                else if (y == 21u) { *p_bg1 = (x == 128u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+            }
         }
     } else if (y >= 60u && y <= 63u) {
         if (x >= 30u && x <= 34u) {
@@ -1517,7 +1573,11 @@ static void globe_apply_outer_landmarks(uint16_t x, uint16_t y, uint8_t *p_bg1, 
             if (x >= 31u && x <= 33u && y == 61u) { *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID; }
         } else if (x >= 218u && x <= 222u) {
             *p_bg1 = T_WORLD_TECH; *p_col = COL_WALKABLE;
-            if (x >= 219u && x <= 221u && y == 61u) { *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID; }
+            if (x == 220u && y == 60u) { *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID; }
+            else if (x >= 219u && x <= 221u && y == 61u) {
+                *p_bg1 = (x == 220u) ? T_WINDMILL_DOOR : T_WORLD_TOWN;
+                *p_col = COL_SOLID;
+            }
         }
     } else if (y >= 124u && y <= 128u) {
         if (x >= 210u && x <= 214u) {

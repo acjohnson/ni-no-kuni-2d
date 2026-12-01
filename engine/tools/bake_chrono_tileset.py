@@ -3546,27 +3546,84 @@ def make_world_hill():
     return t
 
 def make_world_castle():
-    """Gleaming white-stone Castle Aurelia miniature keep with twin spires & banners."""
-    t = make_grass(0)
-    t.qpal = [TPAL_ARCH, TPAL_ARCH, TPAL_ARCH, TPAL_ARCH]
-    t.rect(0, 0, 16, 16, 15)
-    t.hline(1, 14, 14, 1)
-    t.rect(2, 6, 12, 8, 3); t.rect(3, 7, 10, 7, 4); t.vline(3, 7, 7, 5)
-    t.rect(2, 4, 3, 10, 4); t.vline(2, 4, 10, 5); t.rect(11, 4, 3, 10, 4)
-    t.rect(2, 2, 3, 2, 11); t.p(3, 1, 12); t.p(4, 1, 13)
-    t.rect(11, 2, 3, 2, 11); t.p(12, 1, 12); t.p(13, 1, 13)
-    t.rect(6, 3, 4, 4, 5); t.rect(6, 1, 4, 2, 11); t.p(7, 0, 13); t.p(8, 0, 13)
-    t.rect(6, 10, 4, 4, 1); t.hline(6, 10, 4, 6)
+    """Royal cobalt-blue pitched castle spire & white-marble battlement tower crown (unified 4-platform art)."""
+    # Uses TPAL_WATER (SNES PAL1 / Genesis PAL3):
+    #   10=meadow grass, 9=grass tuft, 8=dark outline, 4=deep cobalt, 1=royal cobalt,
+    #    2=bright cobalt, 3=sky highlight, 5=slate shadow, 6=silver marble, 7=white marble, 15=gleam white
+    t = Tile16(TPAL_WATER, 10)
+    # Subtle meadow texture in upper sky corners
+    t.p(1, 2, 9); t.p(14, 2, 9); t.p(0, 6, 9); t.p(15, 6, 9)
+    # Gleaming white finial & royal spire peak (rows 0..1)
+    t.hline(7, 0, 2, 15)
+    t.p(6, 1, 8); t.hline(7, 1, 2, 15); t.p(9, 1, 8)
+    # Stepped conical royal cobalt-blue spire (rows 2..10, symmetric silhouette with sunlit left sheen)
+    spire_rows = [
+        (2, 6, 4),
+        (3, 5, 6),
+        (4, 4, 8),
+        (5, 3, 10),
+        (6, 2, 12),
+        (7, 2, 12),
+        (8, 1, 14),
+        (9, 1, 14),
+        (10, 0, 16),
+    ]
+    for y, x0, w in spire_rows:
+        t.hline(x0, y, w, 1)
+        t.p(x0, y, 8)
+        t.p(x0 + w - 1, y, 8)
+        if w >= 6:
+            t.hline(x0 + 1, y, max(1, (w - 2) // 2), 2)
+            t.p(x0 + 2, y, 3)
+            t.hline(x0 + w - 2, y, 1, 4)
+        elif w >= 4:
+            t.p(x0 + 1, y, 2)
+            t.p(x0 + w - 2, y, 4)
+    # Crisp roof eave trim + white-marble tower parapet collar (rows 11..15)
+    t.hline(0, 11, 16, 8)
+    t.rect(1, 12, 14, 4, 7)
+    t.vline(0, 12, 4, 8); t.vline(15, 12, 4, 8)
+    t.hline(1, 12, 14, 15)  # sunlit white-marble cornice
+    t.vline(1, 12, 4, 15)
+    t.vline(14, 12, 4, 6)
+    # Battlement corbel indentations along bottom of collar
+    for cx in (3, 7, 11):
+        t.hline(cx, 14, 2, 5)
+    t.hline(1, 15, 14, 6)
     return t
 
 def make_world_town():
-    """Charming terracotta-roofed storybook village cluster on the Evertale Globe."""
-    t = Tile16(TPAL_ARCH, 15)
-    t.hline(1, 14, 14, 1)
-    t.rect(1, 7, 6, 7, 9); t.rect(1, 4, 6, 3, 11); t.hline(2, 4, 4, 12); t.rect(3, 10, 2, 4, 6)
-    t.p(2, 8, 13); t.p(5, 8, 13)
-    t.rect(8, 5, 7, 9, 9); t.rect(8, 2, 7, 3, 11); t.hline(9, 2, 5, 12); t.rect(10, 10, 2, 4, 6)
-    t.p(9, 7, 14); t.p(13, 7, 14)
+    """White-marble crenellated royal castle wall with arched cobalt lancet window (unified 4-platform art)."""
+    # Uses TPAL_WATER (SNES PAL1 / Genesis PAL3) to match T_WORLD_CASTLE seamlessly across all 4 platforms!
+    t = Tile16(TPAL_WATER, 7)
+    # Row 0..2: Crisp white-marble crenellations (merlons) over dark shadow notches
+    t.rect(0, 0, 16, 3, 5)
+    for mx in (0, 6, 12):
+        w = 4 if mx < 12 else 4
+        t.rect(mx, 0, w, 3, 7)
+        t.hline(mx, 0, w, 15)
+        t.p(mx + w - 1, 1, 6)
+        t.p(mx + w - 1, 2, 6)
+    t.hline(0, 3, 16, 6)
+    # Dressed white-marble ashlar masonry courses (rows 4..14)
+    t.rect(0, 4, 16, 11, 7)
+    t.vline(0, 4, 11, 8); t.vline(15, 4, 11, 8)
+    t.vline(1, 4, 11, 15)
+    t.vline(14, 4, 11, 6)
+    t.hline(1, 7, 14, 6)
+    t.hline(1, 11, 14, 6)
+    # Subtle ashlar block vertical joints
+    t.vline(5, 4, 3, 6); t.vline(11, 4, 3, 6)
+    t.vline(3, 8, 3, 6); t.vline(12, 8, 3, 6)
+    t.vline(5, 12, 3, 6); t.vline(11, 12, 3, 6)
+    # Centered arched royal cobalt lancet window with gleaming highlight
+    t.rect(6, 5, 4, 7, 8)
+    t.rect(7, 6, 2, 5, 2)
+    t.p(7, 6, 14); t.p(8, 10, 1)
+    t.hline(6, 12, 4, 15)  # sunlit marble windowsill
+    # Grounded plinth shadow
+    t.hline(0, 15, 16, 8)
+    t.hline(1, 14, 14, 5)
     return t
 
 def make_world_ruins():
