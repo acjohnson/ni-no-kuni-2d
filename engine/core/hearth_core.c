@@ -1500,7 +1500,7 @@ static void launch_cinema_mode(HearthState *st, uint8_t script_id, bool launch_s
     st->fishing.active = false;
     st->cam_override = false;
     st->intro.script_id = script_id;
-    st->intro.auto_play = false;
+    st->intro.auto_play = (script_id == 0u); /* Opening Cinema self-advances seamlessly like a 90s anime OP! */
     st->intro.launch_story = launch_story;
     st->intro.fade = 15;
     st->intro.fade_dir = 1u;
@@ -1708,22 +1708,97 @@ static void step_intro_cutscene(HearthState *st, uint16_t just_pressed) {
     total_chars = (uint16_t)(str_len16(in->line1) + str_len16(in->line2));
     cur_beat = &scr[(in->beat < bcnt) ? in->beat : 0u];
 
-    /* Dedicated full-screen 60fps Mode 7 First-Person Portal Warp sequence (~3.25s) */
+    /* Dedicated full-screen 60fps Mode 7 First-Person Portal Warp sequence:
+     *   Opening Intro (script_id == 0): Extended 3-phase ~18.0s (1080f) epic portal flight!
+     *   Gameplay Awakening (script_id == 3): Brisk ~5.5s (330f) warp into Evertale! */
     if (in->scene == (uint8_t)CG_PORTAL_VORTEX) {
-        if (in->plate_timer == 90u) {
-            push_sfx(st, SFX_PORTAL);
-        } else if (in->plate_timer == 168u) {
-            HS.flash_level = 14;
-            HS.shake_frames = 12;
-            HS.shake_intensity = 2;
-            push_sfx(st, SFX_HEART_GIVE);
+        uint16_t v_dur = (in->script_id == 0u) ? 1080u : 330u;
+        if (in->script_id == 0u) {
+            if (in->plate_timer == 340u || in->plate_timer == 640u) {
+                HS.flash_level = 7;
+                HS.shake_frames = 10;
+                HS.shake_intensity = 1;
+                push_sfx(st, SFX_PORTAL);
+            } else if (in->plate_timer == 500u || in->plate_timer == 840u) {
+                HS.flash_level = 9;
+                push_sfx(st, SFX_HEART_GIVE);
+            } else if (in->plate_timer == 1040u) {
+                HS.flash_level = 15;
+                HS.shake_frames = 16;
+                HS.shake_intensity = 2;
+                push_sfx(st, SFX_HEART_GIVE);
+            }
+        } else {
+            if (in->plate_timer == 150u) {
+                push_sfx(st, SFX_PORTAL);
+            } else if (in->plate_timer == 295u) {
+                HS.flash_level = 15;
+                HS.shake_frames = 12;
+                HS.shake_intensity = 2;
+                push_sfx(st, SFX_HEART_GIVE);
+            }
         }
         if ((just_pressed & (PAD_A | PAD_B)) && in->plate_timer >= 36u) {
             push_sfx(st, SFX_CONFIRM);
             request_cinema_advance(st);
             return;
         }
-        if (in->plate_timer >= 195u) {
+        if (in->plate_timer >= v_dur) {
+            request_cinema_advance(st);
+        }
+        return;
+    }
+
+    /* Auto-paced Emerald Dragon-style 2-cel anime Visual Scene (~1-minute full portal experience):
+     *   Shot 1 (CG_PORTAL_REACH -> CG_PORTAL_REACH_B): ~14.5s (870f) — Eyes widen, scarf whips, Mido leaps!
+     *   Shot 2 (CG_PORTAL_STEP  -> CG_PORTAL_STEP_B) : ~15.5s (930f) — Hand touches portal, light beams burst! */
+    if (in->scene == (uint8_t)CG_PORTAL_REACH || in->scene == (uint8_t)CG_PORTAL_REACH_B) {
+        if (in->fade <= 4u && in->chars < total_chars && ((in->timer & 1u) == 0u)) {
+            in->chars++;
+            if ((in->chars % 5u) == 0u) push_sfx(st, cur_beat->voice_sfx);
+        }
+        if (in->scene == (uint8_t)CG_PORTAL_REACH && in->plate_timer == 320u) {
+            in->scene = (uint8_t)CG_PORTAL_REACH_B;
+            HS.flash_level = 7;
+            push_sfx(st, SFX_EMOTE);
+        } else if (in->plate_timer == 580u) {
+            HS.flash_level = 5;
+            push_sfx(st, SFX_HEART_GIVE);
+        }
+        if (((just_pressed & (PAD_A | PAD_B)) && in->plate_timer >= 36u) || in->plate_timer >= 870u) {
+            /* Crisp anime hard-cut straight into Shot 2 (hand close-up) with zero fade-to-black lag! */
+            apply_cinema_beat(st, (uint8_t)(in->beat + 1u), false);
+            in->plate_timer = 0;
+            in->fade = 0u;
+            in->fade_dir = 0u;
+            HS.flash_level = 9;
+            push_sfx(st, SFX_CONFIRM);
+        }
+        return;
+    }
+    if (in->scene == (uint8_t)CG_PORTAL_STEP || in->scene == (uint8_t)CG_PORTAL_STEP_B) {
+        uint16_t swap_f = (in->script_id == 0u) ? 340u : 120u;
+        uint16_t end_f  = (in->script_id == 0u) ? 930u : 280u;
+        if (in->fade <= 4u && in->chars < total_chars && ((in->timer & 1u) == 0u)) {
+            in->chars++;
+            if ((in->chars % 5u) == 0u) push_sfx(st, cur_beat->voice_sfx);
+        }
+        if (in->scene == (uint8_t)CG_PORTAL_STEP && in->plate_timer == swap_f) {
+            in->scene = (uint8_t)CG_PORTAL_STEP_B;
+            HS.flash_level = 13;
+            HS.shake_frames = 18;
+            HS.shake_intensity = 2;
+            push_sfx(st, SFX_HEART_GIVE);
+        } else if (in->script_id == 0u && in->plate_timer == 640u) {
+            HS.flash_level = 8;
+            HS.shake_frames = 10;
+            HS.shake_intensity = 1;
+            push_sfx(st, SFX_PORTAL);
+        } else if (in->plate_timer == (uint16_t)(end_f - 35u)) {
+            HS.flash_level = 15;
+            push_sfx(st, SFX_PORTAL);
+        }
+        if (((just_pressed & (PAD_A | PAD_B)) && in->plate_timer >= 36u) || in->plate_timer >= end_f) {
             request_cinema_advance(st);
         }
         return;

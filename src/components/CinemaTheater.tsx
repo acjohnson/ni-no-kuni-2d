@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { IntroState } from '../core/types';
-import cgAlderbrookDusk from '../assets/images/cinema_alderbrook_dusk_1795309262024.jpg';
+import cgAlderbrookDusk from '../assets/images/cinema_ed_alderbrook.jpg';
 import cgHollowOakChase from '../assets/images/cinema_hollow_oak_chase_1795309261000.jpg';
 import cgEvertaleVista from '../assets/images/cinema_evertale_panorama_1795309261863.jpg';
 import cgShadowGrandma from '../assets/images/cinema_shadow_grandma_1795309261174.jpg';
@@ -14,10 +14,16 @@ import cgAlderGrandStation from '../assets/images/cg_alder_grand_station_1795877
 import cgAlderGraveyard from '../assets/images/cg_alder_graveyard_1795877304785.jpg';
 import cgSilverfallWoods from '../assets/images/cg_silverfall_woods_1795877303799.jpg';
 import cgWitchSwampHut from '../assets/images/cg_witch_swamp_hut_1795877305901.jpg';
-import cgPortalReach from '../assets/images/cinema_portal_reach.jpg';
-import cgPortalStep from '../assets/images/cinema_portal_step.jpg';
+import cgPortalReach from '../assets/images/cinema_ed_oak_a.jpg';
+import cgPortalStep from '../assets/images/cinema_ed_hand_a.jpg';
+import cgPortalReachB from '../assets/images/cinema_ed_oak_b.jpg';
+import cgPortalStepB from '../assets/images/cinema_ed_hand_b.jpg';
 
-const CG_PORTAL_VORTEX = 16;
+const CG_PORTAL_REACH = 14;
+const CG_PORTAL_STEP = 15;
+const CG_PORTAL_REACH_B = 16;
+const CG_PORTAL_STEP_B = 17;
+const CG_PORTAL_VORTEX = 18;
 
 const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
   {
@@ -92,13 +98,23 @@ const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
   },
   {
     src: cgPortalReach,
-    alt: 'Young Rowan reaching out to touch the shimmering concentric golden portal ripples inside the Hollow Oak while Mido looks back happily',
-    fallbackBg: 'linear-gradient(180deg, #122126 0%, #4d4528 52%, #242a1c 100%)',
+    alt: '90s pixel-art anime Visual Scene: Young Rowan and Mido approaching the blazing golden Hollow Oak portal',
+    fallbackBg: 'linear-gradient(180deg, #0d2224 0%, #264838 52%, #18221e 100%)',
   },
   {
     src: cgPortalStep,
-    alt: 'Young Rowan stepping boldly across the Hollow Oak doorway threshold as swirling cyan-gold stardust ribbons and oak leaves wrap around him',
-    fallbackBg: 'linear-gradient(180deg, #132830 0%, #3e8a78 52%, #2b3c28 100%)',
+    alt: '90s pixel-art anime close-up: Young Rowan reaching his bare hand toward the shimmering golden-cyan portal wall',
+    fallbackBg: 'linear-gradient(180deg, #0e1828 0%, #2a5248 52%, #141c24 100%)',
+  },
+  {
+    src: cgPortalReachB,
+    alt: '90s pixel-art anime cel: Rowan’s eyes widen in sparkling awe as his red scarf whips and Mido leaps into the portal',
+    fallbackBg: 'linear-gradient(180deg, #0d2224 0%, #3a6042 52%, #18221e 100%)',
+  },
+  {
+    src: cgPortalStepB,
+    alt: '90s pixel-art anime impact cel: Rowan’s fingertips touch the portal, bursting with concentric ripples and blazing light beams',
+    fallbackBg: 'linear-gradient(180deg, #122836 0%, #589c88 52%, #1c2c34 100%)',
   },
 ];
 
@@ -122,10 +138,19 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const vortexCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxModeRef = useRef<number>(intro.fxMode);
+  const sceneRef = useRef<number>(intro.scene);
   const plateTimerRef = useRef<number>(intro.plateTimer);
+  const scriptIdRef = useRef<number>(intro.scriptId);
   const isVortex = intro.scene === CG_PORTAL_VORTEX;
+  const isAnimeCel =
+    intro.scene === CG_PORTAL_REACH ||
+    intro.scene === CG_PORTAL_REACH_B ||
+    intro.scene === CG_PORTAL_STEP ||
+    intro.scene === CG_PORTAL_STEP_B;
   fxModeRef.current = intro.fxMode;
+  sceneRef.current = intro.scene;
   plateTimerRef.current = intro.plateTimer;
+  scriptIdRef.current = intro.scriptId;
   const [failedPlateIdx, setFailedPlateIdx] = useState<number | null>(null);
 
   /* Dedicated 60fps First-Person Mode 7 Portal Teleport Vortex Renderer */
@@ -150,11 +175,15 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
     let rafId = 0;
     const drawVortex = () => {
       const t = plateTimerRef.current;
-      const cx = W * 0.5 + Math.sin(t * 0.045) * 14;
-      const cy = H * 0.5 + Math.cos(t * 0.045) * 10;
-      const spin = t * 2.0 + (t * t) / 64;
-      const rush = t * 4.2 + (t * t) / 32;
-      const exitBloom = t > 145 ? Math.min(255, (t - 145) * 5) : 0;
+      const vDur = scriptIdRef.current === 0 ? 1080 : 330;
+      const bloomStart = vDur - 110;
+      const swayX = t > 360 ? 20 : 14;
+      const swayY = t > 360 ? 14 : 10;
+      const cx = W * 0.5 + Math.sin(t * 0.045) * swayX;
+      const cy = H * 0.5 + Math.cos(t * 0.045) * swayY;
+      const spin = t * 2.0 + (t > 360 ? (t - 360) * 1.0 : 0) + (t > 760 ? (t - 760) * 2.0 : 0);
+      const rush = t * 4.0 + (t > 360 ? (t - 360) * 2.0 : 0) + (t > 760 ? (t - 760) * 3.0 : 0);
+      const exitBloom = t > bloomStart ? Math.min(255, ((t - bloomStart) * 255) / 108) : 0;
 
       let p = 0;
       for (let y = 0; y < H; y++) {
@@ -310,28 +339,56 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
         }
       }
 
-      /* Expanding concentric golden touch ripples right at Rowan's fingertips */
+      /* Emerald Dragon-style Visual Scene light beams & fingertip impact ripples */
+      const curScene = sceneRef.current;
       if (mode === 5) {
-        const rx = w * 0.49;
-        const ry = h * 0.54;
-        for (let ring = 0; ring < 4; ring++) {
-          const rad = ((tick * 1.3 + ring * 34) % 136);
-          const alpha = Math.max(0, 0.72 * (1 - rad / 136));
-          ctx.strokeStyle = ring % 2 === 0 ? `rgba(255, 244, 180, ${alpha.toFixed(3)})` : `rgba(255, 214, 102, ${alpha.toFixed(3)})`;
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.ellipse(rx, ry, rad, rad * 0.78, 0, 0, Math.PI * 2);
-          ctx.stroke();
+        const rx = w * 0.8;
+        const ry = h * 0.52;
+        if (curScene === CG_PORTAL_REACH_B) {
+          /* Sweeping diagonal anime light shafts streaming out of the Hollow Oak */
+          for (let b = 0; b < 3; b++) {
+            const sweep = ((tick * 2.2 + b * 65) % 190) - 60;
+            const grad = ctx.createLinearGradient(rx, ry, 0, ry + sweep);
+            grad.addColorStop(0, 'rgba(255, 252, 224, 0.34)');
+            grad.addColorStop(0.5, 'rgba(136, 246, 255, 0.16)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 10 + (b % 2) * 6;
+            ctx.beginPath();
+            ctx.moveTo(rx, ry - 20 + b * 22);
+            ctx.lineTo(0, ry + sweep + (b - 1) * 55);
+            ctx.stroke();
+          }
         }
       } else if (mode === 6) {
-        /* Luminous cyan-gold threshold bloom pulsing as Rowan steps inside */
-        const pulse = 0.14 + 0.09 * Math.sin(tick * 0.12);
-        const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, 8, w * 0.5, h * 0.48, 210);
-        grad.addColorStop(0, `rgba(255, 252, 216, ${(pulse * 1.8).toFixed(3)})`);
-        grad.addColorStop(0.45, `rgba(128, 246, 224, ${pulse.toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
+        const rx = w * 0.32;
+        const ry = h * 0.54;
+        if (curScene === CG_PORTAL_STEP_B) {
+          /* Expanding concentric white-gold & cyan impact ripples right from Rowan's fingertip */
+          for (let ring = 0; ring < 3; ring++) {
+            const rad = (tick * 2.1 + ring * 38) % 114;
+            const alpha = Math.max(0, 0.78 * (1 - rad / 114));
+            ctx.strokeStyle =
+              ring % 2 === 0
+                ? `rgba(255, 250, 210, ${alpha.toFixed(3)})`
+                : `rgba(128, 248, 255, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, rad * 0.78, rad, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          /* Blazing Emerald Dragon diagonal anime light beams radiating across Rowan */
+          for (let b = 0; b < 4; b++) {
+            const shift = Math.sin(tick * 0.14 + b * 1.4) * 18;
+            const slopeY = (b - 1.5) * 95 + shift;
+            ctx.strokeStyle = b % 2 === 0 ? 'rgba(255, 252, 224, 0.36)' : 'rgba(120, 248, 255, 0.28)';
+            ctx.lineWidth = 7 + (b % 2) * 5;
+            ctx.beginPath();
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(w, ry + slopeY);
+            ctx.stroke();
+          }
+        }
       }
 
       rafId = window.requestAnimationFrame(draw);
@@ -349,7 +406,12 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
   let scale = 1.04;
   let tx = 0;
   let ty = 0;
-  if (intro.camMode === 0) {
+  if (isAnimeCel) {
+    /* Lock framing steadily so Emerald Dragon 1A->1B and 2A->2B cel swaps register pixel-for-pixel! */
+    scale = 1.0;
+    tx = 0;
+    ty = 0;
+  } else if (intro.camMode === 0) {
     /* CIN_CAM_PAN_RIGHT */
     scale = 1.07 + t * 0.03;
     tx = -2.8 + t * 5.6;

@@ -785,80 +785,80 @@ static const uint8_t BOAR_DRUM[32] = {
     3, 1, 2, 3, 3, 1, 2, 1,  3, 2, 2, 2, 3, 1, 2, 2
 };
 
-/* Track 5: "The Hollow Mirror" — Shadow Grandmother Theme (64 steps, C Minor) */
+/* Track 5: "Eclipse of Shadow Grandma" — 16-Bit Electric Rock Guitar Villain Anthem (64 steps, C Minor, 162ms) */
 static const uint8_t SHADOW_LEAD[64] = {
-    N_C5, BGM_HOLD, N_Eb5, BGM_HOLD, N_D5, BGM_HOLD, N_B4, BGM_HOLD,
-    N_C5, BGM_HOLD, N_Gs4, BGM_HOLD, N_G4, BGM_HOLD, BGM_REST, BGM_REST,
-    N_Eb5, BGM_HOLD, N_Fs5, BGM_HOLD, N_F5, BGM_HOLD, N_D5, BGM_HOLD,
-    N_Eb5, BGM_HOLD, N_D5, N_B4, N_C5, BGM_HOLD, BGM_REST, BGM_REST,
-    N_G5, BGM_HOLD, N_Fs5, BGM_HOLD, N_F5, BGM_HOLD, N_Eb5, BGM_HOLD,
-    N_D5, BGM_HOLD, N_C5, BGM_HOLD, N_B4, BGM_HOLD, N_G4, BGM_HOLD,
-    N_Gs4, BGM_HOLD, N_C5, BGM_HOLD, N_B4, BGM_HOLD, N_D5, BGM_HOLD,
-    N_C5, BGM_HOLD, BGM_HOLD, BGM_HOLD, BGM_REST, BGM_REST, BGM_REST, BGM_REST
+    N_C5, BGM_HOLD, N_Eb5, N_D5, N_C5, BGM_HOLD, N_B4, N_G4,
+    N_C5, BGM_HOLD, N_Eb5, N_F5, N_G5, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_G5, BGM_HOLD, N_Fs5, N_F5, N_Eb5, BGM_HOLD, N_D5, N_C5,
+    N_B4, BGM_HOLD, N_D5, N_F5, N_G5, BGM_HOLD, N_D5, N_B4,
+    N_C6, BGM_HOLD, N_B5, N_G5, N_Gs5, BGM_HOLD, N_G5, N_Eb5,
+    N_F5, BGM_HOLD, N_Eb5, N_D5, N_G5, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_Gs5, BGM_HOLD, N_G5, N_F5, N_Eb5, N_D5, N_C5, N_B4,
+    N_C5, BGM_HOLD, N_G4, N_B4, N_C5, BGM_HOLD, BGM_HOLD, BGM_REST
 };
 static const uint8_t SHADOW_ARP[64] = {
-    N_C4, N_Eb4, N_G4, BGM_REST, N_B3, N_D4, N_G4, BGM_REST,
-    N_Gs3, N_C4, N_Eb4, BGM_REST, N_G3, N_B3, N_D4, BGM_REST,
-    N_C4, N_Eb4, N_Fs4, BGM_REST, N_B3, N_D4, N_F4, BGM_REST,
-    N_Gs3, N_C4, N_G3, N_B3, N_C4, BGM_HOLD, BGM_REST, BGM_REST,
-    N_C4, N_G4, N_Eb4, N_G4, N_B3, N_G4, N_D4, N_G4,
+    N_C4, N_G4, N_Eb4, N_G4, N_C4, N_G4, N_B3, N_G4,
     N_Gs3, N_Eb4, N_C4, N_Eb4, N_G3, N_D4, N_B3, N_D4,
-    N_F3, N_C4, N_Gs3, N_C4, N_G3, N_D4, N_B3, N_D4,
-    N_C4, N_Eb4, N_G4, BGM_HOLD, BGM_REST, BGM_REST, BGM_REST, BGM_REST
+    N_C4, N_G4, N_Eb4, N_Fs4, N_F3, N_C4, N_Gs3, N_C4,
+    N_G3, N_D4, N_B3, N_F4, N_G3, N_D4, N_B3, N_D4,
+    N_C4, N_G4, N_Eb4, N_G4, N_Gs3, N_Eb4, N_C4, N_Eb4,
+    N_F3, N_C4, N_Gs3, N_C4, N_G3, N_D4, N_B3, N_F4,
+    N_Gs3, N_Eb4, N_F3, N_C4, N_G3, N_D4, N_B3, N_D4,
+    N_C4, N_G4, N_Eb4, N_G4, N_C4, BGM_HOLD, BGM_REST, BGM_REST
 };
 static const uint8_t SHADOW_BASS[64] = {
-    N_C2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_B2, BGM_HOLD, BGM_HOLD, BGM_HOLD,
-    N_Gs2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_G2, BGM_HOLD, BGM_HOLD, BGM_HOLD,
-    N_C2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_F2, BGM_HOLD, BGM_HOLD, BGM_HOLD,
-    N_Gs2, BGM_HOLD, N_G2, BGM_HOLD, N_C2, BGM_HOLD, BGM_REST, BGM_REST,
-    N_C2, BGM_HOLD, BGM_HOLD, N_C2, N_B2, BGM_HOLD, BGM_HOLD, N_B2,
-    N_Gs2, BGM_HOLD, BGM_HOLD, N_Gs2, N_G2, BGM_HOLD, BGM_HOLD, N_G2,
-    N_F2, BGM_HOLD, BGM_HOLD, N_F2, N_G2, BGM_HOLD, BGM_HOLD, N_G2,
-    N_C2, BGM_HOLD, BGM_HOLD, BGM_HOLD, BGM_REST, BGM_REST, BGM_REST, BGM_REST
+    N_C2, N_C2, N_C3, N_C2, N_C2, N_C2, N_B2, N_G2,
+    N_Gs2, N_Gs2, N_Eb2, N_Gs2, N_G2, N_G2, N_D2, N_G2,
+    N_C2, N_C2, N_C3, N_C2, N_F2, N_F2, N_C3, N_F2,
+    N_G2, N_G2, N_D2, N_F2, N_G2, N_G2, N_B2, N_G2,
+    N_C2, N_C2, N_C3, N_C2, N_Gs2, N_Gs2, N_Eb2, N_Gs2,
+    N_F2, N_F2, N_C3, N_F2, N_G2, N_G2, N_D2, N_G2,
+    N_Gs2, N_Gs2, N_F2, N_F2, N_G2, N_G2, N_B2, N_G2,
+    N_C2, N_C2, N_G2, N_B2, N_C2, BGM_HOLD, BGM_REST, BGM_REST
 };
 static const uint8_t SHADOW_DRUM[64] = {
-    3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 0, 0, 1, 0,
-    3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 3, 0, 0, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 2, 0,
-    3, 0, 1, 0, 3, 0, 2, 0,  3, 0, 0, 0, 0, 0, 0, 0
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 2, 3, 2,
+    3, 3, 2, 1, 3, 1, 2, 3,  3, 3, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 2,  3, 2, 3, 2, 3, 0, 0, 0
 };
 
-/* Track 9: "Beyond the Hollow Oak" — Evertale Wonder Suite (64 steps, D Major) */
+/* Track 9: "Beyond the Hollow Oak" — Heroic 90s Anime JRPG Opening Anthem (64 steps, D Major, 172ms) */
 static const uint8_t WONDER_LEAD[64] = {
-    N_D5, BGM_HOLD, N_Fs5, N_A5, N_G5, BGM_HOLD, N_Fs5, N_E5,
-    N_D5, BGM_HOLD, N_B4, N_D5, N_A4, BGM_HOLD, BGM_REST, N_A4,
-    N_B4, BGM_HOLD, N_D5, N_Fs5, N_E5, BGM_HOLD, N_D5, N_B4,
-    N_A4, BGM_HOLD, N_B4, N_Cs5, N_D5, BGM_HOLD, BGM_REST, BGM_REST,
-    N_Fs5, BGM_HOLD, N_G5, N_A5, N_B5, BGM_HOLD, N_A5, N_Fs5,
-    N_E5, BGM_HOLD, N_Fs5, N_G5, N_Fs5, BGM_HOLD, N_D5, N_B4,
-    N_A4, BGM_HOLD, N_D5, N_Fs5, N_E5, BGM_HOLD, N_Cs5, N_E5,
-    N_D5, BGM_HOLD, BGM_HOLD, BGM_HOLD, BGM_REST, BGM_REST, BGM_REST, BGM_REST
+    N_D5, BGM_HOLD, N_Fs5, N_A5, N_B5, BGM_HOLD, N_A5, N_Fs5,
+    N_E5, BGM_HOLD, N_D5, N_B4, N_A4, BGM_HOLD, N_B4, N_D5,
+    N_G5, BGM_HOLD, N_Fs5, N_E5, N_Fs5, BGM_HOLD, N_A5, BGM_HOLD,
+    N_G5, N_Fs5, N_E5, N_D5, N_E5, BGM_HOLD, N_Fs5, N_G5,
+    N_A5, BGM_HOLD, BGM_HOLD, N_Fs5, N_B5, BGM_HOLD, N_A5, N_G5,
+    N_A5, BGM_HOLD, N_Fs5, N_E5, N_D5, BGM_HOLD, N_B4, N_D5,
+    N_G5, BGM_HOLD, N_A5, N_B5, N_A5, BGM_HOLD, N_G5, N_Fs5,
+    N_E5, BGM_HOLD, N_Fs5, N_E5, N_D5, BGM_HOLD, BGM_HOLD, BGM_REST
 };
 static const uint8_t WONDER_ARP[64] = {
-    N_D4, N_Fs4, N_A4, N_D5, N_G3, N_B3, N_D4, N_G4,
-    N_B3, N_D4, N_Fs4, N_B4, N_A3, N_Cs4, N_E4, N_A4,
+    N_D4, N_Fs4, N_A4, N_D5, N_A3, N_Cs4, N_E4, N_A4,
+    N_B3, N_D4, N_Fs4, N_B4, N_Fs3, N_A3, N_Cs4, N_Fs4,
     N_G3, N_B3, N_D4, N_G4, N_D4, N_Fs4, N_A4, N_D5,
-    N_A3, N_Cs4, N_E4, N_G4, N_D4, N_Fs4, N_A4, N_D5,
-    N_D4, N_Fs4, N_A4, N_D5, N_G4, N_B4, N_D5, N_B4,
+    N_E3, N_G3, N_B3, N_E4, N_A3, N_Cs4, N_E4, N_G4,
+    N_D4, N_Fs4, N_A4, N_D5, N_G3, N_B3, N_D4, N_G4,
     N_A3, N_Cs4, N_E4, N_A4, N_B3, N_D4, N_Fs4, N_B4,
     N_G3, N_B3, N_D4, N_G4, N_A3, N_Cs4, N_E4, N_A4,
-    N_D4, N_Fs4, N_A4, N_D5, N_A4, N_Fs4, N_D4, BGM_REST
+    N_A3, N_Cs4, N_E4, N_G4, N_D4, N_Fs4, N_A4, N_D5
 };
 static const uint8_t WONDER_BASS[64] = {
-    N_D3, BGM_HOLD, N_A2, BGM_HOLD, N_G2, BGM_HOLD, N_D3, BGM_HOLD,
-    N_B2, BGM_HOLD, N_Fs2, BGM_HOLD, N_A2, BGM_HOLD, N_E2, BGM_HOLD,
-    N_G2, BGM_HOLD, N_D3, BGM_HOLD, N_D3, BGM_HOLD, N_A2, BGM_HOLD,
-    N_A2, BGM_HOLD, N_E3, BGM_HOLD, N_D3, BGM_HOLD, N_A2, BGM_REST,
-    N_D3, BGM_HOLD, N_A2, BGM_HOLD, N_G2, BGM_HOLD, N_D3, BGM_HOLD,
-    N_A2, BGM_HOLD, N_E3, BGM_HOLD, N_B2, BGM_HOLD, N_Fs2, BGM_HOLD,
-    N_G2, BGM_HOLD, N_D3, BGM_HOLD, N_A2, BGM_HOLD, N_E3, BGM_HOLD,
-    N_D3, BGM_HOLD, N_A2, BGM_HOLD, N_D3, BGM_HOLD, BGM_REST, BGM_REST
+    N_D2, BGM_HOLD, N_D3, N_A2, N_Cs2, BGM_HOLD, N_A2, N_Cs3,
+    N_B2, BGM_HOLD, N_Fs2, N_B2, N_Fs2, BGM_HOLD, N_Cs3, N_Fs2,
+    N_G2, BGM_HOLD, N_G3, N_D2, N_Fs2, BGM_HOLD, N_D3, N_Fs2,
+    N_E2, BGM_HOLD, N_B2, N_G2, N_A2, BGM_HOLD, N_E2, N_A2,
+    N_D2, BGM_HOLD, N_D3, N_A2, N_G2, BGM_HOLD, N_G3, N_D2,
+    N_A2, BGM_HOLD, N_E2, N_A2, N_B2, BGM_HOLD, N_Fs2, N_B2,
+    N_G2, BGM_HOLD, N_D2, N_G2, N_A2, BGM_HOLD, N_E2, N_A2,
+    N_A2, N_G2, N_Fs2, N_E2, N_D2, BGM_HOLD, N_A2, BGM_REST
 };
 static const uint8_t WONDER_DRUM[64] = {
-    3, 0, 1, 0, 0, 0, 1, 0,  3, 0, 1, 0, 0, 0, 1, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 0, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 1, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 0, 0, 0, 0, 0, 0
+    3, 1, 2, 1, 3, 1, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 0, 1, 0
 };
 
 /* Track 10: "Lantern Lullaby" — Grandma's Comfort & Pip's Window (64 steps, F Major) */
@@ -1049,11 +1049,11 @@ static const BgmTrack BGM_TRACKS[BGM_COUNT] = {
     /* 2: BGM_WHISKERBURGH   */ { 32, 185, WHISK_LEAD,    WHISK_ARP,    WHISK_BASS,    WHISK_DRUM    },
     /* 3: BGM_SEWERS         */ { 32, 235, SEWER_LEAD,    SEWER_ARP,    SEWER_BASS,    SEWER_DRUM    },
     /* 4: BGM_BOARHOLD       */ { 32, 175, BOAR_LEAD,     BOAR_ARP,     BOAR_BASS,     BOAR_DRUM     },
-    /* 5: BGM_SHADOW         */ { 64, 265, SHADOW_LEAD,   SHADOW_ARP,   SHADOW_BASS,   SHADOW_DRUM   },
+    /* 5: BGM_SHADOW         */ { 64, 162, SHADOW_LEAD,   SHADOW_ARP,   SHADOW_BASS,   SHADOW_DRUM   },
     /* 6: BGM_BATTLE         */ { 64, 155, BATTLE_LEAD,   BATTLE_ARP,   BATTLE_BASS,   BATTLE_DRUM   },
     /* 7: BGM_BOSS           */ { 64, 140, BOSS_LEAD,     BOSS_ARP,     BOSS_BASS,     BOSS_DRUM     },
     /* 8: BGM_VICTORY        */ { 32, 165, VICTORY_LEAD,  VICTORY_ARP,  VICTORY_BASS,  VICTORY_DRUM  },
-    /* 9: BGM_CINEMA_WONDER  */ { 64, 215, WONDER_LEAD,   WONDER_ARP,   WONDER_BASS,   WONDER_DRUM   },
+    /* 9: BGM_CINEMA_WONDER  */ { 64, 172, WONDER_LEAD,   WONDER_ARP,   WONDER_BASS,   WONDER_DRUM   },
     /* 10: BGM_CINEMA_LULLABY*/ { 64, 270, LULLABY_LEAD,  LULLABY_ARP,  LULLABY_BASS,  LULLABY_DRUM  },
     /* 11: BGM_DESERT        */ { 32, 195, DESERT_LEAD,   DESERT_ARP,   DESERT_BASS,   DESERT_DRUM   },
     /* 12: BGM_PARADISE      */ { 32, 185, PARADISE_LEAD, PARADISE_ARP, PARADISE_BASS, PARADISE_DRUM },
@@ -1077,6 +1077,7 @@ enum {
     BGM_INST_MARIMBA,
     BGM_INST_CELLO_BASS,
     BGM_INST_SINE,
+    BGM_INST_GUITAR,
     BGM_INST_COUNT
 };
 
@@ -1141,6 +1142,39 @@ static void bgm_init_wavetables(void) {
     bgm_build_wavetable(BGM_INST_MARIMBA,    H_MARIMBA, 5);
     bgm_build_wavetable(BGM_INST_CELLO_BASS, H_CELLO,   6);
     bgm_build_wavetable(BGM_INST_SINE,       H_SINE,    1);
+
+    /* Tube-overdriven 16-bit electric rock guitar wavetable (soft-clipped rich harmonics) */
+    {
+        const double TWO_PI = 6.28318530717958647692;
+        double gbuf[256];
+        double gpeak = 0.001;
+        for (int i = 0; i < 256; i++) {
+            double t = (double)i / 256.0;
+            double raw = 1.00 * sdl_fast_sin(TWO_PI * 1.0 * t)
+                       + 0.72 * sdl_fast_sin(TWO_PI * 2.0 * t)
+                       + 0.68 * sdl_fast_sin(TWO_PI * 3.0 * t)
+                       + 0.42 * sdl_fast_sin(TWO_PI * 4.0 * t)
+                       + 0.36 * sdl_fast_sin(TWO_PI * 5.0 * t)
+                       + 0.20 * sdl_fast_sin(TWO_PI * 6.0 * t)
+                       + 0.16 * sdl_fast_sin(TWO_PI * 7.0 * t);
+            double x = raw * 2.6;
+            double x2 = x * x;
+            /* Smooth tube saturation: x / (1 + |x| * 0.55) with harmonic crunch */
+            double sat = x * (27.0 + x2) / (27.0 + 9.0 * x2);
+            if (sat > 1.0) sat = 1.0;
+            if (sat < -1.0) sat = -1.0;
+            gbuf[i] = sat;
+            double av = (sat < 0.0) ? -sat : sat;
+            if (av > gpeak) gpeak = av;
+        }
+        double gscale = 31000.0 / gpeak;
+        for (int i = 0; i < 256; i++) {
+            double s = gbuf[i] * gscale;
+            if (s > 32000.0) s = 32000.0;
+            if (s < -32000.0) s = -32000.0;
+            g_bgm_wt[BGM_INST_GUITAR][i] = (int16_t)s;
+        }
+    }
     g_bgm_wt_ready = true;
 }
 
@@ -1225,10 +1259,11 @@ static void bgm_apply_track_ensemble(uint8_t track_id) {
             g_bgm.bar_len    = 6;
             break;
         case BGM_CINEMA_WONDER:
-            g_bgm.ch[0].inst = BGM_INST_CELESTA;
-            g_bgm.ch[0].vibrato = false;
-            g_bgm.ch[1].inst = BGM_INST_HARP;
-            g_bgm.reverb_wet = 114;
+            g_bgm.ch[0].inst    = BGM_INST_BRASS;
+            g_bgm.ch[0].chorus  = true;
+            g_bgm.ch[0].vibrato = true;
+            g_bgm.ch[1].inst    = BGM_INST_HARP;
+            g_bgm.reverb_wet    = 86;
             break;
         case BGM_CINEMA_LULLABY:
             g_bgm.ch[0].inst = BGM_INST_CELESTA;
@@ -1237,9 +1272,12 @@ static void bgm_apply_track_ensemble(uint8_t track_id) {
             g_bgm.reverb_wet = 118;
             break;
         case BGM_SHADOW:
-            g_bgm.ch[0].inst = BGM_INST_OBOE;
-            g_bgm.ch[1].inst = BGM_INST_CELESTA;
-            g_bgm.reverb_wet = 116;
+            g_bgm.ch[0].inst    = BGM_INST_GUITAR;
+            g_bgm.ch[0].chorus  = true;
+            g_bgm.ch[0].vibrato = true;
+            g_bgm.ch[1].inst    = BGM_INST_PIANO;
+            g_bgm.ch[4].inst    = BGM_INST_STRINGS;
+            g_bgm.reverb_wet    = 96;
             break;
         case BGM_SEWERS:
             g_bgm.ch[0].inst = BGM_INST_FLUTE;
@@ -1343,7 +1381,6 @@ static void bgm_trigger_step(void) {
     const BgmTrack *tr = &BGM_TRACKS[g_bgm.track_id];
     uint8_t s = g_bgm.step_idx;
     bool pastoral = (g_bgm.track_id == BGM_HAMLET || g_bgm.track_id == BGM_ALDERBROOK ||
-                     g_bgm.track_id == BGM_SHADOW || g_bgm.track_id == BGM_CINEMA_WONDER ||
                      g_bgm.track_id == BGM_CINEMA_LULLABY || g_bgm.track_id == BGM_FROST ||
                      g_bgm.track_id == BGM_PARADISE || g_bgm.track_id == BGM_SEWERS);
     uint8_t bar_len = g_bgm.bar_len ? g_bgm.bar_len : 4u;
@@ -1373,6 +1410,11 @@ static void bgm_trigger_step(void) {
             c0->decay_fp = 3;
             c0->lp_alpha = (c0->inst == BGM_INST_BRASS) ? 148 : 132;
             c0->lp_min   = 78;
+        } else if (c0->inst == BGM_INST_GUITAR) {
+            c0->atk_step = 340; /* punchy electric guitar pick attack */
+            c0->decay_fp = 2;   /* singing high-gain sustain */
+            c0->lp_alpha = 212; /* bright amp presence bite */
+            c0->lp_min   = 138;
         } else { /* Celesta / Marimba / Piano */
             c0->atk_step = 260; /* crisp acoustic mallet/hammer */
             c0->decay_fp = (c0->inst == BGM_INST_MARIMBA) ? 11 : 6;
@@ -2594,10 +2636,15 @@ static void render_sdl_mode7_portal_vortex(const HearthState *st, const HearthPp
     int w = (int)g_ppu_w;
     int h = (int)g_ppu_h;
     int t = (int)st->intro.plate_timer;
-    int cx = w / 2 + (HEARTH_SIN64[(t >> 1) & 63] * 14) / 127;
-    int cy = h / 2 + (HEARTH_SIN64[((t >> 1) + 16) & 63] * 10) / 127;
-    int spin = (t * 2) + ((t * t) >> 6);
-    int rush = (t * 4) + ((t * t) >> 5);
+    int v_dur = (st->intro.script_id == 0u) ? 1080 : 330;
+    int bloom_start = v_dur - 110;
+    int sway_x = (t > 360) ? 20 : 14;
+    int sway_y = (t > 360) ? 14 : 10;
+    int cx = w / 2 + (HEARTH_SIN64[(t >> 1) & 63] * sway_x) / 127;
+    int cy = h / 2 + (HEARTH_SIN64[((t >> 1) + 16) & 63] * sway_y) / 127;
+    /* 3-phase safe accelerating spin & forward rush (pull-in -> astral cruise -> hyper-warp) */
+    int spin = t * 2 + (t > 360 ? (t - 360) : 0) + (t > 760 ? (t - 760) * 2 : 0);
+    int rush = t * 4 + (t > 360 ? (t - 360) * 2 : 0) + (t > 760 ? (t - 760) * 3 : 0);
     /* Radiant 16-entry astral portal gradient (deep emerald-indigo -> celestial cyan -> warm gold -> white-gold core) */
     static const uint32_t VORTEX_PAL[16] = {
         0xFF0A1628u, 0xFF102A42u, 0xFF164A5Cu, 0xFF1E7478u,
@@ -2605,8 +2652,8 @@ static void render_sdl_mode7_portal_vortex(const HearthState *st, const HearthPp
         0xFFFFF8D8u, 0xFFFFEA98u, 0xFFF5C854u, 0xFFE29C38u,
         0xFFB8743Cu, 0xFF5C8AB4u, 0xFF2E5488u, 0xFF162C56u
     };
-    /* Intensifying golden-white bloom as Rowan nears Evertale (t >= 145) */
-    int exit_bloom = (t > 145) ? ((t - 145) * 5) : 0;
+    /* Intensifying golden-white bloom over final ~1.8s as Rowan emerges into Evertale */
+    int exit_bloom = (t > bloom_start) ? (((t - bloom_start) * 26) / 11) : 0;
     if (exit_bloom > 255) exit_bloom = 255;
 
     for (int y = 0; y < h; y++) {
@@ -2694,7 +2741,15 @@ static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu
     int pan_y = max_pan_y / 2;
     int prog = (pt * 256) / 720; /* 0..256 */
 
-    switch (st->intro.cam_mode) {
+    bool is_ed_cel = (st->intro.scene == (uint8_t)CG_PORTAL_REACH ||
+                      st->intro.scene == (uint8_t)CG_PORTAL_REACH_B ||
+                      st->intro.scene == (uint8_t)CG_PORTAL_STEP ||
+                      st->intro.scene == (uint8_t)CG_PORTAL_STEP_B);
+    if (is_ed_cel) {
+        /* Lock camera steadily so Emerald Dragon 1A->1B and 2A->2B cel swaps register pixel-for-pixel! */
+        pan_x = max_pan_x / 2;
+        pan_y = max_pan_y / 2;
+    } else switch (st->intro.cam_mode) {
         case CIN_CAM_PAN_RIGHT:
             pan_x = (max_pan_x * prog) >> 8;
             pan_y = max_pan_y / 2;
@@ -2747,42 +2802,73 @@ static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu
     /* 2. Atmospheric Cinema Particles & Animated Portal Touch/Step FX */
     uint8_t fx = st->intro.fx_mode;
     if (fx == CIN_FX_PORTAL_TOUCH) {
-        /* Animated concentric golden ripples radiating from Rowan's outstretched fingertips! */
-        int rx = (w * 48) / 100;
-        int ry = view_y0 + (view_h * 54) / 100;
-        for (int ring = 0; ring < 4; ring++) {
-            int r = ((int)(f >> 1) + ring * 16) % 64;
-            uint8_t al = (uint8_t)(r < 48 ? (210 - r * 3) : 66);
-            uint32_t rcol = (ring & 1) ? 0xFFFFF4B8u : 0xFFFFD868u;
-            for (int a = 0; a < 64; a += 2) {
-                int px = rx + (HEARTH_SIN64[(a + 16) & 63] * r) / 127;
-                int py = ry + (HEARTH_SIN64[a] * (r * 3 / 4)) / 127;
-                if (py >= view_y0 && py < view_y0 + view_h) {
-                    put_px_blend(px, py, rcol, al);
+        /* Emerald Dragon-style Shot 1A->1B: pulsing golden portal rays + sweeping diagonal light beams on 1B! */
+        int rx = (w * 80) / 100;
+        if (st->intro.scene == (uint8_t)CG_PORTAL_REACH_B) {
+            /* Crisp sweeping diagonal white-gold anime light beams fanning out of the Hollow Oak */
+            for (int b = 0; b < 3; b++) {
+                int sweep = ((int)(f * 2u) + b * 42) % 120;
+                int y_off = view_y0 + 8 + ((b * 38 + sweep) % (view_h - 16));
+                for (int x = 0; x < w; x++) {
+                    int dy = y_off + ((x - rx) * (b - 1)) / 6;
+                    if (dy >= view_y0 && dy < view_y0 + view_h - 2) {
+                        put_px_blend(x, dy,     0xFFFFF8D0u, 72);
+                        put_px_blend(x, dy + 1, 0xFF98F6FFu, 48);
+                    }
                 }
             }
         }
-        /* Warm shimmering pollen motes drifting out of the golden archway */
-        for (int i = 0; i < 24; i++) {
-            int px = rx - 40 + ((i * 29 + (HEARTH_SIN64[((int)(f >> 2) + i * 5) & 63] >> 3)) % 80);
+        /* Warm shimmering starlight glints drifting out of the golden archway */
+        for (int i = 0; i < 18; i++) {
+            int px = rx - 28 + ((i * 23 + (HEARTH_SIN64[((int)(f >> 2) + i * 5) & 63] >> 4)) % 56);
             int py = view_y0 + ((view_h - (((i * 19 + (int)(f >> 1)) % view_h))) % view_h);
-            put_px_blend(px, py, 0xFFFFF0A8u, 210);
-            put_px_blend(px + 1, py, 0xFFFFD868u, 110);
+            put_px_blend(px, py, (i & 1) ? 0xFFFFF4B8u : 0xFF88F6FFu, 210);
+            put_px_blend(px + 1, py, 0xFFFFFFFFu, 110);
         }
     } else if (fx == CIN_FX_PORTAL_STEP) {
-        /* Swirling cyan-gold energy ribbons & stardust pulling inward as Rowan steps through! */
-        int rx = w / 2;
-        int ry = view_y0 + (view_h * 48) / 100;
-        for (int i = 0; i < 36; i++) {
-            int a = (i * 5 + (int)f) & 63;
-            int rad = 14 + (((i * 11 + 64 - ((int)(f >> 1) & 63)) & 63));
-            int px = rx + (HEARTH_SIN64[(a + 16) & 63] * rad) / 127;
-            int py = ry + (HEARTH_SIN64[a] * (rad * 2 / 3)) / 127;
-            uint32_t scol = ((i & 1) == 0) ? 0xFF88F6E8u : 0xFFFFEA92u;
-            if (py >= view_y0 && py < view_y0 + view_h) {
+        /* Emerald Dragon-style Shot 2A->2B: fingertip portal ripples & blazing diagonal light shafts on 2B! */
+        int rx = (w * 32) / 100;
+        int ry = view_y0 + (view_h * 54) / 100;
+        if (st->intro.scene == (uint8_t)CG_PORTAL_STEP_B) {
+            /* Expanding concentric white-gold & cyan impact rings right from Rowan's fingertip */
+            for (int ring = 0; ring < 3; ring++) {
+                int r = ((int)(f * 2u) + ring * 20) % 60;
+                uint8_t al = (uint8_t)(r < 46 ? (220 - r * 4) : 40);
+                uint32_t rcol = (ring & 1) ? 0xFF88F8FFu : 0xFFFFF8C8u;
+                for (int a = 0; a < 64; a += 2) {
+                    int px = rx + (HEARTH_SIN64[(a + 16) & 63] * (r * 3 / 4)) / 127;
+                    int py = ry + (HEARTH_SIN64[a] * r) / 127;
+                    if (px >= 0 && px < w && py >= view_y0 && py < view_y0 + view_h) {
+                        put_px_blend(px, py, rcol, al);
+                    }
+                }
+            }
+            /* Blazing Emerald Dragon diagonal white-gold & electric-cyan light beams sweeping across Rowan! */
+            int phase = (int)(f * 3u) & 63;
+            for (int b = 0; b < 4; b++) {
+                int slope = (b == 0) ? -3 : (b == 1) ? -1 : (b == 2) ? 2 : 4;
+                int shift = ((phase + b * 17) & 31) - 16;
+                uint32_t bcol = ((b & 1) == 0) ? 0xFFFFFAE0u : 0xFF7CF8FFu;
+                for (int x = rx; x < w; x++) {
+                    int dy = ry + ((x - rx) * slope) / 7 + shift;
+                    if (dy >= view_y0 + 1 && dy < view_y0 + view_h - 2) {
+                        put_px_blend(x, dy - 1, bcol, 55);
+                        put_px_blend(x, dy,     0xFFFFFFFFu, 110);
+                        put_px_blend(x, dy + 1, bcol, 65);
+                    }
+                }
+            }
+        }
+        /* Crisp cyan-gold stardust sparks around the shimmering portal curtain */
+        for (int i = 0; i < 20; i++) {
+            int a = (i * 7 + (int)f) & 63;
+            int rad = 10 + (((i * 9 + (int)(f >> 1)) & 47));
+            int px = rx + (HEARTH_SIN64[(a + 16) & 63] * (rad * 2 / 3)) / 127;
+            int py = ry + (HEARTH_SIN64[a] * rad) / 127;
+            uint32_t scol = ((i & 1) == 0) ? 0xFF88F6FFu : 0xFFFFF0A0u;
+            if (px >= 0 && px < w && py >= view_y0 && py < view_y0 + view_h) {
                 put_px_blend(px, py, scol, 225);
-                put_px_blend(px + 1, py, 0xFFFFFFFFu, 140);
-                put_px_blend(px, py + 1, scol, 140);
+                put_px_blend(px + 1, py, 0xFFFFFFFFu, 130);
             }
         }
     } else {

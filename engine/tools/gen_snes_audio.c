@@ -367,6 +367,30 @@ static int16_t *make_wave_lead_brass(uint32_t *out_len) {
     return p;
 }
 
+static int16_t *make_wave_rock_guitar(uint32_t *out_len) {
+    /* 32-sample tube-overdriven 16-bit SPC700 electric rock guitar */
+    const uint32_t N = 32;
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    for (uint32_t i = 0; i < N; i++) {
+        double t = (double)i / (double)N;
+        double raw = 1.00 * fast_sin(TWO_PI * 1.0 * t)
+                   + 0.72 * fast_sin(TWO_PI * 2.0 * t)
+                   + 0.68 * fast_sin(TWO_PI * 3.0 * t)
+                   + 0.40 * fast_sin(TWO_PI * 4.0 * t)
+                   + 0.34 * fast_sin(TWO_PI * 5.0 * t)
+                   + 0.18 * fast_sin(TWO_PI * 7.0 * t);
+        double x = raw * 2.5;
+        double x2 = x * x;
+        double sat = x * (27.0 + x2) / (27.0 + 9.0 * x2);
+        if (sat > 1.0) sat = 1.0;
+        if (sat < -1.0) sat = -1.0;
+        p[i] = clamp_s16(sat * 24000.0);
+    }
+    *out_len = N;
+    return p;
+}
+
 static int16_t *make_wave_bass(uint32_t *out_len) {
     /* 32-sample warm acoustic/triangle bass */
     const uint32_t N = 32;
@@ -616,80 +640,80 @@ static const uint8_t ALDER_DRUM[96] = {
     3, 0, 1, 0, 1, 0,  3, 0, 1, 0, 1, 0,  3, 0, 1, 0, 1, 0,  3, 0, 0, 0, 0, 0
 };
 
-/* "Beyond the Hollow Oak" — Cinema Wonder (64 rows, D Major) */
+/* "Beyond the Hollow Oak" — Heroic 90s Anime JRPG Opening Anthem (64 rows, D Major, 172ms) */
 static const uint8_t WONDER_LEAD[64] = {
-    N_D5, HOLD, N_Fs5, N_A5, N_G5, HOLD, N_Fs5, N_E5,
-    N_D5, HOLD, N_B4, N_D5, N_A4, HOLD, REST, N_A4,
-    N_B4, HOLD, N_D5, N_Fs5, N_E5, HOLD, N_D5, N_B4,
-    N_A4, HOLD, N_B4, N_Cs5, N_D5, HOLD, REST, REST,
-    N_Fs5, HOLD, N_G5, N_A5, N_B5, HOLD, N_A5, N_Fs5,
-    N_E5, HOLD, N_Fs5, N_G5, N_Fs5, HOLD, N_D5, N_B4,
-    N_A4, HOLD, N_D5, N_Fs5, N_E5, HOLD, N_Cs5, N_E5,
-    N_D5, HOLD, HOLD, HOLD, REST, REST, REST, REST
+    N_D5, HOLD, N_Fs5, N_A5, N_B5, HOLD, N_A5, N_Fs5,
+    N_E5, HOLD, N_D5, N_B4, N_A4, HOLD, N_B4, N_D5,
+    N_G5, HOLD, N_Fs5, N_E5, N_Fs5, HOLD, N_A5, HOLD,
+    N_G5, N_Fs5, N_E5, N_D5, N_E5, HOLD, N_Fs5, N_G5,
+    N_A5, HOLD, HOLD, N_Fs5, N_B5, HOLD, N_A5, N_G5,
+    N_A5, HOLD, N_Fs5, N_E5, N_D5, HOLD, N_B4, N_D5,
+    N_G5, HOLD, N_A5, N_B5, N_A5, HOLD, N_G5, N_Fs5,
+    N_E5, HOLD, N_Fs5, N_E5, N_D5, HOLD, HOLD, REST
 };
 static const uint8_t WONDER_ARP[64] = {
-    N_D4, N_Fs4, N_A4, N_D5, N_G3, N_B3, N_D4, N_G4,
-    N_B3, N_D4, N_Fs4, N_B4, N_A3, N_Cs4, N_E4, N_A4,
+    N_D4, N_Fs4, N_A4, N_D5, N_A3, N_Cs4, N_E4, N_A4,
+    N_B3, N_D4, N_Fs4, N_B4, N_Fs3, N_A3, N_Cs4, N_Fs4,
     N_G3, N_B3, N_D4, N_G4, N_D4, N_Fs4, N_A4, N_D5,
-    N_A3, N_Cs4, N_E4, N_G4, N_D4, N_Fs4, N_A4, N_D5,
-    N_D4, N_Fs4, N_A4, N_D5, N_G4, N_B4, N_D5, N_B4,
+    N_E3, N_G3, N_B3, N_E4, N_A3, N_Cs4, N_E4, N_G4,
+    N_D4, N_Fs4, N_A4, N_D5, N_G3, N_B3, N_D4, N_G4,
     N_A3, N_Cs4, N_E4, N_A4, N_B3, N_D4, N_Fs4, N_B4,
     N_G3, N_B3, N_D4, N_G4, N_A3, N_Cs4, N_E4, N_A4,
-    N_D4, N_Fs4, N_A4, N_D5, N_A4, N_Fs4, N_D4, REST
+    N_A3, N_Cs4, N_E4, N_G4, N_D4, N_Fs4, N_A4, N_D5
 };
 static const uint8_t WONDER_BASS[64] = {
-    N_D3, HOLD, N_A2, HOLD, N_G2, HOLD, N_D3, HOLD,
-    N_B2, HOLD, N_Fs2, HOLD, N_A2, HOLD, N_E2, HOLD,
-    N_G2, HOLD, N_D3, HOLD, N_D3, HOLD, N_A2, HOLD,
-    N_A2, HOLD, N_E3, HOLD, N_D3, HOLD, N_A2, REST,
-    N_D3, HOLD, N_A2, HOLD, N_G2, HOLD, N_D3, HOLD,
-    N_A2, HOLD, N_E3, HOLD, N_B2, HOLD, N_Fs2, HOLD,
-    N_G2, HOLD, N_D3, HOLD, N_A2, HOLD, N_E3, HOLD,
-    N_D3, HOLD, N_A2, HOLD, N_D3, HOLD, REST, REST
+    N_D2, HOLD, N_D3, N_A2, N_Cs2, HOLD, N_A2, N_Cs3,
+    N_B2, HOLD, N_Fs2, N_B2, N_Fs2, HOLD, N_Cs3, N_Fs2,
+    N_G2, HOLD, N_G3, N_D2, N_Fs2, HOLD, N_D3, N_Fs2,
+    N_E2, HOLD, N_B2, N_G2, N_A2, HOLD, N_E2, N_A2,
+    N_D2, HOLD, N_D3, N_A2, N_G2, HOLD, N_G3, N_D2,
+    N_A2, HOLD, N_E2, N_A2, N_B2, HOLD, N_Fs2, N_B2,
+    N_G2, HOLD, N_D2, N_G2, N_A2, HOLD, N_E2, N_A2,
+    N_A2, N_G2, N_Fs2, N_E2, N_D2, HOLD, N_A2, REST
 };
 static const uint8_t WONDER_DRUM[64] = {
-    3, 0, 1, 0, 0, 0, 1, 0,  3, 0, 1, 0, 0, 0, 1, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 0, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 1, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 0, 0, 0, 0, 0, 0
+    3, 1, 2, 1, 3, 1, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 0, 1, 0
 };
 
-/* "The Hollow Mirror" — Shadow Grandmother (64 rows, C Minor) */
+/* "Eclipse of Shadow Grandma" — 16-Bit Electric Rock Guitar Villain Anthem (64 rows, C Minor, 161ms) */
 static const uint8_t SHADOW_LEAD[64] = {
-    N_C5, HOLD, N_Eb5, HOLD, N_D5, HOLD, N_B4, HOLD,
-    N_C5, HOLD, N_Gs4, HOLD, N_G4, HOLD, REST, REST,
-    N_Eb5, HOLD, N_Fs5, HOLD, N_F5, HOLD, N_D5, HOLD,
-    N_Eb5, HOLD, N_D5, N_B4, N_C5, HOLD, REST, REST,
-    N_G5, HOLD, N_Fs5, HOLD, N_F5, HOLD, N_Eb5, HOLD,
-    N_D5, HOLD, N_C5, HOLD, N_B4, HOLD, N_G4, HOLD,
-    N_Gs4, HOLD, N_C5, HOLD, N_B4, HOLD, N_D5, HOLD,
-    N_C5, HOLD, HOLD, HOLD, REST, REST, REST, REST
+    N_C5, HOLD, N_Eb5, N_D5, N_C5, HOLD, N_B4, N_G4,
+    N_C5, HOLD, N_Eb5, N_F5, N_G5, HOLD, HOLD, REST,
+    N_G5, HOLD, N_Fs5, N_F5, N_Eb5, HOLD, N_D5, N_C5,
+    N_B4, HOLD, N_D5, N_F5, N_G5, HOLD, N_D5, N_B4,
+    N_C6, HOLD, N_B5, N_G5, N_Gs5, HOLD, N_G5, N_Eb5,
+    N_F5, HOLD, N_Eb5, N_D5, N_G5, HOLD, HOLD, REST,
+    N_Gs5, HOLD, N_G5, N_F5, N_Eb5, N_D5, N_C5, N_B4,
+    N_C5, HOLD, N_G4, N_B4, N_C5, HOLD, HOLD, REST
 };
 static const uint8_t SHADOW_ARP[64] = {
-    N_C4, N_Eb4, N_G4, REST, N_B3, N_D4, N_G4, REST,
-    N_Gs3, N_C4, N_Eb4, REST, N_G3, N_B3, N_D4, REST,
-    N_C4, N_Eb4, N_Fs4, REST, N_B3, N_D4, N_F4, REST,
-    N_Gs3, N_C4, N_G3, N_B3, N_C4, HOLD, REST, REST,
-    N_C4, N_G4, N_Eb4, N_G4, N_B3, N_G4, N_D4, N_G4,
+    N_C4, N_G4, N_Eb4, N_G4, N_C4, N_G4, N_B3, N_G4,
     N_Gs3, N_Eb4, N_C4, N_Eb4, N_G3, N_D4, N_B3, N_D4,
-    N_F3, N_C4, N_Gs3, N_C4, N_G3, N_D4, N_B3, N_D4,
-    N_C4, N_Eb4, N_G4, HOLD, REST, REST, REST, REST
+    N_C4, N_G4, N_Eb4, N_Fs4, N_F3, N_C4, N_Gs3, N_C4,
+    N_G3, N_D4, N_B3, N_F4, N_G3, N_D4, N_B3, N_D4,
+    N_C4, N_G4, N_Eb4, N_G4, N_Gs3, N_Eb4, N_C4, N_Eb4,
+    N_F3, N_C4, N_Gs3, N_C4, N_G3, N_D4, N_B3, N_F4,
+    N_Gs3, N_Eb4, N_F3, N_C4, N_G3, N_D4, N_B3, N_D4,
+    N_C4, N_G4, N_Eb4, N_G4, N_C4, HOLD, REST, REST
 };
 static const uint8_t SHADOW_BASS[64] = {
-    N_C2, HOLD, HOLD, HOLD, N_B2, HOLD, HOLD, HOLD,
-    N_Gs2, HOLD, HOLD, HOLD, N_G2, HOLD, HOLD, HOLD,
-    N_C2, HOLD, HOLD, HOLD, N_F2, HOLD, HOLD, HOLD,
-    N_Gs2, HOLD, N_G2, HOLD, N_C2, HOLD, REST, REST,
-    N_C2, HOLD, HOLD, N_C2, N_B2, HOLD, HOLD, N_B2,
-    N_Gs2, HOLD, HOLD, N_Gs2, N_G2, HOLD, HOLD, N_G2,
-    N_F2, HOLD, HOLD, N_F2, N_G2, HOLD, HOLD, N_G2,
-    N_C2, HOLD, HOLD, HOLD, REST, REST, REST, REST
+    N_C2, N_C2, N_C3, N_C2, N_C2, N_C2, N_B2, N_G2,
+    N_Gs2, N_Gs2, N_Eb2, N_Gs2, N_G2, N_G2, N_D2, N_G2,
+    N_C2, N_C2, N_C3, N_C2, N_F2, N_F2, N_C3, N_F2,
+    N_G2, N_G2, N_D2, N_F2, N_G2, N_G2, N_B2, N_G2,
+    N_C2, N_C2, N_C3, N_C2, N_Gs2, N_Gs2, N_Eb2, N_Gs2,
+    N_F2, N_F2, N_C3, N_F2, N_G2, N_G2, N_D2, N_G2,
+    N_Gs2, N_Gs2, N_F2, N_F2, N_G2, N_G2, N_B2, N_G2,
+    N_C2, N_C2, N_G2, N_B2, N_C2, HOLD, REST, REST
 };
 static const uint8_t SHADOW_DRUM[64] = {
-    3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 0, 0, 1, 0,
-    3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 3, 0, 0, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 2, 0,
-    3, 0, 1, 0, 3, 0, 2, 0,  3, 0, 0, 0, 0, 0, 0, 0
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 2, 3, 2,
+    3, 3, 2, 1, 3, 1, 2, 3,  3, 3, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 2,  3, 2, 3, 2, 3, 0, 0, 0
 };
 
 /* "Lantern Lullaby" — Cinema Comfort & Pip's Window (64 rows, F Major) */
@@ -963,14 +987,15 @@ int main(int argc, char **argv) {
     free(sfx_pat.data);
 
     /* 2. Synthesize shared compact Music Waveforms (32-sample single-cycle @ 8372 Hz = C4!) */
-    uint32_t l_flute, l_harp, l_brass, l_bass, l_kick, l_snare, l_hat;
-    int16_t *w_flute = make_wave_flute(&l_flute);
-    int16_t *w_harp  = make_wave_harp(&l_harp);
-    int16_t *w_brass = make_wave_lead_brass(&l_brass);
-    int16_t *w_bass  = make_wave_bass(&l_bass);
-    int16_t *w_kick  = make_drum_kick(&l_kick);
-    int16_t *w_snare = make_drum_snare(&l_snare);
-    int16_t *w_hat   = make_drum_hat(&l_hat);
+    uint32_t l_flute, l_harp, l_brass, l_guitar, l_bass, l_kick, l_snare, l_hat;
+    int16_t *w_flute  = make_wave_flute(&l_flute);
+    int16_t *w_harp   = make_wave_harp(&l_harp);
+    int16_t *w_brass  = make_wave_lead_brass(&l_brass);
+    int16_t *w_guitar = make_wave_rock_guitar(&l_guitar);
+    int16_t *w_bass   = make_wave_bass(&l_bass);
+    int16_t *w_kick   = make_drum_kick(&l_kick);
+    int16_t *w_snare  = make_drum_snare(&l_snare);
+    int16_t *w_hat    = make_drum_hat(&l_hat);
 
     /* 2a. Alderbrook Overture ("Steam & Pine", 6/8 Waltz, 245ms/step -> IS=12, IT=122) */
     ItSampleSpec hamlet_specs[6] = {
@@ -988,20 +1013,36 @@ int main(int argc, char **argv) {
     write_it_module(path, "Steam and Pine", 12, 122, 4, hamlet_specs, 6, pat_alder.data, (uint16_t)pat_alder.len, 96);
     free(pat_alder.data);
 
-    /* 2b. Beyond the Hollow Oak (Cinema Wonder, 215ms/step -> IS=10, IT=116) */
+    /* 2b. Beyond the Hollow Oak (Heroic 90s Anime JRPG Opening Anthem, 172ms/step -> IS=8, IT=116; T0=172 <= 255) */
+    ItSampleSpec wonder_specs[6] = {
+        { "wonder_lead", w_brass, l_brass, 8372, 1, 58, 1, 64, 48, 6,  5, 20 },
+        { "wonder_arp",  w_harp,  l_harp,  8372, 1, 38, 1, 60, 16, 0,  2,  8 },
+        { "wonder_bass", w_bass,  l_bass,  8372, 1, 56, 1, 64, 34, 2,  3, 12 },
+        { "drum_kick",   w_kick,  l_kick,  16000, 0, 52, 0, 64, 64, 0,  1,  2 },
+        { "drum_snare",  w_snare, l_snare, 16000, 0, 48, 0, 64, 64, 0,  1,  2 },
+        { "drum_hat",    w_hat,   l_hat,   16000, 0, 34, 0, 64, 64, 0,  1,  2 }
+    };
     Buf pat_wonder;
     buf_init(&pat_wonder);
-    pack_music_pattern(&pat_wonder, 64, WONDER_LEAD, WONDER_ARP, WONDER_BASS, WONDER_DRUM, 54, 36, 48, 28);
+    pack_music_pattern(&pat_wonder, 64, WONDER_LEAD, WONDER_ARP, WONDER_BASS, WONDER_DRUM, 56, 38, 52, 46);
     snprintf(path, sizeof(path), "%s/hearth_wonder.it", outdir);
-    write_it_module(path, "Beyond Hollow Oak", 10, 116, 4, hamlet_specs, 6, pat_wonder.data, (uint16_t)pat_wonder.len, 64);
+    write_it_module(path, "Beyond Hollow Oak", 8, 116, 4, wonder_specs, 6, pat_wonder.data, (uint16_t)pat_wonder.len, 64);
     free(pat_wonder.data);
 
-    /* 2c. The Hollow Mirror (Shadow Grandmother, 265ms/step -> IS=12, IT=113) */
+    /* 2c. Eclipse of Shadow Grandma (16-Bit Electric Rock Guitar Villain Anthem, 161ms/step -> IS=6, IT=93; T0=215 <= 255) */
+    ItSampleSpec shadow_specs[6] = {
+        { "rock_guitar", w_guitar, l_guitar, 8372, 1, 60, 1, 64, 52, 8,  6, 22 },
+        { "gothic_arp",  w_harp,   l_harp,   8372, 1, 38, 1, 58, 16, 0,  2,  8 },
+        { "rock_bass",   w_bass,   l_bass,   8372, 1, 56, 1, 64, 34, 2,  3, 10 },
+        { "drum_kick",   w_kick,   l_kick,   16000, 0, 54, 0, 64, 64, 0,  1,  2 },
+        { "drum_snare",  w_snare,  l_snare,  16000, 0, 50, 0, 64, 64, 0,  1,  2 },
+        { "drum_hat",    w_hat,    l_hat,    16000, 0, 36, 0, 64, 64, 0,  1,  2 }
+    };
     Buf pat_shadow;
     buf_init(&pat_shadow);
-    pack_music_pattern(&pat_shadow, 64, SHADOW_LEAD, SHADOW_ARP, SHADOW_BASS, SHADOW_DRUM, 50, 32, 52, 30);
+    pack_music_pattern(&pat_shadow, 64, SHADOW_LEAD, SHADOW_ARP, SHADOW_BASS, SHADOW_DRUM, 58, 36, 54, 50);
     snprintf(path, sizeof(path), "%s/hearth_shadow.it", outdir);
-    write_it_module(path, "The Hollow Mirror", 12, 113, 4, hamlet_specs, 6, pat_shadow.data, (uint16_t)pat_shadow.len, 64);
+    write_it_module(path, "Eclipse Shadow", 6, 93, 4, shadow_specs, 6, pat_shadow.data, (uint16_t)pat_shadow.len, 64);
     free(pat_shadow.data);
 
     /* 2d. Lantern Lullaby (Grandma Comfort & Pip's Window, 270ms/step -> IS=12, IT=111) */
@@ -1046,7 +1087,7 @@ int main(int argc, char **argv) {
 
     free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm);
     free(p_sp0); free(p_sp1); free(p_sp2);
-    free(w_flute); free(w_harp); free(w_brass); free(w_bass);
+    free(w_flute); free(w_harp); free(w_brass); free(w_guitar); free(w_bass);
     free(w_kick); free(w_snare); free(w_hat);
 
     printf("Generated 8 SNES SPC700 Impulse Tracker modules in %s/\n", outdir);

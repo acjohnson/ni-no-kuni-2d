@@ -24,7 +24,7 @@ OUT_SNES_ASM = os.path.join(ROOT, "engine", "platform", "cinema_cg_snes.asm")
 
 # High-color painted storybook plates preserved for Native PC (SDL2) & Web
 SDL_PLATES = [
-    ("ALDERBROOK_DUSK",      "cinema_alderbrook_dusk_1795309262024.jpg"),
+    ("ALDERBROOK_DUSK",      "cinema_ed_alderbrook.jpg"),
     ("HOLLOW_OAK_CHASE",     "cinema_hollow_oak_chase_1795309261000.jpg"),
     ("EVERTALE_PANORAMA",    "cinema_evertale_panorama_1795309261863.jpg"),
     ("SHADOW_GRANDMA",       "cinema_shadow_grandma_1795309261174.jpg"),
@@ -38,13 +38,15 @@ SDL_PLATES = [
     ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
     ("SILVERFALL_WOODS",     "cg_silverfall_woods_1795877303799.jpg"),
     ("WITCH_SWAMP_HUT",      "cg_witch_swamp_hut_1795877305901.jpg"),
-    ("PORTAL_REACH",         "cinema_portal_reach.jpg"),
-    ("PORTAL_STEP",          "cinema_portal_step.jpg"),
+    ("PORTAL_REACH",         "cinema_ed_oak_a.jpg"),
+    ("PORTAL_STEP",          "cinema_ed_hand_a.jpg"),
+    ("PORTAL_REACH_B",       "cinema_ed_oak_b.jpg"),
+    ("PORTAL_STEP_B",        "cinema_ed_hand_b.jpg"),
 ]
 
 # Dedicated Pier Solar-style crisp 16-bit pixel-art plates for SNES (60-color) & Genesis (45-color)
 ROM_PLATES = [
-    ("ALDERBROOK_DUSK",      "pixel_cg_alderbrook_1795404215187.jpg"),
+    ("ALDERBROOK_DUSK",      "cinema_ed_alderbrook.jpg"),
     ("HOLLOW_OAK_CHASE",     "pixel_cg_oak_chase_1795404215403.jpg"),
     ("EVERTALE_PANORAMA",    "pixel_cg_evertale_1795404214742.jpg"),
     ("SHADOW_GRANDMA",       "pixel_cg_shadow_gma_1795404214799.jpg"),
@@ -58,8 +60,10 @@ ROM_PLATES = [
     ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
     ("SILVERFALL_WOODS",     "cg_silverfall_woods_1795877303799.jpg"),
     ("WITCH_SWAMP_HUT",      "cg_witch_swamp_hut_1795877305901.jpg"),
-    ("PORTAL_REACH",         "cinema_portal_reach.jpg"),
-    ("PORTAL_STEP",          "cinema_portal_step.jpg"),
+    ("PORTAL_REACH",         "cinema_ed_oak_a.jpg"),
+    ("PORTAL_STEP",          "cinema_ed_hand_a.jpg"),
+    ("PORTAL_REACH_B",       "cinema_ed_oak_b.jpg"),
+    ("PORTAL_STEP_B",        "cinema_ed_hand_b.jpg"),
 ]
 
 PORTRAITS = [

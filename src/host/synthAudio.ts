@@ -39,7 +39,8 @@ type LeadInstrument =
   | 'MARIMBA_FLUTE'
   | 'PAN_FLUTE_MARIMBA'
   | 'FROST_CELESTA'
-  | 'GLASS_PIANO';
+  | 'GLASS_PIANO'
+  | 'ROCK_GUITAR';
 
 type ArpInstrument = 'PIANO_HARP' | 'HARP' | 'GUITAR' | 'STACCATO_PIANO' | 'EP_HARP';
 type BassInstrument = 'CELLO_BASS' | 'PIZZ_BASS' | 'BOWED_CONTRABASS' | 'ORCH_LOW_BRASS';
@@ -183,137 +184,138 @@ const BGM_TRACKS: Record<BgmTrackId, BgmTrackData> = {
   },
 
   /* ==========================================================================
-   * "BEYOND THE HOLLOW OAK" — Act III Evertale Vista Wonder Suite
-   * Soaring G Lydian / G Major fantasy theme with celesta sparkles & sweeping flute
+   * "BEYOND THE HOLLOW OAK" — Heroic 90s Anime JRPG Opening Anthem (D Major)
+   * Breathing mid-upbeat Emerald Dragon / Lunar adventure groove (172ms/step):
+   * soaring violin-brass lead, sparkling harp arpeggios, bouncy bass & rock drums
    * ========================================================================== */
   CINEMA_WONDER: {
-    stepMs: 225,
+    stepMs: 172,
     orch: {
-      leadInst: 'CELESTA_FLUTE',
+      leadInst: 'HEROIC_VIOLIN_BRASS',
       arpInst: 'HARP',
-      bassInst: 'BOWED_CONTRABASS',
-      drumKit: 'ORCH_SOFT',
+      bassInst: 'ORCH_LOW_BRASS',
+      drumKit: 'ORCH_EPIC',
       meterSteps: 8,
-      reverbWet: 0.45,
-      autoPad: false,
+      reverbWet: 0.34,
+      autoPad: true,
     },
     lead: [
-      N.D5, HOLD, N.G5, N.A5, N.B5, HOLD, N.A5, N.G5,
-      N.Fs5, HOLD, N.E5, N.D5, N.E5, HOLD, HOLD, REST,
-      N.D5, HOLD, N.G5, N.A5, N.B5, HOLD, N.D6, N.B5,
-      N.A5, HOLD, N.G5, N.Fs5, N.G5, HOLD, HOLD, REST,
+      N.D5, HOLD, N.Fs5, N.A5, N.B5, HOLD, N.A5, N.Fs5,
+      N.E5, HOLD, N.D5, N.B4, N.A4, HOLD, N.B4, N.D5,
+      N.G5, HOLD, N.Fs5, N.E5, N.Fs5, HOLD, N.A5, HOLD,
+      N.G5, N.Fs5, N.E5, N.D5, N.E5, HOLD, N.Fs5, N.G5,
 
-      N.E5, HOLD, N.G5, N.B5, N.A5, HOLD, N.G5, N.Fs5,
-      N.D5, HOLD, N.Fs5, N.A5, N.G5, HOLD, N.E5, REST,
-      N.C5, N.D5, N.E5, N.G5, N.Fs5, HOLD, N.E5, N.D5,
-      N.G5, HOLD, N.B5, N.D6, N.G5, HOLD, HOLD, REST,
+      N.A5, HOLD, HOLD, N.Fs5, N.B5, HOLD, N.A5, N.G5,
+      N.A5, HOLD, N.Fs5, N.E5, N.D5, HOLD, N.B4, N.D5,
+      N.G5, HOLD, N.A5, N.B5, N.A5, HOLD, N.G5, N.Fs5,
+      N.E5, HOLD, N.Fs5, N.E5, N.D5, HOLD, HOLD, REST,
     ],
     counter: [
-      N.B4, HOLD, N.D5, N.E5, N.G5, HOLD, N.Fs5, N.E5,
-      N.Cs5, HOLD, N.B4, N.A4, N.B4, HOLD, HOLD, REST,
-      N.B4, HOLD, N.D5, N.E5, N.G5, HOLD, N.A5, N.G5,
-      N.Fs5, HOLD, N.E5, N.D5, N.D5, HOLD, HOLD, REST,
+      N.Fs4, HOLD, N.A4, N.D5, N.E5, HOLD, N.Cs5, N.A4,
+      N.B4, HOLD, N.Fs4, N.D4, N.Cs4, HOLD, N.Fs4, N.A4,
+      N.B4, HOLD, N.D5, N.B4, N.A4, HOLD, N.D5, HOLD,
+      N.E5, HOLD, N.B4, N.G4, N.Cs5, HOLD, N.D5, N.E5,
 
-      N.C5, HOLD, N.E5, N.G5, N.Fs5, HOLD, N.E5, N.D5,
-      N.B4, HOLD, N.D5, N.Fs5, N.E5, HOLD, N.B4, REST,
-      N.A4, HOLD, N.C5, N.E5, N.D5, HOLD, N.C5, N.A4,
-      N.B4, HOLD, N.D5, N.G5, N.B4, HOLD, HOLD, REST,
+      N.Fs5, HOLD, HOLD, N.D5, N.G5, HOLD, N.D5, N.B4,
+      N.E5, HOLD, N.Cs5, N.A4, N.Fs4, HOLD, N.D4, N.Fs4,
+      N.B4, HOLD, N.D5, N.G5, N.E5, HOLD, N.Cs5, N.A4,
+      N.Cs5, HOLD, N.A4, N.G4, N.Fs4, HOLD, HOLD, REST,
     ],
     arp: [
-      N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
-      N.G3, N.Cs4, N.E4, N.A4, N.Cs5, N.A4, N.E4, N.Cs4,
-      N.B3, N.D4, N.Fs4, N.A4, N.D5, N.A4, N.Fs4, N.D4,
-      N.E3, N.B3, N.E4, N.G4, N.B4, N.G4, N.E4, N.B3,
+      N.D4, N.Fs4, N.A4, N.D5, N.A3, N.Cs4, N.E4, N.A4,
+      N.B3, N.D4, N.Fs4, N.B4, N.Fs3, N.A3, N.Cs4, N.Fs4,
+      N.G3, N.B3, N.D4, N.G4, N.D4, N.Fs4, N.A4, N.D5,
+      N.E3, N.G3, N.B3, N.E4, N.A3, N.Cs4, N.E4, N.G4,
 
-      N.C4, N.E4, N.G4, N.B4, N.D4, N.Fs4, N.A4, N.D5,
-      N.B3, N.D4, N.Fs4, N.A4, N.E3, N.B3, N.E4, N.G4,
-      N.A3, N.C4, N.E4, N.G4, N.D3, N.A3, N.D4, N.Fs4,
-      N.G3, N.D4, N.G4, N.B4, N.D5, N.G5, N.D5, N.B4,
+      N.D4, N.Fs4, N.A4, N.D5, N.G3, N.B3, N.D4, N.G4,
+      N.A3, N.Cs4, N.E4, N.A4, N.B3, N.D4, N.Fs4, N.B4,
+      N.G3, N.B3, N.D4, N.G4, N.A3, N.Cs4, N.E4, N.A4,
+      N.A3, N.Cs4, N.E4, N.G4, N.D4, N.Fs4, N.A4, N.D5,
     ],
     bass: [
-      N.G2, HOLD, HOLD, HOLD, N.G2, HOLD, N.D3, HOLD,
-      N.G2, HOLD, HOLD, HOLD, N.A2, HOLD, N.E3, HOLD,
-      N.B2, HOLD, HOLD, HOLD, N.Fs3, HOLD, N.D3, HOLD,
-      N.E2, HOLD, HOLD, HOLD, N.B2, HOLD, N.G2, HOLD,
+      N.D2, HOLD, N.D3, N.A2, N.Cs2, HOLD, N.A2, N.Cs3,
+      N.B2, HOLD, N.Fs2, N.B2, N.Fs2, HOLD, N.Cs3, N.Fs2,
+      N.G2, HOLD, N.G3, N.D2, N.Fs2, HOLD, N.D3, N.Fs2,
+      N.E2, HOLD, N.B2, N.G2, N.A2, HOLD, N.E2, N.A2,
 
-      N.C3, HOLD, HOLD, HOLD, N.D3, HOLD, HOLD, HOLD,
-      N.B2, HOLD, HOLD, HOLD, N.E2, HOLD, HOLD, HOLD,
-      N.A2, HOLD, HOLD, HOLD, N.D2, HOLD, N.A2, HOLD,
-      N.G2, HOLD, HOLD, HOLD, N.G2, HOLD, REST, REST,
+      N.D2, HOLD, N.D3, N.A2, N.G2, HOLD, N.G3, N.D2,
+      N.A2, HOLD, N.E2, N.A2, N.B2, HOLD, N.Fs2, N.B2,
+      N.G2, HOLD, N.D2, N.G2, N.A2, HOLD, N.E2, N.A2,
+      N.A2, N.G2, N.Fs2, N.E2, N.D2, HOLD, N.A2, REST,
     ],
     drum: [
-      3, 0, 0, 1, 0, 0, 1, 0,  3, 0, 0, 1, 0, 0, 1, 0,
-      3, 0, 0, 1, 0, 0, 1, 0,  3, 0, 0, 1, 0, 1, 0, 0,
-      3, 0, 0, 1, 0, 0, 1, 0,  3, 0, 0, 1, 0, 0, 1, 0,
-      3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 0, 0, 0, 0, 0, 0,
+      3, 1, 2, 1, 3, 1, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+      3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+      3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+      3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 0, 1, 0,
     ],
   },
 
   /* ==========================================================================
-   * "THE HOLLOW MIRROR" — Act IV Violet Eclipse & Shadow Grandma Suite
-   * Haunting C harmonic minor music-box & bowed dark cello drone
+   * "ECLIPSE OF SHADOW GRANDMA" — 16-Bit Electric Rock Guitar Villain Anthem
+   * Screaming C-minor tube-overdriven lead guitar, gothic staccato piano & rock drums
    * ========================================================================== */
   SHADOW: {
-    stepMs: 285,
+    stepMs: 162,
     orch: {
-      leadInst: 'EERIE_BOX',
-      arpInst: 'HARP',
-      bassInst: 'BOWED_CONTRABASS',
-      drumKit: 'CAVERN',
+      leadInst: 'ROCK_GUITAR',
+      arpInst: 'STACCATO_PIANO',
+      bassInst: 'ORCH_LOW_BRASS',
+      drumKit: 'ORCH_EPIC',
       meterSteps: 8,
-      reverbWet: 0.52,
+      reverbWet: 0.36,
       autoPad: false,
       padDark: true,
     },
     lead: [
-      N.G5, HOLD, N.Eb5, HOLD, N.D5, HOLD, N.B4, HOLD,
-      N.C5, HOLD, N.Gs4, HOLD, N.G4, HOLD, REST, REST,
-      N.Eb5, HOLD, N.G5, N.Fs5, N.F5, HOLD, N.D5, HOLD,
-      N.Eb5, HOLD, N.D5, N.B4, N.C5, HOLD, HOLD, REST,
+      N.C5, HOLD, N.Eb5, N.D5, N.C5, HOLD, N.B4, N.G4,
+      N.C5, HOLD, N.Eb5, N.F5, N.G5, HOLD, HOLD, REST,
+      N.G5, HOLD, N.Fs5, N.F5, N.Eb5, HOLD, N.D5, N.C5,
+      N.B4, HOLD, N.D5, N.F5, N.G5, HOLD, N.D5, N.B4,
 
-      N.C5, HOLD, N.B4, HOLD, N.Bb4, HOLD, N.A4, HOLD,
-      N.Gs4, HOLD, N.G4, N.F4, N.Eb4, HOLD, N.D4, HOLD,
-      N.Eb5, HOLD, N.D5, N.C5, N.B4, HOLD, N.G4, N.B4,
-      N.C5, HOLD, N.G4, HOLD, N.C5, HOLD, REST, REST,
+      N.C6, HOLD, N.B5, N.G5, N.Gs5, HOLD, N.G5, N.Eb5,
+      N.F5, HOLD, N.Eb5, N.D5, N.G5, HOLD, HOLD, REST,
+      N.Gs5, HOLD, N.G5, N.F5, N.Eb5, N.D5, N.C5, N.B4,
+      N.C5, HOLD, N.G4, N.B4, N.C5, HOLD, HOLD, REST,
     ],
     counter: [
-      N.C4, HOLD, HOLD, HOLD, N.B3, HOLD, HOLD, HOLD,
-      N.Gs3, HOLD, HOLD, HOLD, N.G3, HOLD, HOLD, REST,
-      N.C4, HOLD, HOLD, N.Eb4, N.D4, HOLD, HOLD, HOLD,
-      N.Gs3, HOLD, N.G3, HOLD, N.C4, HOLD, HOLD, REST,
+      N.G4, HOLD, N.C5, N.B4, N.G4, HOLD, N.F4, N.D4,
+      N.Eb4, HOLD, N.Gs4, N.C5, N.B4, HOLD, HOLD, REST,
+      N.Eb5, HOLD, N.D5, N.C5, N.Gs4, HOLD, N.F4, N.Eb4,
+      N.D4, HOLD, N.G4, N.B4, N.D5, HOLD, N.B4, N.G4,
 
-      N.Eb4, HOLD, N.D4, HOLD, N.C4, HOLD, N.C4, HOLD,
-      N.C4, HOLD, N.B3, HOLD, N.C4, HOLD, N.B3, HOLD,
-      N.C4, HOLD, N.Gs3, HOLD, N.G3, HOLD, N.F3, HOLD,
-      N.Eb3, HOLD, N.G3, HOLD, N.C4, HOLD, REST, REST,
+      N.G5, HOLD, N.F5, N.D5, N.Eb5, HOLD, N.C5, N.Gs4,
+      N.C5, HOLD, N.Gs4, N.F4, N.D5, HOLD, HOLD, REST,
+      N.Eb5, HOLD, N.D5, N.C5, N.B4, HOLD, N.G4, N.F4,
+      N.Eb4, HOLD, N.D4, N.F4, N.Eb4, HOLD, HOLD, REST,
     ],
     arp: [
-      N.C4, N.Eb4, N.G4, REST, N.B3, N.D4, N.G4, REST,
-      N.Gs3, N.C4, N.Eb4, REST, N.G3, N.B3, N.D4, REST,
-      N.C4, N.Eb4, N.Fs4, REST, N.B3, N.D4, N.F4, REST,
-      N.Gs3, N.C4, N.G3, N.B3, N.C4, REST, REST, REST,
+      N.C4, N.G4, N.Eb4, N.G4, N.C4, N.G4, N.B3, N.G4,
+      N.Gs3, N.Eb4, N.C4, N.Eb4, N.G3, N.D4, N.B3, N.D4,
+      N.C4, N.G4, N.Eb4, N.Fs4, N.F3, N.C4, N.Gs3, N.C4,
+      N.G3, N.D4, N.B3, N.F4, N.G3, N.D4, N.B3, N.D4,
 
-      N.C4, N.G4, N.Eb4, REST, N.B3, N.G4, N.D4, REST,
-      N.Gs3, N.Eb4, N.C4, REST, N.F3, N.C4, N.Gs3, REST,
-      N.G3, N.D4, N.B3, REST, N.G3, N.F4, N.D4, REST,
-      N.C4, N.Eb4, N.G4, REST, N.C4, REST, REST, REST,
+      N.C4, N.G4, N.Eb4, N.G4, N.Gs3, N.Eb4, N.C4, N.Eb4,
+      N.F3, N.C4, N.Gs3, N.C4, N.G3, N.D4, N.B3, N.F4,
+      N.Gs3, N.Eb4, N.F3, N.C4, N.G3, N.D4, N.B3, N.D4,
+      N.C4, N.G4, N.Eb4, N.G4, N.C4, HOLD, REST, REST,
     ],
     bass: [
-      N.C2, HOLD, HOLD, HOLD, N.B2, HOLD, HOLD, HOLD,
-      N.Gs2, HOLD, HOLD, HOLD, N.G2, HOLD, HOLD, HOLD,
-      N.C2, HOLD, HOLD, HOLD, N.F2, HOLD, HOLD, HOLD,
-      N.Gs2, HOLD, N.G2, HOLD, N.C2, HOLD, REST, REST,
+      N.C2, N.C2, N.C3, N.C2, N.C2, N.C2, N.B2, N.G2,
+      N.Gs2, N.Gs2, N.Eb2, N.Gs2, N.G2, N.G2, N.D2, N.G2,
+      N.C2, N.C2, N.C3, N.C2, N.F2, N.F2, N.C3, N.F2,
+      N.G2, N.G2, N.D2, N.F2, N.G2, N.G2, N.B2, N.G2,
 
-      N.C2, HOLD, HOLD, HOLD, N.Bb2, HOLD, HOLD, HOLD,
-      N.Gs2, HOLD, HOLD, HOLD, N.F2, HOLD, HOLD, HOLD,
-      N.G2, HOLD, HOLD, HOLD, N.G2, HOLD, N.B2, HOLD,
-      N.C2, HOLD, HOLD, HOLD, N.C2, HOLD, REST, REST,
+      N.C2, N.C2, N.C3, N.C2, N.Gs2, N.Gs2, N.Eb2, N.Gs2,
+      N.F2, N.F2, N.C3, N.F2, N.G2, N.G2, N.D2, N.G2,
+      N.Gs2, N.Gs2, N.F2, N.F2, N.G2, N.G2, N.B2, N.G2,
+      N.C2, N.C2, N.G2, N.B2, N.C2, HOLD, REST, REST,
     ],
     drum: [
-      3, 0, 0, 0, 0, 0, 0, 0,  3, 0, 0, 0, 0, 0, 1, 0,
-      3, 0, 0, 0, 0, 0, 0, 0,  3, 0, 0, 0, 3, 0, 0, 0,
-      3, 0, 0, 0, 3, 0, 0, 0,  3, 0, 0, 0, 0, 0, 1, 0,
-      3, 0, 0, 1, 3, 0, 0, 0,  3, 0, 0, 0, 0, 0, 0, 0,
+      3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+      3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 2, 3, 2,
+      3, 3, 2, 1, 3, 1, 2, 3,  3, 3, 2, 1, 3, 2, 2, 1,
+      3, 1, 2, 1, 3, 3, 2, 2,  3, 2, 3, 2, 3, 0, 0, 0,
     ],
   },
 
@@ -937,6 +939,7 @@ export class RetroSynthAudio {
   private nextStepTime = 0;
   private lastBassHz = 87.3;
   private currentTrack: BgmTrackId = 'ALDERBROOK';
+  private guitarDriveCurve: Float32Array<ArrayBuffer> | null = null;
 
   public isMuted(): boolean {
     return this.muted;
@@ -1104,6 +1107,13 @@ export class RetroSynthAudio {
     };
 
     this.noiseBuf = this.createCachedNoiseBuffer(ctx);
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i * 2) / 255 - 1;
+      const d = x * 5.2;
+      curve[i] = Math.tanh(d);
+    }
+    this.guitarDriveCurve = curve;
     this.masterBus = master;
     this.musicBus = musicBus;
     this.reverbSend = revSend;
@@ -1479,6 +1489,87 @@ export class RetroSynthAudio {
     lp.connect(gain);
   }
 
+  private playRockGuitar(
+    t0: number,
+    hz: number,
+    dur: number,
+    vel: number,
+    pan: number
+  ): void {
+    if (!this.ctx || !this.waves) return;
+    const ctx = this.ctx;
+
+    /* Dual detuned electric guitar pickups -> tube overdrive -> 4x12 cab EQ */
+    const shaper = ctx.createWaveShaper();
+    if (this.guitarDriveCurve) {
+      shaper.curve = this.guitarDriveCurve;
+    }
+    shaper.oversample = '2x';
+
+    const cabMid = ctx.createBiquadFilter();
+    cabMid.type = 'peaking';
+    cabMid.frequency.value = 1480;
+    cabMid.Q.value = 1.25;
+    cabMid.gain.value = 5.2;
+
+    const cabLp = ctx.createBiquadFilter();
+    cabLp.type = 'lowpass';
+    cabLp.Q.value = 1.1;
+    cabLp.frequency.setValueAtTime(4200, t0);
+    cabLp.frequency.exponentialRampToValueAtTime(2850, t0 + Math.max(0.12, dur));
+
+    const { input: gain } = this.createVoiceOutput(ctx, pan, 0.56);
+    const peak = 0.056 * vel;
+    const atk = 0.006;
+    const rel = 0.14;
+
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peak, t0 + atk);
+    gain.gain.setValueAtTime(peak * 0.88, t0 + Math.max(atk + 0.02, dur * 0.84));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + rel);
+
+    const vib = ctx.createOscillator();
+    const vibGain = ctx.createGain();
+    vib.type = 'sine';
+    vib.frequency.value = 6.0;
+    vibGain.gain.setValueAtTime(0.001, t0);
+    vibGain.gain.linearRampToValueAtTime(hz * 0.0075, t0 + Math.min(0.22, dur * 0.65));
+    vib.connect(vibGain);
+
+    const detunes = [-6.5, 6.5];
+    for (let i = 0; i < detunes.length; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(hz, t0);
+      osc.detune.setValueAtTime(detunes[i], t0);
+      vibGain.connect(osc.frequency);
+      osc.connect(shaper);
+      osc.start(t0);
+      osc.stop(t0 + dur + rel + 0.04);
+    }
+
+    /* Subtle power-fifth grit an octave below for authentic 90s JRPG boss-rock weight */
+    const fifth = ctx.createOscillator();
+    const fifthGain = ctx.createGain();
+    fifth.type = 'sawtooth';
+    fifth.frequency.setValueAtTime(hz * 0.74915, t0); /* lower 4th = inverted power-5th */
+    fifthGain.gain.value = 0.24;
+    fifth.connect(fifthGain);
+    fifthGain.connect(shaper);
+    fifth.start(t0);
+    fifth.stop(t0 + dur + rel + 0.04);
+
+    shaper.connect(cabMid);
+    cabMid.connect(cabLp);
+    cabLp.connect(gain);
+
+    vib.start(t0);
+    vib.stop(t0 + dur + rel + 0.04);
+
+    /* Crisp guitar pick attack */
+    this.triggerAcousticTransient(t0, 3100, 1.8, 0.014, 0.015 * vel, pan, 0.2);
+  }
+
   private playPianoOrHarp(
     t0: number,
     hz: number,
@@ -1801,6 +1892,9 @@ export class RetroSynthAudio {
       case 'GLASS_PIANO':
         this.playPianoOrHarp(t0, hz, dur, 'PIANO_HARP', vel * 0.92, -0.1);
         this.playCelestaOrBell(t0, hz, dur, 'CELESTA', vel * 0.42, 0.18);
+        break;
+      case 'ROCK_GUITAR':
+        this.playRockGuitar(t0, hz, dur, vel * 1.0, -0.1);
         break;
     }
   }

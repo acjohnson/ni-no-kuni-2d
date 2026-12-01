@@ -2164,8 +2164,11 @@ static const u16 GEN_VORTEX_RAMP[14] = {
 
 static void tick_genesis_mode7_vortex(u16 pt) {
     u16 vpal[16];
-    u8 rot = (u8)((pt >> 1) % 14u);
-    u8 bloom = (pt > 145u) ? (u8)((pt - 145u) / 7u) : 0u;
+    u16 v_dur = (g_hearth.intro.script_id == 0u) ? 1080u : 330u;
+    u16 bloom_start = (u16)(v_dur - 110u);
+    u16 rot_step = (u16)((pt >> 1) + ((pt > 360u) ? ((pt - 360u) >> 2) : 0u) + ((pt > 760u) ? ((pt - 760u) >> 1) : 0u));
+    u8 rot = (u8)(rot_step % 14u);
+    u8 bloom = (pt > bloom_start) ? (u8)((pt - bloom_start) / 14u) : 0u;
     if (bloom > 7u) bloom = 7u;
 
     vpal[0] = 0x0200u;
@@ -2965,27 +2968,7 @@ static void render_sprites(const HearthPpuPacket *ppu) {
             }
         } else if (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH ||
                    g_hearth.intro.fx_mode == CIN_FX_PORTAL_STEP) {
-            /* 8 animated golden/cyan portal motes over CG_PORTAL_REACH & CG_PORTAL_STEP */
-            u16 fc = (u16)g_hearth.frame_count;
-            s16 cx = (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) ? 148 : 152;
-            s16 cy = (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) ? 78 : 70;
-            for (u16 k = 0u; k < 8u; k++) {
-                u8 ang, rad;
-                if (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) {
-                    ang = (u8)((k * 8u + (fc >> 2)) & 63u);
-                    rad = (u8)(8u + (((fc >> 1) + k * 8u) & 47u));
-                } else {
-                    ang = (u8)((k * 8u + fc) & 63u);
-                    rad = (u8)(56u - (((fc >> 1) + k * 7u) & 47u));
-                }
-                s16 sx = (s16)(cx + ((HEARTH_SIN64[(ang + 16u) & 63u] * (s16)rad) >> 7));
-                s16 sy = (s16)(cy + ((HEARTH_SIN64[ang] * (s16)((rad * 3u) >> 2)) >> 7));
-                if (sx < 0 || sx >= 312 || sy < 0 || sy >= 152) continue;
-                /* Delicate 8x8 glowing golden/cream portal star using permanently preserved PAL2! */
-                VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(1, 1),
-                    TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_UI_BASE + GUI_PORTAL_STAR)), (u8)(count + 1u));
-                count++;
-            }
+            /* Keep Emerald Dragon-style 90s cel-shaded anime Visual Scene plates 100% crisp & unobstructed */
         }
         if (count == 0u) {
             VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(2, 2), 0, 0);
@@ -4138,9 +4121,14 @@ int main(bool hard_reset) {
             (scene_mode == 1u && (g_hearth.battle.biome != g_last_battle_biome ||
                                   g_hearth.time_of_day != g_last_battle_tod))) {
             u8 prev_scene = g_last_scene_mode;
+            u8 prev_intro = g_last_intro_scene;
             u8 same_zone_edit = (u8)((map_changed && prev_scene == 0u && scene_mode == 0u &&
                                       g_hearth.zone_id == g_last_zone_id &&
                                       !g_hearth.is_world_map && g_win_layout != 7u) ? 1u : 0u);
+            u8 is_anime_cel_swap = (u8)((prev_scene == 2u && scene_mode == 2u && !map_changed &&
+                                         ((prev_intro == (u8)CG_PORTAL_REACH && g_hearth.intro.scene == (u8)CG_PORTAL_REACH_B) ||
+                                          (prev_intro == (u8)CG_PORTAL_REACH_B && g_hearth.intro.scene == (u8)CG_PORTAL_STEP) ||
+                                          (prev_intro == (u8)CG_PORTAL_STEP && g_hearth.intro.scene == (u8)CG_PORTAL_STEP_B))) ? 1u : 0u);
             g_last_scene_mode = scene_mode;
             g_last_intro_scene = g_hearth.intro.scene;
             g_last_map_rev = g_hearth.map_revision;
@@ -4148,11 +4136,23 @@ int main(bool hard_reset) {
             did_scene_transition = 1u;
 
             if (!same_zone_edit) {
-                did_full_transition = 1u;
-                /* Guarantee 100% pure-black CRAM BEFORE touching any VRAM, planes, scroll, or SAT!
-                 * Portal warps & natural cinema beats are already at fade=15 (0 extra frames);
-                 * direct switches (Title/Battle/Atlas/Skip) smoothly fade the old screen to black! */
-                gen_fade_out_now();
+                if (is_anime_cel_swap) {
+                    /* Snappy Emerald Dragon-style anime cel cut: pure white-gold flash masks the 4-VBlank tile swap! */
+                    u16 flash_pal[16];
+                    for (u8 fi = 0u; fi < 16u; fi++) flash_pal[fi] = 0x0CEEu;
+                    VDP_setBackgroundColor(1);
+                    PAL_setColors(0, flash_pal, 16, DMA_QUEUE);
+                    PAL_setColors(16, flash_pal, 16, DMA_QUEUE);
+                    PAL_setColors(48, flash_pal, 16, DMA_QUEUE);
+                    SYS_doVBlankProcess();
+                    g_gen_local_fade = 0u;
+                } else {
+                    did_full_transition = 1u;
+                    /* Guarantee 100% pure-black CRAM BEFORE touching any VRAM, planes, scroll, or SAT!
+                     * Portal warps & natural cinema beats are already at fade=15 (0 extra frames);
+                     * direct switches (Title/Battle/Atlas/Skip) smoothly fade the old screen to black! */
+                    gen_fade_out_now();
+                }
 
                 /* Keep 60Hz YM2612 BGM playing seamlessly across doors, area transitions & cutscene slides
                  * (heavy VRAM transfers already stream via VBlank DMA_QUEUE with VInt enabled!). */
@@ -4186,6 +4186,9 @@ int main(bool hard_reset) {
                 g_prev_cram_valid = 0u;
                 draw_intro_backdrop(g_hearth.intro.scene);
                 gen_vdp_begin_bulk();
+                if (is_anime_cel_swap) {
+                    VDP_setBackgroundColor(32); /* Restore matte navy backdrop after white-gold cel-swap flash */
+                }
                 VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
                 VDP_updateSprites(1, CPU);
                 update_window_ui(ppu);

@@ -283,10 +283,12 @@ typedef enum {
     CG_ALDER_GRAVEYARD      = 11,
     CG_SILVERFALL_WOODS     = 12,
     CG_WITCH_SWAMP_HUT      = 13,
-    CG_PORTAL_REACH         = 14,
-    CG_PORTAL_STEP          = 15,
-    CG_PORTAL_VORTEX        = 16, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
-    CG_PLATE_COUNT          = 17
+    CG_PORTAL_REACH         = 14, /* Shot 1A: 90s anime cel — Rowan & Mido approaching Hollow Oak */
+    CG_PORTAL_STEP          = 15, /* Shot 2A: 90s anime close-up — Rowan reaching hand toward portal */
+    CG_PORTAL_REACH_B       = 16, /* Shot 1B: Cel-swap — Eyes wide in awe, scarf whips, Mido leaps */
+    CG_PORTAL_STEP_B        = 17, /* Shot 2B: Impact cel — Hand enters portal, rings & light beams burst */
+    CG_PORTAL_VORTEX        = 18, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
+    CG_PLATE_COUNT          = 19
 } HearthCinemaPlate;
 
 /* Expressive Character Dialogue Portraits (1:1 Painted Busts on Web/PC) */

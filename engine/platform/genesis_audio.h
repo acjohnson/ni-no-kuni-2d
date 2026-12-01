@@ -207,42 +207,42 @@ static const u8 GFM_BOAR_DRUM[32] = {
     3, 1, 2, 3, 3, 1, 2, 1,  3, 2, 2, 2, 3, 1, 2, 2
 };
 
-/* 5: BGM_SHADOW — "The Hollow Mirror" (64 steps, C Minor) */
+/* 5: BGM_SHADOW — "Eclipse of Shadow Grandma" 16-Bit Electric Rock Guitar (64 steps, C Minor) */
 static const u8 GFM_SHADOW_LEAD[64] = {
-    GN_C5, GFM_HOLD, GN_Eb5, GFM_HOLD, GN_D5, GFM_HOLD, GN_B4, GFM_HOLD,
-    GN_C5, GFM_HOLD, GN_Gs4, GFM_HOLD, GN_G4, GFM_HOLD, GFM_REST, GFM_REST,
-    GN_Eb5, GFM_HOLD, GN_Fs5, GFM_HOLD, GN_F5, GFM_HOLD, GN_D5, GFM_HOLD,
-    GN_Eb5, GFM_HOLD, GN_D5, GN_B4, GN_C5, GFM_HOLD, GFM_REST, GFM_REST,
-    GN_G5, GFM_HOLD, GN_Fs5, GFM_HOLD, GN_F5, GFM_HOLD, GN_Eb5, GFM_HOLD,
-    GN_D5, GFM_HOLD, GN_C5, GFM_HOLD, GN_B4, GFM_HOLD, GN_G4, GFM_HOLD,
-    GN_Gs4, GFM_HOLD, GN_C5, GFM_HOLD, GN_B4, GFM_HOLD, GN_D5, GFM_HOLD,
-    GN_C5, GFM_HOLD, GFM_HOLD, GFM_HOLD, GFM_REST, GFM_REST, GFM_REST, GFM_REST
+    GN_C5, GFM_HOLD, GN_Eb5, GN_D5, GN_C5, GFM_HOLD, GN_B4, GN_G4,
+    GN_C5, GFM_HOLD, GN_Eb5, GN_F5, GN_G5, GFM_HOLD, GFM_HOLD, GFM_REST,
+    GN_G5, GFM_HOLD, GN_Fs5, GN_F5, GN_Eb5, GFM_HOLD, GN_D5, GN_C5,
+    GN_B4, GFM_HOLD, GN_D5, GN_F5, GN_G5, GFM_HOLD, GN_D5, GN_B4,
+    GN_C6, GFM_HOLD, GN_B5, GN_G5, GN_Gs5, GFM_HOLD, GN_G5, GN_Eb5,
+    GN_F5, GFM_HOLD, GN_Eb5, GN_D5, GN_G5, GFM_HOLD, GFM_HOLD, GFM_REST,
+    GN_Gs5, GFM_HOLD, GN_G5, GN_F5, GN_Eb5, GN_D5, GN_C5, GN_B4,
+    GN_C5, GFM_HOLD, GN_G4, GN_B4, GN_C5, GFM_HOLD, GFM_HOLD, GFM_REST
 };
 static const u8 GFM_SHADOW_ARP[64] = {
-    GN_C4, GN_Eb4, GN_G4, GFM_REST, GN_B3, GN_D4, GN_G4, GFM_REST,
-    GN_Gs3, GN_C4, GN_Eb4, GFM_REST, GN_G3, GN_B3, GN_D4, GFM_REST,
-    GN_C4, GN_Eb4, GN_Fs4, GFM_REST, GN_B3, GN_D4, GN_F4, GFM_REST,
-    GN_Gs3, GN_C4, GN_G3, GN_B3, GN_C4, GFM_HOLD, GFM_REST, GFM_REST,
-    GN_C4, GN_G4, GN_Eb4, GN_G4, GN_B3, GN_G4, GN_D4, GN_G4,
+    GN_C4, GN_G4, GN_Eb4, GN_G4, GN_C4, GN_G4, GN_B3, GN_G4,
     GN_Gs3, GN_Eb4, GN_C4, GN_Eb4, GN_G3, GN_D4, GN_B3, GN_D4,
-    GN_F3, GN_C4, GN_Gs3, GN_C4, GN_G3, GN_D4, GN_B3, GN_D4,
-    GN_C4, GN_Eb4, GN_G4, GFM_HOLD, GFM_REST, GFM_REST, GFM_REST, GFM_REST
+    GN_C4, GN_G4, GN_Eb4, GN_Fs4, GN_F3, GN_C4, GN_Gs3, GN_C4,
+    GN_G3, GN_D4, GN_B3, GN_F4, GN_G3, GN_D4, GN_B3, GN_D4,
+    GN_C4, GN_G4, GN_Eb4, GN_G4, GN_Gs3, GN_Eb4, GN_C4, GN_Eb4,
+    GN_F3, GN_C4, GN_Gs3, GN_C4, GN_G3, GN_D4, GN_B3, GN_F4,
+    GN_Gs3, GN_Eb4, GN_F3, GN_C4, GN_G3, GN_D4, GN_B3, GN_D4,
+    GN_C4, GN_G4, GN_Eb4, GN_G4, GN_C4, GFM_HOLD, GFM_REST, GFM_REST
 };
 static const u8 GFM_SHADOW_BASS[64] = {
-    GN_C2, GFM_HOLD, GFM_HOLD, GFM_HOLD, GN_B2, GFM_HOLD, GFM_HOLD, GFM_HOLD,
-    GN_Gs2, GFM_HOLD, GFM_HOLD, GFM_HOLD, GN_G2, GFM_HOLD, GFM_HOLD, GFM_HOLD,
-    GN_C2, GFM_HOLD, GFM_HOLD, GFM_HOLD, GN_F2, GFM_HOLD, GFM_HOLD, GFM_HOLD,
-    GN_Gs2, GFM_HOLD, GN_G2, GFM_HOLD, GN_C2, GFM_HOLD, GFM_REST, GFM_REST,
-    GN_C2, GFM_HOLD, GFM_HOLD, GN_C2, GN_B2, GFM_HOLD, GFM_HOLD, GN_B2,
-    GN_Gs2, GFM_HOLD, GFM_HOLD, GN_Gs2, GN_G2, GFM_HOLD, GFM_HOLD, GN_G2,
-    GN_F2, GFM_HOLD, GFM_HOLD, GN_F2, GN_G2, GFM_HOLD, GFM_HOLD, GN_G2,
-    GN_C2, GFM_HOLD, GFM_HOLD, GFM_HOLD, GFM_REST, GFM_REST, GFM_REST, GFM_REST
+    GN_C2, GN_C2, GN_C3, GN_C2, GN_C2, GN_C2, GN_B2, GN_G2,
+    GN_Gs2, GN_Gs2, GN_Eb2, GN_Gs2, GN_G2, GN_G2, GN_D2, GN_G2,
+    GN_C2, GN_C2, GN_C3, GN_C2, GN_F2, GN_F2, GN_C3, GN_F2,
+    GN_G2, GN_G2, GN_D2, GN_F2, GN_G2, GN_G2, GN_B2, GN_G2,
+    GN_C2, GN_C2, GN_C3, GN_C2, GN_Gs2, GN_Gs2, GN_Eb2, GN_Gs2,
+    GN_F2, GN_F2, GN_C3, GN_F2, GN_G2, GN_G2, GN_D2, GN_G2,
+    GN_Gs2, GN_Gs2, GN_F2, GN_F2, GN_G2, GN_G2, GN_B2, GN_G2,
+    GN_C2, GN_C2, GN_G2, GN_B2, GN_C2, GFM_HOLD, GFM_REST, GFM_REST
 };
 static const u8 GFM_SHADOW_DRUM[64] = {
-    3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 0, 0, 1, 0,
-    3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 3, 0, 0, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 2, 0,
-    3, 0, 1, 0, 3, 0, 2, 0,  3, 0, 0, 0, 0, 0, 0, 0
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 2, 3, 2,
+    3, 3, 2, 1, 3, 1, 2, 3,  3, 3, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 2,  3, 2, 3, 2, 3, 0, 0, 0
 };
 
 /* 6: BGM_BATTLE — Whispering Meadow Battle (64 steps, A Minor) */
@@ -345,42 +345,42 @@ static const u8 GFM_VICTORY_DRUM[32] = {
     3, 1, 2, 1, 3, 1, 2, 1,  3, 1, 2, 2, 3, 1, 2, 1
 };
 
-/* 9: BGM_CINEMA_WONDER — "Beyond the Hollow Oak" (64 steps, D Major) */
+/* 9: BGM_CINEMA_WONDER — "Beyond the Hollow Oak" Heroic 90s Anime JRPG Anthem (64 steps, D Major, 172ms) */
 static const u8 GFM_WONDER_LEAD[64] = {
-    GN_D5, GFM_HOLD, GN_Fs5, GN_A5, GN_G5, GFM_HOLD, GN_Fs5, GN_E5,
-    GN_D5, GFM_HOLD, GN_B4, GN_D5, GN_A4, GFM_HOLD, GFM_REST, GN_A4,
-    GN_B4, GFM_HOLD, GN_D5, GN_Fs5, GN_E5, GFM_HOLD, GN_D5, GN_B4,
-    GN_A4, GFM_HOLD, GN_B4, GN_Cs5, GN_D5, GFM_HOLD, GFM_REST, GFM_REST,
-    GN_Fs5, GFM_HOLD, GN_G5, GN_A5, GN_B5, GFM_HOLD, GN_A5, GN_Fs5,
-    GN_E5, GFM_HOLD, GN_Fs5, GN_G5, GN_Fs5, GFM_HOLD, GN_D5, GN_B4,
-    GN_A4, GFM_HOLD, GN_D5, GN_Fs5, GN_E5, GFM_HOLD, GN_Cs5, GN_E5,
-    GN_D5, GFM_HOLD, GFM_HOLD, GFM_HOLD, GFM_REST, GFM_REST, GFM_REST, GFM_REST
+    GN_D5, GFM_HOLD, GN_Fs5, GN_A5, GN_B5, GFM_HOLD, GN_A5, GN_Fs5,
+    GN_E5, GFM_HOLD, GN_D5, GN_B4, GN_A4, GFM_HOLD, GN_B4, GN_D5,
+    GN_G5, GFM_HOLD, GN_Fs5, GN_E5, GN_Fs5, GFM_HOLD, GN_A5, GFM_HOLD,
+    GN_G5, GN_Fs5, GN_E5, GN_D5, GN_E5, GFM_HOLD, GN_Fs5, GN_G5,
+    GN_A5, GFM_HOLD, GFM_HOLD, GN_Fs5, GN_B5, GFM_HOLD, GN_A5, GN_G5,
+    GN_A5, GFM_HOLD, GN_Fs5, GN_E5, GN_D5, GFM_HOLD, GN_B4, GN_D5,
+    GN_G5, GFM_HOLD, GN_A5, GN_B5, GN_A5, GFM_HOLD, GN_G5, GN_Fs5,
+    GN_E5, GFM_HOLD, GN_Fs5, GN_E5, GN_D5, GFM_HOLD, GFM_HOLD, GFM_REST
 };
 static const u8 GFM_WONDER_ARP[64] = {
-    GN_D4, GN_Fs4, GN_A4, GN_D5, GN_G3, GN_B3, GN_D4, GN_G4,
-    GN_B3, GN_D4, GN_Fs4, GN_B4, GN_A3, GN_Cs4, GN_E4, GN_A4,
+    GN_D4, GN_Fs4, GN_A4, GN_D5, GN_A3, GN_Cs4, GN_E4, GN_A4,
+    GN_B3, GN_D4, GN_Fs4, GN_B4, GN_Fs3, GN_A3, GN_Cs4, GN_Fs4,
     GN_G3, GN_B3, GN_D4, GN_G4, GN_D4, GN_Fs4, GN_A4, GN_D5,
-    GN_A3, GN_Cs4, GN_E4, GN_G4, GN_D4, GN_Fs4, GN_A4, GN_D5,
-    GN_D4, GN_Fs4, GN_A4, GN_D5, GN_G4, GN_B4, GN_D5, GN_B4,
+    GN_E3, GN_G3, GN_B3, GN_E4, GN_A3, GN_Cs4, GN_E4, GN_G4,
+    GN_D4, GN_Fs4, GN_A4, GN_D5, GN_G3, GN_B3, GN_D4, GN_G4,
     GN_A3, GN_Cs4, GN_E4, GN_A4, GN_B3, GN_D4, GN_Fs4, GN_B4,
     GN_G3, GN_B3, GN_D4, GN_G4, GN_A3, GN_Cs4, GN_E4, GN_A4,
-    GN_D4, GN_Fs4, GN_A4, GN_D5, GN_A4, GN_Fs4, GN_D4, GFM_REST
+    GN_A3, GN_Cs4, GN_E4, GN_G4, GN_D4, GN_Fs4, GN_A4, GN_D5
 };
 static const u8 GFM_WONDER_BASS[64] = {
-    GN_D3, GFM_HOLD, GN_A2, GFM_HOLD, GN_G2, GFM_HOLD, GN_D3, GFM_HOLD,
-    GN_B2, GFM_HOLD, GN_Fs2, GFM_HOLD, GN_A2, GFM_HOLD, GN_E2, GFM_HOLD,
-    GN_G2, GFM_HOLD, GN_D3, GFM_HOLD, GN_D3, GFM_HOLD, GN_A2, GFM_HOLD,
-    GN_A2, GFM_HOLD, GN_E3, GFM_HOLD, GN_D3, GFM_HOLD, GN_A2, GFM_REST,
-    GN_D3, GFM_HOLD, GN_A2, GFM_HOLD, GN_G2, GFM_HOLD, GN_D3, GFM_HOLD,
-    GN_A2, GFM_HOLD, GN_E3, GFM_HOLD, GN_B2, GFM_HOLD, GN_Fs2, GFM_HOLD,
-    GN_G2, GFM_HOLD, GN_D3, GFM_HOLD, GN_A2, GFM_HOLD, GN_E3, GFM_HOLD,
-    GN_D3, GFM_HOLD, GN_A2, GFM_HOLD, GN_D3, GFM_HOLD, GFM_REST, GFM_REST
+    GN_D2, GFM_HOLD, GN_D3, GN_A2, GN_Cs2, GFM_HOLD, GN_A2, GN_Cs3,
+    GN_B2, GFM_HOLD, GN_Fs2, GN_B2, GN_Fs2, GFM_HOLD, GN_Cs3, GN_Fs2,
+    GN_G2, GFM_HOLD, GN_G3, GN_D2, GN_Fs2, GFM_HOLD, GN_D3, GN_Fs2,
+    GN_E2, GFM_HOLD, GN_B2, GN_G2, GN_A2, GFM_HOLD, GN_E2, GN_A2,
+    GN_D2, GFM_HOLD, GN_D3, GN_A2, GN_G2, GFM_HOLD, GN_G3, GN_D2,
+    GN_A2, GFM_HOLD, GN_E2, GN_A2, GN_B2, GFM_HOLD, GN_Fs2, GN_B2,
+    GN_G2, GFM_HOLD, GN_D2, GN_G2, GN_A2, GFM_HOLD, GN_E2, GN_A2,
+    GN_A2, GN_G2, GN_Fs2, GN_E2, GN_D2, GFM_HOLD, GN_A2, GFM_REST
 };
 static const u8 GFM_WONDER_DRUM[64] = {
-    3, 0, 1, 0, 0, 0, 1, 0,  3, 0, 1, 0, 0, 0, 1, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 0, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 1, 0, 3, 0, 1, 0,
-    3, 0, 1, 0, 3, 0, 1, 0,  3, 0, 0, 0, 0, 0, 0, 0
+    3, 1, 2, 1, 3, 1, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 2, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 1, 3, 1, 2, 1,
+    3, 1, 2, 1, 3, 3, 2, 1,  3, 1, 2, 2, 3, 0, 1, 0
 };
 
 /* 10: BGM_CINEMA_LULLABY — "Lantern Lullaby" (64 steps, F Major) */
@@ -571,11 +571,11 @@ static const GenBgmTrack GFM_TRACKS[BGM_COUNT] = {
     /* 2: BGM_WHISKERBURGH   */ { 32u, 185u, GFM_WHISK_LEAD,    GFM_WHISK_ARP,    GFM_WHISK_BASS,    GFM_WHISK_DRUM    },
     /* 3: BGM_SEWERS         */ { 32u, 235u, GFM_SEWER_LEAD,    GFM_SEWER_ARP,    GFM_SEWER_BASS,    GFM_SEWER_DRUM    },
     /* 4: BGM_BOARHOLD       */ { 32u, 175u, GFM_BOAR_LEAD,     GFM_BOAR_ARP,     GFM_BOAR_BASS,     GFM_BOAR_DRUM     },
-    /* 5: BGM_SHADOW         */ { 64u, 265u, GFM_SHADOW_LEAD,   GFM_SHADOW_ARP,   GFM_SHADOW_BASS,   GFM_SHADOW_DRUM   },
+    /* 5: BGM_SHADOW         */ { 64u, 162u, GFM_SHADOW_LEAD,   GFM_SHADOW_ARP,   GFM_SHADOW_BASS,   GFM_SHADOW_DRUM   },
     /* 6: BGM_BATTLE         */ { 64u, 155u, GFM_BATTLE_LEAD,   GFM_BATTLE_ARP,   GFM_BATTLE_BASS,   GFM_BATTLE_DRUM   },
     /* 7: BGM_BOSS           */ { 64u, 140u, GFM_BOSS_LEAD,     GFM_BOSS_ARP,     GFM_BOSS_BASS,     GFM_BOSS_DRUM     },
     /* 8: BGM_VICTORY        */ { 32u, 165u, GFM_VICTORY_LEAD,  GFM_VICTORY_ARP,  GFM_VICTORY_BASS,  GFM_VICTORY_DRUM  },
-    /* 9: BGM_CINEMA_WONDER  */ { 64u, 215u, GFM_WONDER_LEAD,   GFM_WONDER_ARP,   GFM_WONDER_BASS,   GFM_WONDER_DRUM   },
+    /* 9: BGM_CINEMA_WONDER  */ { 64u, 172u, GFM_WONDER_LEAD,   GFM_WONDER_ARP,   GFM_WONDER_BASS,   GFM_WONDER_DRUM   },
     /* 10: BGM_CINEMA_LULLABY*/ { 64u, 270u, GFM_LULLABY_LEAD,  GFM_LULLABY_ARP,  GFM_LULLABY_BASS,  GFM_LULLABY_DRUM  },
     /* 11: BGM_DESERT        */ { 32u, 195u, GFM_DESERT_LEAD,   GFM_DESERT_ARP,   GFM_DESERT_BASS,   GFM_DESERT_DRUM   },
     /* 12: BGM_PARADISE      */ { 32u, 185u, GFM_PARADISE_LEAD, GFM_PARADISE_ARP, GFM_PARADISE_BASS, GFM_PARADISE_DRUM },
@@ -607,6 +607,7 @@ enum {
     GFM_PATCH_CELLO_BASS,
     GFM_PATCH_TIMPANI,
     GFM_PATCH_SNARE,
+    GFM_PATCH_GUITAR,
     GFM_PATCH_COUNT
 };
 
@@ -751,6 +752,16 @@ static const GenFmPatch GFM_PATCHES[GFM_PATCH_COUNT] = {
         { 22u, 24u, 16u, 18u },
         { 8u, 8u, 7u, 7u },
         { FM_SL_RR(6u, 9u), FM_SL_RR(6u, 9u), FM_SL_RR(6u, 9u), FM_SL_RR(6u, 9u) }
+    },
+    /* 12: GFM_PATCH_GUITAR — Screaming 16-bit YM2612 Overdriven Electric Rock Guitar */
+    {
+        FM_FB_ALG(7u, 4u), 2u,
+        { FM_DT_MUL(3u, 1u), FM_DT_MUL(7u, 3u), FM_DT_MUL(0u, 1u), FM_DT_MUL(1u, 2u) },
+        { 16u, 22u, 10u, 14u },
+        { FM_KS_AR(1u, 31u), FM_KS_AR(1u, 29u), FM_KS_AR(1u, 31u), FM_KS_AR(1u, 28u) },
+        { 5u, 7u, 4u, 5u },
+        { 2u, 3u, 2u, 2u },
+        { FM_SL_RR(2u, 7u), FM_SL_RR(3u, 7u), FM_SL_RR(2u, 6u), FM_SL_RR(2u, 6u) }
     }
 };
 
@@ -929,13 +940,15 @@ static void gfm_apply_track_ensemble_bus(u8 track_id) {
             lead_p = GFM_PATCH_FLUTE;   arp_p = GFM_PATCH_HARP;    bar_len = 6u; pastoral = 1u;
             break;
         case BGM_CINEMA_WONDER:
-            lead_p = GFM_PATCH_CELESTA; arp_p = GFM_PATCH_HARP;    bar_len = 4u; pastoral = 1u;
+            lead_p = GFM_PATCH_BRASS;   arp_p = GFM_PATCH_HARP;    pad_p = GFM_PATCH_STRINGS_PAD;
+            chorus = 1u; bar_len = 4u; pastoral = 0u;
             break;
         case BGM_CINEMA_LULLABY:
             lead_p = GFM_PATCH_CELESTA; arp_p = GFM_PATCH_PIANO;   bar_len = 4u; pastoral = 1u;
             break;
         case BGM_SHADOW:
-            lead_p = GFM_PATCH_OBOE;    arp_p = GFM_PATCH_CELESTA; bar_len = 4u; pastoral = 1u;
+            lead_p = GFM_PATCH_GUITAR;  arp_p = GFM_PATCH_PIANO;   pad_p = GFM_PATCH_STRINGS_PAD;
+            chorus = 1u; bar_len = 4u; pastoral = 0u;
             break;
         case BGM_SEWERS:
             lead_p = GFM_PATCH_FLUTE;   arp_p = GFM_PATCH_HARP;    bar_len = 4u; pastoral = 1u;

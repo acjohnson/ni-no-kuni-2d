@@ -3129,6 +3129,8 @@ static u8 *snes_cg_tiles_ptr(u8 p) {
         case 13u: return (u8 *)&cg_plate13_tiles;
         case 14u: return (u8 *)&cg_plate14_tiles;
         case 15u: return (u8 *)&cg_plate15_tiles;
+        case 16u: return (u8 *)&cg_plate16_tiles;
+        case 17u: return (u8 *)&cg_plate17_tiles;
         default:  return (u8 *)&cg_plate0_tiles;
     }
 }
@@ -3150,6 +3152,8 @@ static const u16 *snes_cg_map_ptr(u8 p) {
         case 13u: return (const u16 *)&cg_plate13_map;
         case 14u: return (const u16 *)&cg_plate14_map;
         case 15u: return (const u16 *)&cg_plate15_map;
+        case 16u: return (const u16 *)&cg_plate16_map;
+        case 17u: return (const u16 *)&cg_plate17_map;
         default:  return (const u16 *)&cg_plate0_map;
     }
 }
@@ -3171,6 +3175,8 @@ static u8 *snes_cg_pal_ptr(u8 p) {
         case 13u: return (u8 *)&cg_plate13_pal;
         case 14u: return (u8 *)&cg_plate14_pal;
         case 15u: return (u8 *)&cg_plate15_pal;
+        case 16u: return (u8 *)&cg_plate16_pal;
+        case 17u: return (u8 *)&cg_plate17_pal;
         default:  return (u8 *)&cg_plate0_pal;
     }
 }
@@ -3189,14 +3195,32 @@ static const u16 SNES_M7_RAMP[18] = {
 
 static void snes_prep_mode7_vortex(u16 pt) {
     u8 ang, rot_off, i, idx, bloom;
-    s16 ca, sa, sc, sc4;
+    u16 v_dur, bloom_start, phase_ang;
+    s16 ca, sa, sc, sc4, sway;
     u16 c, r, g, b;
 
-    /* Accelerating spin + zooming inward rush through the Hollow Oak portal */
-    ang = (u8)(((pt << 1) + ((pt * pt) >> 7)) & 63u);
-    sc = (s16)(0x240 - (s16)(pt << 1));
-    if (sc < 0x058) sc = 0x058;
-    sc4 = (s16)(sc >> 2); /* 22..144 -> fits cleanly in signed 16-bit product with +/-127! */
+    v_dur = (g_hearth.intro.script_id == 0u) ? 1080u : 330u;
+    bloom_start = (u16)(v_dur - 110u);
+
+    /* Safe 16-bit 3-phase accelerating spin (no pt*pt overflow for 1080-frame intro!) */
+    phase_ang = (u16)(pt + (pt >> 1));
+    if (pt > 360u) phase_ang = (u16)(phase_ang + ((pt - 360u) >> 1));
+    if (pt > 760u) phase_ang = (u16)(phase_ang + (pt - 760u));
+    ang = (u8)(phase_ang & 63u);
+
+    /* 3-phase breathing inward Mode 7 zoom: pull-in -> pulsing astral cruise -> hyper-warp */
+    if (pt < 220u) {
+        sc = (s16)(0x240 - (s16)((pt * 3u) >> 1));
+    } else if (pt < 760u) {
+        sc = (s16)(0x0F0 + (s16)(HEARTH_SIN64[(u8)((pt >> 2) & 63u)] >> 1));
+    } else {
+        u16 p3 = (u16)(pt - 760u);
+        sc = (s16)(0x0F0 - (s16)(p3 >> 1));
+    }
+    if (sc < 0x052) sc = 0x052;
+    if (sc > 0x240) sc = 0x240;
+
+    sc4 = (s16)(sc >> 2); /* 20..144 -> fits cleanly in signed 16-bit product with +/-127! */
     ca = (s16)HEARTH_SIN64[(u8)((ang + 16u) & 63u)];
     sa = (s16)HEARTH_SIN64[ang];
 
@@ -3205,13 +3229,14 @@ static void snes_prep_mode7_vortex(u16 pt) {
     g_m7_c = (s16)((sa * sc4) >> 5);
     g_m7_d = g_m7_a;
 
-    /* Gentle organic first-person flight sway around Mode 7 center (512, 512) */
-    g_m7_hofs = (s16)(384 + (HEARTH_SIN64[(u8)((pt >> 1) & 63u)] >> 3));
-    g_m7_vofs = (s16)(400 + (HEARTH_SIN64[(u8)(((pt >> 1) + 16u) & 63u)] >> 3));
+    /* Organic first-person flight sway around Mode 7 center (512, 512) */
+    sway = (pt > 360u) ? 2 : 3;
+    g_m7_hofs = (s16)(384 + (HEARTH_SIN64[(u8)((pt >> 1) & 63u)] >> sway));
+    g_m7_vofs = (s16)(400 + (HEARTH_SIN64[(u8)(((pt >> 1) + 16u) & 63u)] >> sway));
 
-    /* 60fps CGRAM spiral energy cycling (power-of-2 & 15u -> zero division!) + white-gold exit bloom */
-    rot_off = (u8)((pt >> 1) & 15u);
-    bloom = (pt > 145u) ? (u8)((pt - 145u) >> 1) : 0u;
+    /* 60fps CGRAM spiral energy cycling (power-of-2 & 15u -> zero division!) + final arrival bloom */
+    rot_off = (u8)(((pt >> 1) + ((pt > 760u) ? ((pt - 760u) >> 1) : 0u)) & 15u);
+    bloom = (pt > bloom_start) ? (u8)((pt - bloom_start) >> 2) : 0u;
     if (bloom > 31u) bloom = 31u;
 
     g_m7_cgram[0] = SNES_M7_RAMP[0];
@@ -4189,53 +4214,6 @@ static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
     count++; \
 } while (0)
 
-/* Dedicated tiny-stack helper for animated glowing portal sparkles on CG_PORTAL_REACH & CG_PORTAL_STEP */
-static void render_snes_intro_portal_sprites(void) {
-    u8 k, ang, rad, ptile, pattr;
-    u16 fc, hi_byte, hi_mask, count, end_lane;
-    s16 cx, cy, sx, sy;
-    u8 *op;
-    u8 *hp;
-    u8 is_touch = (u8)((g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) ? 1u : 0u);
-
-    fc = (u16)g_hearth.frame_count;
-    cx = is_touch ? 122 : 126;
-    cy = is_touch ? 84 : 74;
-    count = 0u;
-    op = oamMemory;
-    hp = oamMemory + 512u;
-    hi_byte = 0u;
-    hi_mask = 1u;
-
-    for (k = 0u; k < 8u; k++) {
-        if (is_touch) {
-            ang = (u8)(((u16)k * 8u + (fc >> 2)) & 63u);
-            rad = (u8)(6u + (((fc >> 1) + (u16)k * 6u) & 31u));
-            pattr = 0x36u;
-        } else {
-            ang = (u8)(((u16)k * 8u + fc) & 63u);
-            rad = (u8)(42u - (((fc >> 1) + (u16)k * 5u) & 31u));
-            pattr = ((k & 1u) == 0u) ? 0x36u : 0x32u;
-        }
-        ptile = ((k & 1u) == 0u) ? OBJ_TILE_AMBIENT_MOTE : OBJ_TILE_AMBIENT_SNOW;
-        sx = (s16)(cx + ((HEARTH_SIN64[(u8)((ang + 16u) & 63u)] * (s16)rad) >> 7));
-        sy = (s16)(cy + ((HEARTH_SIN64[ang] * (s16)((rad * 3u) >> 2)) >> 7));
-        if (sx >= 8 && sx < 244 && sy >= 18 && sy < 130) {
-            EMIT_SNES_OAM(sx, sy, ptile, pattr, 0u);
-        }
-    }
-    end_lane = (u16)(count & 3u);
-    if (end_lane != 0u) {
-        *hp++ = (u8)(hi_byte | HI_TAIL_MASK[end_lane]);
-    }
-    while (count < (u16)g_prev_oam_cnt) {
-        op[0] = 0u; op[1] = 240u; op[2] = 0u; op[3] = 0u;
-        op += 4;
-        count++;
-    }
-    g_prev_oam_cnt = 8u;
-}
-
 static void render_snes_sprites(const HearthPpuPacket *ppu) {
     u16 i, n, count, sid, ta, flg, hi_byte, hi_mask, prev_cnt, end_lane;
     s16 sx, sy, sy_bot, sx_r, shx, shy, min_y, max_y, min_y_tall, max_y_tall;
@@ -4246,14 +4224,6 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     const HearthOamSprite *optr;
     const HearthParticle *pt;
     (void)ppu;
-
-    if (g_hearth.mode == MODE_INTRO) {
-        if (!g_snes_mode7_active &&
-            (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH || g_hearth.intro.fx_mode == CIN_FX_PORTAL_STEP)) {
-            render_snes_intro_portal_sprites();
-            return;
-        }
-    }
 
     count = 0u;
     op = oamMemory;
