@@ -146,10 +146,10 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
             <Compass className="h-4 w-4 shrink-0 text-[#F5C45A]" />
             <div className="min-w-0">
               <div className="truncate font-pixel text-xs font-bold text-[#FFF3C8]">
-                EVERTALE WORLD ATLAS · {worldRegionName.toUpperCase()}
+                Evertale World Atlas · {worldRegionName}
               </div>
-              <div className="font-pixel text-[9px] text-[#A8A08E]">
-                TOROIDAL GLOBE ({globeW}x{globeH}) · VESSEL: {vesselLabel.toUpperCase()} · POS ({heroTx},{heroTy})
+              <div className="font-pixel text-[10px] text-[#A8A08E]">
+                Toroidal Globe ({globeW}x{globeH}) · Vessel: {vesselLabel} · Pos ({heroTx},{heroTy})
               </div>
             </div>
           </div>
@@ -203,17 +203,17 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
         {designerAllowed && designerSandbox && (
           <div className="mt-2.5 border-t border-[#3F3528] pt-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 font-pixel text-[9px] font-bold text-[#F5C45A]">
+              <span className="flex items-center gap-1 font-pixel text-[10px] font-bold text-[#F5C45A]">
                 <Navigation className="h-3 w-3" />
-                DESIGNER GLOBE WARP
+                Designer Globe Warp
               </span>
               <button
                 type="button"
                 onClick={onCycleVehicle}
-                className="rpg-slot font-pixel flex items-center gap-1 px-2 py-0.5 text-[9px] text-[#FFF3C8] hover:border-[#F5C45A]"
+                className="rpg-slot font-pixel flex items-center gap-1 px-2 py-0.5 text-[10px] text-[#FFF3C8] hover:border-[#F5C45A]"
               >
                 <Ship className="h-3 w-3 text-[#6CC8E8]" />
-                CYCLE VESSEL ({vesselLabel.toUpperCase()})
+                Cycle Vessel ({vesselLabel})
               </button>
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -222,22 +222,22 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
                   key={name}
                   type="button"
                   onClick={() => onWarpRegion(idx)}
-                  className={`font-pixel px-2 py-1 text-[9px] whitespace-nowrap transition-colors ${
+                  className={`font-pixel px-2 py-1 text-[10px] whitespace-nowrap transition-colors ${
                     worldRegionId === idx
                       ? 'rpg-slot-active text-[#FFF4CF]'
                       : 'rpg-slot text-[#CFC8B8] hover:border-[#D4A454]'
                   }`}
                 >
-                  {name.toUpperCase()}
+                  {name}
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        <div className="mt-2.5 flex items-center justify-between border-t border-[#3F3528] pt-1.5 font-pixel text-[9px] text-[#8EC8E8]">
-          <span>WRAP-AROUND GLOBE · SAIL SHALLOWS ON RAFT TO REACH SUNCREST &amp; BABANA</span>
-          <span className="shrink-0 text-[#ABA494]">[M / ESC]: CLOSE</span>
+        <div className="mt-2.5 flex items-center justify-between border-t border-[#3F3528] pt-1.5 font-pixel text-[10px] text-[#8EC8E8]">
+          <span>Wrap-around globe · Sail shallows on raft to reach Suncrest &amp; Babana</span>
+          <span className="shrink-0 text-[#ABA494]">[M / Esc]: Close</span>
         </div>
       </div>
     </div>

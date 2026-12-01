@@ -1464,9 +1464,17 @@ static void apply_cinema_beat(HearthState *st, uint8_t beat_idx, bool plate_chan
             st->shake_intensity = 3;
             st->flash_level = 10;
             push_sfx(st, SFX_BATTLE_SWOOP);
-        } else if (b->plate_id == CG_HOLLOW_OAK_AWAKENS) {
-            st->flash_level = 8;
+        } else if (b->plate_id == CG_HOLLOW_OAK_AWAKENS || b->plate_id == CG_PORTAL_REACH) {
+            st->flash_level = 6;
             push_sfx(st, SFX_HEART_GIVE);
+        } else if (b->plate_id == CG_PORTAL_STEP) {
+            st->flash_level = 7;
+            push_sfx(st, SFX_PORTAL);
+        } else if (b->plate_id == CG_PORTAL_VORTEX) {
+            st->flash_level = 10;
+            st->shake_frames = 18;
+            st->shake_intensity = 2;
+            push_sfx(st, SFX_PORTAL);
         }
     }
 }
@@ -1700,6 +1708,27 @@ static void step_intro_cutscene(HearthState *st, uint16_t just_pressed) {
     total_chars = (uint16_t)(str_len16(in->line1) + str_len16(in->line2));
     cur_beat = &scr[(in->beat < bcnt) ? in->beat : 0u];
 
+    /* Dedicated full-screen 60fps Mode 7 First-Person Portal Warp sequence (~3.25s) */
+    if (in->scene == (uint8_t)CG_PORTAL_VORTEX) {
+        if (in->plate_timer == 90u) {
+            push_sfx(st, SFX_PORTAL);
+        } else if (in->plate_timer == 168u) {
+            HS.flash_level = 14;
+            HS.shake_frames = 12;
+            HS.shake_intensity = 2;
+            push_sfx(st, SFX_HEART_GIVE);
+        }
+        if ((just_pressed & (PAD_A | PAD_B)) && in->plate_timer >= 36u) {
+            push_sfx(st, SFX_CONFIRM);
+            request_cinema_advance(st);
+            return;
+        }
+        if (in->plate_timer >= 195u) {
+            request_cinema_advance(st);
+        }
+        return;
+    }
+
     if (just_pressed & (PAD_A | PAD_B)) {
         if (in->fade > 3u) {
             in->fade = 0u;
@@ -1791,7 +1820,7 @@ void hearth_heal_party(HearthState *st) {
     }
     push_sfx(st, SFX_HEAL);
     spawn_burst(st, 5, FROM_FP(st->hero_fx), (int16_t)(FROM_FP(st->hero_fy) - 10), 12, 0, 4, false);
-    spawn_ftext(st, FROM_FP(st->hero_fx), (int16_t)(FROM_FP(st->hero_fy) - 24), "FULL RESTORE!", 0, 4, true);
+    spawn_ftext(st, FROM_FP(st->hero_fx), (int16_t)(FROM_FP(st->hero_fy) - 24), "Full Restore!", 0, 4, true);
 }
 
 void hearth_toggle_ppu_mode(HearthState *st) {
@@ -1878,7 +1907,7 @@ void hearth_toggle_atlas(HearthState *st) {
 void hearth_designer_cycle_vehicle(HearthState *st) {
 #if HEARTH_DESIGNER_MODE
     static const char *const veh_labels[5] = {
-        "ON FOOT", "CEDAR RAFT", "SAILING SHIP", "HOT AIR BALLOON", "SKY AIRSHIP"
+        "On Foot", "Cedar Raft", "Sailing Ship", "Hot Air Balloon", "Sky Airship"
     };
     if (!st->designer_sandbox || !st->is_world_map || st->mode != MODE_EXPLORE) return;
     st->active_vehicle = (uint8_t)((st->active_vehicle + 1u) % 5u);
@@ -2356,19 +2385,19 @@ static void populate_battle_preset(HearthBattleState *b, uint8_t preset, int8_t 
         set_battle_enemy(&b->enemies[0], "Briar Warden", "Bramble Tempest", SPR_BOSS_BRIAR,
             field_idx, true, 165, 21, 5, right_base, 126, (int16_t)(right_base + 56),
             2, 2, 3, LOCK_SWORD, LOCK_SUN, LOCK_STAR);
-        copy_str_safe(b->banner, sizeof(b->banner), "SHRINE GUARDIAN: BRIAR WARDEN!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Shrine Guardian: Briar Warden!");
     } else if (preset == ENCOUNTER_SEWER_BOSS) {
         b->enemy_count = 1;
         set_battle_enemy(&b->enemies[0], "King Muckmaw", "Sludge Deluge", SPR_BOSS_MUCKMAW,
             field_idx, true, 185, 22, 5, right_base, 126, (int16_t)(right_base + 56),
             2, 2, 3, LOCK_SUN, LOCK_STAR, LOCK_SWORD);
-        copy_str_safe(b->banner, sizeof(b->banner), "SEWER MINI-BOSS: KING MUCKMAW!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Sewer Mini-Boss: King Muckmaw!");
     } else if (preset == ENCOUNTER_IRONFANG_BOSS) {
         b->enemy_count = 1;
         set_battle_enemy(&b->enemies[0], "Lord Ironfang", "Tusk Cataclysm", SPR_BOSS_IRONFANG,
             field_idx, true, 220, 24, 6, right_base, 126, (int16_t)(right_base + 56),
             2, 2, 3, LOCK_SWORD, LOCK_SUN, LOCK_STAR);
-        copy_str_safe(b->banner, sizeof(b->banner), "CITADEL BOSS: LORD IRONFANG!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Citadel Boss: Lord Ironfang!");
     } else if (preset == ENCOUNTER_SEWER_PACK) {
         b->enemy_count = 2;
         set_battle_enemy(&b->enemies[0], "Gutter Rat", "Fang Flurry", SPR_ENEMY_RAT,
@@ -2377,7 +2406,7 @@ static void populate_battle_preset(HearthBattleState *b, uint8_t preset, int8_t 
         set_battle_enemy(&b->enemies[1], "Mire Slime", "Ooze Splash", SPR_ENEMY_SLIME,
             field_idx, false, 56, 14, 3, (int16_t)(right_base + 14), 142, (int16_t)(right_base + 74),
             1, 2, 1, LOCK_STAR, LOCK_NONE, LOCK_NONE);
-        copy_str_safe(b->banner, sizeof(b->banner), "SEWER AMBUSH!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Sewer Ambush!");
     } else if (preset == ENCOUNTER_BOAR_GUARD) {
         b->enemy_count = 2;
         set_battle_enemy(&b->enemies[0], "Boar Halberd", "Iron Charge", SPR_ENEMY_BOAR,
@@ -2386,7 +2415,7 @@ static void populate_battle_preset(HearthBattleState *b, uint8_t preset, int8_t 
         set_battle_enemy(&b->enemies[1], "Mire Slime", "Ooze Splash", SPR_ENEMY_SLIME,
             field_idx, false, 58, 15, 3, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
             0, 2, 0, LOCK_NONE, LOCK_NONE, LOCK_NONE);
-        copy_str_safe(b->banner, sizeof(b->banner), "BOARHOLD SENTINELS!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Boarhold Sentinels!");
     } else if (preset == ENCOUNTER_GLADE_DUO) {
         b->enemy_count = 2;
         set_battle_enemy(&b->enemies[0], "Thornling", "Briar Flurry", SPR_ENEMY_THORNLING,
@@ -2395,13 +2424,13 @@ static void populate_battle_preset(HearthBattleState *b, uint8_t preset, int8_t 
         set_battle_enemy(&b->enemies[1], "Dusk Moth", "Hollow Dust", SPR_ENEMY_DUSK_MOTH,
             field_idx, false, 48, 13, 2, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 76),
             1, 2, 1, LOCK_STAR, LOCK_NONE, LOCK_NONE);
-        copy_str_safe(b->banner, sizeof(b->banner), "GLADE ENCOUNTER!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Glade Encounter!");
     } else if (preset == ENCOUNTER_SANDWORM_BOSS) {
         b->enemy_count = 1;
         set_battle_enemy(&b->enemies[0], "Giant Sandworm", "Dune Tremor", SPR_ENEMY_SANDWORM,
             field_idx, true, 195, 22, 5, right_base, 126, (int16_t)(right_base + 56),
             2, 2, 3, LOCK_SWORD, LOCK_SUN, LOCK_STAR);
-        copy_str_safe(b->banner, sizeof(b->banner), "DESERT TITAN: GIANT SANDWORM!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Desert Titan: Giant Sandworm!");
     } else if (preset == ENCOUNTER_DESERT_SCORPION) {
         b->enemy_count = 2;
         set_battle_enemy(&b->enemies[0], "Dune Scorpion", "Amber Sting", SPR_ENEMY_SCORPION,
@@ -2410,7 +2439,7 @@ static void populate_battle_preset(HearthBattleState *b, uint8_t preset, int8_t 
         set_battle_enemy(&b->enemies[1], "Sand Stinger", "Tail Sweep", SPR_ENEMY_SCORPION,
             field_idx, false, 56, 15, 3, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
             1, 2, 1, LOCK_STAR, LOCK_NONE, LOCK_NONE);
-        copy_str_safe(b->banner, sizeof(b->banner), "SANDS OF BABANA AMBUSH!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Sands of Babana Ambush!");
     } else {
         b->enemy_count = 2;
         set_battle_enemy(&b->enemies[0], "Gloomcap", "Spore Burst", SPR_ENEMY_GLOOMCAP,
@@ -2419,7 +2448,7 @@ static void populate_battle_preset(HearthBattleState *b, uint8_t preset, int8_t 
         set_battle_enemy(&b->enemies[1], "Thornling", "Briar Flurry", SPR_ENEMY_THORNLING,
             field_idx, false, 54, 14, 3, (int16_t)(right_base + 14), 142, (int16_t)(right_base + 74),
             0, 2, 0, LOCK_NONE, LOCK_NONE, LOCK_NONE);
-        copy_str_safe(b->banner, sizeof(b->banner), "MEADOW ENCOUNTER!");
+        copy_str_safe(b->banner, sizeof(b->banner), "Meadow Encounter!");
     }
 }
 
@@ -2555,7 +2584,7 @@ static void resolve_player_strike(HearthState *st, bool is_followup) {
         set_hitstop(st, st->tuning.hitstop_crit_f);
         add_shake(st, 3, 8);
         st->flash_level = 4;
-        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 30), "PERFECT!", 3, 11, false);
+        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 30), "Perfect!", 3, 11, false);
     } else {
         push_sfx(st, SFX_HIT_NORMAL);
         set_hitstop(st, st->tuning.hitstop_normal_f);
@@ -2620,10 +2649,10 @@ static void resolve_player_strike(HearthState *st, bool is_followup) {
                     push_sfx(st, SFX_LOCK_ALL_BREAK);
                     set_hitstop(st, (uint8_t)(st->tuning.hitstop_crit_f + 2));
                     add_shake(st, 5, 12);
-                    spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 44), "SHATTERED!", 0, 4, false);
+                    spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 44), "Shattered!", 0, 4, false);
                 } else {
                     push_sfx(st, SFX_LOCK_BREAK);
-                    spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 40), "LOCK BREAK!", 3, 15, false);
+                    spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 40), "Lock Break!", 3, 15, false);
                 }
             }
         }
@@ -2655,7 +2684,7 @@ static void resolve_enemy_hit(HearthState *st, HearthBattleEnemy *e) {
         set_hitstop(st, st->tuning.hitstop_parry_f);
         add_shake(st, 2, 6);
         spawn_burst(st, 3, b->hero_home_x, (int16_t)(b->hero_home_y - 12), 12, 3, 15, true);
-        spawn_ftext(st, b->hero_home_x, (int16_t)(b->hero_home_y - 34), "GUARD!", 3, 15, false);
+        spawn_ftext(st, b->hero_home_x, (int16_t)(b->hero_home_y - 34), "Guard!", 3, 15, false);
     } else {
         push_sfx(st, SFX_HURT);
         set_hitstop(st, st->tuning.hitstop_normal_f);
@@ -2697,7 +2726,7 @@ static void use_battle_item(HearthState *st) {
         }
         push_sfx(st, SFX_HEAL);
         spawn_burst(st, 5, b->hero_x, (int16_t)(b->hero_y - 10), 12, 0, 4, true);
-        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "TONIC +45HP", 0, 4, false);
+        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "Tonic +45 HP", 0, 4, false);
         begin_enemy_turn(b);
     } else if (st->snacks > 0) {
         st->snacks--;
@@ -2707,7 +2736,7 @@ static void use_battle_item(HearthState *st) {
         }
         push_sfx(st, SFX_HEAL);
         spawn_burst(st, 5, b->hero_x, (int16_t)(b->hero_y - 10), 14, 3, 11, true);
-        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "SNACK FULL!", 3, 11, false);
+        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "Snack Full!", 3, 11, false);
         begin_enemy_turn(b);
     } else if (st->babanas > 0) {
         st->babanas--;
@@ -2717,7 +2746,7 @@ static void use_battle_item(HearthState *st) {
         }
         push_sfx(st, SFX_HEAL);
         spawn_burst(st, 5, b->hero_x, (int16_t)(b->hero_y - 10), 14, 3, 11, true);
-        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "BABANA +70!", 3, 11, false);
+        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "Babana +70!", 3, 11, false);
         begin_enemy_turn(b);
     } else if (st->star_drops > 0) {
         st->star_drops--;
@@ -2726,11 +2755,11 @@ static void use_battle_item(HearthState *st) {
         }
         push_sfx(st, SFX_HEAL);
         spawn_burst(st, 5, b->hero_x, (int16_t)(b->hero_y - 10), 10, 3, 15, true);
-        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "STAR +15MP", 3, 15, false);
+        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "Star +15 MP", 3, 15, false);
         begin_enemy_turn(b);
     } else {
         push_sfx(st, SFX_CANCEL);
-        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 26), "NO ITEMS!", 3, 10, false);
+        spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 26), "No Items!", 3, 10, false);
     }
 }
 
@@ -2801,7 +2830,7 @@ static void step_battle_command(HearthState *st, uint16_t just_pressed) {
         } else if (b->selected_cmd == 1) {
             if (actor->mp < actor->skill_cost) {
                 push_sfx(st, SFX_CANCEL);
-                spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 26), "LOW MP!", 3, 10, false);
+                spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 26), "Low MP!", 3, 10, false);
             } else {
                 actor->mp = (int16_t)(actor->mp - actor->skill_cost);
                 b->active_action = 1;
@@ -2819,7 +2848,7 @@ static void step_battle_command(HearthState *st, uint16_t just_pressed) {
             actor->mp = (int16_t)((actor->mp + 6 > actor->max_mp) ? actor->max_mp : actor->mp + 6);
             push_sfx(st, SFX_PARRY_CLANG);
             spawn_burst(st, 3, b->hero_x, (int16_t)(b->hero_y - 12), 8, 3, 15, true);
-            spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "GUARD +6 MP", 3, 15, false);
+            spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 28), "Guard +6 MP", 3, 15, false);
             begin_enemy_turn(b);
         } else {
             use_battle_item(st);
@@ -2986,7 +3015,7 @@ static void step_battle_player_aftermath(HearthState *st) {
             b->phase = BPHASE_PLAYER_FOLLOWUP;
             b->phase_timer = 0;
             push_sfx(st, SFX_HIT_CRITICAL);
-            spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 32), "PERFECT!", 3, 11, false);
+            spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 32), "Perfect!", 3, 11, false);
             return;
         }
         if (b->phase_timer >= 20) {
@@ -3044,7 +3073,7 @@ static void step_battle_player_aftermath(HearthState *st) {
                 b->phase = BPHASE_VICTORY_POSE;
                 b->phase_timer = 0;
                 push_sfx(st, SFX_VICTORY_FANFARE);
-                copy_str_safe(b->banner, sizeof(b->banner), "VICTORY!");
+                copy_str_safe(b->banner, sizeof(b->banner), "Victory!");
                 b->banner_frames = 90;
             } else {
                 begin_enemy_turn(b);
@@ -3090,14 +3119,14 @@ static void step_battle_enemy(HearthState *st) {
         }
         e = &b->enemies[b->enemy_turn_idx];
         if (e->staggered) {
-            spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 26), "STAGGERED!", 3, 11, false);
+            spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 26), "Staggered!", 3, 11, false);
             b->enemy_turn_idx++;
             b->phase_timer = 0;
             return;
         }
         if (e->charge_turns > 1) {
             e->charge_turns--;
-            spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 28), "CHARGING...", 3, 4, false);
+            spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 28), "Charging...", 3, 4, false);
             spawn_burst(st, 3, e->home_x, (int16_t)(e->home_y - 12), 5, 3, 4, true);
             b->enemy_turn_idx++;
             b->phase_timer = 0;
@@ -3111,7 +3140,7 @@ static void step_battle_enemy(HearthState *st) {
             copy_str_safe(b->banner, sizeof(b->banner), e->special_name);
             b->banner_frames = 60;
         } else {
-            copy_str_safe(b->banner, sizeof(b->banner), "INCOMING! READY PARRY!");
+            copy_str_safe(b->banner, sizeof(b->banner), "Incoming! Ready Parry!");
             b->banner_frames = 36;
         }
     } else if (b->phase == BPHASE_ENEMY_TELEGRAPH) {
@@ -3348,12 +3377,12 @@ void hearth_open_shop(HearthState *st, uint8_t shop_id) {
     sh->tab = 0;
     sh->cursor = 0;
     sh->msg_timer = 90;
-    if (shop_id == 4u) sh->title = "ZARI'S GOLDEN BABANA STALL";
-    else if (shop_id == 3u) sh->title = "TESSA'S SUNHILL BAKERY";
-    else if (shop_id == 2u) sh->title = "MAPLE'S MOUNTAIN BAKERY";
-    else if (shop_id == 1u) sh->title = "PORKINS' CITADEL PROVISIONS";
-    else sh->title = "BARNABY'S MOUSE MARKET";
-    copy_str_safe(sh->msg, sizeof(sh->msg), "L/R: Switch BUY / SELL FISH  B: Exit");
+    if (shop_id == 4u) sh->title = "Zari's Golden Babana Stall";
+    else if (shop_id == 3u) sh->title = "Tessa's Sunhill Bakery";
+    else if (shop_id == 2u) sh->title = "Maple's Mountain Bakery";
+    else if (shop_id == 1u) sh->title = "Porkins' Citadel Provisions";
+    else sh->title = "Barnaby's Mouse Market";
+    copy_str_safe(sh->msg, sizeof(sh->msg), "L/R: Switch Buy / Sell Fish  B: Exit");
     st->dialogue.active = false;
     st->mode = MODE_SHOP;
     push_sfx(st, SFX_CONFIRM);
@@ -3819,7 +3848,7 @@ static void apply_cutscene_flag(HearthState *st, int16_t flag_id) {
         st->potions++;
         st->guilders = (uint16_t)(st->guilders + 25u);
         st->npcs[2].aura = AURA_MENDED;
-        spawn_ftext(st, FROM_FP(st->npcs[2].fx), (int16_t)(FROM_FP(st->npcs[2].fy) - 24), "HEART MENDED!", 3, 11, true);
+        spawn_ftext(st, FROM_FP(st->npcs[2].fx), (int16_t)(FROM_FP(st->npcs[2].fy) - 24), "Heart Mended!", 3, 11, true);
     } else if (flag_id == FLAG_ELDER_SEEN) {
         st->flag_elder_seen = true;
     } else if (flag_id == FLAG_FLASHBACK_DONE) {
@@ -3877,7 +3906,7 @@ static void apply_cutscene_flag(HearthState *st, int16_t flag_id) {
     } else if (flag_id == FLAG_CH2_RAFT_BUILT) {
         if (st->ch2_step < 6u) st->ch2_step = 6u;
         st->vehicle_unlocked_mask |= (uint8_t)VEH_MASK_RAFT;
-        spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 24), "CEDAR RAFT!", 3, 11, true);
+        spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 24), "Cedar Raft!", 3, 11, true);
     } else if (flag_id == FLAG_CH2_CORAL_MET) {
         if (st->ch2_step < 7u) st->ch2_step = 7u;
         st->guilders = (uint16_t)(st->guilders + 25u);
@@ -4418,25 +4447,25 @@ static void interact_chest(HearthState *st, int16_t ox, int16_t oy) {
     if (rk == 0u) {
         st->potions += 2;
         st->guilders = (uint16_t)(st->guilders + 25u);
-        spawn_ftext(st, ox, oy, "+2 TONICS +25G", 3, 11, true);
+        spawn_ftext(st, ox, oy, "+2 Tonics +25G", 3, 11, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
             "Found 2 Sun Tonics and 25 Guilders.", 0, NULL);
     } else if (rk == 1u) {
         st->star_drops += 2;
         st->guilders = (uint16_t)(st->guilders + 35u);
-        spawn_ftext(st, ox, oy, "+2 STARS +35G", 3, 15, true);
+        spawn_ftext(st, ox, oy, "+2 Stars +35G", 3, 15, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
             "Found 2 Star Drops and 35 Guilders.", 0, NULL);
     } else if (rk == 2u) {
         st->snacks += 1;
         st->guilders = (uint16_t)(st->guilders + 50u);
-        spawn_ftext(st, ox, oy, "+1 SNACK +50G", 3, 11, true);
+        spawn_ftext(st, ox, oy, "+1 Snack +50G", 3, 11, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
             "Found a Courage Snack and 50 Guilders.", 0, NULL);
     } else {
         st->potions += 1;
         st->guilders = (uint16_t)(st->guilders + 90u);
-        spawn_ftext(st, ox, oy, "+1 TONIC +90G", 3, 11, true);
+        spawn_ftext(st, ox, oy, "+1 Tonic +90G", 3, 11, true);
         open_dialogue(st, "Treasure Chest", SFX_TEXT_HERO,
             "Found 90 Guilders and a Sun Tonic.", 0, NULL);
     }
@@ -4765,7 +4794,7 @@ static void interact_npc_chapter1(HearthState *st, int hit) {
                 if (st->potions < 98u) st->potions = (uint8_t)(st->potions + 2u);
                 push_sfx(st, SFX_VICTORY_FANFARE);
                 spawn_burst(st, 3, FP_PX(st->hero_fx), FP_PX(st->hero_fy), 14, 3, 15, false);
-                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+120G +2 STARS!", 3, 15, true);
+                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+120G +2 Stars!", 3, 15, true);
                 open_dialogue(st, "Witch Morwen", SFX_TEXT_ELDER,
                     "Not bruised, either. Good hands. Here - 120 Guilders, two Star Drops, and two Tonics. Tell your grandmother I'm still alive.", 0, NULL);
             } else {
@@ -4825,7 +4854,7 @@ static void interact_npc_chapter2(HearthState *st, int hit) {
                 st->guilders = (uint16_t)(st->guilders + 50u);
                 if (st->star_drops < 99u) st->star_drops++;
                 push_sfx(st, SFX_VICTORY_FANFARE);
-                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+50G STAR DROP!", 3, 11, true);
+                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+50G Star Drop!", 3, 11, true);
                 open_dialogue(st, "Royal Sentinel", SFX_TEXT_ELDER,
                     "Still warm, too. Tell Tessa I owe her one. Here - 50 Guilders and a Star Drop for running it up the hill.", 0, NULL);
             } else if (st->side_quests[2] == 3u) {
@@ -4918,7 +4947,7 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->guilders = (uint16_t)(st->guilders + 35u);
                 if (st->potions < 99u) st->potions++;
                 push_sfx(st, SFX_VICTORY_FANFARE);
-                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+35G TONIC!", 3, 11, true);
+                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+35G Tonic!", 3, 11, true);
                 open_dialogue(st, "Tinker Toby", SFX_TEXT_PIP,
                     "You found it. Not even dented. Here - 35 Guilders and a Tonic, and we never speak of this again.", 0, NULL);
             } else {
@@ -4976,7 +5005,7 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->guilders = (uint16_t)(st->guilders + 40u);
                 if (st->snacks < 99u) st->snacks++;
                 push_sfx(st, SFX_VICTORY_FANFARE);
-                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+40G SNACK!", 3, 11, true);
+                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+40G Snack!", 3, 11, true);
                 open_dialogue(st, "Keeper Nessa", SFX_TEXT_PIP,
                     "Thank you, dear. Grain always forgets his own deliveries. Take 40 Guilders and a Courage Snack for the walk.", 0, NULL);
             } else {
@@ -5042,7 +5071,7 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->has_master_lure = true;
                 st->guilders = (uint16_t)(st->guilders + 60u);
                 push_sfx(st, SFX_VICTORY_FANFARE);
-                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "MASTER LURE! +60G", 3, 11, true);
+                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "Master Lure! +60G", 3, 11, true);
                 open_dialogue(st, "Master Gouda", SFX_TEXT_PIP,
                     "Not a scratch on the rind. Good work. Take 60 Guilders and my Master Brass Lure - nothing in the water ignores it.", 0, NULL);
             } else {
@@ -5072,7 +5101,7 @@ static void interact_npc_town_interior(HearthState *st, int hit) {
                 st->guilders = (uint16_t)(st->guilders + 75u);
                 st->babanas = (uint8_t)((st->babanas + 2u <= 99u) ? (st->babanas + 2u) : 99u);
                 push_sfx(st, SFX_VICTORY_FANFARE);
-                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+75G +2 BABANAS!", 3, 11, true);
+                spawn_ftext(st, FP_PX(st->hero_fx), (int16_t)(FP_PX(st->hero_fy) - 22), "+75G +2 Babanas!", 3, 11, true);
                 open_dialogue(st, "Master Tariq", SFX_TEXT_ELDER,
                     "Picked right on time. Take 75 Guilders and two Babanas for your pack. Travel well.", 0, NULL);
             } else {
@@ -5211,7 +5240,7 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
             st->flash_level = 4u;
             push_sfx(st, SFX_HEART_GIVE);
             spawn_burst(st, 3, ox, (int16_t)(oy + 6), 10, 3, 11, false);
-            spawn_ftext(st, ox, oy, "LANTERN LIT!", 3, 11, true);
+            spawn_ftext(st, ox, oy, "Lantern Lit!", 3, 11, true);
             if ((st->woods_shrines_mask & 7u) == 7u) {
                 open_dialogue(st, "Rowan", SFX_TEXT_HERO,
                     "That's all three. The fog over the north pass is starting to clear.", 0, NULL);
@@ -5256,15 +5285,15 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
         push_sfx(st, SFX_CHEST_OPEN);
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 11, false);
         if (cnt == 3u) {
-            spawn_ftext(st, ox, oy, "3/3 PLANKS!", 3, 11, true);
+            spawn_ftext(st, ox, oy, "3/3 Planks!", 3, 11, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
                 "That makes three. Orin should have enough for the raft now.", 0, NULL);
         } else if (cnt == 2u) {
-            spawn_ftext(st, ox, oy, "2/3 PLANKS", 3, 11, true);
+            spawn_ftext(st, ox, oy, "2/3 Planks", 3, 11, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
                 "Good dry cedar. One more plank ought to do it.", 0, NULL);
         } else {
-            spawn_ftext(st, ox, oy, "1/3 PLANKS", 3, 11, true);
+            spawn_ftext(st, ox, oy, "1/3 Planks", 3, 11, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
                 "Found a cedar plank. Two more along the beach.", 0, NULL);
         }
@@ -5272,21 +5301,21 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
         st->side_quests[0] = 2u;
         push_sfx(st, SFX_CHEST_OPEN);
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 11, false);
-        spawn_ftext(st, ox, oy, "BRASS WHISTLE!", 3, 11, true);
+        spawn_ftext(st, ox, oy, "Brass Whistle!", 3, 11, true);
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
             "Barnaby's spare whistle. Better get it back to Toby at the depot.", 0, NULL);
     } else if (hit == 34) {
         st->side_quests[3] = 2u;
         push_sfx(st, SFX_CHEST_OPEN);
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 11, false);
-        spawn_ftext(st, ox, oy, "MOON-BRIE!", 3, 11, true);
+        spawn_ftext(st, ox, oy, "Moon-Brie!", 3, 11, true);
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
             "Still wrapped in wax. Master Gouda will be relieved.", 0, NULL);
     } else if (hit == 35) {
         st->side_quests[4] = 2u;
         push_sfx(st, SFX_CHEST_OPEN);
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 11, false);
-        spawn_ftext(st, ox, oy, "OASIS BABANA!", 3, 11, true);
+        spawn_ftext(st, ox, oy, "Oasis Babana!", 3, 11, true);
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
             "Came right off the stem. Let's bring it back to Tariq.", 0, NULL);
     } else if (hit >= 37 && hit <= 39) {
@@ -5300,15 +5329,15 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
         spawn_burst(st, 3, ox, (int16_t)(oy + 8), 10, 3, 15, false);
         if (cnt == 3u) {
             st->side_quests[5] = 2u;
-            spawn_ftext(st, ox, oy, "3/3 MOON-REEDS!", 3, 15, true);
+            spawn_ftext(st, ox, oy, "3/3 Moon-Reeds!", 3, 15, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
                 "All three moon-reeds. Time to head back to Morwen's house.", 0, NULL);
         } else if (cnt == 2u) {
-            spawn_ftext(st, ox, oy, "2/3 MOON-REEDS", 3, 15, true);
+            spawn_ftext(st, ox, oy, "2/3 Moon-Reeds", 3, 15, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
                 "That's two. One more reed left out here.", 0, NULL);
         } else {
-            spawn_ftext(st, ox, oy, "1/3 MOON-REEDS", 3, 15, true);
+            spawn_ftext(st, ox, oy, "1/3 Moon-Reeds", 3, 15, true);
             open_dialogue(st, "Rowan", SFX_TEXT_HERO,
                 "Cold to the touch, like river water. Two more to find.", 0, NULL);
         }

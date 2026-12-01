@@ -261,80 +261,110 @@ static void draw_line_px(int x0, int y0, int x1, int y1, uint32_t col) {
 }
 
 /* ============================================================================
- * 2. EMBEDDED 5x7 CRISP 16-BIT BITMAP FONT (ASCII 32..95, lowercase auto-upper)
+ * 2. EMBEDDED 5x8 CRISP 16-BIT BITMAP FONT (Full ASCII 32..126 incl. lowercase)
  * ============================================================================ */
-static const uint8_t FONT_5X7[64][7] = {
-    /* 32 ' ' */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00},
-    /* 33 '!' */ {0x04,0x04,0x04,0x04,0x04,0x00,0x04},
-    /* 34 '"' */ {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00},
-    /* 35 '#' */ {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00},
-    /* 36 '$' */ {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04},
-    /* 37 '%' */ {0x18,0x19,0x02,0x04,0x08,0x13,0x03},
-    /* 38 '&' */ {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D},
-    /* 39 ''' */ {0x04,0x04,0x00,0x00,0x00,0x00,0x00},
-    /* 40 '(' */ {0x02,0x04,0x08,0x08,0x08,0x04,0x02},
-    /* 41 ')' */ {0x08,0x04,0x02,0x02,0x02,0x04,0x08},
-    /* 42 '*' */ {0x00,0x0A,0x04,0x1F,0x04,0x0A,0x00},
-    /* 43 '+' */ {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},
-    /* 44 ',' */ {0x00,0x00,0x00,0x00,0x04,0x04,0x08},
-    /* 45 '-' */ {0x00,0x00,0x00,0x1F,0x00,0x00,0x00},
-    /* 46 '.' */ {0x00,0x00,0x00,0x00,0x00,0x00,0x04},
-    /* 47 '/' */ {0x01,0x01,0x02,0x04,0x08,0x10,0x10},
-    /* 48 '0' */ {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},
-    /* 49 '1' */ {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
-    /* 50 '2' */ {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F},
-    /* 51 '3' */ {0x0E,0x11,0x01,0x06,0x01,0x11,0x0E},
-    /* 52 '4' */ {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02},
-    /* 53 '5' */ {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},
-    /* 54 '6' */ {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E},
-    /* 55 '7' */ {0x1F,0x01,0x02,0x04,0x08,0x08,0x08},
-    /* 56 '8' */ {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E},
-    /* 57 '9' */ {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C},
-    /* 58 ':' */ {0x00,0x04,0x00,0x00,0x00,0x04,0x00},
-    /* 59 ';' */ {0x00,0x04,0x00,0x00,0x04,0x04,0x08},
-    /* 60 '<' */ {0x02,0x04,0x08,0x10,0x08,0x04,0x02},
-    /* 61 '=' */ {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00},
-    /* 62 '>' */ {0x08,0x04,0x02,0x01,0x02,0x04,0x08},
-    /* 63 '?' */ {0x0E,0x11,0x01,0x02,0x04,0x00,0x04},
-    /* 64 '@' */ {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E},
-    /* 65 'A' */ {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11},
-    /* 66 'B' */ {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E},
-    /* 67 'C' */ {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E},
-    /* 68 'D' */ {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C},
-    /* 69 'E' */ {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F},
-    /* 70 'F' */ {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},
-    /* 71 'G' */ {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F},
-    /* 72 'H' */ {0x11,0x11,0x11,0x1F,0x11,0x11,0x11},
-    /* 73 'I' */ {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E},
-    /* 74 'J' */ {0x07,0x02,0x02,0x02,0x12,0x12,0x0C},
-    /* 75 'K' */ {0x11,0x12,0x14,0x18,0x14,0x12,0x11},
-    /* 76 'L' */ {0x10,0x10,0x10,0x10,0x10,0x10,0x1F},
-    /* 77 'M' */ {0x11,0x1B,0x15,0x15,0x11,0x11,0x11},
-    /* 78 'N' */ {0x11,0x19,0x15,0x13,0x11,0x11,0x11},
-    /* 79 'O' */ {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E},
-    /* 80 'P' */ {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10},
-    /* 81 'Q' */ {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D},
-    /* 82 'R' */ {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11},
-    /* 83 'S' */ {0x0E,0x11,0x10,0x0E,0x01,0x11,0x0E},
-    /* 84 'T' */ {0x1F,0x04,0x04,0x04,0x04,0x04,0x04},
-    /* 85 'U' */ {0x11,0x11,0x11,0x11,0x11,0x11,0x0E},
-    /* 86 'V' */ {0x11,0x11,0x11,0x11,0x11,0x0A,0x04},
-    /* 87 'W' */ {0x11,0x11,0x11,0x15,0x15,0x1B,0x11},
-    /* 88 'X' */ {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11},
-    /* 89 'Y' */ {0x11,0x11,0x0A,0x04,0x04,0x04,0x04},
-    /* 90 'Z' */ {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F},
-    /* 91 '[' */ {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E},
-    /* 92 '\' */ {0x10,0x10,0x08,0x04,0x02,0x01,0x01},
-    /* 93 ']' */ {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E},
-    /* 94 '^' */ {0x04,0x0A,0x11,0x00,0x00,0x00,0x00},
-    /* 95 '_' */ {0x00,0x00,0x00,0x00,0x00,0x00,0x1F}
+static const uint8_t FONT_5X8[95][8] = {
+    /* 32 ' ' */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+    /* 33 '!' */ {0x04,0x04,0x04,0x04,0x04,0x00,0x04,0x00},
+    /* 34 '"' */ {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00,0x00},
+    /* 35 '#' */ {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00,0x00},
+    /* 36 '$' */ {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04,0x00},
+    /* 37 '%' */ {0x18,0x19,0x02,0x04,0x08,0x13,0x03,0x00},
+    /* 38 '&' */ {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D,0x00},
+    /* 39 ''' */ {0x04,0x04,0x00,0x00,0x00,0x00,0x00,0x00},
+    /* 40 '(' */ {0x02,0x04,0x08,0x08,0x08,0x04,0x02,0x00},
+    /* 41 ')' */ {0x08,0x04,0x02,0x02,0x02,0x04,0x08,0x00},
+    /* 42 '*' */ {0x00,0x0A,0x04,0x1F,0x04,0x0A,0x00,0x00},
+    /* 43 '+' */ {0x00,0x04,0x04,0x1F,0x04,0x04,0x00,0x00},
+    /* 44 ',' */ {0x00,0x00,0x00,0x00,0x00,0x04,0x04,0x08},
+    /* 45 '-' */ {0x00,0x00,0x00,0x1F,0x00,0x00,0x00,0x00},
+    /* 46 '.' */ {0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x00},
+    /* 47 '/' */ {0x01,0x01,0x02,0x04,0x08,0x10,0x10,0x00},
+    /* 48 '0' */ {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E,0x00},
+    /* 49 '1' */ {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E,0x00},
+    /* 50 '2' */ {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F,0x00},
+    /* 51 '3' */ {0x0E,0x11,0x01,0x06,0x01,0x11,0x0E,0x00},
+    /* 52 '4' */ {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02,0x00},
+    /* 53 '5' */ {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E,0x00},
+    /* 54 '6' */ {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E,0x00},
+    /* 55 '7' */ {0x1F,0x01,0x02,0x04,0x08,0x08,0x08,0x00},
+    /* 56 '8' */ {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E,0x00},
+    /* 57 '9' */ {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C,0x00},
+    /* 58 ':' */ {0x00,0x04,0x00,0x00,0x00,0x04,0x00,0x00},
+    /* 59 ';' */ {0x00,0x04,0x00,0x00,0x00,0x04,0x04,0x08},
+    /* 60 '<' */ {0x02,0x04,0x08,0x10,0x08,0x04,0x02,0x00},
+    /* 61 '=' */ {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00,0x00},
+    /* 62 '>' */ {0x08,0x04,0x02,0x01,0x02,0x04,0x08,0x00},
+    /* 63 '?' */ {0x0E,0x11,0x01,0x02,0x04,0x00,0x04,0x00},
+    /* 64 '@' */ {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E,0x00},
+    /* 65 'A' */ {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11,0x00},
+    /* 66 'B' */ {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E,0x00},
+    /* 67 'C' */ {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E,0x00},
+    /* 68 'D' */ {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C,0x00},
+    /* 69 'E' */ {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F,0x00},
+    /* 70 'F' */ {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10,0x00},
+    /* 71 'G' */ {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F,0x00},
+    /* 72 'H' */ {0x11,0x11,0x11,0x1F,0x11,0x11,0x11,0x00},
+    /* 73 'I' */ {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E,0x00},
+    /* 74 'J' */ {0x07,0x02,0x02,0x02,0x12,0x12,0x0C,0x00},
+    /* 75 'K' */ {0x11,0x12,0x14,0x18,0x14,0x12,0x11,0x00},
+    /* 76 'L' */ {0x10,0x10,0x10,0x10,0x10,0x10,0x1F,0x00},
+    /* 77 'M' */ {0x11,0x1B,0x15,0x15,0x11,0x11,0x11,0x00},
+    /* 78 'N' */ {0x11,0x19,0x15,0x13,0x11,0x11,0x11,0x00},
+    /* 79 'O' */ {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E,0x00},
+    /* 80 'P' */ {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10,0x00},
+    /* 81 'Q' */ {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D,0x00},
+    /* 82 'R' */ {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11,0x00},
+    /* 83 'S' */ {0x0E,0x11,0x10,0x0E,0x01,0x11,0x0E,0x00},
+    /* 84 'T' */ {0x1F,0x04,0x04,0x04,0x04,0x04,0x04,0x00},
+    /* 85 'U' */ {0x11,0x11,0x11,0x11,0x11,0x11,0x0E,0x00},
+    /* 86 'V' */ {0x11,0x11,0x11,0x11,0x11,0x0A,0x04,0x00},
+    /* 87 'W' */ {0x11,0x11,0x11,0x15,0x15,0x1B,0x11,0x00},
+    /* 88 'X' */ {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11,0x00},
+    /* 89 'Y' */ {0x11,0x11,0x0A,0x04,0x04,0x04,0x04,0x00},
+    /* 90 'Z' */ {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F,0x00},
+    /* 91 '[' */ {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E,0x00},
+    /* 92 '\' */ {0x10,0x10,0x08,0x04,0x02,0x01,0x01,0x00},
+    /* 93 ']' */ {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E,0x00},
+    /* 94 '^' */ {0x04,0x0A,0x11,0x00,0x00,0x00,0x00,0x00},
+    /* 95 '_' */ {0x00,0x00,0x00,0x00,0x00,0x00,0x1F,0x00},
+    /* 96 '`' */ {0x08,0x04,0x00,0x00,0x00,0x00,0x00,0x00},
+    /* 97 'a' */ {0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F,0x00},
+    /* 98 'b' */ {0x10,0x10,0x1E,0x11,0x11,0x11,0x1E,0x00},
+    /* 99 'c' */ {0x00,0x00,0x0E,0x10,0x10,0x10,0x0E,0x00},
+    /* 100 'd'*/ {0x01,0x01,0x0F,0x11,0x11,0x11,0x0F,0x00},
+    /* 101 'e'*/ {0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E,0x00},
+    /* 102 'f'*/ {0x06,0x08,0x1E,0x08,0x08,0x08,0x08,0x00},
+    /* 103 'g'*/ {0x00,0x00,0x0F,0x11,0x11,0x0F,0x01,0x0E},
+    /* 104 'h'*/ {0x10,0x10,0x1E,0x11,0x11,0x11,0x11,0x00},
+    /* 105 'i'*/ {0x04,0x00,0x0C,0x04,0x04,0x04,0x0E,0x00},
+    /* 106 'j'*/ {0x02,0x00,0x06,0x02,0x02,0x02,0x12,0x0C},
+    /* 107 'k'*/ {0x10,0x10,0x12,0x14,0x18,0x14,0x12,0x00},
+    /* 108 'l'*/ {0x0C,0x04,0x04,0x04,0x04,0x04,0x0E,0x00},
+    /* 109 'm'*/ {0x00,0x00,0x1A,0x15,0x15,0x15,0x11,0x00},
+    /* 110 'n'*/ {0x00,0x00,0x1E,0x11,0x11,0x11,0x11,0x00},
+    /* 111 'o'*/ {0x00,0x00,0x0E,0x11,0x11,0x11,0x0E,0x00},
+    /* 112 'p'*/ {0x00,0x00,0x1E,0x11,0x11,0x1E,0x10,0x10},
+    /* 113 'q'*/ {0x00,0x00,0x0F,0x11,0x11,0x0F,0x01,0x01},
+    /* 114 'r'*/ {0x00,0x00,0x16,0x19,0x10,0x10,0x10,0x00},
+    /* 115 's'*/ {0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E,0x00},
+    /* 116 't'*/ {0x08,0x08,0x1E,0x08,0x08,0x09,0x06,0x00},
+    /* 117 'u'*/ {0x00,0x00,0x11,0x11,0x11,0x11,0x0F,0x00},
+    /* 118 'v'*/ {0x00,0x00,0x11,0x11,0x11,0x0A,0x04,0x00},
+    /* 119 'w'*/ {0x00,0x00,0x11,0x15,0x15,0x15,0x0A,0x00},
+    /* 120 'x'*/ {0x00,0x00,0x11,0x0A,0x04,0x0A,0x11,0x00},
+    /* 121 'y'*/ {0x00,0x00,0x11,0x11,0x11,0x0F,0x01,0x0E},
+    /* 122 'z'*/ {0x00,0x00,0x1F,0x02,0x04,0x08,0x1F,0x00},
+    /* 123 '{'*/ {0x02,0x04,0x04,0x08,0x04,0x04,0x02,0x00},
+    /* 124 '|'*/ {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x00},
+    /* 125 '}'*/ {0x08,0x04,0x04,0x02,0x04,0x04,0x08,0x00},
+    /* 126 '~'*/ {0x00,0x00,0x08,0x15,0x02,0x00,0x00,0x00}
 };
 
 static void draw_char(int x, int y, char c, uint32_t col, int scale) {
-    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-    if (c < 32 || c > 95) c = '?';
-    const uint8_t *rows = FONT_5X7[c - 32];
-    for (int ry = 0; ry < 7; ry++) {
+    if (c < 32 || c > 126) c = '?';
+    const uint8_t *rows = FONT_5X8[c - 32];
+    for (int ry = 0; ry < 8; ry++) {
         uint8_t bits = rows[ry];
         for (int rx = 0; rx < 5; rx++) {
             if (bits & (1u << (4 - rx))) {
@@ -2530,12 +2560,126 @@ static inline uint32_t rgb565_to_argb(uint16_t px) {
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
+/* Fast integer sqrt & 64-step octant atan2 for pure-C99 60fps Mode 7 Portal Vortex (zero -lm!) */
+static int sdl_isqrt(int n) {
+    int r = 0, bit = 1 << 14;
+    if (n <= 0) return 0;
+    while (bit > n) bit >>= 2;
+    while (bit != 0) {
+        if (n >= r + bit) { n -= r + bit; r = (r >> 1) + bit; }
+        else r >>= 1;
+        bit >>= 2;
+    }
+    return r;
+}
+
+static int sdl_atan64(int dy, int dx) {
+    int ax = (dx < 0) ? -dx : dx;
+    int ay = (dy < 0) ? -dy : dy;
+    int a;
+    if (ax == 0 && ay == 0) return 0;
+    if (ax >= ay) {
+        a = (ay * 8) / (ax ? ax : 1);
+    } else {
+        a = 16 - (ax * 8) / (ay ? ay : 1);
+    }
+    if (dx < 0 && dy >= 0) a = 32 - a;
+    else if (dx < 0 && dy < 0) a = 32 + a;
+    else if (dx >= 0 && dy < 0) a = (64 - a) & 63;
+    return a & 63;
+}
+
+/* 60fps Full-Screen First-Person Mode 7 Portal Teleport Vortex (Golden-Emerald-Cyan Astral Tunnel) */
+static void render_sdl_mode7_portal_vortex(const HearthState *st, const HearthPpuPacket *ppu) {
+    int w = (int)g_ppu_w;
+    int h = (int)g_ppu_h;
+    int t = (int)st->intro.plate_timer;
+    int cx = w / 2 + (HEARTH_SIN64[(t >> 1) & 63] * 14) / 127;
+    int cy = h / 2 + (HEARTH_SIN64[((t >> 1) + 16) & 63] * 10) / 127;
+    int spin = (t * 2) + ((t * t) >> 6);
+    int rush = (t * 4) + ((t * t) >> 5);
+    /* Radiant 16-entry astral portal gradient (deep emerald-indigo -> celestial cyan -> warm gold -> white-gold core) */
+    static const uint32_t VORTEX_PAL[16] = {
+        0xFF0A1628u, 0xFF102A42u, 0xFF164A5Cu, 0xFF1E7478u,
+        0xFF2EA494u, 0xFF56CCA4u, 0xFF8CE6B4u, 0xFFC8F6C6u,
+        0xFFFFF8D8u, 0xFFFFEA98u, 0xFFF5C854u, 0xFFE29C38u,
+        0xFFB8743Cu, 0xFF5C8AB4u, 0xFF2E5488u, 0xFF162C56u
+    };
+    /* Intensifying golden-white bloom as Rowan nears Evertale (t >= 145) */
+    int exit_bloom = (t > 145) ? ((t - 145) * 5) : 0;
+    if (exit_bloom > 255) exit_bloom = 255;
+
+    for (int y = 0; y < h; y++) {
+        int dy = y - cy;
+        uint32_t *drow = &g_fb[y * FB_MAX_W];
+        for (int x = 0; x < w; x++) {
+            int dx = x - cx;
+            int r2 = dx * dx + dy * dy;
+            int r = sdl_isqrt(r2);
+            int ang = sdl_atan64(dy, dx); /* 0..63 */
+            /* Mode 7 perspective depth + twisting spiral arms */
+            int inv_z = 2200 / (r + 10);
+            int u = (ang * 4 + (inv_z >> 1) + (spin >> 1)) & 255;
+            int v = (inv_z * 2 + rush) & 255;
+
+            /* Procedural Mode-7 astral ribbon + checkerboard-glow tile pattern */
+            int band = ((u >> 4) + (v >> 4)) & 15;
+            int ribbon = (HEARTH_SIN64[(u >> 2) & 63] + HEARTH_SIN64[(v >> 2) & 63]) >> 5; /* -8..+8 */
+            int idx = (band + ribbon + (t >> 3)) & 15;
+            uint32_t col = VORTEX_PAL[idx];
+
+            /* Glowing core light at vanishing point + crisp outer astral vignette */
+            int cr = (int)((col >> 16) & 0xFFu);
+            int cg = (int)((col >> 8)  & 0xFFu);
+            int cb = (int)(col         & 0xFFu);
+            if (r < 42) {
+                int glow = (42 - r) * 5;
+                cr += glow; cg += glow; cb += (glow * 3) >> 2;
+            }
+            if (exit_bloom > 0) {
+                cr += exit_bloom;
+                cg += (exit_bloom * 15) >> 4;
+                cb += (exit_bloom * 11) >> 4;
+            }
+            if (cr > 255) cr = 255;
+            if (cg > 255) cg = 255;
+            if (cb > 255) cb = 255;
+            drow[x] = 0xFF000000u | ((uint32_t)cr << 16) | ((uint32_t)cg << 8) | (uint32_t)cb;
+        }
+    }
+
+    /* 36 radial rushing starlight streaks & golden oak leaves streaming from the vanishing point */
+    for (int i = 0; i < 36; i++) {
+        int a = (i * 7 + (t >> 1)) & 63;
+        int phase = (t * 5 + i * 19) & 127;
+        int rad = 6 + ((phase * phase) >> 6);
+        int rad2 = rad + 6 + (phase >> 4);
+        int ca = HEARTH_SIN64[(a + 16) & 63];
+        int sa = HEARTH_SIN64[a];
+        int x0 = cx + (ca * rad) / 127;
+        int y0 = cy + (sa * rad) / 127;
+        int x1 = cx + (ca * rad2) / 127;
+        int y1 = cy + (sa * rad2) / 127;
+        uint32_t scol = ((i & 2) == 0) ? 0xFFFFF4B8u : 0xFF96F6E8u;
+        draw_line_px(x0, y0, x1, y1, scol);
+        put_px_blend(x1, y1, 0xFFFFFFFFu, 220);
+    }
+    (void)ppu;
+}
+
 static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu) {
     int w = (int)g_ppu_w;
     int h = (int)g_ppu_h;
-    uint8_t plate = (st->intro.scene < CINEMA_SDL_PLATE_COUNT) ? st->intro.scene : 0u;
     uint32_t f = ppu->frame_count;
     int pt = (int)st->intro.plate_timer;
+
+    /* Dedicated Full-Screen 60fps Mode 7 First-Person Portal Warp */
+    if (st->intro.scene == CG_PORTAL_VORTEX) {
+        render_sdl_mode7_portal_vortex(st, ppu);
+        return;
+    }
+
+    uint8_t plate = (st->intro.scene < CINEMA_SDL_PLATE_COUNT) ? st->intro.scene : 0u;
     if (pt > 720) pt = 720;
 
     /* 1. Full-Color Painted Anime CG Plate with smooth Ken Burns camera pan */
@@ -2600,9 +2744,48 @@ static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu
         }
     }
 
-    /* 2. Atmospheric Cinema Particles (steam dusk, forest pollen, lanterns, violet storm, fireflies) */
+    /* 2. Atmospheric Cinema Particles & Animated Portal Touch/Step FX */
     uint8_t fx = st->intro.fx_mode;
-    {
+    if (fx == CIN_FX_PORTAL_TOUCH) {
+        /* Animated concentric golden ripples radiating from Rowan's outstretched fingertips! */
+        int rx = (w * 48) / 100;
+        int ry = view_y0 + (view_h * 54) / 100;
+        for (int ring = 0; ring < 4; ring++) {
+            int r = ((int)(f >> 1) + ring * 16) % 64;
+            uint8_t al = (uint8_t)(r < 48 ? (210 - r * 3) : 66);
+            uint32_t rcol = (ring & 1) ? 0xFFFFF4B8u : 0xFFFFD868u;
+            for (int a = 0; a < 64; a += 2) {
+                int px = rx + (HEARTH_SIN64[(a + 16) & 63] * r) / 127;
+                int py = ry + (HEARTH_SIN64[a] * (r * 3 / 4)) / 127;
+                if (py >= view_y0 && py < view_y0 + view_h) {
+                    put_px_blend(px, py, rcol, al);
+                }
+            }
+        }
+        /* Warm shimmering pollen motes drifting out of the golden archway */
+        for (int i = 0; i < 24; i++) {
+            int px = rx - 40 + ((i * 29 + (HEARTH_SIN64[((int)(f >> 2) + i * 5) & 63] >> 3)) % 80);
+            int py = view_y0 + ((view_h - (((i * 19 + (int)(f >> 1)) % view_h))) % view_h);
+            put_px_blend(px, py, 0xFFFFF0A8u, 210);
+            put_px_blend(px + 1, py, 0xFFFFD868u, 110);
+        }
+    } else if (fx == CIN_FX_PORTAL_STEP) {
+        /* Swirling cyan-gold energy ribbons & stardust pulling inward as Rowan steps through! */
+        int rx = w / 2;
+        int ry = view_y0 + (view_h * 48) / 100;
+        for (int i = 0; i < 36; i++) {
+            int a = (i * 5 + (int)f) & 63;
+            int rad = 14 + (((i * 11 + 64 - ((int)(f >> 1) & 63)) & 63));
+            int px = rx + (HEARTH_SIN64[(a + 16) & 63] * rad) / 127;
+            int py = ry + (HEARTH_SIN64[a] * (rad * 2 / 3)) / 127;
+            uint32_t scol = ((i & 1) == 0) ? 0xFF88F6E8u : 0xFFFFEA92u;
+            if (py >= view_y0 && py < view_y0 + view_h) {
+                put_px_blend(px, py, scol, 225);
+                put_px_blend(px + 1, py, 0xFFFFFFFFu, 140);
+                put_px_blend(px, py + 1, scol, 140);
+            }
+        }
+    } else {
         uint32_t pcol = (fx == CIN_FX_VIOLET_STORM)      ? 0xFFB888E8u
                       : (fx == CIN_FX_MOON_FIREFLIES)    ? 0xFFAEEBFFu
                       : (fx == CIN_FX_FOREST_POLLEN)     ? 0xFFFFE59Au
@@ -2677,9 +2860,9 @@ static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu
     draw_text_centered(w / 2, text_y + 13, b2, 0xFFEADAB8u, true);
 
     draw_text(8, h - 12,
-        st->intro.auto_play ? "[SPACE/A] NEXT  [Y] AUTO:ON" : "[SPACE/A] NEXT  [Y] AUTO:OFF",
+        st->intro.auto_play ? "[Space/A] Next  [Y] Auto: On" : "[Space/A] Next  [Y] Auto: Off",
         0xFF9AD8F4u, false);
-    draw_text(w - 74, h - 12, "[ESC] SKIP", 0xFFC8BA9Au, false);
+    draw_text(w - 74, h - 12, "[Esc] Skip", 0xFFC8BA9Au, false);
 }
 
 static void render_battle_vfx(const HearthState *st, const HearthPpuPacket *ppu) {
@@ -2983,9 +3166,9 @@ static void render_battle_scene(const HearthState *st, const HearthPpuPacket *pp
         draw_circle_outline(rx, ry, outer_r, ring_col);
         draw_circle_outline(rx, ry, outer_r - 1, ring_col);
         if (in_sweet) {
-            draw_text_centered(rx, ry - 22, st->battle.ring.is_parry ? ">> [SPACE] PARRY! <<" : ">> [SPACE] STRIKE! <<", 0xFFFFF1A8u, true);
+            draw_text_centered(rx, ry - 22, st->battle.ring.is_parry ? ">> [Space] Parry! <<" : ">> [Space] Strike! <<", 0xFFFFF1A8u, true);
         } else {
-            draw_text_centered(rx, ry - 22, st->battle.ring.is_parry ? "WAIT TO PARRY..." : "TIME [SPACE]...", 0xFF9AD8F4u, true);
+            draw_text_centered(rx, ry - 22, st->battle.ring.is_parry ? "Wait to Parry..." : "Time [Space]...", 0xFF9AD8F4u, true);
         }
     }
 
@@ -3004,8 +3187,8 @@ static void render_battle_scene(const HearthState *st, const HearthPpuPacket *pp
 
     /* Explicit Controls Hint Bar so players always know how to switch familiars! */
     const HearthPartyMember *act_pm = &st->party[st->battle.active_slot];
-    draw_text(8, hud_y + 3, "[Q/E] SWAP FAMILIAR", 0xFF9AD8F4u, false);
-    draw_text(w - 118, hud_y + 3, "[W/S] TARGET [SPACE] ACT", 0xFFD0C4A8u, false);
+    draw_text(8, hud_y + 3, "[Q/E] Swap Familiar", 0xFF9AD8F4u, false);
+    draw_text(w - 118, hud_y + 3, "[W/S] Target  [Space] Act", 0xFFD0C4A8u, false);
 
     /* Top Row inside HUD: Horizontal Battle Commands with Real Move Names */
     int tab_w = (w - 16) / 4;
@@ -3185,7 +3368,7 @@ static void render_dialogue_overlay(const HearthState *st) {
                 draw_text(bx + 18, row_y, st->dialogue.choices[i].label, sel ? 0xFFFFF1A8u : 0xFFB8B2C4u, true);
             }
         } else if ((st->frame_count >> 4) & 1u) {
-            const char *cue = (st->dialogue.next_text != NULL) ? "[A] MORE" : "[A]";
+            const char *cue = (st->dialogue.next_text != NULL) ? "[A] More" : "[A]";
             int cw = (int)strlen(cue) * 6 + 6;
             draw_text(bx + bw - cw, by + bh - 11, cue, 0xFFF5B841u, true);
         }
@@ -3203,7 +3386,7 @@ static void render_shop_overlay(const HearthState *st) {
     draw_rect_outline(bx, by, bw, bh, 0xFFE8B852u);
     draw_rect_outline(bx + 1, by + 1, bw - 2, bh - 2, 0xFF5C4A28u);
 
-    draw_text(bx + 8, by + 7, st->shop.title ? st->shop.title : "EVERTALE SHOP", 0xFFFFF1A8u, true);
+    draw_text(bx + 8, by + 7, st->shop.title ? st->shop.title : "Evertale Shop", 0xFFFFF1A8u, true);
     snprintf(buf, sizeof(buf), "%uG", (unsigned)st->guilders);
     draw_text(bx + bw - (int)strlen(buf) * 6 - 8, by + 7, buf, 0xFFF5B841u, true);
 
@@ -3211,11 +3394,11 @@ static void render_shop_overlay(const HearthState *st) {
     int tw = (bw - 20) / 2;
     fill_rect_px(bx + 8, by + 19, tw, 12, st->shop.tab == 0 ? 0xFF3A2E58u : 0xFF211C31u);
     draw_rect_outline(bx + 8, by + 19, tw, 12, st->shop.tab == 0 ? 0xFFFFF1A8u : 0xFF4A4262u);
-    draw_text_centered(bx + 8 + tw / 2, by + 22, "BUY SUPPLIES", st->shop.tab == 0 ? 0xFFFFF1A8u : 0xFFB0AAB8u, false);
+    draw_text_centered(bx + 8 + tw / 2, by + 22, "Buy Supplies", st->shop.tab == 0 ? 0xFFFFF1A8u : 0xFFB0AAB8u, false);
 
     fill_rect_px(bx + 12 + tw, by + 19, tw, 12, st->shop.tab == 1 ? 0xFF3A2E58u : 0xFF211C31u);
     draw_rect_outline(bx + 12 + tw, by + 19, tw, 12, st->shop.tab == 1 ? 0xFFFFF1A8u : 0xFF4A4262u);
-    draw_text_centered(bx + 12 + tw + tw / 2, by + 22, "SELL FISH", st->shop.tab == 1 ? 0xFFFFF1A8u : 0xFFB0AAB8u, false);
+    draw_text_centered(bx + 12 + tw + tw / 2, by + 22, "Sell Fish", st->shop.tab == 1 ? 0xFFFFF1A8u : 0xFFB0AAB8u, false);
 
     int rows = (st->shop.tab == 0) ? HEARTH_SHOP_ITEM_COUNT : HEARTH_FISH_SPECIES;
     for (int i = 0; i < rows; i++) {
@@ -3249,9 +3432,9 @@ static void render_shop_overlay(const HearthState *st) {
     } else if (st->shop.tab == 0 && st->shop.cursor < HEARTH_SHOP_ITEM_COUNT) {
         draw_text_centered(w / 2, fy + 4, HEARTH_SHOP_ITEMS[st->shop.cursor].desc, 0xFF9AD8F4u, false);
     } else {
-        draw_text_centered(w / 2, fy + 4, "SELL CAUGHT FISH FOR GUILDERS", 0xFF9AD8F4u, false);
+        draw_text_centered(w / 2, fy + 4, "Sell caught fish for Guilders", 0xFF9AD8F4u, false);
     }
-    draw_text_centered(w / 2, by + bh - 14, "[A/D] TAB  [W/S] PICK  [SPACE] DEAL  [X] EXIT", 0xFFD0C4A8u, false);
+    draw_text_centered(w / 2, by + bh - 14, "[A/D] Tab  [W/S] Pick  [Space] Deal  [X] Exit", 0xFFD0C4A8u, false);
 }
 
 static void draw_fishing_fish_sprite(int cx, int cy, bool flip_x, uint8_t species,
@@ -3380,13 +3563,13 @@ static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket 
     draw_rect_outline(gx + 1, gy + 1, gw - 2, gh - 2, 0xFF42688Eu);
 
     if (f->phase == FISH_PHASE_CAST || f->phase == FISH_PHASE_WAIT_BITE) {
-        draw_text_centered(w / 2, gy + 10, "FISHING PIER - WAIT FOR BITE...", 0xFFFFF1A8u, true);
-        draw_text_centered(w / 2, gy + 24, "WATCH BOBBER! [SPACE] ON SPLASH", 0xFF9AD8F4u, false);
-        draw_text_centered(w / 2, gy + 38, "[X/ESC] LEAVE PIER", 0xFFD0C4A8u, false);
+        draw_text_centered(w / 2, gy + 10, "Fishing Pier - Wait for bite...", 0xFFFFF1A8u, true);
+        draw_text_centered(w / 2, gy + 24, "Watch bobber! [Space] on splash", 0xFF9AD8F4u, false);
+        draw_text_centered(w / 2, gy + 38, "[X/Esc] Leave Pier", 0xFFD0C4A8u, false);
     } else if (f->phase == FISH_PHASE_BITE_ALERT) {
         uint32_t alert_col = ((st->frame_count & 4u) != 0u) ? 0xFFFFF1A8u : 0xFF6CE4FFu;
-        draw_text_centered(w / 2, gy + 12, ">> BITE! PRESS [SPACE/A] NOW! <<", alert_col, true);
-        draw_text_centered(w / 2, gy + 30, "HOLD [SPACE] OR [A/D] TO REEL!", 0xFFF5B841u, false);
+        draw_text_centered(w / 2, gy + 12, ">> Bite! Press [Space/A] now! <<", alert_col, true);
+        draw_text_centered(w / 2, gy + 30, "Hold [Space] or [A/D] to reel!", 0xFFF5B841u, false);
     } else if (f->phase == FISH_PHASE_REELING) {
         /* SNES/Genesis-Parity Shimmering Water Trough, Brass Endcaps & Swimming 16x16 Fish */
         int cap_w   = 6;
@@ -3466,7 +3649,7 @@ static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket 
         int half_w = (bar_w - 12) / 2;
         int row_y  = gy + 28;
 
-        draw_text(bar_x, row_y, "CATCH", 0xFFA8E88Cu, false);
+        draw_text(bar_x, row_y, "Catch", 0xFFA8E88Cu, false);
         int pbx = bar_x + 34;
         int pbw = half_w - 34;
         fill_rect_px(pbx, row_y + 1, pbw, 6, 0xFF141E28u);
@@ -3479,7 +3662,7 @@ static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket 
 
         int tx = bar_x + half_w + 12;
         bool high_tens = (f->tension > 70u);
-        draw_text(tx, row_y, "TENS", high_tens ? 0xFFFF6464u : 0xFFF5B841u, false);
+        draw_text(tx, row_y, "Tens", high_tens ? 0xFFFF6464u : 0xFFF5B841u, false);
         int tbx = tx + 30;
         int tbw = half_w - 30;
         fill_rect_px(tbx, row_y + 1, tbw, 6, 0xFF281620u);
@@ -3490,7 +3673,7 @@ static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket 
             fill_rect_px(tbx + 1, row_y + 2, tfill, 1, high_tens ? 0xFFFFA8A8u : 0xFFFFE494u);
         }
 
-        draw_text_centered(w / 2, gy + 41, "KEEP FISH IN GREEN ZONE  [X] QUIT", 0xFF9AD8F4u, false);
+        draw_text_centered(w / 2, gy + 41, "Keep fish in green zone  [X] Quit", 0xFF9AD8F4u, false);
     } else if (f->phase == FISH_PHASE_CAUGHT) {
         const HearthFishInfo *fi = &HEARTH_FISH_TABLE[f->species % HEARTH_FISH_SPECIES];
         int trophy_x = gx + 26;
@@ -3503,8 +3686,8 @@ static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket 
         snprintf(buf, sizeof(buf), "SELLS %uG  [SPACE] CAST  [X] EXIT", (unsigned)fi->sell_price);
         draw_text_centered(w / 2 + 12, gy + 30, buf, 0xFFA8E88Cu, false);
     } else {
-        draw_text_centered(w / 2, gy + 14, "LINE SNAPPED! IT GOT AWAY...", 0xFFFF8888u, true);
-        draw_text_centered(w / 2, gy + 32, "[SPACE] TRY AGAIN   [X] EXIT", 0xFFD0C4A8u, false);
+        draw_text_centered(w / 2, gy + 14, "Line snapped! It got away...", 0xFFFF8888u, true);
+        draw_text_centered(w / 2, gy + 32, "[Space] Try Again   [X] Exit", 0xFFD0C4A8u, false);
     }
 }
 
@@ -3666,7 +3849,7 @@ static void render_world_atlas_overlay(const HearthState *st) {
         0xFF4898C8u  /* 9: Aetheris Citadel */
     };
     static const char *VEH_LABELS[6] = {
-        "ON FOOT", "CEDAR RAFT", "SHIP", "BALLOON", "AIRSHIP", "SPACESHIP"
+        "On Foot", "Cedar Raft", "Ship", "Balloon", "Airship", "Spaceship"
     };
     static const uint16_t WARP_RX[REGION_COUNT] = { 104u, 132u,  52u, 128u, 212u,  32u, 220u };
     static const uint16_t WARP_RY[REGION_COUNT] = {  84u, 155u, 147u,  22u, 126u,  62u,  62u };
@@ -3693,8 +3876,8 @@ static void render_world_atlas_overlay(const HearthState *st) {
     draw_rect_outline(bx, by, bw, bh, 0xFFE8B852u);
     draw_rect_outline(bx + 1, by + 1, bw - 2, bh - 2, 0xFF5C4A28u);
 
-    draw_text(bx + 8, by + 5, "EVERTALE WORLD ATLAS", 0xFFFFF1A8u, true);
-    const char *reg = (st->world_region_id < REGION_COUNT) ? HEARTH_REGION_NAMES[st->world_region_id] : "EVERTALE";
+    draw_text(bx + 8, by + 5, "Evertale World Atlas", 0xFFFFF1A8u, true);
+    const char *reg = (st->world_region_id < REGION_COUNT) ? HEARTH_REGION_NAMES[st->world_region_id] : "Evertale";
     draw_text(bx + bw - (int)strlen(reg) * 6 - 8, by + 5, reg, 0xFF9AD8F4u, false);
 
     /* 64x48 ROM Biome Grid */
@@ -3734,7 +3917,7 @@ static void render_world_atlas_overlay(const HearthState *st) {
     fill_rect_px(px, py, scale, scale, hc);
 
     char foot[72];
-    const char *vname = (st->active_vehicle < 6u) ? VEH_LABELS[st->active_vehicle] : "ON FOOT";
+    const char *vname = (st->active_vehicle < 6u) ? VEH_LABELS[st->active_vehicle] : "On Foot";
     if (show_designer) {
         uint8_t cid = (st->atlas_cursor < REGION_COUNT) ? st->atlas_cursor : 0u;
         snprintf(foot, sizeof(foot), "WARP: < %s >  [SPACE] GO", HEARTH_REGION_NAMES[cid]);
@@ -4011,12 +4194,12 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
             fill_rect_alpha(4, 4, w - 8, 12, 0xFF14111Du, 195);
             char hud[64];
             if (st->is_world_map) {
-                const char *vtag = (st->active_vehicle == VEH_RAFT) ? "RAFT"
-                                 : (st->active_vehicle == VEH_SHIP) ? "SHIP"
-                                 : (st->active_vehicle == VEH_BALLOON) ? "BALLOON"
-                                 : (st->active_vehicle == VEH_AIRSHIP) ? "AIRSHIP"
-                                 : (st->active_vehicle == VEH_SPACESHIP) ? "STARSHIP" : "FOOT";
-                snprintf(hud, sizeof(hud), "%s  %uG  [M] ATLAS", vtag, (unsigned)st->guilders);
+                const char *vtag = (st->active_vehicle == VEH_RAFT) ? "Raft"
+                                 : (st->active_vehicle == VEH_SHIP) ? "Ship"
+                                 : (st->active_vehicle == VEH_BALLOON) ? "Balloon"
+                                 : (st->active_vehicle == VEH_AIRSHIP) ? "Airship"
+                                 : (st->active_vehicle == VEH_SPACESHIP) ? "Starship" : "Foot";
+                snprintf(hud, sizeof(hud), "%s  %uG  [M] Atlas", vtag, (unsigned)st->guilders);
             } else if (ppu->objective_text && ppu->objective_text[0] != '\0' &&
                 (st->zone_id == ZONE_ROWAN_HOME || st->zone_id == ZONE_ALDERBROOK ||
                  st->zone_id == ZONE_WHISPERING_WOODS || st->zone_id == ZONE_HOLLOW_GLADE ||
@@ -4032,7 +4215,7 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
             }
             const char *zn = (st->is_world_map && st->world_region_id < REGION_COUNT)
                            ? HEARTH_REGION_NAMES[st->world_region_id]
-                           : (ppu->zone_name ? ppu->zone_name : "EVERTALE");
+                           : (ppu->zone_name ? ppu->zone_name : "Evertale");
             int zw = (int)strlen(zn) * 6;
             int max_chars = (w - zw - 22) / 6;
             if (max_chars < 0) max_chars = 0;
@@ -4067,20 +4250,20 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
     /* Title Overlay */
     if (st->mode == MODE_TITLE) {
         fill_rect_alpha(0, 0, w, h, 0xFF100E1Bu, 145);
-        draw_text_scaled_centered(w / 2, 32, "PROJECT HEARTH", 0xFFFFF1A8u, 2);
-        draw_text_centered(w / 2, 54, "ALDERBROOK & EVERTALE", 0xFF9AD8F4u, true);
+        draw_text_scaled_centered(w / 2, 32, "Project Hearth", 0xFFFFF1A8u, 2);
+        draw_text_centered(w / 2, 54, "Alderbrook & Evertale", 0xFF9AD8F4u, true);
 
 #if HEARTH_DESIGNER_MODE
         static const char *OPTS[3] = {
-            "NEW STORY",
-            "EXPLORE EVERTALE",
-            "REPLAY OPENING INTRO"
+            "New Story",
+            "Explore Evertale",
+            "Replay Opening Intro"
         };
         const int opt_cnt = 3;
 #else
         static const char *OPTS[2] = {
-            "NEW STORY",
-            "REPLAY OPENING INTRO"
+            "New Story",
+            "Replay Opening Intro"
         };
         const int opt_cnt = 2;
 #endif
@@ -4096,8 +4279,8 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
             }
             draw_text_centered(w / 2 + 4, my + i * 16, OPTS[i], sel ? 0xFFFFF1A8u : 0xFFD4CFC4u, true);
         }
-        draw_text_centered(w / 2, h - 34, "WASD/ARROWS MOVE  SPACE/Z ACT  M ATLAS  Q/E SWAP", 0xFFC8D2DCu, true);
-        draw_text_centered(w / 2, h - 20, "F1 PPU  F2 CRT  F3 BOSS  F4 INTRO  F7 MUTE", 0xFF9AD8F4u, true);
+        draw_text_centered(w / 2, h - 34, "WASD/Arrows Move  Space/Z Act  M Atlas  Q/E Swap", 0xFFC8D2DCu, true);
+        draw_text_centered(w / 2, h - 20, "F1 PPU  F2 CRT  F3 Boss  F4 Intro  F7 Mute", 0xFF9AD8F4u, true);
         draw_text(w - 40, h - 10, HEARTH_VERSION_STR, 0xFF8A92A4u, false);
     }
 
@@ -4106,7 +4289,7 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
         bool won = (st->mode == MODE_BATTLE_VICTORY);
         fill_rect_alpha(w / 2 - 96, 46, 192, 68, 0xFF161322u, 236);
         draw_rect_outline(w / 2 - 96, 46, 192, 68, won ? 0xFFF5B841u : 0xFFE04E4Eu);
-        draw_text_centered(w / 2, 54, won ? "VICTORY!" : "DEFEATED...", won ? 0xFFFFF1A8u : 0xFFFF8888u, true);
+        draw_text_centered(w / 2, 54, won ? "Victory!" : "Defeated...", won ? 0xFFFFF1A8u : 0xFFFF8888u, true);
         char stats[48];
         snprintf(stats, sizeof(stats), "COMBOS:%u  PARRIES:%u  LOCKS:%u",
                  (unsigned)st->battle.combos, (unsigned)st->battle.parries, (unsigned)st->battle.locks_broken);
@@ -4114,7 +4297,7 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
         snprintf(stats, sizeof(stats), "EXP +%u   GUILDERS +%uG",
                  (unsigned)st->battle.exp_earned, (unsigned)st->battle.guilders_earned);
         draw_text_centered(w / 2, 84, stats, 0xFFA8D678u, true);
-        draw_text_centered(w / 2, 100, "PRESS [SPACE / A] TO CONTINUE", 0xFFFFF6CCu, true);
+        draw_text_centered(w / 2, 100, "Press [Space / A] to continue", 0xFFFFF6CCu, true);
     }
 
     /* Hitstop / Critical White Screen Flash */

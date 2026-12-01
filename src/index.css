@@ -5,8 +5,8 @@
   --font-serif: "Lora", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --font-pixel: "Silkscreen", "JetBrains Mono", monospace;
-  --font-pixel-title: "Press Start 2P", "Silkscreen", monospace;
+  --font-pixel: "Pixelify Sans", "JetBrains Mono", monospace;
+  --font-pixel-title: "Press Start 2P", "Pixelify Sans", monospace;
 }
 
 @layer base {

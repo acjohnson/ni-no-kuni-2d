@@ -283,7 +283,10 @@ typedef enum {
     CG_ALDER_GRAVEYARD      = 11,
     CG_SILVERFALL_WOODS     = 12,
     CG_WITCH_SWAMP_HUT      = 13,
-    CG_PLATE_COUNT          = 14
+    CG_PORTAL_REACH         = 14,
+    CG_PORTAL_STEP          = 15,
+    CG_PORTAL_VORTEX        = 16, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
+    CG_PLATE_COUNT          = 17
 } HearthCinemaPlate;
 
 /* Expressive Character Dialogue Portraits (1:1 Painted Busts on Web/PC) */
@@ -318,7 +321,10 @@ typedef enum {
     CIN_FX_FOREST_POLLEN     = 1,
     CIN_FX_EVERTALE_LANTERNS = 2,
     CIN_FX_VIOLET_STORM      = 3,
-    CIN_FX_MOON_FIREFLIES    = 4
+    CIN_FX_MOON_FIREFLIES    = 4,
+    CIN_FX_PORTAL_TOUCH      = 5,
+    CIN_FX_PORTAL_STEP       = 6,
+    CIN_FX_PORTAL_VORTEX     = 7
 } HearthCinemaFx;
 
 /* Story Progression Stages */

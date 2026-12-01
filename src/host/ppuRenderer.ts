@@ -430,7 +430,7 @@ export class SoftwarePpuRenderer {
     // 9. Zone Title Ribbon on Area Entry
     if (packet.zoneBannerFrames > 0 && packet.mode === 'EXPLORE' && packet.zoneName) {
       ctx.font = 'bold 8px monospace';
-      const label = packet.zoneName.toUpperCase();
+      const label = packet.zoneName;
       const bw = Math.ceil(ctx.measureText(label).width) + 18;
       const bx = Math.round((width - bw) / 2);
       ctx.fillStyle = 'rgba(16, 18, 30, 0.88)';
@@ -759,7 +759,7 @@ export class SoftwarePpuRenderer {
       const dy = Math.abs(wrapDelta(heroWorldY - ly, globePxH));
       if (packet.interactPrompt.active && dx * dx + dy * dy < 40 * 40) continue;
       if (dx + dy > 118) continue;
-      const label = lm.name.toUpperCase();
+      const label = lm.name;
       const tw = Math.ceil(ctx.measureText(label).width) + 10;
       const lift = li === 3 ? 74 : (li === 1 ? 66 : (li === 2 || li === 6 ? 58 : 42));
       const screenX = (width >> 1) + wrapDelta(lx - (camX + (width >> 1)), globePxW);

@@ -78,9 +78,9 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
       <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
         {/* Familiar Hot-Swap Strip (Ni No Kuni L/R instant swap!) */}
         <div className="lg:col-span-5">
-          <div className="mb-1 flex items-center justify-between font-pixel text-[10px] text-[#A89E8A]">
-            <span>PARTY &amp; FAMILIARS</span>
-            <span className="text-[#8AC4E2]">[Q/E] OR CLICK SWAP</span>
+          <div className="mb-1 flex items-center justify-between font-pixel text-[11px] text-[#A89E8A]">
+            <span>Party &amp; Familiars</span>
+            <span className="text-[#8AC4E2]">[Q/E] or Click Swap</span>
           </div>
           <div className="grid grid-cols-3 gap-2">
             {party.map((member) => {
@@ -142,11 +142,11 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
 
         {/* 4 Tactile Battle Commands (overlays Timed Strike/Parry prompt in-place with zero height shift) */}
         <div className="relative lg:col-span-5">
-          <div className="mb-1 flex items-center justify-between font-pixel text-[10px] text-[#A89E8A]">
+          <div className="mb-1 flex items-center justify-between font-pixel text-[11px] text-[#A89E8A]">
             <span>
-              COMMAND · <span className="text-[#F3C86A]">{active.name}</span>
+              Command · <span className="text-[#F3C86A]">{active.name}</span>
             </span>
-            <span>ARROWS + SPACE</span>
+            <span>Arrows + Space</span>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             {commands.map((cmd, idx) => {
@@ -188,30 +188,30 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
             >
               <div className="min-w-0">
                 <div
-                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                  className={`text-xs font-bold tracking-wide ${
                     timedRingKind === 'OFFENSE' ? 'text-[#F5C864]' : 'text-[#6CC8E8]'
                   }`}
                 >
                   {timedRingKind === 'OFFENSE'
-                    ? 'TIMED STRIKE WINDOW!'
-                    : 'INCOMING ATTACK — PARRY!'}
+                    ? 'Timed Strike Window!'
+                    : 'Incoming Attack — Parry!'}
                 </div>
-                <p className="mt-1 text-[10px] leading-snug text-[#F6EBD0]">
+                <p className="mt-1 text-[11px] leading-snug text-[#F6EBD0]">
                   {timedRingKind === 'OFFENSE'
-                    ? 'TAP [SPACE] OR CLICK AS THE RING CLOSES!'
-                    : 'TAP [SPACE] OR CLICK ON IMPACT (-55% DMG)!'}
+                    ? 'Tap [Space] or click as the ring closes!'
+                    : 'Tap [Space] or click on impact (-55% DMG)!'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onTimedTap}
-                className={`shrink-0 border-2 px-3 py-1.5 text-[11px] font-bold text-[#14121A] whitespace-nowrap transition-colors ${
+                className={`shrink-0 border-2 px-3 py-1.5 text-xs font-bold text-[#14121A] whitespace-nowrap transition-colors ${
                   timedRingKind === 'OFFENSE'
                     ? 'border-[#FFF0B8] bg-[#DDA03A] hover:bg-[#F0B64E]'
                     : 'border-[#D4F6FF] bg-[#5CC8EA] hover:bg-[#7CE0FC]'
                 }`}
               >
-                {timedRingKind === 'OFFENSE' ? 'STRIKE!' : 'PARRY!'}
+                {timedRingKind === 'OFFENSE' ? 'Strike!' : 'Parry!'}
               </button>
             </div>
           )}
@@ -219,7 +219,7 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
 
         {/* Target Enemy & Spell Lock Summary */}
         <div className="lg:col-span-2">
-          <div className="mb-1 font-pixel text-[10px] text-[#A89E8A]">TARGETS &amp; LOCKS</div>
+          <div className="mb-1 font-pixel text-[11px] text-[#A89E8A]">Targets &amp; Locks</div>
           <div className="space-y-1.5">
             {enemies.map((e, idx) => {
               const isTarget = e.alive && idx === selectedEnemy;
@@ -237,22 +237,22 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
                         : 'rpg-slot hover:border-[#8D7144]'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[10px] font-bold">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
                     <span className="truncate text-[#F6EFDF]">{e.name}</span>
                     <span className="tabular-nums text-[#E88A8A]">
                       {e.hp}/{e.maxHp}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[9px] text-[#A89E8A]">
+                  <div className="mt-0.5 text-[10px] text-[#A89E8A]">
                     {!e.alive
-                      ? 'DEFEATED'
+                      ? 'Defeated'
                       : e.staggered
-                        ? 'STAGGERED!'
+                        ? 'Staggered!'
                         : e.locks.length > 0
                           ? e.locks
                               .map((lk, li) => (e.brokenLocks[li] ? '-' : lk))
                               .join(' ')
-                          : 'READY'}
+                          : 'Ready'}
                   </div>
                 </button>
               );

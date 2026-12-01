@@ -562,17 +562,17 @@ export default function App() {
               {ui?.mode === 'TITLE' && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-t from-[#0E1018]/88 via-[#0E1018]/48 to-[#0E1018]/30 px-5 text-center">
                   <div className="rpg-window max-w-md px-6 py-5">
-                    <p className="font-pixel text-[10px] tracking-widest text-[#E5B85B]">
-                      ALDERBROOK &amp; EVERTALE
+                    <p className="font-pixel text-xs tracking-wider text-[#E5B85B]">
+                      Alderbrook &amp; Evertale
                     </p>
                     <h1
                       className="mt-2.5 font-pixel-title text-xl leading-snug tracking-tight text-[#FFF6DC] sm:text-2xl"
                       style={{ textWrap: 'balance' }}
                     >
-                      PROJECT HEARTH
+                      Project Hearth
                     </h1>
-                    <p className="mt-2.5 font-pixel text-[10px] leading-relaxed text-[#CFC8B8]">
-                      A STORYBOOK RPG OF TWO WORLDS · ALDERBROOK &amp; THE CONTINENT OF EVERTALE
+                    <p className="mt-2.5 font-pixel text-xs leading-relaxed text-[#CFC8B8]">
+                      A Storybook RPG of Two Worlds · Alderbrook &amp; the Continent of Evertale
                     </p>
 
                     <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -582,7 +582,7 @@ export default function App() {
                         className="font-pixel flex items-center gap-2 border-2 border-[#F5D07A] bg-[#C98E32] px-4 py-2 text-xs font-bold text-[#14121A] whitespace-nowrap transition-colors hover:bg-[#E2A84A]"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
-                        NEW STORY
+                        New Story
                       </button>
                       {designerAllowed && (
                         <button
@@ -591,7 +591,7 @@ export default function App() {
                           className="rpg-slot font-pixel flex items-center gap-1.5 px-3.5 py-2 text-xs text-[#F2E9D4] whitespace-nowrap transition-colors hover:border-[#D4A454]"
                         >
                           <Compass className="h-3.5 w-3.5 text-[#F5B841]" />
-                          EXPLORE EVERTALE
+                          Explore Evertale
                         </button>
                       )}
                       <button
@@ -600,15 +600,15 @@ export default function App() {
                         className="rpg-slot font-pixel flex items-center gap-1.5 px-3.5 py-2 text-xs text-[#F2E9D4] whitespace-nowrap transition-colors hover:border-[#6CC8E8]"
                       >
                         <Film className="h-3.5 w-3.5 text-[#6CC8E8]" />
-                        REPLAY CINEMA
+                        Replay Cinema
                       </button>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-pixel text-[10px] text-[#ABA494]">
-                      <span>WASD/ARROWS: MOVE</span>
-                      <span>SHIFT: DASH</span>
-                      <span>SPACE: ACT / NEXT</span>
-                      <span>Q/E: SWAP FAMILIAR</span>
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-pixel text-[11px] text-[#ABA494]">
+                      <span>WASD/Arrows: Move</span>
+                      <span>Shift: Dash</span>
+                      <span>Space: Act / Next</span>
+                      <span>Q/E: Swap Familiar</span>
                     </div>
                   </div>
                   <span className="pointer-events-none absolute right-3 bottom-2 font-pixel text-[9px] tracking-wider text-[#CFC8B8]/65 select-none">
@@ -649,8 +649,8 @@ export default function App() {
                         <span className="font-pixel text-xs font-bold tracking-wide text-[#F3C86A]">
                           {ui.dialogue.speaker}
                         </span>
-                        <span className="font-pixel text-[9px] text-[#9E9584]">
-                          {ui.dialogue.finishedTyping ? '[SPACE / CLICK]' : '...'}
+                        <span className="font-pixel text-[10px] text-[#9E9584]">
+                          {ui.dialogue.finishedTyping ? '[Space / Click]' : '...'}
                         </span>
                       </div>
                       <p className="mt-1.5 font-pixel text-xs leading-relaxed text-[#F2EBDC] sm:text-[13px]">
@@ -719,16 +719,16 @@ export default function App() {
                           ui.shop.tab === 0 ? 'rpg-slot-active text-[#FFF4CF]' : 'rpg-slot text-[#B8B0A0]'
                         }`}
                       >
-                        BUY SUPPLIES
+                        Buy Supplies
                       </button>
                       <button
                         type="button"
                         onClick={() => handleShopTab(1)}
-                        className={`font-pixel flex-1 py-1 text-[10px] ${
+                        className={`font-pixel flex-1 py-1 text-[11px] ${
                           ui.shop.tab === 1 ? 'rpg-slot-active text-[#FFF4CF]' : 'rpg-slot text-[#B8B0A0]'
                         }`}
                       >
-                        SELL FISH ({ui.fishBag.reduce((a, b) => a + b, 0)})
+                        Sell Fish ({ui.fishBag.reduce((a, b) => a + b, 0)})
                       </button>
                     </div>
 
@@ -765,7 +765,7 @@ export default function App() {
                                 </div>
                                 <div className="shrink-0 text-right tabular-nums">
                                   <div className="text-[#F5C45A]">{item.price}G</div>
-                                  <div className="text-[9px] text-[#8EC8E8]">OWN: {owned}</div>
+                                  <div className="text-[10px] text-[#8EC8E8]">Own: {owned}</div>
                                 </div>
                               </button>
                             );
@@ -795,7 +795,7 @@ export default function App() {
                       <span className="truncate text-[#8EC8E8]">
                         {ui.shop.msgTimer > 0 && ui.shop.msg
                           ? ui.shop.msg
-                          : 'ARROWS: MOVE · SPACE/CLICK: TRADE · ESC: EXIT'}
+                          : 'Arrows: Move · Space/Click: Trade · Esc: Exit'}
                       </span>
                     </div>
                   </div>
@@ -808,22 +808,22 @@ export default function App() {
                   <div className="flex items-center justify-between gap-2 border-b border-[#3F3528] pb-1">
                     <span className="flex items-center gap-1.5 font-pixel text-xs font-bold text-[#6CC8E8]">
                       <Fish className="h-3.5 w-3.5" />
-                      FISHING · {ui.zoneLabel.toUpperCase()}
+                      Fishing · {ui.zoneLabel}
                     </span>
-                    <span className="font-pixel text-[9px] text-[#CFC8B8]">
-                      [SPACE/HOLD]: REEL · [ESC]: CANCEL
+                    <span className="font-pixel text-[10px] text-[#CFC8B8]">
+                      [Space/Hold]: Reel · [Esc]: Cancel
                     </span>
                   </div>
 
                   {ui.fishing.phase <= 1 && (
                     <p className="mt-2 text-center font-pixel text-xs text-[#E8DFC8]">
-                      WATCH THE BOBBER... WAIT FOR A SPLASH!
+                      Watch the bobber... wait for a splash!
                     </p>
                   )}
 
                   {ui.fishing.phase === 2 && (
                     <p className="mt-2 animate-pulse text-center font-pixel text-xs font-bold text-[#FFF1A8]">
-                      !! BITE !! PRESS [SPACE] OR CLICK NOW TO HOOK!
+                      Bite! Press [Space] or click now to hook!
                     </p>
                   )}
 
@@ -866,10 +866,10 @@ export default function App() {
                           </div>
                           <div className="h-6 w-2 shrink-0 rounded-r border-2 border-[#8E5A28] bg-[#E6B648]" />
                         </div>
-                        <div className="grid grid-cols-2 gap-3 font-pixel text-[10px]">
+                        <div className="grid grid-cols-2 gap-3 font-pixel text-[11px]">
                           <div>
                             <div className="flex justify-between text-[#8AE098]">
-                              <span>CATCH PROGRESS</span>
+                              <span>Catch Progress</span>
                               <span>{progPct}%</span>
                             </div>
                             <div className="mt-0.5 h-2 w-full border border-[#4A687C] bg-[#141E28]">
@@ -881,7 +881,7 @@ export default function App() {
                           </div>
                           <div>
                             <div className="flex justify-between text-[#F08870]">
-                              <span>LINE TENSION</span>
+                              <span>Line Tension</span>
                               <span>{tensPct}%</span>
                             </div>
                             <div className="mt-0.5 h-2 w-full border border-[#6A5848] bg-[#281620]">
@@ -906,16 +906,16 @@ export default function App() {
                             className="h-6 w-6"
                           />
                         </span>
-                        CAUGHT {ui.fishCatalog[ui.fishing.species]?.name?.toUpperCase() ?? 'FISH'} ({ui.fishing.weightOz} OZ · +{ui.fishCatalog[ui.fishing.species]?.sellPrice ?? 15}G VALUE)
+                        Caught {ui.fishCatalog[ui.fishing.species]?.name ?? 'Fish'} ({ui.fishing.weightOz} oz · +{ui.fishCatalog[ui.fishing.species]?.sellPrice ?? 15}G)
                       </span>
-                      <span className="text-[10px] text-[#8EC8E8]">[SPACE] CONTINUE</span>
+                      <span className="text-[11px] text-[#8EC8E8]">[Space] Continue</span>
                     </div>
                   )}
 
                   {ui.fishing.phase === 5 && (
                     <div className="mt-2 flex items-center justify-between gap-2 font-pixel text-xs">
-                      <span className="text-[#E07070]">THE LINE SNAPPED! IT GOT AWAY!</span>
-                      <span className="text-[10px] text-[#8EC8E8]">[SPACE] TRY AGAIN</span>
+                      <span className="text-[#E07070]">The line snapped! It got away!</span>
+                      <span className="text-[11px] text-[#8EC8E8]">[Space] Try Again</span>
                     </div>
                   )}
                 </div>
@@ -926,30 +926,30 @@ export default function App() {
                 <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0C0E16]/78 p-4">
                   <div className="rpg-window w-full max-w-sm p-5 text-center">
                     <h2 className="font-pixel-title text-base text-[#FFF5D4]">
-                      {ui.mode === 'BATTLE_VICTORY' ? 'VICTORY!' : 'RECOVERED'}
+                      {ui.mode === 'BATTLE_VICTORY' ? 'Victory!' : 'Recovered'}
                     </h2>
-                    <p className="mt-2 font-pixel text-[11px] text-[#B8B0A0]">
+                    <p className="mt-2 font-pixel text-xs text-[#B8B0A0]">
                       {ui.mode === 'BATTLE_VICTORY'
-                        ? `SMOOTH WORK! +${ui.battleStats.guildersEarned} GUILDERS`
-                        : 'RESTORED AT THE WAYSTONE.'}
+                        ? `Smooth work! +${ui.battleStats.guildersEarned} Guilders`
+                        : 'Restored at the Waystone.'}
                     </p>
 
                     {ui.mode === 'BATTLE_VICTORY' && (
-                      <div className="rpg-slot mt-3.5 grid grid-cols-3 gap-2 p-2.5 font-pixel text-[10px] tabular-nums">
+                      <div className="rpg-slot mt-3.5 grid grid-cols-3 gap-2 p-2.5 font-pixel text-[11px] tabular-nums">
                         <div>
-                          <div className="text-[#9E9584]">TIMED HITS</div>
+                          <div className="text-[#9E9584]">Timed Hits</div>
                           <div className="mt-1 text-sm font-bold text-[#F5C45A]">
                             {ui.battleStats.combos}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[#9E9584]">PARRIES</div>
+                          <div className="text-[#9E9584]">Parries</div>
                           <div className="mt-1 text-sm font-bold text-[#6CC8E8]">
                             {ui.battleStats.parries}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[#9E9584]">LOCKS</div>
+                          <div className="text-[#9E9584]">Locks</div>
                           <div className="mt-1 text-sm font-bold text-[#7BC472]">
                             {ui.battleStats.locksBroken}
                           </div>
@@ -966,7 +966,7 @@ export default function App() {
                         }}
                         className="font-pixel border-2 border-[#F5D07A] bg-[#C98E32] px-3.5 py-1.5 text-xs font-bold text-[#14121A] whitespace-nowrap hover:bg-[#E2A84A]"
                       >
-                        CONTINUE
+                        Continue
                       </button>
                       <button
                         type="button"
@@ -977,7 +977,7 @@ export default function App() {
                         className="rpg-slot font-pixel flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#ECE4D2] whitespace-nowrap hover:border-[#D4A454]"
                       >
                         <RotateCcw className="h-3 w-3" />
-                        REMATCH
+                        Rematch
                       </button>
                     </div>
                   </div>

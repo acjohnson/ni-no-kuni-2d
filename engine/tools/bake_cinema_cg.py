@@ -38,6 +38,8 @@ SDL_PLATES = [
     ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
     ("SILVERFALL_WOODS",     "cg_silverfall_woods_1795877303799.jpg"),
     ("WITCH_SWAMP_HUT",      "cg_witch_swamp_hut_1795877305901.jpg"),
+    ("PORTAL_REACH",         "cinema_portal_reach.jpg"),
+    ("PORTAL_STEP",          "cinema_portal_step.jpg"),
 ]
 
 # Dedicated Pier Solar-style crisp 16-bit pixel-art plates for SNES (60-color) & Genesis (45-color)
@@ -56,6 +58,8 @@ ROM_PLATES = [
     ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
     ("SILVERFALL_WOODS",     "cg_silverfall_woods_1795877303799.jpg"),
     ("WITCH_SWAMP_HUT",      "cg_witch_swamp_hut_1795877305901.jpg"),
+    ("PORTAL_REACH",         "cinema_portal_reach.jpg"),
+    ("PORTAL_STEP",          "cinema_portal_step.jpg"),
 ]
 
 PORTRAITS = [

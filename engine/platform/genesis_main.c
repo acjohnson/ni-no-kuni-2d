@@ -29,6 +29,7 @@
 static HearthState g_hearth;
 static u8 g_boot_stage = 0u;
 
+static void upload_palettes_to_cram(void);
 static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, u8 has_outdoor_tod, TransferMethod tm);
 
 /* ============================================================================
@@ -51,6 +52,9 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
 #define VRAM_UI_BASE       ((u16)(VRAM_BG_BASE + VRAM_BG_CAPACITY))
 #define VRAM_SPR_BASE      ((u16)(VRAM_UI_BASE + 24u))
 #define VRAM_FONT_BASE     ((u16)(VRAM_SPR_BASE + 244u))
+/* Reclaim dead 16x16 slots for tall-only NPCs (31..35 = 20t, 37..39 = 12t) for lowercase ASCII 96..126! */
+#define VRAM_FONT_EXT_A    ((u16)(VRAM_SPR_BASE + SPR_NPC_TOWNSFOLK * 4u)) /* 20 tiles: ASCII 96..115 ('`'..'s') */
+#define VRAM_FONT_EXT_B    ((u16)(VRAM_SPR_BASE + SPR_NPC_TESSA * 4u))     /* 11 tiles: ASCII 116..126 ('t'..'~') */
 #define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 884..1243 (360 tiles): CG upper / Battle OR disjoint Vista+Atlas! */
 #define VRAM_VISTA_BASE    VRAM_CG_BASE                   /* 884..1059 (176 tiles: Alpine Parallax Vista = 163 tiles) */
 #define VRAM_ATLAS_BASE    ((u16)(VRAM_CG_BASE + 176u))   /* 1060..1243 (184 tiles: Deduplicated ROM Atlas = 174 tiles) */
@@ -195,7 +199,8 @@ enum {
     GUI_LOCK_SWORD,
     GUI_LOCK_SUN,
     GUI_LOCK_STAR,
-    GUI_LOCK_BROKEN
+    GUI_LOCK_BROKEN,
+    GUI_PORTAL_STAR  /* Delicate 8x8 glowing golden/cream portal sparkle (PAL2) */
 };
 
 /* Sprite VRAM Slots (52 core sprites + 9 host internal slots = 61 x 4 = 244 tiles) */
@@ -209,73 +214,104 @@ enum {
 #define SPR_PIP_SQUASH_SLOT    60u
 
 /* ============================================================================
- * 1. COMPACT 5x7 UPPERCASE ASCII FONT (ASCII 32..95) -> OPAQUE 4bpp VRAM
+ * 1. COMPACT 5x8 FULL ASCII FONT (ASCII 32..126 incl. lowercase) -> OPAQUE 4bpp
  * ============================================================================ */
-static const u8 GEN_FONT_5X7[64][7] = {
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* ' ' */
-    {0x04,0x04,0x04,0x04,0x04,0x00,0x04}, /* '!' */
-    {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00}, /* '"' */
-    {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00}, /* '#' */
-    {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04}, /* '$' */
-    {0x18,0x19,0x02,0x04,0x08,0x13,0x03}, /* '%' */
-    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}, /* '&' */
-    {0x04,0x04,0x00,0x00,0x00,0x00,0x00}, /* ''' */
-    {0x02,0x04,0x08,0x08,0x08,0x04,0x02}, /* '(' */
-    {0x08,0x04,0x02,0x02,0x02,0x04,0x08}, /* ')' */
-    {0x00,0x0A,0x04,0x1F,0x04,0x0A,0x00}, /* '*' */
-    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, /* '+' */
-    {0x00,0x00,0x00,0x00,0x04,0x04,0x08}, /* ',' */
-    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, /* '-' */
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x04}, /* '.' */
-    {0x01,0x01,0x02,0x04,0x08,0x10,0x10}, /* '/' */
-    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, /* '0' */
-    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, /* '1' */
-    {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}, /* '2' */
-    {0x0E,0x11,0x01,0x06,0x01,0x11,0x0E}, /* '3' */
-    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, /* '4' */
-    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, /* '5' */
-    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, /* '6' */
-    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, /* '7' */
-    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, /* '8' */
-    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, /* '9' */
-    {0x00,0x04,0x00,0x00,0x00,0x04,0x00}, /* ':' */
-    {0x00,0x04,0x00,0x00,0x04,0x04,0x08}, /* ';' */
-    {0x02,0x04,0x08,0x10,0x08,0x04,0x02}, /* '<' */
-    {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, /* '=' */
-    {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, /* '>' */
-    {0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, /* '?' */
-    {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, /* '@' */
-    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 'A' */
-    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, /* 'B' */
-    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, /* 'C' */
-    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, /* 'D' */
-    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, /* 'E' */
-    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, /* 'F' */
-    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, /* 'G' */
-    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 'H' */
-    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, /* 'I' */
-    {0x07,0x02,0x02,0x02,0x12,0x12,0x0C}, /* 'J' */
-    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, /* 'K' */
-    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, /* 'L' */
-    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, /* 'M' */
-    {0x11,0x19,0x15,0x13,0x11,0x11,0x11}, /* 'N' */
-    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 'O' */
-    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, /* 'P' */
-    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, /* 'Q' */
-    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, /* 'R' */
-    {0x0E,0x11,0x10,0x0E,0x01,0x11,0x0E}, /* 'S' */
-    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, /* 'T' */
-    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 'U' */
-    {0x11,0x11,0x11,0x11,0x11,0x0A,0x04}, /* 'V' */
-    {0x11,0x11,0x11,0x15,0x15,0x1B,0x11}, /* 'W' */
-    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, /* 'X' */
-    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, /* 'Y' */
-    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, /* 'Z' */
-    {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E}, /* '[' */
-    {0x10,0x10,0x08,0x04,0x02,0x01,0x01}, /* '\' */
-    {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}, /* ']' */
-    {0x04,0x0A,0x11,0x00,0x00,0x00,0x00}, /* '^' */
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F}  /* '_' */
+static const u8 GEN_FONT_5X8[95][8] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* ' ' */
+    {0x04,0x04,0x04,0x04,0x04,0x00,0x04,0x00}, /* '!' */
+    {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00,0x00}, /* '"' */
+    {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00,0x00}, /* '#' */
+    {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04,0x00}, /* '$' */
+    {0x18,0x19,0x02,0x04,0x08,0x13,0x03,0x00}, /* '%' */
+    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D,0x00}, /* '&' */
+    {0x04,0x04,0x00,0x00,0x00,0x00,0x00,0x00}, /* ''' */
+    {0x02,0x04,0x08,0x08,0x08,0x04,0x02,0x00}, /* '(' */
+    {0x08,0x04,0x02,0x02,0x02,0x04,0x08,0x00}, /* ')' */
+    {0x00,0x0A,0x04,0x1F,0x04,0x0A,0x00,0x00}, /* '*' */
+    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00,0x00}, /* '+' */
+    {0x00,0x00,0x00,0x00,0x00,0x04,0x04,0x08}, /* ',' */
+    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00,0x00}, /* '-' */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x00}, /* '.' */
+    {0x01,0x01,0x02,0x04,0x08,0x10,0x10,0x00}, /* '/' */
+    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E,0x00}, /* '0' */
+    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E,0x00}, /* '1' */
+    {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F,0x00}, /* '2' */
+    {0x0E,0x11,0x01,0x06,0x01,0x11,0x0E,0x00}, /* '3' */
+    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02,0x00}, /* '4' */
+    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E,0x00}, /* '5' */
+    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E,0x00}, /* '6' */
+    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08,0x00}, /* '7' */
+    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E,0x00}, /* '8' */
+    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C,0x00}, /* '9' */
+    {0x00,0x04,0x00,0x00,0x00,0x04,0x00,0x00}, /* ':' */
+    {0x00,0x04,0x00,0x00,0x00,0x04,0x04,0x08}, /* ';' */
+    {0x02,0x04,0x08,0x10,0x08,0x04,0x02,0x00}, /* '<' */
+    {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00,0x00}, /* '=' */
+    {0x08,0x04,0x02,0x01,0x02,0x04,0x08,0x00}, /* '>' */
+    {0x0E,0x11,0x01,0x02,0x04,0x00,0x04,0x00}, /* '?' */
+    {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E,0x00}, /* '@' */
+    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11,0x00}, /* 'A' */
+    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E,0x00}, /* 'B' */
+    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E,0x00}, /* 'C' */
+    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C,0x00}, /* 'D' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F,0x00}, /* 'E' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10,0x00}, /* 'F' */
+    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F,0x00}, /* 'G' */
+    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11,0x00}, /* 'H' */
+    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E,0x00}, /* 'I' */
+    {0x07,0x02,0x02,0x02,0x12,0x12,0x0C,0x00}, /* 'J' */
+    {0x11,0x12,0x14,0x18,0x14,0x12,0x11,0x00}, /* 'K' */
+    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F,0x00}, /* 'L' */
+    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11,0x00}, /* 'M' */
+    {0x11,0x19,0x15,0x13,0x11,0x11,0x11,0x00}, /* 'N' */
+    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E,0x00}, /* 'O' */
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10,0x00}, /* 'P' */
+    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D,0x00}, /* 'Q' */
+    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11,0x00}, /* 'R' */
+    {0x0E,0x11,0x10,0x0E,0x01,0x11,0x0E,0x00}, /* 'S' */
+    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04,0x00}, /* 'T' */
+    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E,0x00}, /* 'U' */
+    {0x11,0x11,0x11,0x11,0x11,0x0A,0x04,0x00}, /* 'V' */
+    {0x11,0x11,0x11,0x15,0x15,0x1B,0x11,0x00}, /* 'W' */
+    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11,0x00}, /* 'X' */
+    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04,0x00}, /* 'Y' */
+    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F,0x00}, /* 'Z' */
+    {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E,0x00}, /* '[' */
+    {0x10,0x10,0x08,0x04,0x02,0x01,0x01,0x00}, /* '\' */
+    {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E,0x00}, /* ']' */
+    {0x04,0x0A,0x11,0x00,0x00,0x00,0x00,0x00}, /* '^' */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F,0x00}, /* '_' */
+    {0x08,0x04,0x00,0x00,0x00,0x00,0x00,0x00}, /* '`' */
+    {0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F,0x00}, /* 'a' */
+    {0x10,0x10,0x1E,0x11,0x11,0x11,0x1E,0x00}, /* 'b' */
+    {0x00,0x00,0x0E,0x10,0x10,0x10,0x0E,0x00}, /* 'c' */
+    {0x01,0x01,0x0F,0x11,0x11,0x11,0x0F,0x00}, /* 'd' */
+    {0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E,0x00}, /* 'e' */
+    {0x06,0x08,0x1E,0x08,0x08,0x08,0x08,0x00}, /* 'f' */
+    {0x00,0x00,0x0F,0x11,0x11,0x0F,0x01,0x0E}, /* 'g' */
+    {0x10,0x10,0x1E,0x11,0x11,0x11,0x11,0x00}, /* 'h' */
+    {0x04,0x00,0x0C,0x04,0x04,0x04,0x0E,0x00}, /* 'i' */
+    {0x02,0x00,0x06,0x02,0x02,0x02,0x12,0x0C}, /* 'j' */
+    {0x10,0x10,0x12,0x14,0x18,0x14,0x12,0x00}, /* 'k' */
+    {0x0C,0x04,0x04,0x04,0x04,0x04,0x0E,0x00}, /* 'l' */
+    {0x00,0x00,0x1A,0x15,0x15,0x15,0x11,0x00}, /* 'm' */
+    {0x00,0x00,0x1E,0x11,0x11,0x11,0x11,0x00}, /* 'n' */
+    {0x00,0x00,0x0E,0x11,0x11,0x11,0x0E,0x00}, /* 'o' */
+    {0x00,0x00,0x1E,0x11,0x11,0x1E,0x10,0x10}, /* 'p' */
+    {0x00,0x00,0x0F,0x11,0x11,0x0F,0x01,0x01}, /* 'q' */
+    {0x00,0x00,0x16,0x19,0x10,0x10,0x10,0x00}, /* 'r' */
+    {0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E,0x00}, /* 's' */
+    {0x08,0x08,0x1E,0x08,0x08,0x09,0x06,0x00}, /* 't' */
+    {0x00,0x00,0x11,0x11,0x11,0x11,0x0F,0x00}, /* 'u' */
+    {0x00,0x00,0x11,0x11,0x11,0x0A,0x04,0x00}, /* 'v' */
+    {0x00,0x00,0x11,0x15,0x15,0x15,0x0A,0x00}, /* 'w' */
+    {0x00,0x00,0x11,0x0A,0x04,0x0A,0x11,0x00}, /* 'x' */
+    {0x00,0x00,0x11,0x11,0x11,0x0F,0x01,0x0E}, /* 'y' */
+    {0x00,0x00,0x1F,0x02,0x04,0x08,0x1F,0x00}, /* 'z' */
+    {0x02,0x04,0x04,0x08,0x04,0x04,0x02,0x00}, /* '{' */
+    {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x00}, /* '|' */
+    {0x08,0x04,0x04,0x02,0x04,0x04,0x08,0x00}, /* '}' */
+    {0x00,0x00,0x08,0x15,0x02,0x00,0x00,0x00}  /* '~' */
 };
 
 /* ============================================================================
@@ -618,11 +654,22 @@ static void bake_ui_and_font_tiles(void) {
     g_pix8[2*8+5] = 5; g_pix8[5*8+2] = 5;
     upload_pix8_to_vram(VRAM_UI_BASE + GUI_LOCK_BROKEN);
 
-    /* Fast direct-packed 8x8 ASCII Font (bg=1 dark slate, fg=15 warm cream in PAL2/PAL3) */
-    for (u16 ch = 0u; ch < 64u; ch++) {
+    /* GUI_PORTAL_STAR (PAL2: delicate transparent 8x8 luminous golden/cream portal star sparkle) */
+    p8_fill(0);
+    g_pix8[1*8+3] = 7;  g_pix8[6*8+3] = 7;
+    g_pix8[3*8+1] = 7;  g_pix8[3*8+6] = 7;
+    g_pix8[2*8+3] = 7;  g_pix8[5*8+3] = 7;
+    g_pix8[3*8+2] = 7;  g_pix8[3*8+5] = 7;
+    g_pix8[2*8+2] = 7;  g_pix8[4*8+4] = 7;
+    g_pix8[3*8+3] = 15; g_pix8[3*8+4] = 15; g_pix8[4*8+3] = 15;
+    upload_pix8_to_vram(VRAM_UI_BASE + GUI_PORTAL_STAR);
+
+    /* Fast direct-packed 8x8 full ASCII Font (ASCII 32..126, bg=1 dark slate, fg=15 warm cream) */
+    for (u16 ch = 0u; ch < 95u; ch++) {
         u32 tile[8];
-        for (u8 y = 0u; y < 7u; y++) {
-            u8 bits = GEN_FONT_5X7[ch][y];
+        u16 dst_tile;
+        for (u8 y = 0u; y < 8u; y++) {
+            u8 bits = GEN_FONT_5X8[ch][y];
             u32 row = 0x11111111u;
             if (bits & 0x10u) row |= 0x0E000000u;
             if (bits & 0x08u) row |= 0x00E00000u;
@@ -631,8 +678,10 @@ static void bake_ui_and_font_tiles(void) {
             if (bits & 0x01u) row |= 0x00000E00u;
             tile[y] = row;
         }
-        tile[7] = 0x11111111u;
-        gen_dma_stage_push((u16)(VRAM_FONT_BASE + ch), tile, 1u);
+        if (ch < 64u) dst_tile = (u16)(VRAM_FONT_BASE + ch);
+        else if (ch < 84u) dst_tile = (u16)(VRAM_FONT_EXT_A + (u16)(ch - 64u));
+        else dst_tile = (u16)(VRAM_FONT_EXT_B + (u16)(ch - 84u));
+        gen_dma_stage_push(dst_tile, tile, 1u);
     }
     gen_dma_stage_flush();
 
@@ -996,47 +1045,8 @@ static void bake_all_sprites(void) {
     p16_rect(3, 11, 10, 1, 13);                            /* Water ripple */
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOBBER * 4);
 
-    /* 31: SPR_NPC_TOWNSFOLK (Alderbrook Villager - PAL2) */
-    p16_clear();
-    p16_rect(4, 1, 8, 3, 11); p16_rect(5, 4, 6, 4, 2);     /* Brown cap & warm face */
-    g_pix16[5*16+6]=1; g_pix16[5*16+9]=1;                  /* Crisp dark eyes */
-    p16_rect(4, 8, 8, 6, 9); p16_rect(5, 9, 6, 4, 7);      /* Cozy sweater */
-    p16_rect(5, 14, 2, 2, 11); p16_rect(9, 14, 2, 2, 11);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_TOWNSFOLK * 4);
-
-    /* 32: SPR_NPC_MARA (Grandma Mara — Silver Bun, Burgundy Shawl, Cream Apron - PAL2) */
-    p16_clear();
-    p16_rect(5, 0, 6, 2, 15); p16_rect(4, 2, 8, 3, 4);
-    p16_rect(4, 5, 8, 3, 2); g_pix16[6*16+6]=1; g_pix16[6*16+9]=1;
-    p16_rect(3, 8, 10, 6, 10); p16_rect(5, 9, 6, 5, 15);
-    p16_rect(5, 14, 2, 2, 11); p16_rect(9, 14, 2, 2, 11);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_MARA * 4);
-
-    /* 33: SPR_NPC_BARNABY (Stationmaster Barnaby — Navy Cap & Brass Badge - PAL2) */
-    p16_clear();
-    p16_rect(3, 1, 10, 3, 8); p16_rect(6, 2, 4, 1, 7);
-    p16_rect(4, 4, 8, 4, 2); g_pix16[5*16+6]=1; g_pix16[5*16+9]=1;
-    p16_rect(5, 7, 6, 1, 15);
-    p16_rect(4, 8, 8, 6, 8); p16_rect(7, 9, 2, 4, 7);
-    p16_rect(5, 14, 2, 2, 11); p16_rect(9, 14, 2, 2, 11);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_BARNABY * 4);
-
-    /* 34: SPR_NPC_MAPLE (Baker Maple — Golden Kerchief, Auburn Hair, Blue Dress & Cream Apron - PAL2) */
-    p16_clear();
-    p16_rect(4, 1, 8, 2, 7); p16_rect(4, 3, 8, 2, 12);
-    p16_rect(5, 5, 6, 3, 2); g_pix16[6*16+6]=1; g_pix16[6*16+9]=1;
-    p16_rect(4, 8, 8, 6, 8); p16_rect(6, 9, 4, 5, 15);
-    p16_rect(5, 14, 2, 2, 11); p16_rect(9, 14, 2, 2, 11);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_MAPLE * 4);
-
-    /* 35: SPR_NPC_JASPER (Old Woodsman Jasper — Knit Cap & Silver Beard - PAL2) */
-    p16_clear();
-    p16_rect(4, 1, 8, 3, 10); p16_rect(4, 4, 8, 3, 2);
-    g_pix16[5*16+6]=1; g_pix16[5*16+9]=1;
-    p16_rect(4, 7, 8, 2, 15);
-    p16_rect(3, 9, 10, 5, 5); p16_rect(5, 10, 6, 2, 10);
-    p16_rect(5, 14, 2, 2, 11); p16_rect(9, 14, 2, 2, 11);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_JASPER * 4);
+    /* Slots 31..35 (Townsfolk, Mara, Barnaby, Maple, Jasper) always render as 16x24 tall sprites
+     * from VRAM_TALL_SPR_BASE; their 20 unused 16x16 tiles hold lowercase ASCII 96..115 (VRAM_FONT_EXT_A). */
 
     /* 36: SPR_LOCOMOTIVE (Alderbrook Mountain Steam Engine - PAL2) */
     p16_clear();
@@ -1048,31 +1058,8 @@ static void bake_all_sprites(void) {
     p16_rect(2, 13, 12, 1, 7);                              /* Coupling rod */
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_LOCOMOTIVE * 4);
 
-    /* 37: SPR_NPC_TESSA (Sunhill Market Baker Tessa - PAL2) */
-    p16_clear();
-    p16_rect(3, 1, 10, 2, 10); p16_rect(4, 3, 8, 2, 11);
-    p16_rect(5, 5, 6, 3, 2); g_pix16[6*16+6]=1; g_pix16[6*16+9]=1;
-    p16_rect(4, 8, 8, 6, 5); p16_rect(6, 9, 4, 5, 15);
-    p16_rect(5, 14, 2, 2, 11); p16_rect(9, 14, 2, 2, 11);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_TESSA * 4);
-
-    /* 38: SPR_NPC_CORIN (Sunhill Archivist Corin - PAL2) */
-    p16_clear();
-    p16_rect(4, 1, 8, 3, 15); p16_rect(4, 4, 8, 4, 2);
-    g_pix16[5*16+5]=9; g_pix16[5*16+6]=9; g_pix16[5*16+9]=9; g_pix16[5*16+10]=9;
-    p16_rect(3, 8, 10, 6, 8); p16_rect(7, 9, 2, 4, 7);
-    p16_rect(12, 3, 2, 12, 11);
-    p16_rect(5, 14, 2, 2, 11); p16_rect(9, 14, 2, 2, 11);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_CORIN * 4);
-
-    /* 39: SPR_NPC_SENTINEL (Castle Aurelia Gate Sentinel - PAL2) */
-    p16_clear();
-    p16_rect(7, 0, 2, 2, 7); p16_rect(4, 2, 8, 3, 15);
-    p16_rect(5, 5, 6, 3, 2); g_pix16[6*16+6]=1; g_pix16[6*16+9]=1;
-    p16_rect(3, 8, 10, 6, 8); p16_rect(6, 9, 4, 4, 7);
-    p16_rect(13, 1, 2, 14, 15);
-    p16_rect(5, 14, 2, 2, 4); p16_rect(9, 14, 2, 2, 4);
-    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_SENTINEL * 4);
+    /* Slots 37..39 (Tessa, Corin, Sentinel) always render as 16x24 tall sprites from VRAM_TALL_SPR_BASE;
+     * their 12 unused 16x16 tiles hold lowercase ASCII 116..126 (VRAM_FONT_EXT_B). */
 
     /* 40: SPR_RAFT (Cedar Log Raft - PAL1) */
     p16_clear();
@@ -2164,8 +2151,136 @@ static void draw_battle_backdrop(u8 biome, u8 tod) {
     gen_vdp_end_bulk();
 }
 
+/* ============================================================================
+ * 5b. SEGA GENESIS 60FPS PSEUDO-MODE-7 FIRST-PERSON PORTAL TELEPORT VORTEX
+ *     (64x64 Radial-Spiral BG_A Tunnel + Counter-Drifting BG_B Starfield +
+ *      60fps CRAM Color Cycling + 24 Radial Zooming Hardware SAT Star Streaks!)
+ * ============================================================================ */
+static const u16 GEN_VORTEX_RAMP[14] = {
+    /* BGR333 (0x0BGR, even nibbles): 14-step emerald-cyan-gold spiral (index 15 stays blazing white-gold!) */
+    0x0420u, 0x0640u, 0x0860u, 0x0A82u, 0x0CA4u, 0x0EC6u, 0x0EE8u,
+    0x0CECu, 0x08EEu, 0x04EEu, 0x02CEu, 0x04AEu, 0x066Cu, 0x0844u
+};
+
+static void tick_genesis_mode7_vortex(u16 pt) {
+    u16 vpal[16];
+    u8 rot = (u8)((pt >> 1) % 14u);
+    u8 bloom = (pt > 145u) ? (u8)((pt - 145u) / 7u) : 0u;
+    if (bloom > 7u) bloom = 7u;
+
+    vpal[0] = 0x0200u;
+    for (u8 i = 0u; i < 14u; i++) {
+        u16 c = GEN_VORTEX_RAMP[(u8)((i + rot) % 14u)];
+        if (bloom > 0u) {
+            u16 r = (u16)(((c >> 1) & 7u) + bloom);
+            u16 g = (u16)(((c >> 5) & 7u) + bloom);
+            u16 b = (u16)(((c >> 9) & 7u) + ((bloom * 3u) >> 2));
+            if (r > 7u) r = 7u;
+            if (g > 7u) g = 7u;
+            if (b > 7u) b = 7u;
+            c = (u16)((b << 9) | (g << 5) | (r << 1));
+        }
+        vpal[1u + i] = c;
+    }
+    vpal[15] = 0x0CEEu; /* Permanent blazing white-gold core & starlight */
+    if (bloom > 0u) {
+        u16 r = bloom, g = bloom, b = (u16)((bloom * 3u) >> 2);
+        vpal[0] = (u16)((b << 9) | (g << 5) | (r << 1));
+        vpal[15] = 0x0EEEu;
+    }
+    gen_set_cram_target(0, vpal, 16, DMA_QUEUE);
+}
+
+static void draw_genesis_mode7_vortex(void) {
+    /* Bake 15 luminous 4bpp astral spiral tiles (VRAM_BG_BASE + 0..14) + 1 starfield tile (+15) */
+    g_terrain_vram_dirty = 1u;
+    g_vista_vram_dirty = 1u;
+    g_atlas_baked = 0u;
+    g_cinema_pals_active = 1u;
+
+    for (u16 t = 0u; t < 15u; t++) {
+        u32 tile[8];
+        for (u8 y = 0u; y < 8u; y++) {
+            u32 row = 0u;
+            for (u8 x = 0u; x < 8u; x++) {
+                u8 c;
+                if (t == 0u) {
+                    /* Permanent blazing white-gold vanishing-point core */
+                    c = 15u;
+                } else {
+                    c = (u8)(1u + (((t - 1u) + ((x + y) >> 2)) % 14u));
+                    if ((t & 3u) == 0u && x == 3u && y == 3u) c = 15u;
+                }
+                row = (row << 4) | (u32)(c & 0x0Fu);
+            }
+            tile[y] = row;
+        }
+        gen_dma_stage_push((u16)(VRAM_BG_BASE + t), tile, 1u);
+    }
+    /* Tile 15: Starfield overlay speck tile for counter-drifting BG_B parallax */
+    {
+        u32 stile[8] = {
+            0x00000000u, 0x00F00000u, 0x00000000u, 0x00000000u,
+            0x000000F0u, 0x00000000u, 0x00000000u, 0x00000000u
+        };
+        gen_dma_stage_push((u16)(VRAM_BG_BASE + 15u), stile, 1u);
+    }
+    gen_dma_stage_flush();
+
+    gen_vdp_begin_bulk();
+    gen_clear_plane(BG_B);
+    gen_clear_plane(BG_A);
+    /* Restore PAL1 (Hero/Spark gold-cyan sprite palette) so radial SAT starlight sprites glow crisply! */
+    upload_palettes_to_cram();
+    {
+        u16 init_pal[16];
+        init_pal[0] = 0x0200u;
+        for (u8 i = 0u; i < 14u; i++) init_pal[1u + i] = GEN_VORTEX_RAMP[i];
+        init_pal[15] = 0x0CEEu;
+        gen_set_cram_target(0, init_pal, 16, CPU);
+    }
+
+    /* Stamp 64x64 seamless swirling radial-spiral vortex centered at (20, 14) on BG_A */
+    for (u16 ty = 0u; ty < 64u; ty++) {
+        s16 dy = (s16)ty - 14;
+        if (dy > 32) dy = (s16)(dy - 64);
+        s16 ady = (dy < 0) ? (s16)(-dy) : dy;
+        for (u16 tx = 0u; tx < 64u; tx++) {
+            s16 dx = (s16)tx - 20;
+            if (dx > 32) dx = (s16)(dx - 64);
+            s16 adx = (dx < 0) ? (s16)(-dx) : dx;
+            s16 r = (adx > ady) ? (s16)(adx + (ady >> 1)) : (s16)(ady + (adx >> 1));
+            u16 tid;
+            if (r < 3) {
+                tid = 0u;
+            } else {
+                u8 ang;
+                if (adx >= ady) ang = ((ady << 1) < adx) ? 0u : 1u;
+                else ang = ((adx << 1) < ady) ? 3u : 2u;
+                if (dx < 0 && dy >= 0) ang = (u8)(7u - ang);
+                else if (dx < 0 && dy < 0) ang = (u8)(8u + ang);
+                else if (dx >= 0 && dy < 0) ang = (u8)(15u - ang);
+                tid = (u16)(1u + (((u16)r + (u16)ang) % 14u));
+            }
+            VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 0, 0, 0, (u16)(VRAM_BG_BASE + tid)), tx, ty);
+            if (((tx * 7u + ty * 13u) & 7u) == 0u) {
+                VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(VRAM_BG_BASE + 15u)), tx, ty);
+            }
+        }
+    }
+    VDP_setHorizontalScrollVSync(BG_A, 0);
+    VDP_setVerticalScrollVSync(BG_A, 0);
+    VDP_setHorizontalScrollVSync(BG_B, 0);
+    VDP_setVerticalScrollVSync(BG_B, 0);
+    gen_vdp_end_bulk();
+}
+
 static void draw_intro_backdrop(u8 scene) {
     /* Must ONLY be called outside bulk lock (g_vdp_bulk_depth == 0) so DMA_QUEUE flushes cleanly! */
+    if (scene == (u8)CG_PORTAL_VORTEX) {
+        draw_genesis_mode7_vortex();
+        return;
+    }
     u8 p = (scene < CINEMA_ROM_PLATE_COUNT) ? scene : 0u;
     const uint16_t *mp = CINEMA_ROM_MAP_PTRS[p];
     const uint32_t *tp = CINEMA_GEN_TILE_PTRS[p];
@@ -2238,10 +2353,13 @@ static void win_fill_box(u16 x, u16 y, u16 w, u16 h) {
 static void win_text_n(u16 x, u16 y, u16 pal, const char *s, u16 max_chars) {
     if (!s) return;
     for (u16 i = 0; i < max_chars && s[i] != '\0' && (x + i) < 40u; i++) {
-        char c = s[i];
-        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-        if (c < 32 || c > 95) c = ' ';
-        VDP_setTileMapXY(WINDOW, TILE_ATTR_FULL(pal, 1, 0, 0, (u16)(VRAM_FONT_BASE + (u16)(c - 32))), (u16)(x + i), y);
+        u8 c = (u8)s[i];
+        u16 tid;
+        if (c < 32u || c > 126u) c = 32u;
+        if (c < 96u) tid = (u16)(VRAM_FONT_BASE + (u16)(c - 32u));
+        else if (c < 116u) tid = (u16)(VRAM_FONT_EXT_A + (u16)(c - 96u));
+        else tid = (u16)(VRAM_FONT_EXT_B + (u16)(c - 116u));
+        VDP_setTileMapXY(WINDOW, TILE_ATTR_FULL(pal, 1, 0, 0, tid), (u16)(x + i), y);
     }
 }
 
@@ -2278,15 +2396,15 @@ static char g_last_hud_line[40];
 static void draw_genesis_title_cursor(void) {
 #if HEARTH_DESIGNER_MODE
     static const char *opts[3] = {
-        "NEW STORY             ",
-        "EXPLORE EVERTALE      ",
-        "REPLAY OPENING CINEMA "
+        "New Story             ",
+        "Explore Evertale      ",
+        "Replay Opening Cinema "
     };
     u8 cnt = 3u;
 #else
     static const char *opts[2] = {
-        "NEW STORY             ",
-        "REPLAY OPENING CINEMA "
+        "New Story             ",
+        "Replay Opening Cinema "
     };
     u8 cnt = 2u;
 #endif
@@ -2300,7 +2418,7 @@ static void draw_genesis_title_cursor(void) {
 }
 
 static void draw_genesis_atlas_footer(void) {
-    static const char *VEH_LBL[6] = { "FOOT", "RAFT", "SHIP", "BALLOON", "AIRSHIP", "STARSHIP" };
+    static const char *VEH_LBL[6] = { "Foot", "Raft", "Ship", "Balloon", "Airship", "Starship" };
     char line[40];
     u16 pos;
 
@@ -2313,8 +2431,8 @@ static void draw_genesis_atlas_footer(void) {
         append_str(line, &pos, sizeof(line), " >  ");
         append_str(line, &pos, sizeof(line), VEH_LBL[g_hearth.active_vehicle < 6u ? g_hearth.active_vehicle : 0u]);
         win_text_n(3, 21, PAL3, line, 34u);
-        win_text(3, 23, PAL2, "L/R:REGION  A:WARP  U/D:VESSEL");
-        win_text(3, 25, PAL3, "START / B : CLOSE ATLAS");
+        win_text(3, 23, PAL2, "L/R:Region  A:Warp  U/D:Vessel");
+        win_text(3, 25, PAL3, "Start / B : Close Atlas");
     } else
 #endif
     {
@@ -2323,8 +2441,8 @@ static void draw_genesis_atlas_footer(void) {
         append_str(line, &pos, sizeof(line), " - ");
         append_str(line, &pos, sizeof(line), VEH_LBL[g_hearth.active_vehicle < 6u ? g_hearth.active_vehicle : 0u]);
         win_text_n(3, 21, PAL3, line, 34u);
-        win_text(3, 23, PAL2, "GOLD:PORT/TOWN  CYAN:LANDMARK");
-        win_text(3, 25, PAL3, "START / B : CLOSE ATLAS");
+        win_text(3, 23, PAL2, "Gold:Port/Town  Cyan:Landmark");
+        win_text(3, 25, PAL3, "Start / B : Close Atlas");
     }
     g_last_atlas_sig = (u16)(((u16)g_hearth.atlas_cursor << 8) | g_hearth.active_vehicle);
 }
@@ -2349,7 +2467,7 @@ static void draw_genesis_atlas_window(void) {
     /* Fill full 40x28 WINDOW plane with opaque dark slate so BG_A/BG_B never bleed on screen edges! */
     VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 0, 0, 40, 28);
     win_fill_box(1, 0, 38, 27);
-    win_text(10, 1, PAL3, "EVERTALE WORLD ATLAS");
+    win_text(10, 1, PAL3, "Evertale World Atlas");
 
     /* Stamp deduplicated 24x16 (192x128 px) 4bpp Pixel-Art World Map centered at cols 8..31, rows 3..18 */
     for (u16 ry = 0u; ry < GEN_ATLAS_TH; ry++) {
@@ -2367,6 +2485,7 @@ static void draw_genesis_atlas_window(void) {
 static void update_window_ui(const HearthPpuPacket *ppu) {
     u8 want_layout = 0;
     if (g_hearth.atlas_open) want_layout = 7;
+    else if (g_hearth.mode == MODE_INTRO && g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX) want_layout = 8;
     else if (g_hearth.mode == MODE_INTRO) want_layout = 4;
     else if (g_hearth.mode == MODE_TITLE) want_layout = 1;
     else if (g_hearth.mode == MODE_SHOP) want_layout = 5;
@@ -2403,14 +2522,16 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         if (want_layout == 1) {
             VDP_setWindowFullScreen();
             win_fill_box(2, 2, 36, 24);
-            win_text(13, 4,  PAL3, "PROJECT HEARTH");
-            win_text(8,  6,  PAL2, "16-BIT JRPG CORE (GENESIS)");
-            win_text(5,  9,  PAL2, "DPAD  : MOVE    B : DASH");
-            win_text(5,  11, PAL2, "A / C : ACT / TIMED HIT / PARRY");
-            win_text(5,  13, PAL2, "START : ATLAS  B/X/Z: SWAP(BTL)");
+            win_text(13, 4,  PAL3, "Project Hearth");
+            win_text(8,  6,  PAL2, "16-Bit JRPG Core (Genesis)");
+            win_text(5,  9,  PAL2, "D-Pad : Move    B : Dash");
+            win_text(5,  11, PAL2, "A / C : Act / Timed Hit / Parry");
+            win_text(5,  13, PAL2, "Start : Atlas  B/X/Z: Swap(Btl)");
             draw_genesis_title_cursor();
-            win_text(7,  23, PAL3, "DPAD:PICK  START OR A:BEGIN");
+            win_text(7,  23, PAL3, "D-Pad:Pick  Start or A:Begin");
             win_text(30, 24, PAL2, HEARTH_VERSION_STR);
+        } else if (want_layout == 8) {
+            VDP_setWindowVPos(FALSE, 0);
         } else if (want_layout == 0) {
             VDP_setWindowOnTop(2);
             VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 0, 0, 40, 2);
@@ -2426,6 +2547,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         g_hud_tick = 0;
     }
 
+    if (want_layout == 8) return;
     if (want_layout == 7) {
         u16 asig = (u16)(((u16)g_hearth.atlas_cursor << 8) | g_hearth.active_vehicle);
         if (asig != g_last_atlas_sig) {
@@ -2458,7 +2580,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         const char *s;
         const char *hdr = (in->speaker && in->speaker[0] != '\0')
                         ? in->speaker
-                        : (in->title ? in->title : "PROLOGUE");
+                        : (in->title ? in->title : "Prologue");
         VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
         /* Keep Cinema narrative strictly on PAL2 so PAL0/PAL1/PAL3 dedicate 45 colors to the CG plate */
         win_text_n(2, 21, PAL2, hdr, 36u);
@@ -2489,8 +2611,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             start = cut;
         }
         win_text(2, 26, PAL2,
-                 in->auto_play ? "A:NEXT   Y:AUTO:ON    START:SKIP  "
-                               : "A:NEXT   Y:AUTO:OFF   START:SKIP  ");
+                 in->auto_play ? "A:Next   Y:Auto:On    Start:Skip  "
+                               : "A:Next   Y:Auto:Off   Start:Skip  ");
     } else if (want_layout == 0) {
         char line[40];
         u16 pos = 0;
@@ -2585,7 +2707,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                 win_text((u16)(tx0 + 2u), (u16)(24 + c), (c == d->selected_choice) ? PAL3 : PAL2, d->choices[c].label);
             }
         } else if (d->finished) {
-            win_text(28, 26, PAL3, (d->next_text != NULL) ? "[A] MORE" : "[A] NEXT");
+            win_text(28, 26, PAL3, (d->next_text != NULL) ? "[A] More" : "[A] Next");
         }
     } else if (want_layout == 3) {
         const HearthBattleState *b = &g_hearth.battle;
@@ -2595,13 +2717,13 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
 
         VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
         if (g_hearth.mode == MODE_BATTLE_VICTORY) {
-            win_text(10, 22, PAL3, "VICTORY! HEART STEADY!");
-            win_text(7,  24, PAL2, "PRESS A OR START TO RETURN");
+            win_text(10, 22, PAL3, "Victory! Heart Steady!");
+            win_text(7,  24, PAL2, "Press A or Start to return");
             return;
         }
         if (g_hearth.mode == MODE_BATTLE_DEFEAT) {
-            win_text(9, 22, PAL3, "RETREATING TO WAYSTONE");
-            win_text(7, 24, PAL2, "PRESS A OR START TO CONTINUE");
+            win_text(9, 22, PAL3, "Retreating to Waystone");
+            win_text(7, 24, PAL2, "Press A or Start to continue");
             return;
         }
 
@@ -2622,7 +2744,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         if (b->selected_enemy < b->enemy_count) {
             const HearthBattleEnemy *e = &b->enemies[b->selected_enemy];
             pos = 0;
-            append_str(line, &pos, sizeof(line), "TGT:");
+            append_str(line, &pos, sizeof(line), "Tgt:");
             append_str(line, &pos, sizeof(line), e->name);
             append_str(line, &pos, sizeof(line), " HP:");
             append_int(line, &pos, sizeof(line), e->hp);
@@ -2652,8 +2774,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         if (b->ring.active) {
             u16 rpal = ((g_hearth.frame_count & 4u) != 0u) ? PAL3 : PAL2;
             win_text(6, 24, rpal, b->ring.is_parry
-                ? ">>> PRESS A NOW TO PARRY! <<<"
-                : ">>> PRESS A FOR TIMED HIT! <<<");
+                ? ">>> Press A now to parry! <<<"
+                : ">>> Press A for timed hit! <<<");
         } else if (b->banner_frames > 0 && b->banner[0] != '\0') {
             win_text_n(3, 24, PAL3, b->banner, 34u);
         } else {
@@ -2671,7 +2793,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                     append_int(opt, &pos, sizeof(opt), (s16)pm->skill_cost);
                     append_str(opt, &pos, sizeof(opt), "M");
                 } else if (c == 2u) {
-                    append_str(opt, &pos, sizeof(opt), "GUARD +6MP");
+                    append_str(opt, &pos, sizeof(opt), "Guard +6MP");
                 } else {
                     append_str(opt, &pos, sizeof(opt), "TONIC x");
                     append_int(opt, &pos, sizeof(opt), (s16)g_hearth.potions);
@@ -2680,7 +2802,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                 win_text_n((u16)(cx + 1u), cy, cpal, opt, 17u);
             }
         }
-        win_text(2, 26, PAL2, "DPAD:PICK  A/C:ACT  B/X/Z:SWAP");
+        win_text(2, 26, PAL2, "D-Pad:Pick  A/C:Act  B/X/Z:Swap");
     } else if (want_layout == 5) {
         /* Interactive Merchant Shop (Buy Supplies / Sell Caught Fish) */
         const HearthShopState *sh = &g_hearth.shop;
@@ -2690,7 +2812,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         u8 start = (sh->cursor >= 3u) ? (u8)(sh->cursor - 2u) : 0u;
 
         VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
-        append_str(line, &pos, sizeof(line), sh->tab == 0u ? "[BUY] SELL  " : " BUY [SELL] ");
+        append_str(line, &pos, sizeof(line), sh->tab == 0u ? "[Buy] Sell  " : " Buy [Sell] ");
         append_int(line, &pos, sizeof(line), (s16)g_hearth.guilders);
         append_str(line, &pos, sizeof(line), "G");
         win_text_n(2, 21, PAL3, line, 36u);
@@ -2718,9 +2840,9 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         if (sh->msg_timer > 0u && sh->msg[0] != '\0') {
             win_text_n(2, 25, PAL3, sh->msg, 36u);
         } else {
-            win_text(2, 25, PAL2, "L/R:TAB  U/D:PICK  A:BUY/SELL  B:OUT");
+            win_text(2, 25, PAL2, "L/R:Tab  U/D:Pick  A:Buy/Sell  B:Out");
         }
-        win_text(2, 26, PAL2, sh->title ? sh->title : "EVERTALE MARKET");
+        win_text(2, 26, PAL2, sh->title ? sh->title : "Evertale Market");
     } else if (want_layout == 6) {
         /* Zelda / Sea-of-Stars Timed-Reel Fishing Gauge */
         const HearthFishingState *fs = &g_hearth.fishing;
@@ -2728,13 +2850,13 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         u16 pos = 0;
         VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
         if (fs->phase == FISH_PHASE_CAST || fs->phase == FISH_PHASE_WAIT_BITE) {
-            win_text(2, 21, PAL3, "FISHING PIER - WAIT FOR A BITE...");
-            win_text(2, 23, PAL2, "WATCH THE BOBBER! PRESS A ON SPLASH");
-            win_text(2, 26, PAL2, "B:PACK UP ROD");
+            win_text(2, 21, PAL3, "Fishing Pier - Wait for a bite...");
+            win_text(2, 23, PAL2, "Watch the bobber! Press A on splash");
+            win_text(2, 26, PAL2, "B:Pack up rod");
         } else if (fs->phase == FISH_PHASE_BITE_ALERT) {
             u16 bpal = ((g_hearth.frame_count & 4u) != 0u) ? PAL3 : PAL2;
-            win_text(6, 22, bpal, ">>> BITE! PRESS A TO HOOK! <<<");
-            win_text(2, 26, PAL2, "HOLD A TO REEL ONCE HOOKED!");
+            win_text(6, 22, bpal, ">>> Bite! Press A to hook! <<<");
+            win_text(2, 26, PAL2, "Hold A to reel once hooked!");
         } else if (fs->phase == FISH_PHASE_REELING) {
             u8 bi = (u8)((fs->bar_pos * 24u) / 100u);
             u8 bw = (u8)((fs->bar_half_w * 24u) / 100u);
@@ -2744,7 +2866,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             hi = (u8)(bi + bw);
             if (hi > 23u) hi = 23u;
 
-            win_text(2, 21, PAL3, "REELING! HOLD A TO RAISE ZONE");
+            win_text(2, 21, PAL3, "Reeling! Hold A to raise zone");
 
             /* True 4bpp Pixel-Art Water Trough & Glowing Emerald Catch Zone (Row 23, cols 7..32) */
             VDP_setTileMapXY(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FISH_CAP_L), 7, 23);
@@ -2766,33 +2888,33 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             tfill = (u8)((fs->tension  * 10u) / 100u);
             if (fs->progress > 0u && pfill == 0u) pfill = 1u;
             if (fs->tension  > 0u && tfill == 0u) tfill = 1u;
-            win_text(2, 25, PAL2, "CATCH");
+            win_text(2, 25, PAL2, "Catch");
             for (u8 k = 0; k < 10u; k++) {
                 u8 filled = (k < pfill) ? 1u : 0u;
                 VDP_setTileMapXY(WINDOW,
                     TILE_ATTR_FULL(filled ? PAL3 : PAL2, 1, 0, 0, VRAM_UI_BASE + (filled ? GUI_BAR_GRN : GUI_BAR_BG)),
                     (u16)(8u + k), 25);
             }
-            win_text(20, 25, PAL2, "TENS");
+            win_text(20, 25, PAL2, "Tens");
             for (u8 k = 0; k < 10u; k++) {
                 u8 filled = (k < tfill) ? 1u : 0u;
                 VDP_setTileMapXY(WINDOW,
                     TILE_ATTR_FULL(filled ? PAL3 : PAL2, 1, 0, 0, VRAM_UI_BASE + (filled ? GUI_BAR_RED : GUI_BAR_BG)),
                     (u16)(25u + k), 25);
             }
-            win_text(2, 26, PAL2, "KEEP FISH IN GREEN ZONE   B:RELEASE");
+            win_text(2, 26, PAL2, "Keep fish in green zone   B:Release");
         } else if (fs->phase == FISH_PHASE_CAUGHT) {
-            append_str(line, &pos, sizeof(line), "CAUGHT: ");
+            append_str(line, &pos, sizeof(line), "Caught: ");
             append_str(line, &pos, sizeof(line), HEARTH_FISH_TABLE[fs->species % HEARTH_FISH_SPECIES].name);
             append_str(line, &pos, sizeof(line), " (");
             append_int(line, &pos, sizeof(line), (s16)fs->weight_oz);
             append_str(line, &pos, sizeof(line), " OZ)");
             win_text_n(6, 22, PAL3, line, 32u);
-            win_text(6, 24, PAL2, "SELL IT AT WHISKERBURGH MARKET!");
-            win_text(2, 26, PAL3, "A:CONTINUE");
+            win_text(6, 24, PAL2, "Sell it at Whiskerburgh Market!");
+            win_text(2, 26, PAL3, "A:Continue");
         } else {
-            win_text(6, 22, PAL3, "THE LINE SNAPPED! IT GOT AWAY.");
-            win_text(2, 26, PAL2, "A:TRY AGAIN");
+            win_text(6, 22, PAL3, "The line snapped! It got away.");
+            win_text(2, 26, PAL2, "A:Try Again");
         }
     }
 }
@@ -2816,9 +2938,62 @@ static u16 sprite_palette(u8 spr_id) {
 static void render_sprites(const HearthPpuPacket *ppu) {
     u16 count = 0;
 
-    if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_INTRO) {
+    if (g_hearth.mode == MODE_TITLE) {
         VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(2, 2), 0, 0);
         VDP_updateSprites(1, DMA_QUEUE);
+        return;
+    }
+
+    if (g_hearth.mode == MODE_INTRO) {
+        if (g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX) {
+            /* 24 radial rushing starlight SAT sprites bursting from the first-person vanishing point! */
+            u16 pt = g_hearth.intro.plate_timer;
+            s16 cx = (s16)(152 + ((HEARTH_SIN64[(pt >> 1) & 63u] * 12) >> 7));
+            s16 cy = (s16)(104 + ((HEARTH_SIN64[((pt >> 1) + 16u) & 63u] * 9) >> 7));
+            for (u16 k = 0u; k < 24u; k++) {
+                u8 a = (u8)((k * 5u + (pt >> 1)) & 63u);
+                u16 ph = (u16)((pt * 4u + k * 17u) & 127u);
+                s16 rad = (s16)(8 + ((ph * ph) >> 7));
+                s16 sx = (s16)(cx + ((HEARTH_SIN64[(a + 16u) & 63u] * rad) >> 7));
+                s16 sy = (s16)(cy + ((HEARTH_SIN64[a] * rad) >> 7));
+                if (sx < -16 || sx >= 320 || sy < -16 || sy >= 224) continue;
+                u16 stid = ((k & 1u) == 0u) ? (VRAM_SPR_BASE + SPR_EMOTE_SPARK * 4u)
+                                            : (VRAM_SPR_BASE + SPR_HEART_ORB * 4u);
+                VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(2, 2),
+                    TILE_ATTR_FULL(PAL1, 1, 0, 0, stid), (u8)(count + 1u));
+                count++;
+            }
+        } else if (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH ||
+                   g_hearth.intro.fx_mode == CIN_FX_PORTAL_STEP) {
+            /* 8 animated golden/cyan portal motes over CG_PORTAL_REACH & CG_PORTAL_STEP */
+            u16 fc = (u16)g_hearth.frame_count;
+            s16 cx = (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) ? 148 : 152;
+            s16 cy = (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) ? 78 : 70;
+            for (u16 k = 0u; k < 8u; k++) {
+                u8 ang, rad;
+                if (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) {
+                    ang = (u8)((k * 8u + (fc >> 2)) & 63u);
+                    rad = (u8)(8u + (((fc >> 1) + k * 8u) & 47u));
+                } else {
+                    ang = (u8)((k * 8u + fc) & 63u);
+                    rad = (u8)(56u - (((fc >> 1) + k * 7u) & 47u));
+                }
+                s16 sx = (s16)(cx + ((HEARTH_SIN64[(ang + 16u) & 63u] * (s16)rad) >> 7));
+                s16 sy = (s16)(cy + ((HEARTH_SIN64[ang] * (s16)((rad * 3u) >> 2)) >> 7));
+                if (sx < 0 || sx >= 312 || sy < 0 || sy >= 152) continue;
+                /* Delicate 8x8 glowing golden/cream portal star using permanently preserved PAL2! */
+                VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(1, 1),
+                    TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_UI_BASE + GUI_PORTAL_STAR)), (u8)(count + 1u));
+                count++;
+            }
+        }
+        if (count == 0u) {
+            VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(2, 2), 0, 0);
+            VDP_updateSprites(1, DMA_QUEUE);
+        } else {
+            VDP_setSpriteLink(count - 1u, 0);
+            VDP_updateSprites(count, DMA_QUEUE);
+        }
         return;
     }
 
@@ -3624,25 +3799,25 @@ static void run_genesis_boot_splashes(void) {
         if (sp == 0u) {
             gen_stamp_splash_rect(17u, 6u, 6u, 3u, VRAM_SPLASH_ART0);
             gen_splash_stamp_rule(9u, 11u, 22u);
-            win_text(10u, 13u, PAL3, "MEGA 16-BIT EDITION");
-            win_text(7u,  16u, PAL2, "HIGH-DEFINITION 320X224 VDP");
-            win_text(6u,  18u, PAL2, "68000 CPU * SN76489 PSG AUDIO");
-            win_text(10u, 24u, PAL2, "PRESS START TO SKIP");
+            win_text(10u, 13u, PAL3, "Mega 16-Bit Edition");
+            win_text(7u,  16u, PAL2, "High-Definition 320x224 VDP");
+            win_text(6u,  18u, PAL2, "68000 CPU * SN76489 PSG Audio");
+            win_text(10u, 24u, PAL2, "Press Start to Skip");
         } else if (sp == 1u) {
             gen_stamp_splash_rect(18u, 5u, 4u, 4u, VRAM_SPLASH_ART0);
             gen_splash_stamp_rule(8u, 11u, 24u);
-            win_text(8u,  13u, PAL3, "HEARTHWORKS INTERACTIVE");
-            win_text(7u,  16u, PAL2, "16-BIT STORYBOOK RPG ENGINE");
-            win_text(14u, 18u, PAL2, "BUILD " HEARTH_VERSION_STR);
-            win_text(10u, 24u, PAL2, "PRESS START TO SKIP");
+            win_text(8u,  13u, PAL3, "Hearthworks Interactive");
+            win_text(7u,  16u, PAL2, "16-Bit Storybook RPG Engine");
+            win_text(14u, 18u, PAL2, "Build " HEARTH_VERSION_STR);
+            win_text(10u, 24u, PAL2, "Press Start to Skip");
         } else {
             gen_splash_stamp_corners(4u, 3u, 35u, 22u);
             gen_stamp_splash_rect(18u, 5u, 4u, 4u, VRAM_SPLASH_ART0);
             gen_splash_stamp_rule(9u, 11u, 22u);
-            win_text(13u, 13u, PAL3, "PROJECT HEARTH");
-            win_text(5u,  16u, PAL2, "TALES OF ALDERBROOK & EVERTALE");
-            win_text(6u,  18u, PAL2, "A HANDCRAFTED 16-BIT JOURNEY");
-            win_text(10u, 24u, PAL2, "PRESS START TO SKIP");
+            win_text(13u, 13u, PAL3, "Project Hearth");
+            win_text(5u,  16u, PAL2, "Tales of Alderbrook & Evertale");
+            win_text(6u,  18u, PAL2, "A Handcrafted 16-Bit Journey");
+            win_text(10u, 24u, PAL2, "Press Start to Skip");
         }
         gen_vdp_end_bulk();
 
@@ -4110,8 +4285,19 @@ int main(bool hard_reset) {
                 VDP_setVerticalScrollVSync(BG_B,   (s16)( (ppu->cam_y - ppu->shake_y)));
             }
         } else if (scene_mode == 2u) {
-            VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
-            VDP_setVerticalScrollVSync(BG_A,   (s16)ppu->shake_y);
+            if (g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX) {
+                u16 pt = g_hearth.intro.plate_timer;
+                s16 sway_x = (s16)((HEARTH_SIN64[(pt >> 1) & 63u] * 14) >> 7);
+                s16 sway_y = (s16)((HEARTH_SIN64[((pt >> 1) + 16u) & 63u] * 10) >> 7);
+                tick_genesis_mode7_vortex(pt);
+                VDP_setHorizontalScrollVSync(BG_A, (s16)(sway_x + ppu->shake_x));
+                VDP_setVerticalScrollVSync(BG_A,   (s16)(sway_y + ppu->shake_y));
+                VDP_setHorizontalScrollVSync(BG_B, (s16)(-(s16)(pt * 3u)));
+                VDP_setVerticalScrollVSync(BG_B,   (s16)( (s16)(pt * 2u)));
+            } else {
+                VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
+                VDP_setVerticalScrollVSync(BG_A,   (s16)ppu->shake_y);
+            }
         } else {
             VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
             VDP_setVerticalScrollVSync(BG_A,   (s16)ppu->shake_y);

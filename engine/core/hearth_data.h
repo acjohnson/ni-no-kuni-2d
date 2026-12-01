@@ -198,11 +198,11 @@ uint8_t hearth_globe_atlas_cell(uint8_t mx, uint8_t my);
 void hearth_build_zone_map(uint8_t zone_id, uint8_t *bg1, uint8_t *bg2, uint8_t *col, uint8_t *out_w, uint8_t *out_h);
 void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col);
 
-/* 6-Act Illustrated Opening Cinema & Mid-Chapter Story CG Scripts */
-#define HEARTH_CINEMA_BEAT_COUNT   21u
+/* Illustrated Opening Cinema & Mid-Chapter Story CG Scripts */
+#define HEARTH_CINEMA_BEAT_COUNT   24u
 #define HEARTH_CG_ATTIC_COUNT       4u
 #define HEARTH_CG_DREAM_COUNT       4u
-#define HEARTH_CG_OAK_COUNT         5u
+#define HEARTH_CG_OAK_COUNT         6u
 #define HEARTH_CG_WORLD_ARRIVAL_CNT 4u
 #define HEARTH_CG_STATION_COUNT     4u
 #define HEARTH_CG_GRAVEYARD_COUNT   4u

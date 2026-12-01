@@ -94,8 +94,8 @@ enum {
     SUI_HUD_TRIM    = 23
 };
 
-#define SUI_PORTRAIT_BASE 96u /* 4x4 = 16 baked 4bpp PAL2 32x32 dialogue portrait tiles (96..111 -> 0x2600..0x26FF) */
-#define SUI_ATLAS_BASE  112u /* 24x16 = 384 baked 4bpp World Atlas pixel tiles (112..495 -> 0x2700..0x3EFF) */
+#define SUI_PORTRAIT_BASE 128u /* 4x4 = 16 baked 4bpp PAL2 32x32 dialogue portrait tiles (128..143 -> 0x2800..0x28FF) */
+#define SUI_ATLAS_BASE    144u /* 168 deduplicated ROM 4bpp World Atlas pixel tiles (144..311 -> 0x2900..0x337F) */
 #define SUI_ATLAS_TW    24u
 #define SUI_ATLAS_TH    16u
 
@@ -144,6 +144,10 @@ static u8  g_bg1_dirty_l      = 0;
 static u8  g_full_pal_dirty   = 0;
 static u8  g_bg2_enabled      = 0;
 static u8  g_snes_bg2_castle  = 0u; /* 0 = Alpine peaks only, 1 = Distant Castle Aurelia spires (Sunhill/Castle Gate) */
+static u8  g_snes_mode7_active = 0u; /* 1 = Real Hardware PPU Mode 7 First-Person Portal Vortex active! */
+static u16 g_m7_cgram[32];           /* 32-color cycling Golden-Emerald-Cyan Mode 7 CGRAM ramp */
+static s16 g_m7_a = 256, g_m7_b = 0, g_m7_c = 0, g_m7_d = 256;
+static s16 g_m7_hofs = 384, g_m7_vofs = 400;
 static u8  g_bg1_dirty_r      = 0;
 static u8  g_bg1_row_dirty    = 0;
 static u16 g_bg1_dirty_row_off = 0u;
@@ -246,73 +250,104 @@ static const u8 SPR_BOOT_TILE_LUT[52] = {
 };
 
 /* ============================================================================
- * 2. COMPACT 5x7 UPPERCASE ASCII FONT (ASCII 32..95) -> OPAQUE 4bpp BG0 TILES
+ * 2. COMPACT 5x8 FULL ASCII FONT (ASCII 32..126 incl. lowercase) -> 4bpp BG0
  * ============================================================================ */
-static const u8 SNES_FONT_5X7[64][7] = {
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* ' ' */
-    {0x04,0x04,0x04,0x04,0x04,0x00,0x04}, /* '!' */
-    {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00}, /* '"' */
-    {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00}, /* '#' */
-    {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04}, /* '$' */
-    {0x18,0x19,0x02,0x04,0x08,0x13,0x03}, /* '%' */
-    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}, /* '&' */
-    {0x04,0x04,0x00,0x00,0x00,0x00,0x00}, /* ''' */
-    {0x02,0x04,0x08,0x08,0x08,0x04,0x02}, /* '(' */
-    {0x08,0x04,0x02,0x02,0x02,0x04,0x08}, /* ')' */
-    {0x00,0x0A,0x04,0x1F,0x04,0x0A,0x00}, /* '*' */
-    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, /* '+' */
-    {0x00,0x00,0x00,0x00,0x04,0x04,0x08}, /* ',' */
-    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, /* '-' */
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x04}, /* '.' */
-    {0x01,0x01,0x02,0x04,0x08,0x10,0x10}, /* '/' */
-    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, /* '0' */
-    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, /* '1' */
-    {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}, /* '2' */
-    {0x0E,0x11,0x01,0x06,0x01,0x11,0x0E}, /* '3' */
-    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, /* '4' */
-    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, /* '5' */
-    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, /* '6' */
-    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, /* '7' */
-    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, /* '8' */
-    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, /* '9' */
-    {0x00,0x04,0x00,0x00,0x00,0x04,0x00}, /* ':' */
-    {0x00,0x04,0x00,0x00,0x04,0x04,0x08}, /* ';' */
-    {0x02,0x04,0x08,0x10,0x08,0x04,0x02}, /* '<' */
-    {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, /* '=' */
-    {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, /* '>' */
-    {0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, /* '?' */
-    {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, /* '@' */
-    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 'A' */
-    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, /* 'B' */
-    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, /* 'C' */
-    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, /* 'D' */
-    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, /* 'E' */
-    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, /* 'F' */
-    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, /* 'G' */
-    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 'H' */
-    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, /* 'I' */
-    {0x07,0x02,0x02,0x02,0x12,0x12,0x0C}, /* 'J' */
-    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, /* 'K' */
-    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, /* 'L' */
-    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, /* 'M' */
-    {0x11,0x19,0x15,0x13,0x11,0x11,0x11}, /* 'N' */
-    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 'O' */
-    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, /* 'P' */
-    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, /* 'Q' */
-    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, /* 'R' */
-    {0x0E,0x11,0x10,0x0E,0x01,0x11,0x0E}, /* 'S' */
-    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, /* 'T' */
-    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 'U' */
-    {0x11,0x11,0x11,0x11,0x11,0x0A,0x04}, /* 'V' */
-    {0x11,0x11,0x11,0x15,0x15,0x1B,0x11}, /* 'W' */
-    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, /* 'X' */
-    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, /* 'Y' */
-    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, /* 'Z' */
-    {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E}, /* '[' */
-    {0x10,0x10,0x08,0x04,0x02,0x01,0x01}, /* '\' */
-    {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}, /* ']' */
-    {0x04,0x0A,0x11,0x00,0x00,0x00,0x00}, /* '^' */
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F}  /* '_' */
+static const u8 SNES_FONT_5X8[95][8] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* ' ' */
+    {0x04,0x04,0x04,0x04,0x04,0x00,0x04,0x00}, /* '!' */
+    {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00,0x00}, /* '"' */
+    {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00,0x00}, /* '#' */
+    {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04,0x00}, /* '$' */
+    {0x18,0x19,0x02,0x04,0x08,0x13,0x03,0x00}, /* '%' */
+    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D,0x00}, /* '&' */
+    {0x04,0x04,0x00,0x00,0x00,0x00,0x00,0x00}, /* ''' */
+    {0x02,0x04,0x08,0x08,0x08,0x04,0x02,0x00}, /* '(' */
+    {0x08,0x04,0x02,0x02,0x02,0x04,0x08,0x00}, /* ')' */
+    {0x00,0x0A,0x04,0x1F,0x04,0x0A,0x00,0x00}, /* '*' */
+    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00,0x00}, /* '+' */
+    {0x00,0x00,0x00,0x00,0x00,0x04,0x04,0x08}, /* ',' */
+    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00,0x00}, /* '-' */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x00}, /* '.' */
+    {0x01,0x01,0x02,0x04,0x08,0x10,0x10,0x00}, /* '/' */
+    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E,0x00}, /* '0' */
+    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E,0x00}, /* '1' */
+    {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F,0x00}, /* '2' */
+    {0x0E,0x11,0x01,0x06,0x01,0x11,0x0E,0x00}, /* '3' */
+    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02,0x00}, /* '4' */
+    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E,0x00}, /* '5' */
+    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E,0x00}, /* '6' */
+    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08,0x00}, /* '7' */
+    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E,0x00}, /* '8' */
+    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C,0x00}, /* '9' */
+    {0x00,0x04,0x00,0x00,0x00,0x04,0x00,0x00}, /* ':' */
+    {0x00,0x04,0x00,0x00,0x00,0x04,0x04,0x08}, /* ';' */
+    {0x02,0x04,0x08,0x10,0x08,0x04,0x02,0x00}, /* '<' */
+    {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00,0x00}, /* '=' */
+    {0x08,0x04,0x02,0x01,0x02,0x04,0x08,0x00}, /* '>' */
+    {0x0E,0x11,0x01,0x02,0x04,0x00,0x04,0x00}, /* '?' */
+    {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E,0x00}, /* '@' */
+    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11,0x00}, /* 'A' */
+    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E,0x00}, /* 'B' */
+    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E,0x00}, /* 'C' */
+    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C,0x00}, /* 'D' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F,0x00}, /* 'E' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10,0x00}, /* 'F' */
+    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F,0x00}, /* 'G' */
+    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11,0x00}, /* 'H' */
+    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E,0x00}, /* 'I' */
+    {0x07,0x02,0x02,0x02,0x12,0x12,0x0C,0x00}, /* 'J' */
+    {0x11,0x12,0x14,0x18,0x14,0x12,0x11,0x00}, /* 'K' */
+    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F,0x00}, /* 'L' */
+    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11,0x00}, /* 'M' */
+    {0x11,0x19,0x15,0x13,0x11,0x11,0x11,0x00}, /* 'N' */
+    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E,0x00}, /* 'O' */
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10,0x00}, /* 'P' */
+    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D,0x00}, /* 'Q' */
+    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11,0x00}, /* 'R' */
+    {0x0E,0x11,0x10,0x0E,0x01,0x11,0x0E,0x00}, /* 'S' */
+    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04,0x00}, /* 'T' */
+    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E,0x00}, /* 'U' */
+    {0x11,0x11,0x11,0x11,0x11,0x0A,0x04,0x00}, /* 'V' */
+    {0x11,0x11,0x11,0x15,0x15,0x1B,0x11,0x00}, /* 'W' */
+    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11,0x00}, /* 'X' */
+    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04,0x00}, /* 'Y' */
+    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F,0x00}, /* 'Z' */
+    {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E,0x00}, /* '[' */
+    {0x10,0x10,0x08,0x04,0x02,0x01,0x01,0x00}, /* '\' */
+    {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E,0x00}, /* ']' */
+    {0x04,0x0A,0x11,0x00,0x00,0x00,0x00,0x00}, /* '^' */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F,0x00}, /* '_' */
+    {0x08,0x04,0x00,0x00,0x00,0x00,0x00,0x00}, /* '`' */
+    {0x00,0x00,0x0E,0x01,0x0F,0x11,0x0F,0x00}, /* 'a' */
+    {0x10,0x10,0x1E,0x11,0x11,0x11,0x1E,0x00}, /* 'b' */
+    {0x00,0x00,0x0E,0x10,0x10,0x10,0x0E,0x00}, /* 'c' */
+    {0x01,0x01,0x0F,0x11,0x11,0x11,0x0F,0x00}, /* 'd' */
+    {0x00,0x00,0x0E,0x11,0x1F,0x10,0x0E,0x00}, /* 'e' */
+    {0x06,0x08,0x1E,0x08,0x08,0x08,0x08,0x00}, /* 'f' */
+    {0x00,0x00,0x0F,0x11,0x11,0x0F,0x01,0x0E}, /* 'g' */
+    {0x10,0x10,0x1E,0x11,0x11,0x11,0x11,0x00}, /* 'h' */
+    {0x04,0x00,0x0C,0x04,0x04,0x04,0x0E,0x00}, /* 'i' */
+    {0x02,0x00,0x06,0x02,0x02,0x02,0x12,0x0C}, /* 'j' */
+    {0x10,0x10,0x12,0x14,0x18,0x14,0x12,0x00}, /* 'k' */
+    {0x0C,0x04,0x04,0x04,0x04,0x04,0x0E,0x00}, /* 'l' */
+    {0x00,0x00,0x1A,0x15,0x15,0x15,0x11,0x00}, /* 'm' */
+    {0x00,0x00,0x1E,0x11,0x11,0x11,0x11,0x00}, /* 'n' */
+    {0x00,0x00,0x0E,0x11,0x11,0x11,0x0E,0x00}, /* 'o' */
+    {0x00,0x00,0x1E,0x11,0x11,0x1E,0x10,0x10}, /* 'p' */
+    {0x00,0x00,0x0F,0x11,0x11,0x0F,0x01,0x01}, /* 'q' */
+    {0x00,0x00,0x16,0x19,0x10,0x10,0x10,0x00}, /* 'r' */
+    {0x00,0x00,0x0F,0x10,0x0E,0x01,0x1E,0x00}, /* 's' */
+    {0x08,0x08,0x1E,0x08,0x08,0x09,0x06,0x00}, /* 't' */
+    {0x00,0x00,0x11,0x11,0x11,0x11,0x0F,0x00}, /* 'u' */
+    {0x00,0x00,0x11,0x11,0x11,0x0A,0x04,0x00}, /* 'v' */
+    {0x00,0x00,0x11,0x15,0x15,0x15,0x0A,0x00}, /* 'w' */
+    {0x00,0x00,0x11,0x0A,0x04,0x0A,0x11,0x00}, /* 'x' */
+    {0x00,0x00,0x11,0x11,0x11,0x0F,0x01,0x0E}, /* 'y' */
+    {0x00,0x00,0x1F,0x02,0x04,0x08,0x1F,0x00}, /* 'z' */
+    {0x02,0x04,0x04,0x08,0x04,0x04,0x02,0x00}, /* '{' */
+    {0x04,0x04,0x04,0x04,0x04,0x04,0x04,0x00}, /* '|' */
+    {0x08,0x04,0x04,0x02,0x04,0x04,0x08,0x00}, /* '}' */
+    {0x00,0x00,0x08,0x15,0x02,0x00,0x00,0x00}  /* '~' */
 };
 
 /* ============================================================================
@@ -884,20 +919,18 @@ static void bake_bg0_ui_and_font(void) {
     p8_rect(0, 1, 8, 1, 7);
     upload_bg0_tile(SUI_HUD_TRIM);
 
-    /* Tiles 32..95: Direct 4bpp planar encoding for 5x7 ASCII font (bg=1, fg=15 -> bp0=0xFF, bp1=bp2=bp3=mask)
-     * 50x faster than pixel-by-pixel encoding (~2ms on 65816 -> instant splash screen boot!) */
-    for (ch = 0; ch < 64u; ch++) {
+    /* Tiles 32..126: Direct 4bpp planar encoding for 5x8 full ASCII font (bg=1, fg=15 -> bp0=0xFF, bp1=bp2=bp3=mask)
+     * 50x faster than pixel-by-pixel encoding (~3ms on 65816 -> instant splash screen boot!) */
+    for (ch = 0; ch < 95u; ch++) {
         u8 *p01 = g_tile32;
         u8 *p23 = g_tile32 + 16u;
-        for (y = 0; y < 7u; y++) {
-            bits = (u8)((SNES_FONT_5X7[ch][y] & 0x1Fu) << 2);
+        for (y = 0; y < 8u; y++) {
+            bits = (u8)((SNES_FONT_5X8[ch][y] & 0x1Fu) << 2);
             *p01++ = 0xFFu;
             *p01++ = bits;
             *p23++ = bits;
             *p23++ = bits;
         }
-        *p01++ = 0xFFu; *p01++ = 0x00u;
-        *p23++ = 0x00u; *p23++ = 0x00u;
         dmaCopyVram(g_tile32, (u16)(VRAM_BG0_GFX + ((u16)(32u + ch) << 4)), 32u);
     }
     (void)x;
@@ -3094,6 +3127,8 @@ static u8 *snes_cg_tiles_ptr(u8 p) {
         case 11u: return (u8 *)&cg_plate11_tiles;
         case 12u: return (u8 *)&cg_plate12_tiles;
         case 13u: return (u8 *)&cg_plate13_tiles;
+        case 14u: return (u8 *)&cg_plate14_tiles;
+        case 15u: return (u8 *)&cg_plate15_tiles;
         default:  return (u8 *)&cg_plate0_tiles;
     }
 }
@@ -3113,6 +3148,8 @@ static const u16 *snes_cg_map_ptr(u8 p) {
         case 11u: return (const u16 *)&cg_plate11_map;
         case 12u: return (const u16 *)&cg_plate12_map;
         case 13u: return (const u16 *)&cg_plate13_map;
+        case 14u: return (const u16 *)&cg_plate14_map;
+        case 15u: return (const u16 *)&cg_plate15_map;
         default:  return (const u16 *)&cg_plate0_map;
     }
 }
@@ -3132,8 +3169,196 @@ static u8 *snes_cg_pal_ptr(u8 p) {
         case 11u: return (u8 *)&cg_plate11_pal;
         case 12u: return (u8 *)&cg_plate12_pal;
         case 13u: return (u8 *)&cg_plate13_pal;
+        case 14u: return (u8 *)&cg_plate14_pal;
+        case 15u: return (u8 *)&cg_plate15_pal;
         default:  return (u8 *)&cg_plate0_pal;
     }
+}
+
+/* ============================================================================
+ * 6b. REAL SNES HARDWARE MODE 7 FIRST-PERSON PORTAL TELEPORT VORTEX
+ *     (Interleaved 128x128 Tilemap + 32 8bpp Astral Tiles @ VRAM 0x0000..0x3FFF,
+ *      60fps Hardware Affine Matrix REG_M7A..M7D + 32-Color CGRAM Spiral Cycling)
+ * ============================================================================ */
+static const u16 SNES_M7_RAMP[18] = {
+    /* 0: Deep astral backdrop; 1: Blazing white-gold core; 2..17: 16-step emerald-cyan-gold spiral */
+    0x1422u, 0x7FFFu,
+    0x2084u, 0x3505u, 0x4988u, 0x5E6Cu, 0x7332u, 0x7FB8u, 0x6BFEu, 0x53FFu,
+    0x3BBFu, 0x275Fu, 0x1EDDu, 0x2658u, 0x39D2u, 0x516Bu, 0x5906u, 0x3C64u
+};
+
+static void snes_prep_mode7_vortex(u16 pt) {
+    u8 ang, rot_off, i, idx, bloom;
+    s16 ca, sa, sc, sc4;
+    u16 c, r, g, b;
+
+    /* Accelerating spin + zooming inward rush through the Hollow Oak portal */
+    ang = (u8)(((pt << 1) + ((pt * pt) >> 7)) & 63u);
+    sc = (s16)(0x240 - (s16)(pt << 1));
+    if (sc < 0x058) sc = 0x058;
+    sc4 = (s16)(sc >> 2); /* 22..144 -> fits cleanly in signed 16-bit product with +/-127! */
+    ca = (s16)HEARTH_SIN64[(u8)((ang + 16u) & 63u)];
+    sa = (s16)HEARTH_SIN64[ang];
+
+    g_m7_a = (s16)((ca * sc4) >> 5);
+    g_m7_b = (s16)(-((sa * sc4) >> 5));
+    g_m7_c = (s16)((sa * sc4) >> 5);
+    g_m7_d = g_m7_a;
+
+    /* Gentle organic first-person flight sway around Mode 7 center (512, 512) */
+    g_m7_hofs = (s16)(384 + (HEARTH_SIN64[(u8)((pt >> 1) & 63u)] >> 3));
+    g_m7_vofs = (s16)(400 + (HEARTH_SIN64[(u8)(((pt >> 1) + 16u) & 63u)] >> 3));
+
+    /* 60fps CGRAM spiral energy cycling (power-of-2 & 15u -> zero division!) + white-gold exit bloom */
+    rot_off = (u8)((pt >> 1) & 15u);
+    bloom = (pt > 145u) ? (u8)((pt - 145u) >> 1) : 0u;
+    if (bloom > 31u) bloom = 31u;
+
+    g_m7_cgram[0] = SNES_M7_RAMP[0];
+    g_m7_cgram[1] = 0x7FFFu;
+    for (i = 0u; i < 16u; i++) {
+        idx = (u8)(2u + ((i + rot_off) & 15u));
+        c = SNES_M7_RAMP[idx];
+        if (bloom > 0u) {
+            r = (u16)((c & 31u) + bloom);
+            g = (u16)(((c >> 5) & 31u) + bloom);
+            b = (u16)(((c >> 10) & 31u) + (u16)((bloom * 3u) >> 2));
+            if (r > 31u) r = 31u;
+            if (g > 31u) g = 31u;
+            if (b > 31u) b = 31u;
+            c = (u16)(r | (g << 5) | (b << 10));
+        }
+        g_m7_cgram[(u8)(2u + i)] = c;
+    }
+    if (bloom > 0u) {
+        c = g_m7_cgram[0];
+        r = (u16)((c & 31u) + bloom);
+        g = (u16)(((c >> 5) & 31u) + bloom);
+        b = (u16)(((c >> 10) & 31u) + (u16)((bloom * 3u) >> 2));
+        if (r > 31u) r = 31u;
+        if (g > 31u) g = 31u;
+        if (b > 31u) b = 31u;
+        g_m7_cgram[0] = (u16)(r | (g << 5) | (b << 10));
+    }
+}
+
+static void snes_latch_mode7_vortex_vblank(void) {
+    /* Latch 16-bit Mode 7 write-twice registers immediately inside VBlank */
+    REG_M7X    = 0x00u; REG_M7X    = 0x02u; /* Center X = 512 */
+    REG_M7Y    = 0x00u; REG_M7Y    = 0x02u; /* Center Y = 512 */
+    REG_M7HOFS = (u8)((u16)g_m7_hofs & 0xFFu);
+    REG_M7HOFS = (u8)((u16)g_m7_hofs >> 8);
+    REG_M7VOFS = (u8)((u16)g_m7_vofs & 0xFFu);
+    REG_M7VOFS = (u8)((u16)g_m7_vofs >> 8);
+    REG_M7A    = (u8)((u16)g_m7_a & 0xFFu);
+    REG_M7A    = (u8)((u16)g_m7_a >> 8);
+    REG_M7B    = (u8)((u16)g_m7_b & 0xFFu);
+    REG_M7B    = (u8)((u16)g_m7_b >> 8);
+    REG_M7C    = (u8)((u16)g_m7_c & 0xFFu);
+    REG_M7C    = (u8)((u16)g_m7_c >> 8);
+    REG_M7D    = (u8)((u16)g_m7_d & 0xFFu);
+    REG_M7D    = (u8)((u16)g_m7_d >> 8);
+    dmaCopyCGram((u8 *)g_m7_cgram, 0u, 36u);
+}
+
+static void snes_enter_mode7_vortex(void) {
+    u16 t, ly, lx, my, mx;
+    s16 dx, dy, adx, ady, r;
+    u8 col, ang, tid;
+
+    g_snes_mode7_active = 1u;
+
+    /* Clear all OAM sprites BEFORE Mode 7 overwrites VRAM 0x0000 -> zero leftover sprite artifacts! */
+    oamClear(0, 0);
+    g_prev_oam_cnt = 0u;
+
+    /* 1. Bake 17 luminous 8bpp Mode 7 astral tiles directly to VRAM high bytes (0x0000..0x043F) */
+    REG_VMAIN = 0x80u;
+    REG_VMADDLH = 0x0000u;
+    for (t = 0u; t < 17u; t++) {
+        for (ly = 0u; ly < 8u; ly++) {
+            for (lx = 0u; lx < 8u; lx++) {
+                if (t == 0u) {
+                    /* Blazing white-gold vanishing-point core */
+                    col = 1u;
+                } else {
+                    col = (u8)(2u + (((t - 1u) + ((lx + ly) >> 2)) & 15u));
+                    if ((t & 3u) == 0u && lx == 3u && ly == 3u) {
+                        col = 1u; /* Twinkling starlight speck */
+                    }
+                }
+                REG_VMDATAH = col;
+            }
+        }
+    }
+
+    /* 2. Bake 128x128 Mode 7 swirling radial-spiral tilemap (ZERO divisions -> ultra-fast!) */
+    REG_VMAIN = 0x00u;
+    REG_VMADDLH = 0x0000u;
+    for (my = 0u; my < 128u; my++) {
+        dy = (s16)my - 64;
+        ady = (dy < 0) ? (s16)(-dy) : dy;
+        for (mx = 0u; mx < 128u; mx++) {
+            dx = (s16)mx - 64;
+            adx = (dx < 0) ? (s16)(-dx) : dx;
+            r = (adx > ady) ? (s16)(adx + (ady >> 1)) : (s16)(ady + (adx >> 1));
+            if (r < 4) {
+                tid = 0u;
+            } else {
+                if (adx >= ady) {
+                    ang = ((ady << 1) < adx) ? 0u : 1u;
+                } else {
+                    ang = ((adx << 1) < ady) ? 3u : 2u;
+                }
+                if (dx < 0 && dy >= 0) ang = (u8)(7u - ang);
+                else if (dx < 0 && dy < 0) ang = (u8)(8u + ang);
+                else if (dx >= 0 && dy < 0) ang = (u8)(15u - ang);
+                tid = (u8)(1u + (((u16)(r >> 1) + (u16)ang) & 15u));
+            }
+            REG_VMDATAL = tid;
+        }
+    }
+    REG_VMAIN = 0x80u;
+
+    /* 3. Switch SNES PPU to pure Hardware Mode 7 (BG1 only, OBJ off, seamless wrap) */
+    setMode7(0u);
+    videoMode = 0x01u;
+    REG_TM = 0x01u;
+    snes_prep_mode7_vortex(0u);
+    snes_latch_mode7_vortex_vblank();
+}
+
+static void snes_exit_mode7_vortex(void) {
+    /* Cleanly restore Mode 1 PPU pointers + VRAM 0x0000..0x3FFF during Force Blank */
+    g_snes_mode7_active = 0u;
+    REG_VMAIN = 0x80u;
+    bgSetGfxPtr(0, VRAM_BG0_GFX);
+    bgSetMapPtr(0, VRAM_BG0_MAP, SC_32x32);
+    bgSetGfxPtr(1, VRAM_BG1_GFX);
+    bgSetMapPtr(1, VRAM_BG1_MAP, SC_64x32);
+    bgSetGfxPtr(2, VRAM_BG2_GFX);
+    bgSetMapPtr(2, VRAM_BG2_MAP, SC_64x32);
+    oamInitGfxAttr(VRAM_OBJ_GFX, OBJ_SIZE8_L16);
+    oamClear(0, 0);
+    setMode(BG_MODE1, 0);
+    bgSetEnable(0);
+    bgSetEnable(1);
+    bgSetDisable(2);
+    g_bg2_enabled = 0u;
+
+    bake_bg0_ui_and_font();
+    upload_bg0_atlas_rom();
+    bake_obj_sprites_part1();
+    bake_obj_sprites_part2();
+    upload_all_palettes();
+    bgSetScroll(0, 0, 0);
+
+    g_snes_bg2_castle = 255u; /* Re-bake BG2 parallax vista lazily when entering an outdoor vista zone */
+    g_ui_layout = 255u;
+    g_last_hud_sig = 0xFFFFFFFFu;
+    g_last_rowan_key = 0xFFu;
+    g_last_portrait_id = 0u;
+    g_full_pal_dirty = 1u;
 }
 
 static void upload_cinema_cg_force_blank(u8 scene) {
@@ -3214,13 +3439,12 @@ static void bg0_draw_box(u16 x, u16 y, u16 w, u16 h) {
 
 static void bg0_text_n(u16 x, u16 y, u16 pal, const char *s, u16 max_c) {
     u16 i;
-    char c;
+    u8 c;
     if (s == NULL) return;
     if (y >= 28u) return;
     for (i = 0; i < max_c && s[i] != '\0' && (u16)(x + i) < 32u; i++) {
-        c = s[i];
-        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-        if (c < 32 || c > 95) c = ' ';
+        c = (u8)s[i];
+        if (c < 32u || c > 126u) c = 32u;
         g_bg0_map[(u16)((y << 5) + x + i)] = SNES_TILE((u16)c, pal, 1u);
     }
     if (y >= 20u) {
@@ -3291,15 +3515,15 @@ static void line_int(u16 *pos, s16 val) {
 static void draw_title_cursor(void) {
 #if HEARTH_DESIGNER_MODE
     static const char *opts[3] = {
-        "NEW STORY            ",
-        "EXPLORE EVERTALE     ",
-        "REPLAY OPENING CINEMA"
+        "New Story            ",
+        "Explore Evertale     ",
+        "Replay Opening Cinema"
     };
     u8 cnt = 3u;
 #else
     static const char *opts[2] = {
-        "NEW STORY            ",
-        "REPLAY OPENING CINEMA"
+        "New Story            ",
+        "Replay Opening Cinema"
     };
     u8 cnt = 2u;
 #endif
@@ -3318,13 +3542,13 @@ static void draw_title_cursor(void) {
 static void draw_title_ui(void) {
     bg0_clear_all();
     bg0_draw_box(1u, 2u, 30u, 24u);
-    bg0_text(9u,  4u,  PAL_UI_GOLD, "PROJECT HEARTH");
-    bg0_text(5u,  6u,  PAL_UI_CYAN, "16-BIT JRPG CORE (SNES)");
-    bg0_text(3u,  9u,  PAL_UI_TEXT, "DPAD : MOVE   B : DASH");
-    bg0_text(3u,  11u, PAL_UI_TEXT, "A    : ACT / TIMED HIT");
-    bg0_text(3u,  13u, PAL_UI_TEXT, "SEL/ST: ATLAS L/R:SWAP");
+    bg0_text(9u,  4u,  PAL_UI_GOLD, "Project Hearth");
+    bg0_text(5u,  6u,  PAL_UI_CYAN, "16-Bit JRPG Core (SNES)");
+    bg0_text(3u,  9u,  PAL_UI_TEXT, "D-Pad: Move   B : Dash");
+    bg0_text(3u,  11u, PAL_UI_TEXT, "A    : Act / Timed Hit");
+    bg0_text(3u,  13u, PAL_UI_TEXT, "Sel/St: Atlas L/R:Swap");
     draw_title_cursor();
-    bg0_text(4u,  23u, PAL_UI_CYAN, "DPAD:PICK  START/A:GO");
+    bg0_text(4u,  23u, PAL_UI_CYAN, "D-Pad:Pick  Start/A:Go");
     bg0_text(24u, 24u, PAL_UI_TEXT, HEARTH_VERSION_STR);
 }
 
@@ -3354,8 +3578,7 @@ static u16 put_hud_str(u16 col, const char *s) {
     if (s == NULL) return col;
     while (*s != '\0' && col < 63u) {
         ch = (u16)(u8)(*s++);
-        if (ch >= (u16)'a' && ch <= (u16)'z') ch = (u16)(ch - 32u);
-        else if (ch < 32u || ch > 95u) ch = 32u;
+        if (ch < 32u || ch > 126u) ch = 32u;
         g_bg0_map[col++] = (u16)(ch | 0x3000u);
     }
     return col;
@@ -3453,7 +3676,7 @@ static void draw_dialogue_ui(void) {
             bg0_text_n((u16)(tx0 + 2u), (u16)(24u + c), pal, d->choices[c].label, has_port ? 21u : 26u);
         }
     } else if (d->finished) {
-        bg0_text(21u, 26u, PAL_UI_GOLD, (d->next_text != NULL) ? "[A] MORE" : "[A] NEXT");
+        bg0_text(21u, 26u, PAL_UI_GOLD, (d->next_text != NULL) ? "[A] More" : "[A] Next");
     }
 }
 
@@ -3464,10 +3687,10 @@ static void draw_intro_ui(void) {
     u16 total, vis, start, end, cut, row;
 
     bg0_fill_rect(0u, 0u, 32u, 2u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
-    bg0_text_n(1u, 1u, PAL_UI_GOLD, (in->title != NULL) ? in->title : "PROLOGUE", 30u);
+    bg0_text_n(1u, 1u, PAL_UI_GOLD, (in->title != NULL) ? in->title : "Prologue", 30u);
 
     bg0_fill_rect(1u, 20u, 30u, 7u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
-    hdr = (in->title != NULL) ? in->title : "PROLOGUE";
+    hdr = (in->title != NULL) ? in->title : "Prologue";
     if (in->speaker != NULL) {
         if (in->speaker[0] != '\0') hdr = in->speaker;
     }
@@ -3507,8 +3730,8 @@ static void draw_intro_ui(void) {
     }
 
     bg0_text(2u, 26u, PAL_UI_CYAN,
-             in->auto_play ? "A:NEXT  Y:AUTO ON  ST:SKIP"
-                           : "A:NEXT  Y:AUTO OFF ST:SKIP");
+             in->auto_play ? "A:Next  Y:Auto On  St:Skip"
+                           : "A:Next  Y:Auto Off St:Skip");
     g_bg0_dirty = 3u;
 }
 
@@ -3521,13 +3744,13 @@ static void draw_battle_ui(void) {
 
     bg0_fill_rect(1u, 20u, 30u, 7u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
     if (g_hearth.mode == MODE_BATTLE_VICTORY) {
-        bg0_text(5u, 21u, PAL_UI_GOLD, "VICTORY! HEART STEADY");
-        bg0_text(4u, 24u, PAL_UI_TEXT, "PRESS A OR START");
+        bg0_text(5u, 21u, PAL_UI_GOLD, "Victory! Heart Steady");
+        bg0_text(4u, 24u, PAL_UI_TEXT, "Press A or Start");
         return;
     }
     if (g_hearth.mode == MODE_BATTLE_DEFEAT) {
-        bg0_text(5u, 21u, PAL_UI_GOLD, "RETREAT TO WAYSTONE");
-        bg0_text(4u, 24u, PAL_UI_TEXT, "PRESS A OR START");
+        bg0_text(5u, 21u, PAL_UI_GOLD, "Retreat to Waystone");
+        bg0_text(4u, 24u, PAL_UI_TEXT, "Press A or Start");
         return;
     }
 
@@ -3548,7 +3771,7 @@ static void draw_battle_ui(void) {
     if (b->selected_enemy < b->enemy_count) {
         e = &b->enemies[b->selected_enemy];
         line_reset(&pos);
-        line_str(&pos, "TGT:");
+        line_str(&pos, "Tgt:");
         line_str(&pos, e->name);
         line_str(&pos, " ");
         line_int(&pos, e->hp);
@@ -3569,7 +3792,7 @@ static void draw_battle_ui(void) {
     if (b->ring.active) {
         pal = ((((u16)g_hearth.frame_count) & 4u) != 0u) ? PAL_UI_GOLD : PAL_UI_CYAN;
         bg0_text(3u, 23u, pal,
-            b->ring.is_parry ? ">> PRESS A TO PARRY! <<" : ">> PRESS A TIMED HIT! <<");
+            b->ring.is_parry ? ">> Press A to parry! <<" : ">> Press A timed hit! <<");
     } else if (b->banner_frames > 0u && b->banner[0] != '\0') {
         bg0_text_n(2u, 23u, PAL_UI_CYAN, b->banner, 28u);
     } else {
@@ -3586,7 +3809,7 @@ static void draw_battle_ui(void) {
                 line_int(&pos, (s16)pm->skill_cost);
                 line_str(&pos, "M");
             } else if (c == 2u) {
-                line_str(&pos, "GUARD +6M");
+                line_str(&pos, "Guard +6M");
             } else {
                 line_str(&pos, "TONIC x");
                 line_int(&pos, (s16)g_hearth.potions);
@@ -3595,7 +3818,7 @@ static void draw_battle_ui(void) {
             bg0_text_n((u16)(cx + 1u), cy, pal, g_line, (c & 1u) ? 15u : 13u);
         }
     }
-    bg0_text(3u, 26u, PAL_UI_CYAN, "L/R:SWAP  U/D:TGT  A:ACT");
+    bg0_text(3u, 26u, PAL_UI_CYAN, "L/R:Swap  U/D:Tgt  A:Act");
 }
 
 static void draw_shop_ui(void) {
@@ -3605,7 +3828,7 @@ static void draw_shop_ui(void) {
 
     bg0_fill_rect(1u, 20u, 30u, 7u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
     line_reset(&pos);
-    line_str(&pos, (sh->tab == 0u) ? "[BUY] SELL " : " BUY [SELL] ");
+    line_str(&pos, (sh->tab == 0u) ? "[Buy] Sell " : " Buy [Sell] ");
     line_int(&pos, (s16)g_hearth.guilders);
     line_str(&pos, "G");
     bg0_text_n(2u, 20u, PAL_UI_GOLD, g_line, 28u);
@@ -3635,9 +3858,9 @@ static void draw_shop_ui(void) {
     if (sh->msg_timer > 0u && sh->msg[0] != '\0') {
         bg0_text_n(2u, 25u, PAL_UI_CYAN, sh->msg, 28u);
     } else {
-        bg0_text(2u, 25u, PAL_UI_TEXT, "L/R:TAB  A:BUY/SELL  B:EXIT");
+        bg0_text(2u, 25u, PAL_UI_TEXT, "L/R:Tab  A:Buy/Sell  B:Exit");
     }
-    bg0_text_n(2u, 26u, PAL_UI_GOLD, sh->title ? sh->title : "MARKET", 28u);
+    bg0_text_n(2u, 26u, PAL_UI_GOLD, sh->title ? sh->title : "Market", 28u);
 }
 
 static void draw_fishing_ui(void) {
@@ -3647,15 +3870,15 @@ static void draw_fishing_ui(void) {
 
     bg0_fill_rect(1u, 20u, 30u, 7u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
     if (fs->phase == FISH_PHASE_CAST || fs->phase == FISH_PHASE_WAIT_BITE) {
-        bg0_text(2u, 20u, PAL_UI_GOLD, "FISHING - WAIT FOR BITE...");
-        bg0_text(2u, 22u, PAL_UI_TEXT, "PRESS A ON BOBBER SPLASH!");
-        bg0_text(2u, 26u, PAL_UI_CYAN, "B:LEAVE PIER");
+        bg0_text(2u, 20u, PAL_UI_GOLD, "Fishing - Wait for bite...");
+        bg0_text(2u, 22u, PAL_UI_TEXT, "Press A on bobber splash!");
+        bg0_text(2u, 26u, PAL_UI_CYAN, "B:Leave Pier");
     } else if (fs->phase == FISH_PHASE_BITE_ALERT) {
         pal = ((((u16)g_hearth.frame_count) & 4u) != 0u) ? PAL_UI_GOLD : PAL_UI_CYAN;
-        bg0_text(3u, 22u, pal, "BITE! PRESS A TO HOOK!");
-        bg0_text(2u, 26u, PAL_UI_TEXT, "HOLD A TO REEL ONCE HOOKED");
+        bg0_text(3u, 22u, pal, "Bite! Press A to hook!");
+        bg0_text(2u, 26u, PAL_UI_TEXT, "Hold A to reel once hooked");
     } else if (fs->phase == FISH_PHASE_REELING) {
-        bg0_text(2u, 20u, PAL_UI_GOLD, "REEL! HOLD A TO RAISE ZONE");
+        bg0_text(2u, 20u, PAL_UI_GOLD, "Reel! Hold A to raise zone");
 
         /* True 4bpp Pixel-Art Water Trough & Glowing Emerald Catch Zone (Row 22, cols 5..26) */
         bi = (u8)(((u16)fs->bar_pos * 51u) >> 8);
@@ -3681,42 +3904,42 @@ static void draw_fishing_ui(void) {
         tfill = (u8)(((u16)fs->tension  * 21u) >> 8);
         if (fs->progress > 0u && pfill == 0u) pfill = 1u;
         if (fs->tension  > 0u && tfill == 0u) tfill = 1u;
-        bg0_text(2u, 24u, PAL_UI_TEXT, "CATCH");
+        bg0_text(2u, 24u, PAL_UI_TEXT, "Catch");
         row_off = (u16)(24u << 5);
         for (k = 0u; k < 8u; k++) {
             g_bg0_map[(u16)(row_off + 8u + k)] = SNES_TILE((k < pfill) ? SUI_BAR_GRN : SUI_BAR_BG, PAL_UI_ATLAS, 1u);
         }
-        bg0_text(17u, 24u, PAL_UI_TEXT, "TENS");
+        bg0_text(17u, 24u, PAL_UI_TEXT, "Tens");
         for (k = 0u; k < 8u; k++) {
             g_bg0_map[(u16)(row_off + 22u + k)] = SNES_TILE((k < tfill) ? SUI_BAR_RED : SUI_BAR_BG, PAL_UI_ATLAS, 1u);
         }
-        bg0_text(2u, 26u, PAL_UI_CYAN, "KEEP FISH IN GREEN  B:QUIT");
+        bg0_text(2u, 26u, PAL_UI_CYAN, "Keep fish in green  B:Quit");
         if (g_bg0_dirty < 2u) g_bg0_dirty = 2u;
     } else if (fs->phase == FISH_PHASE_CAUGHT) {
         line_reset(&pos);
-        line_str(&pos, "CAUGHT ");
+        line_str(&pos, "Caught ");
         line_str(&pos, HEARTH_FISH_TABLE[fs->species % HEARTH_FISH_SPECIES].name);
         line_str(&pos, "!");
         bg0_text_n(5u, 21u, PAL_UI_GOLD, g_line, 25u);
         line_reset(&pos);
-        line_str(&pos, "WEIGHT: ");
+        line_str(&pos, "Weight: ");
         line_int(&pos, (s16)fs->weight_oz);
         line_str(&pos, " OZ");
         bg0_text_n(5u, 23u, PAL_UI_TEXT, g_line, 25u);
-        bg0_text(2u, 26u, PAL_UI_CYAN, "A:CONTINUE");
+        bg0_text(2u, 26u, PAL_UI_CYAN, "A:Continue");
     } else {
-        bg0_text(3u, 22u, PAL_UI_GOLD, "LINE SNAPPED! IT ESCAPED");
-        bg0_text(2u, 26u, PAL_UI_CYAN, "A:CONTINUE");
+        bg0_text(3u, 22u, PAL_UI_GOLD, "Line snapped! It escaped");
+        bg0_text(2u, 26u, PAL_UI_CYAN, "A:Continue");
     }
 }
 
 static void draw_atlas_ui(void) {
-    static const char *VEH_LBL[6] = { "FOOT", "RAFT", "SHIP", "BALLOON", "AIRSHIP", "STARSHIP" };
+    static const char *VEH_LBL[6] = { "Foot", "Raft", "Ship", "Balloon", "Airship", "Starship" };
     u16 rx, ry, pos, tile_idx, row_off;
 
     bg0_draw_box(0u, 0u, 32u, 28u);
     bg0_fill_rect(0u, 28u, 32u, 1u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u)); /* Cover SNES 1px BGVOFS bottom scanline */
-    bg0_text(6u, 1u, PAL_UI_GOLD, "EVERTALE WORLD ATLAS");
+    bg0_text(6u, 1u, PAL_UI_GOLD, "Evertale World Atlas");
 
     /* Stamp deduplicated pre-baked 24x16 (192x128 px) 4bpp Pixel-Art World Map onto BG0 cols 4..27, rows 3..18 */
     tile_idx = 0u;
@@ -3737,13 +3960,13 @@ static void draw_atlas_ui(void) {
         bg0_text_n(2u, 20u, PAL_UI_GOLD, g_line, 28u);
 
         line_reset(&pos);
-        line_str(&pos, "VESSEL: ");
+        line_str(&pos, "Vessel: ");
         line_str(&pos, VEH_LBL[g_hearth.active_vehicle < 6u ? g_hearth.active_vehicle : 0u]);
-        line_str(&pos, " (UP/DN)");
+        line_str(&pos, " (Up/Dn)");
         bg0_text_n(2u, 22u, PAL_UI_CYAN, g_line, 28u);
 
-        bg0_text(2u, 24u, PAL_UI_TEXT, "L/R:REGION   A:WARP THERE");
-        bg0_text(2u, 25u, PAL_UI_CYAN, "START/SEL/B: CLOSE ATLAS");
+        bg0_text(2u, 24u, PAL_UI_TEXT, "L/R:Region   A:Warp Here");
+        bg0_text(2u, 25u, PAL_UI_CYAN, "Start/Sel/B: Close Atlas");
     } else
 #endif
     {
@@ -3752,12 +3975,12 @@ static void draw_atlas_ui(void) {
         bg0_text_n(2u, 20u, PAL_UI_GOLD, g_line, 28u);
 
         line_reset(&pos);
-        line_str(&pos, "TRAVEL: ");
+        line_str(&pos, "Travel: ");
         line_str(&pos, VEH_LBL[g_hearth.active_vehicle < 6u ? g_hearth.active_vehicle : 0u]);
         bg0_text_n(2u, 22u, PAL_UI_CYAN, g_line, 28u);
 
-        bg0_text(2u, 24u, PAL_UI_TEXT, "GOLD:PORT/TOWN  CYAN:VISTA");
-        bg0_text(2u, 25u, PAL_UI_CYAN, "START/SEL/B: CLOSE ATLAS");
+        bg0_text(2u, 24u, PAL_UI_TEXT, "Gold:Port/Town  Cyan:Vista");
+        bg0_text(2u, 25u, PAL_UI_CYAN, "Start/Sel/B: Close Atlas");
     }
     g_bg0_dirty = 3u;
 }
@@ -3966,6 +4189,53 @@ static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
     count++; \
 } while (0)
 
+/* Dedicated tiny-stack helper for animated glowing portal sparkles on CG_PORTAL_REACH & CG_PORTAL_STEP */
+static void render_snes_intro_portal_sprites(void) {
+    u8 k, ang, rad, ptile, pattr;
+    u16 fc, hi_byte, hi_mask, count, end_lane;
+    s16 cx, cy, sx, sy;
+    u8 *op;
+    u8 *hp;
+    u8 is_touch = (u8)((g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH) ? 1u : 0u);
+
+    fc = (u16)g_hearth.frame_count;
+    cx = is_touch ? 122 : 126;
+    cy = is_touch ? 84 : 74;
+    count = 0u;
+    op = oamMemory;
+    hp = oamMemory + 512u;
+    hi_byte = 0u;
+    hi_mask = 1u;
+
+    for (k = 0u; k < 8u; k++) {
+        if (is_touch) {
+            ang = (u8)(((u16)k * 8u + (fc >> 2)) & 63u);
+            rad = (u8)(6u + (((fc >> 1) + (u16)k * 6u) & 31u));
+            pattr = 0x36u;
+        } else {
+            ang = (u8)(((u16)k * 8u + fc) & 63u);
+            rad = (u8)(42u - (((fc >> 1) + (u16)k * 5u) & 31u));
+            pattr = ((k & 1u) == 0u) ? 0x36u : 0x32u;
+        }
+        ptile = ((k & 1u) == 0u) ? OBJ_TILE_AMBIENT_MOTE : OBJ_TILE_AMBIENT_SNOW;
+        sx = (s16)(cx + ((HEARTH_SIN64[(u8)((ang + 16u) & 63u)] * (s16)rad) >> 7));
+        sy = (s16)(cy + ((HEARTH_SIN64[ang] * (s16)((rad * 3u) >> 2)) >> 7));
+        if (sx >= 8 && sx < 244 && sy >= 18 && sy < 130) {
+            EMIT_SNES_OAM(sx, sy, ptile, pattr, 0u);
+        }
+    }
+    end_lane = (u16)(count & 3u);
+    if (end_lane != 0u) {
+        *hp++ = (u8)(hi_byte | HI_TAIL_MASK[end_lane]);
+    }
+    while (count < (u16)g_prev_oam_cnt) {
+        op[0] = 0u; op[1] = 240u; op[2] = 0u; op[3] = 0u;
+        op += 4;
+        count++;
+    }
+    g_prev_oam_cnt = 8u;
+}
+
 static void render_snes_sprites(const HearthPpuPacket *ppu) {
     u16 i, n, count, sid, ta, flg, hi_byte, hi_mask, prev_cnt, end_lane;
     s16 sx, sy, sy_bot, sx_r, shx, shy, min_y, max_y, min_y_tall, max_y_tall;
@@ -3977,13 +4247,21 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     const HearthParticle *pt;
     (void)ppu;
 
+    if (g_hearth.mode == MODE_INTRO) {
+        if (!g_snes_mode7_active &&
+            (g_hearth.intro.fx_mode == CIN_FX_PORTAL_TOUCH || g_hearth.intro.fx_mode == CIN_FX_PORTAL_STEP)) {
+            render_snes_intro_portal_sprites();
+            return;
+        }
+    }
+
     count = 0u;
     op = oamMemory;
     hp = oamMemory + 512u;
     hi_byte = 0u;
     hi_mask = 1u;
 
-    if (g_hearth.mode != MODE_TITLE && !g_hearth.atlas_open) {
+    if (g_hearth.mode != MODE_TITLE && g_hearth.mode != MODE_INTRO && !g_hearth.atlas_open) {
         shx = (s16)g_hearth.ppu.shake_x;
         shy = (s16)g_hearth.ppu.shake_y;
         min_y      = (g_ui_layout == 0u) ? 10 : -15;
@@ -4788,25 +5066,25 @@ static void draw_snes_splash_layout(u8 splash_id) {
     g_bg0_map[(u16)((15u << 5) + 26u)] = capr_e;
 
     if (splash_id == 0u) {
-        bg0_text(6u,  13u, PAL_UI_TEXT, "SUPER 16-BIT EDITION");
-        bg0_text(5u,  17u, PAL_UI_GOLD, "MODE 1 FASTROM * 60FPS");
-        bg0_text(3u,  19u, PAL_UI_CYAN, "SONY SPC700 DIGITAL AUDIO");
+        bg0_text(6u,  13u, PAL_UI_TEXT, "Super 16-Bit Edition");
+        bg0_text(5u,  17u, PAL_UI_GOLD, "Mode 1 FastROM * 60fps");
+        bg0_text(3u,  19u, PAL_UI_CYAN, "Sony SPC700 Digital Audio");
     } else if (splash_id == 1u) {
-        bg0_text(4u,  13u, PAL_UI_GOLD, "HEARTHWORKS INTERACTIVE");
-        bg0_text(2u,  17u, PAL_UI_TEXT, "16-BIT STORYBOOK RPG ENGINE");
-        bg0_text(10u, 19u, PAL_UI_CYAN, "BUILD " HEARTH_VERSION_STR);
+        bg0_text(4u,  13u, PAL_UI_GOLD, "Hearthworks Interactive");
+        bg0_text(2u,  17u, PAL_UI_TEXT, "16-Bit Storybook RPG Engine");
+        bg0_text(10u, 19u, PAL_UI_CYAN, "Build " HEARTH_VERSION_STR);
     } else {
         /* Storybook corner flourishes */
         g_bg0_map[(u16)((3u << 5) + 2u)]   = SNES_TILE(SUI_SP_CORNER, PAL_UI_ATLAS, 1u);
         g_bg0_map[(u16)((3u << 5) + 29u)]  = SNES_TILE_H(SUI_SP_CORNER, PAL_UI_ATLAS, 1u);
         g_bg0_map[(u16)((22u << 5) + 2u)]  = (u16)(SNES_TILE(SUI_SP_CORNER, PAL_UI_ATLAS, 1u) | 0x8000u);
         g_bg0_map[(u16)((22u << 5) + 29u)] = (u16)(SNES_TILE_H(SUI_SP_CORNER, PAL_UI_ATLAS, 1u) | 0x8000u);
-        bg0_text(9u,  13u, PAL_UI_GOLD, "PROJECT HEARTH");
-        bg0_text(1u,  17u, PAL_UI_TEXT, "TALES OF ALDERBROOK & EVERTALE");
-        bg0_text(3u,  19u, PAL_UI_CYAN, "A HANDCRAFTED 16-BIT JOURNEY");
+        bg0_text(9u,  13u, PAL_UI_GOLD, "Project Hearth");
+        bg0_text(1u,  17u, PAL_UI_TEXT, "Tales of Alderbrook & Evertale");
+        bg0_text(3u,  19u, PAL_UI_CYAN, "A Handcrafted 16-Bit Journey");
     }
 
-    bg0_text(6u, 24u, 3u, "PRESS START TO SKIP");
+    bg0_text(6u, 24u, 3u, "Press Start to Skip");
 }
 
 static void snes_splash_anim_tick(u8 splash_id, u8 tick) {
@@ -5142,10 +5420,21 @@ int main(void) {
             }
             scene_switched = 1;
             if (scene_kind == 2u) {
-                build_intro_bg1(g_hearth.intro.scene);
+                if (g_hearth.intro.scene != (u8)CG_PORTAL_VORTEX) {
+                    build_intro_bg1(g_hearth.intro.scene);
+                }
             } else if (scene_kind == 1u) {
                 build_battle_bg1(g_hearth.battle.biome);
             } else {
+                if (ppu->has_mountain_vista) {
+                    u8 want_castle = (u8)((g_hearth.zone_id == ZONE_SUNHILL_MARKET ||
+                                           g_hearth.zone_id == ZONE_CASTLE_GATE) ? 1u : 0u);
+                    if (want_castle != g_snes_bg2_castle) {
+                        if (g_last_bright != 0u) { setScreenOff(); g_last_bright = 0u; }
+                        bake_bg2_parallax_vista(want_castle);
+                        bake_world_tile_cache();
+                    }
+                }
                 build_full_world_bg1(ppu->cam_x, ppu->cam_y);
             }
         } else if (scene_kind == 0u) {
@@ -5158,8 +5447,10 @@ int main(void) {
             }
         }
 
-        update_ui_layer(ppu);
-        render_snes_sprites(ppu);
+        if (!(scene_kind == 2u && g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX)) {
+            update_ui_layer(ppu);
+            render_snes_sprites(ppu);
+        }
 
         /* Trigger SPC700 gameplay SFX */
         for (i = 0; i < ppu->sfx_count; i++) {
@@ -5170,7 +5461,39 @@ int main(void) {
         if (scene_switched) {
             u8 want_bg2 = (scene_kind == 0u && ppu->has_mountain_vista) ? 1u : 0u;
             u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
+            u8 want_m7 = (u8)((scene_kind == 2u && g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX) ? 1u : 0u);
             setScreenOff();
+            if (g_snes_mode7_active && !want_m7) {
+                snes_exit_mode7_vortex();
+                if (scene_kind == 0u && want_bg2) {
+                    bake_bg2_parallax_vista((u8)((g_hearth.zone_id == ZONE_SUNHILL_MARKET ||
+                                                  g_hearth.zone_id == ZONE_CASTLE_GATE) ? 1u : 0u));
+                    bake_world_tile_cache();
+                    build_full_world_bg1(ppu->cam_x, ppu->cam_y);
+                }
+                update_ui_layer(ppu);
+                render_snes_sprites(ppu);
+            }
+            if (want_m7) {
+                snes_enter_mode7_vortex();
+                g_pal_dirty = 0u;
+                g_full_pal_dirty = 0u;
+                g_pal_grade_step = 32u;
+                g_pal_cgram_mask = 0u;
+                g_bg1_dirty_l   = 0;
+                g_bg1_dirty_r   = 0;
+                g_bg1_row_dirty = 0u;
+                g_bg0_dirty     = 0;
+                g_env_dirty     = 0;
+                if (want_mod != g_cur_bgm_mod) {
+                    load_snes_music(want_mod);
+                }
+                WaitForVBlank();
+                if (want_bright == 0u) setScreenOff();
+                else setBrightness(want_bright);
+                g_last_bright = want_bright;
+                continue;
+            }
             if (scene_kind == 2u) {
                 upload_cinema_cg_force_blank(g_hearth.intro.scene);
                 g_pal_dirty = 0u;
@@ -5256,6 +5579,18 @@ int main(void) {
                 setBrightness(want_bright);
             }
             g_last_bright = want_bright;
+        } else if (g_snes_mode7_active) {
+            /* Real 60fps Hardware Mode 7 Portal Vortex Frame */
+            u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
+            snes_prep_mode7_vortex(g_hearth.intro.plate_timer);
+            spcProcess();
+            WaitForVBlank();
+            snes_latch_mode7_vortex_vblank();
+            if (want_bright != g_last_bright) {
+                if (want_bright == 0u) setScreenOff();
+                else setBrightness(want_bright);
+                g_last_bright = want_bright;
+            }
         } else {
             u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
             if (ppu->fade_level == 0u && want_mod != g_cur_bgm_mod) {

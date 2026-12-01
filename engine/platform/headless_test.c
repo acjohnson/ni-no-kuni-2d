@@ -51,17 +51,28 @@ int main(void) {
     bool saw_wonder_bgm = false;
     bool saw_shadow_bgm = false;
     bool saw_lullaby_bgm = false;
-    uint8_t max_plate_seen = 0u;
-    for (int f = 0; f < 3000 && g_st.mode == MODE_INTRO; f++) {
+    bool saw_portal_reach = false;
+    bool saw_portal_step = false;
+    bool saw_portal_vortex = false;
+    uint8_t last_plate_seen = 0u;
+    for (int f = 0; f < 4000 && g_st.mode == MODE_INTRO; f++) {
         uint16_t pad = ((f % 6) == 0) ? PAD_A : 0;
         const HearthPpuPacket *p = hearth_step_60hz(&g_st, pad);
         if (p->bgm_id == BGM_CINEMA_WONDER) saw_wonder_bgm = true;
         if (p->bgm_id == BGM_SHADOW) saw_shadow_bgm = true;
         if (p->bgm_id == BGM_CINEMA_LULLABY) saw_lullaby_bgm = true;
-        if (g_st.intro.scene > max_plate_seen) max_plate_seen = g_st.intro.scene;
+        if (g_st.intro.scene == CG_PORTAL_REACH) saw_portal_reach = true;
+        if (g_st.intro.scene == CG_PORTAL_STEP) saw_portal_step = true;
+        if (g_st.intro.scene == CG_PORTAL_VORTEX) saw_portal_vortex = true;
+        last_plate_seen = g_st.intro.scene;
     }
     CHECK(saw_wonder_bgm && saw_shadow_bgm && saw_lullaby_bgm, "Opening cinema transitions through Wonder, Shadow, and Lullaby suites");
-    CHECK(max_plate_seen == CG_PIP_WINDOW && HEARTH_CINEMA_BEAT_COUNT == 21u, "Opening cinema ends on Pip's window promise (6 acts / 21 beats)");
+    CHECK(saw_portal_reach && saw_portal_step && saw_portal_vortex,
+          "Opening cinema plays animated Portal Reach -> Portal Step -> Mode 7 Portal Vortex");
+    CHECK(HEARTH_CG_OAK_SCRIPT[HEARTH_CG_OAK_COUNT - 1u].plate_id == CG_PORTAL_VORTEX,
+          "Chapter 1 Hollow Oak Awakening gameplay cutscene replays Mode 7 Portal Vortex");
+    CHECK(last_plate_seen == CG_PIP_WINDOW && HEARTH_CINEMA_BEAT_COUNT == 24u,
+          "Opening cinema ends on Pip's window promise (24 beats)");
     CHECK(g_st.mode == MODE_EXPLORE && g_st.zone_id == ZONE_ROWAN_HOME, "Opening cinema spawns Rowan inside Cedar Home");
     CHECK(g_st.time_of_day == TOD_MORNING && g_st.ch1_step == 0u && !g_st.flag_has_wand,
           "Chapter 1 begins on Autumn Morning inside Rowan's Home");
