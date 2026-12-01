@@ -959,20 +959,20 @@ export class SoftwarePpuRenderer {
       }
     }
 
-    // 7. HEARTLAND TIMBER PIER (idx 7)
+    // 7. HEARTLAND TIMBER PIER (idx 7: Boathouse at 104..106,112..113; Dock at 107..109,114..116)
     {
       const p = lmPos(7);
       if (p) {
-        const bx = p[0] - 24;
-        const by = p[1] - 22;
-        if (inView(bx, by, 52, 40)) {
-          drawCottage(bx + 4, by + 4, 22, 18, '#3B6EA8', '#5C94CE');
+        const bx = p[0] - 64;
+        const by = p[1] - 36;
+        if (inView(bx, by, 92, 48)) {
+          drawCottage(bx + 2, by + 2, 40, 24, '#3B6EA8', '#5C94CE');
           ctx.fillStyle = '#8C5B32';
-          ctx.fillRect(bx + 18, by + 22, 26, 8);
+          ctx.fillRect(bx + 54, by + 32, 28, 8);
           ctx.fillStyle = '#C48B50';
-          ctx.fillRect(bx + 20, by + 23, 22, 5);
+          ctx.fillRect(bx + 56, by + 33, 24, 5);
           ctx.fillStyle = '#F5C45A';
-          ctx.fillRect(bx + 40, by + 15, 5 + wave, 3);
+          ctx.fillRect(bx + 78, by + 24, 5 + wave, 3);
         }
       }
     }

@@ -966,7 +966,7 @@ static void populate_zone_timber_pier(HearthState *st) {
     set_npc(&st->npcs[0], 0, "Shipwright Orin", SPR_NPC_SHIPWRIGHT, 21, 16, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[1], 1, "Deckhand Kip",    SPR_NPC_TOWNSFOLK,  15, 11, DIR_RIGHT, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 19, 0, 6, 1, ZONE_EVERTALE_WORLD, 108, 115, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 19, 0, 6, 1, ZONE_EVERTALE_WORLD, 108, 112, 0, "Evertale Globe");
 }
 
 static void populate_zone_coral_cove(HearthState *st) {
@@ -6138,10 +6138,10 @@ static uint16_t build_explore_ppu_layer2(
     if (HS.has_windmill) {
         if (HS.zone_id == ZONE_EVERTALE_WORLD) {
             sx = world_dx(st, (int16_t)(78 * 16 + 8), cx);
-            sy = world_dy(st, (int16_t)(84 * 16 + 4), cy);
+            sy = world_dy(st, (int16_t)(84 * 16 + 2), cy);
         } else {
             sx = (int16_t)(6 * 16 + 8 - cx);
-            sy = (int16_t)(5 * 16 + 4 - cy);
+            sy = (int16_t)(5 * 16 + 8 - cy);
         }
         if (sx >= -24 && sx <= max_sx && sy >= -24 && sy <= 248 && cnt < HEARTH_MAX_OAM) {
             OAM_SET_IDX(p, cnt, sx, sy, SPR_WINDMILL_BLADES, 0, DIR_DOWN, 0, FP_ONE, FP_ONE, AURA_NONE, 2, 2000,

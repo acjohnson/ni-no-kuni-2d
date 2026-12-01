@@ -287,8 +287,24 @@ int main(void) {
     }
 
     /* Chapter 2 Raft Story: Heartland Timber Pier -> 3 Sun-Cedar Planks -> Unlock Cedar Raft */
+    {
+        uint8_t b1, b2, col, reg;
+        hearth_globe_cell(105u, 113u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_WALL_DOOR && col == COL_SOLID, "Heartland Timber Pier Boathouse sits visibly at (105,113)");
+        hearth_globe_cell(78u, 83u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_WINDMILL_ROOF && col == COL_SOLID, "World Map Windmill Hamlet displays central windmill roof");
+        hearth_globe_cell(104u, 81u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_WALL_DOOR && col == COL_SOLID, "World Map Sunhill Market displays central Market Hall door");
+        CHECK(HEARTH_GLOBE_LANDMARKS[7].tx == 108u && HEARTH_GLOBE_LANDMARKS[7].ty == 114u,
+              "Heartland Timber Pier enter trigger aligns with pier threshold (108,114)");
+    }
+    hearth_enter_zone(&g_st, ZONE_HAMLET, 8, 12);
+    CHECK(g_st.map_bg1[5 * HEARTH_MAP_W + 14] == T_ROOF_BODY, "Windmill Hamlet cottage roof has no tree growing through it");
+
     hearth_enter_zone(&g_st, ZONE_TIMBER_PIER, 22, 11);
     CHECK(g_st.zone_id == ZONE_TIMBER_PIER && g_st.npcs[0].sprite_id == SPR_NPC_SHIPWRIGHT, "Heartland Timber Pier loads with Shipwright Orin");
+    CHECK(g_st.portals[0].dst_tx == 108u && g_st.portals[0].dst_ty == 112u,
+          "Heartland Timber Pier exit spawns north on highway (108,112) with zero re-entry trap");
     hearth_start_cutscene(&g_st, CUTSCENE_CH2_ORIN_START);
     for (int f = 0; f < 600 && g_st.mode == MODE_CUTSCENE; f++) hearth_step_60hz(&g_st, ((f & 3) == 0) ? PAD_A : 0);
     CHECK(g_st.ch2_step == 5u, "Orin asks Rowan to gather 3 Sun-Cedar Driftwood Planks");

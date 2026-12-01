@@ -882,7 +882,7 @@ void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     uint16_t i;
     static const int8_t trees[][2] = {
         {3, 5}, {3, 10}, {3, 20}, {8, 24},
-        {14, 5}, {22, 5}, {28, 4}, {34, 5},
+        {9, 5}, {22, 5}, {28, 4}, {34, 5},
         {39, 5}, {22, 18}, {35, 24}, {40, 23}
     };
 
@@ -1242,7 +1242,7 @@ const HearthGlobeLandmark HEARTH_GLOBE_LANDMARKS[HEARTH_GLOBE_LANDMARK_COUNT] = 
     { 132u,  86u, REGION_HEARTLAND, ZONE_BRAMBLE_EDGE,    5u, 14u,  3u, 1u, "Bramblewood Crossing" },
     { 130u, 106u, REGION_HEARTLAND, ZONE_SUNKEN_RUINS,    6u, 13u,  4u, 1u, "Sunken Watchtower" },
     { 138u,  74u, REGION_HEARTLAND, ZONE_WHISKERBURGH,    4u, 14u,  1u, 1u, "Whiskerburgh" },
-    { 108u, 113u, REGION_HEARTLAND, ZONE_TIMBER_PIER,    22u,  6u,  5u, 1u, "Heartland Timber Pier" },
+    { 108u, 114u, REGION_HEARTLAND, ZONE_TIMBER_PIER,    22u,  6u,  5u, 1u, "Heartland Timber Pier" },
     /* Suncrest Paradise (8) */
     {  52u, 146u, REGION_PARADISE,  ZONE_CORAL_COVE,     22u,  8u,  6u, 1u, "Suncrest Coral Cove" },
     /* Sands of Babana (9) */
@@ -1411,14 +1411,35 @@ static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_
         if (x <= 79u) {
             if (x >= 77u) {
                 if (y >= 86u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-                else if (y >= 84u) { *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID; }
+                else if (y == 85u) {
+                    *p_bg1 = (x == 78u) ? T_WINDMILL_DOOR : T_WALL_WINDOW;
+                    *p_col = COL_SOLID;
+                } else if (y == 84u) {
+                    *p_bg1 = (x == 78u) ? T_WINDMILL_WALL : T_ROOF_TOP;
+                    *p_col = COL_SOLID;
+                } else if (y == 83u && x == 78u) {
+                    *p_bg1 = T_WINDMILL_ROOF;
+                    *p_col = COL_SOLID;
+                }
             }
             return;
         }
         if (y >= 86u && x <= 135u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
         if (x >= 102u && x <= 106u) {
             if (x >= 103u && x <= 105u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
-            if (y >= 80u && y <= 81u) { *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID; }
+            if (y == 79u && x >= 103u && x <= 105u) {
+                *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID;
+            } else if (y == 80u) {
+                *p_bg1 = (x >= 103u && x <= 105u) ? T_ROOF_BODY : T_ROOF_TOP;
+                *p_col = COL_SOLID;
+            } else if (y == 81u) {
+                if (x == 104u) *p_bg1 = T_WALL_DOOR;
+                else if (x == 103u || x == 105u) *p_bg1 = T_WALL_WOOD;
+                else *p_bg1 = T_WALL_WINDOW;
+                *p_col = COL_SOLID;
+            } else if (y == 82u && (x == 102u || x == 106u)) {
+                *p_bg1 = T_FLOWER_BED; *p_col = COL_SOLID;
+            }
         } else if (x >= 130u && x <= 132u) {
             *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
             if (x == 132u) {
@@ -1449,6 +1470,15 @@ static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_
             if (x <= 105u && y <= 104u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
             if (y <= 104u && x >= 104u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
             if (x >= 107u && x <= 109u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
+            /* Shipwright Orin's Harbor Boathouse (x=104..106, y=112..113) & East Harbor Lantern (110, 113) */
+            if (y == 112u && x >= 104u && x <= 106u) {
+                *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID;
+            } else if (y == 113u && x >= 104u && x <= 106u) {
+                *p_bg1 = (x == 105u) ? T_WALL_DOOR : T_WALL_WINDOW;
+                *p_col = COL_SOLID;
+            } else if (y == 113u && x == 110u) {
+                *p_bg1 = T_LANTERN_POST; *p_col = COL_SOLID;
+            }
         }
         if (y >= 109u && y <= 111u && x >= 74u && x <= 132u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
         if (x >= 130u && x <= 132u && y <= 109u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }

@@ -3719,14 +3719,15 @@ static void render_sdl_world_landmarks(int cam_x, int cam_y, uint32_t frame) {
                 fill_rect_px(sx + 14, sy - 18, 8, 26, 0xFFEAE4D8u);
                 fill_rect_px(sx + 15, sy - 22, 6, 4, 0xFFFFE478u);
                 break;
-            case 7: /* Heartland Timber Pier */
-                fill_rect_px(sx - 22, sy - 2, 44, 12, 0xFF7C4E2Cu);
-                fill_rect_px(sx - 20, sy, 40, 8, 0xFFA66E42u);
-                fill_rect_px(sx - 16, sy - 18, 16, 16, 0xFFE8D8B8u);
-                fill_rect_px(sx - 18, sy - 23, 20, 6, 0xFF3E6E9Cu);
-                fill_rect_px(sx + 8, sy - 12, 12, 10, 0xFFB07242u);
-                fill_rect_px(sx + 13, sy - 24, 2, 14, 0xFF6E4424u);
-                fill_rect_px(sx + 15, sy - 23 + flutter, 7, 4, 0xFFF5C45Au);
+            case 7: /* Heartland Timber Pier (Boathouse at 104..106, 112..113; Dock at 107..109, 114..116) */
+                fill_rect_px(sx - 22, sy - 4, 44, 12, 0xFF7C4E2Cu);
+                fill_rect_px(sx - 20, sy - 2, 40, 8, 0xFFA66E42u);
+                fill_rect_px(sx - 58, sy - 28, 36, 18, 0xFFE8D8B8u);
+                fill_rect_px(sx - 60, sy - 35, 40, 8, 0xFF3E6E9Cu);
+                fill_rect_px(sx - 44, sy - 18, 8, 8, 0xFF5A3824u);
+                fill_rect_px(sx + 8, sy - 10, 12, 10, 0xFFB07242u);
+                fill_rect_px(sx + 13, sy - 22, 2, 14, 0xFF6E4424u);
+                fill_rect_px(sx + 15, sy - 21 + flutter, 7, 4, 0xFFF5C45Au);
                 break;
             case 8: /* Suncrest Coral Cove */
                 fill_ellipse_alpha(sx, sy + 6, 26, 8, 0xFF287C98u, 110);

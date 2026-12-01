@@ -102,6 +102,7 @@ enum {
 /* BG1 Terrain is pre-baked in ROM (snes_chrono_tiles: 415 4bpp tiles, 4 sub-palettes = 60 colors!) */
 
 #define SPR_TIMED_RING_SLOT    49u  /* OBJ tile 0xC2 */
+#define SPR_WINDMILL_TR_SLOT   SPR_BABANA_STALL /* OBJ tile 0xC0 (dynamic bank: Babana Oasis <-> Windmill TR) */
 #define SPR_HERO_DOWN_1        50u  /* OBJ tile 0xC4 */
 #define SPR_HERO_UP_0          51u  /* OBJ tile 0xC6 */
 #define SPR_HERO_UP_1          52u  /* OBJ tile 0xC8 */
@@ -159,6 +160,7 @@ static u16 g_last_tod_phase    = 0xFFFFu;
 static u8  g_last_outdoor_tod  = 255;
 static u8  g_pal_dirty         = 0;
 static u8  g_snes_alder_fauna  = 0u; /* 0 = Globe Fauna (slots 43..45), 1 = Witch/Frog/Deer */
+static u8  g_snes_wm_tr_active = 0u; /* 0 = Babana Stall in slot 48 (0xC0), 1 = Windmill 32x32 TR quad */
 static u8  g_last_portrait_id  = 0;
 static u8  g_portrait_dma_dirty = 0;
 static u8  g_pal7_is_portrait  = 0;
@@ -215,8 +217,8 @@ static u8  g_wjob_need_nb = 0u;
 /* 32x32 4bpp canvas in Bank $7E WRAM for procedural retro boot splash emblems */
 static u8 g_splash_32[1024];
 
-/* Windmill 16x16 OBJ: [frame][0..1 = top row T,T+1; 2..3 = bottom row T+16,T+17] */
-static u8 g_anim_windmill[4][4][32];
+/* Windmill 32x32 OBJ: [frame][0..3 = TL tiles T,T+1,T+16,T+17; 4..7 = TR tiles T2,T2+1,T2+16,T2+17] */
+static u8 g_anim_windmill[4][8][32];
 
 /* Boot-strip left 8x8 OBJ tile index for tall 16x24 sprites (0 = standard 16x16 sprite).
  * Packed into freed 16x16 slots 50..54 & 61..62 (2 horizontal 16x8 strips per slot, all <= 0xFD). */
@@ -1444,7 +1446,15 @@ static void bake_obj_sprites_part7(void) {
     p16_rect(5, 14, 2, 2, 4);  p16_rect(9, 14, 2, 2, 4);
     upload_obj_sprite16(SPR_NPC_SHIPWRIGHT);
 
-    /* 48: SPR_BABANA_STALL (Golden Babana Market Stall - PAL2) */
+    /* 48: SPR_BABANA_STALL (Golden Babana Market Stall - PAL2, OBJ tile 0xC0) */
+    p16_clear();
+    p16_rect(1, 1, 14, 4, 7);  p16_rect(2, 2, 12, 2, 10);
+    p16_rect(2, 5, 2, 10, 11); p16_rect(12, 5, 2, 10, 11);
+    p16_rect(1, 9, 14, 5, 11); p16_rect(4, 7, 8, 3, 7);
+    upload_obj_sprite16(SPR_BABANA_STALL);
+}
+
+static void snes_upload_babana_stall(void) {
     p16_clear();
     p16_rect(1, 1, 14, 4, 7);  p16_rect(2, 2, 12, 2, 10);
     p16_rect(2, 5, 2, 10, 11); p16_rect(12, 5, 2, 10, 11);
@@ -1766,61 +1776,80 @@ static void bake_bg2_parallax_vista(void) {
 
 /* BG1 animated terrain frames (32 tiles x 4 frames) are pre-baked in ROM (snes_chrono_anim_frames)! */
 
-/* Pre-bake 4 rotational frames of the 16x16 spinning windmill sails */
+static u8 snes_wm_blade_col(s16 along, s16 perp) {
+    if (along < 4 || along > 30) return 0u;
+    if (along >= 29 && perp >= -2 && perp <= 9) return 1u;
+    if (perp >= -3 && perp <= -2 && along <= 29) return 1u;
+    if (perp >= -1 && perp <= 1) {
+        if (perp == 1 && along < 9) return 1u;
+        return (perp == 0) ? 12u : 11u;
+    }
+    if (along >= 9 && along <= 28 && perp >= 2 && perp <= 9) {
+        if (perp >= 8) return 1u;
+        if (along <= 10 || along >= 27) return 11u;
+        if ((along >= 15 && along <= 16) || (along >= 21 && along <= 22) || (perp == 5)) return 12u;
+        return (perp <= 4) ? 4u : 15u;
+    }
+    return 0u;
+}
+
+static void snes_dma_windmill_frame(u8 af) {
+    u16 t1 = sprite_slot_to_tile(SPR_WINDMILL_BLADES);
+    u16 t2 = sprite_slot_to_tile(SPR_WINDMILL_TR_SLOT);
+    dmaCopyVram(g_anim_windmill[af][0], (u16)(VRAM_OBJ_GFX + (t1 << 4)),         64u);
+    dmaCopyVram(g_anim_windmill[af][2], (u16)(VRAM_OBJ_GFX + ((t1 + 16u) << 4)), 64u);
+    dmaCopyVram(g_anim_windmill[af][4], (u16)(VRAM_OBJ_GFX + (t2 << 4)),         64u);
+    dmaCopyVram(g_anim_windmill[af][6], (u16)(VRAM_OBJ_GFX + ((t2 + 16u) << 4)), 64u);
+    g_snes_wm_tr_active = 1u;
+}
+
+/* Pre-bake 4 rotational frames of the full 32x32 lattice-sail windmill wheel (TL + TR; BL/BR via HV-flip) */
 static void bake_env_windmill_frames(void) {
-    u8 f, i, d1;
+    u8 f, q, py, lx, a, x_off, c, c2, base;
+    s16 ca, sa, dy, px, dx, r2, u, v, a1, p1, a2, p2;
 
-    for (f = 0; f < 4u; f++) {
-        p16_clear();
-        if (f == 0u) {
-            p16_rect(7, 0, 2, 16, 11); p16_rect(0, 7, 16, 2, 11);
-            p16_rect(9, 1, 2, 5, 15);  p16_rect(5, 10, 2, 5, 15);
-            p16_rect(10, 9, 5, 2, 15); p16_rect(1, 5, 5, 2, 15);
-        } else if (f == 1u) {
-            for (i = 0; i < 8u; i++) {
-                d1 = (u8)(i >> 1);
-                g_pix16[(u16)((7u - i) * 16u + (7u + d1))] = 11;
-                g_pix16[(u16)((7u - i) * 16u + (8u + d1))] = 15;
-                g_pix16[(u16)((8u + i) * 16u + (8u - d1))] = 11;
-                g_pix16[(u16)((8u + i) * 16u + (7u - d1))] = 15;
-                g_pix16[(u16)((7u + d1) * 16u + (8u + i))] = 11;
-                g_pix16[(u16)((8u + d1) * 16u + (8u + i))] = 15;
-                g_pix16[(u16)((8u - d1) * 16u + (7u - i))] = 11;
-                g_pix16[(u16)((7u - d1) * 16u + (7u - i))] = 15;
+    for (f = 0u; f < 4u; f++) {
+        a = (u8)(f << 2);
+        ca = (s16)HEARTH_SIN64[(a + 16u) & 63u];
+        sa = (s16)HEARTH_SIN64[a & 63u];
+        for (q = 0u; q < 2u; q++) {
+            x_off = (u8)(q << 4);
+            base = (u8)(q << 2);
+            p16_clear();
+            for (py = 0u; py < 16u; py++) {
+                dy = (s16)(((s16)py << 1) - 31);
+                for (lx = 0u; lx < 16u; lx++) {
+                    px = (s16)(x_off + lx);
+                    dx = (s16)((px << 1) - 31);
+                    r2 = (s16)(dx * dx + dy * dy);
+                    if (r2 <= 18) {
+                        c = 7u;
+                    } else if (r2 <= 36) {
+                        c = 6u;
+                    } else if (r2 <= 52) {
+                        c = 1u;
+                    } else {
+                        u = (s16)((dx * ca + dy * sa) >> 7);
+                        v = (s16)((-dx * sa + dy * ca) >> 7);
+                        a1 = (u >= 0) ? u : (s16)(-u);
+                        p1 = (u >= 0) ? v : (s16)(-v);
+                        a2 = (v >= 0) ? v : (s16)(-v);
+                        p2 = (v >= 0) ? (s16)(-u) : u;
+                        c = snes_wm_blade_col(a1, p1);
+                        c2 = snes_wm_blade_col(a2, p2);
+                        if (c2 != 0u && (c == 0u || c == 1u)) c = c2;
+                    }
+                    g_pix16[(u16)(((u16)py << 4) + (u16)lx)] = c;
+                }
             }
-        } else if (f == 2u) {
-            for (i = 1; i < 15u; i++) {
-                g_pix16[(u16)(i * 16u + i)] = 11;
-                if ((u8)(i + 1u) < 16u) g_pix16[(u16)(i * 16u + i + 1u)] = 15;
-                g_pix16[(u16)(i * 16u + (15u - i))] = 11;
-                g_pix16[(u16)((i - 1u) * 16u + (15u - i))] = 15;
-            }
-        } else {
-            for (i = 0; i < 8u; i++) {
-                d1 = (u8)(i >> 1);
-                g_pix16[(u16)((7u - d1) * 16u + (8u + i))] = 11;
-                g_pix16[(u16)((8u - d1) * 16u + (8u + i))] = 15;
-                g_pix16[(u16)((8u + d1) * 16u + (7u - i))] = 11;
-                g_pix16[(u16)((7u + d1) * 16u + (7u - i))] = 15;
-                g_pix16[(u16)((7u - i) * 16u + (7u - d1))] = 11;
-                g_pix16[(u16)((7u - i) * 16u + (8u - d1))] = 15;
-                g_pix16[(u16)((8u + i) * 16u + (8u + d1))] = 11;
-                g_pix16[(u16)((8u + i) * 16u + (7u + d1))] = 15;
-            }
+            copy_sub16_to_pix8(0u, 0u); encode_pix8_to_buf(g_anim_windmill[f][base]);
+            copy_sub16_to_pix8(8u, 0u); encode_pix8_to_buf(g_anim_windmill[f][(u8)(base + 1u)]);
+            copy_sub16_to_pix8(0u, 8u); encode_pix8_to_buf(g_anim_windmill[f][(u8)(base + 2u)]);
+            copy_sub16_to_pix8(8u, 8u); encode_pix8_to_buf(g_anim_windmill[f][(u8)(base + 3u)]);
         }
-        p16_rect(6, 6, 4, 4, 7);
-
-        copy_sub16_to_pix8(0, 0); encode_pix8_to_buf(g_anim_windmill[f][0]);
-        copy_sub16_to_pix8(8, 0); encode_pix8_to_buf(g_anim_windmill[f][1]);
-        copy_sub16_to_pix8(0, 8); encode_pix8_to_buf(g_anim_windmill[f][2]);
-        copy_sub16_to_pix8(8, 8); encode_pix8_to_buf(g_anim_windmill[f][3]);
     }
     /* Upload frame 0 immediately during boot Force Blank */
-    {
-        u16 t = sprite_slot_to_tile(SPR_WINDMILL_BLADES);
-        dmaCopyVram(g_anim_windmill[0][0], (u16)(VRAM_OBJ_GFX + (t << 4)), 64u);
-        dmaCopyVram(g_anim_windmill[0][2], (u16)(VRAM_OBJ_GFX + ((t + 16u) << 4)), 64u);
-    }
+    snes_dma_windmill_frame(0u);
 }
 
 /* ============================================================================
@@ -3952,6 +3981,23 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                         EMIT_SNES_OAM(sx_r, sy_bot, bt_r, battr, 0u);
                     }
                 }
+            } else if (sid == (u16)SPR_WINDMILL_BLADES) {
+                /* Full 32x32 spinning windmill wheel (4 x 16x16 quads via exact 180-deg HV-flip symmetry) */
+                static const s8 WM_DX[4] = { -16, 0, -16, 0 };
+                static const s8 WM_DY[4] = { -16, -16, 0, 0 };
+                /* OBJ priority 2 (0x24/0xE4): in front of BG1 terrain (prio 0), smoothly hardware-clipped behind BG0 HUD (prio 1) */
+                static const u8 WM_TI[4] = { 0x26u, 0xC0u, 0xC0u, 0x26u };
+                static const u8 WM_AT[4] = { 0x24u, 0x24u, 0xE4u, 0xE4u };
+                s16 wcx, wcy, qx, qy;
+                u8 q;
+                wcx = (s16)(g_hearth.ppu.oam[idx].x + shx);
+                wcy = (s16)(g_hearth.ppu.oam[idx].y + shy);
+                for (q = 0u; q < 4u && count < 118u; q++) {
+                    qx = (s16)(wcx + WM_DX[q]);
+                    qy = (s16)(wcy + WM_DY[q]);
+                    if (qx < -15 || qx >= 256 || qy < -15 || qy >= max_y) continue;
+                    EMIT_SNES_OAM(qx, qy, WM_TI[q], WM_AT[q], 1u);
+                }
             } else {
                 /* Standard 16x16 sprite (OBJ_LARGE under OBJ_SIZE8_L16) */
                 sy = (s16)(g_hearth.ppu.oam[idx].y - ((flg & OAM_FLAG_LAYER2) ? 8 : 16) + shy);
@@ -4283,9 +4329,7 @@ static void flush_env_vblank_dma(void) {
     dmaCopyVram((u8 *)&snes_chrono_anim_frames + (u16)((u16)af * anim_bytes),
                 (u16)(VRAM_BG1_GFX + 16u), anim_bytes);
     if (g_hearth.has_windmill) {
-        u16 t = sprite_slot_to_tile(SPR_WINDMILL_BLADES);
-        dmaCopyVram(g_anim_windmill[af][0], (u16)(VRAM_OBJ_GFX + (t << 4)),         64u);
-        dmaCopyVram(g_anim_windmill[af][2], (u16)(VRAM_OBJ_GFX + ((t + 16u) << 4)), 64u);
+        snes_dma_windmill_frame(af);
     }
     g_env_dirty = 0;
 }
@@ -5076,6 +5120,12 @@ int main(void) {
                                             g_hearth.zone_id == ZONE_MISTY_SWAMP ||
                                             g_hearth.zone_id == ZONE_WITCH_HOUSE) ? 1u : 0u);
                 snes_upload_fauna_bank(want_alder_fauna);
+                if (g_hearth.has_windmill) {
+                    snes_dma_windmill_frame(g_env_frame);
+                } else if (g_hearth.zone_id == ZONE_BABANA_OASIS && g_snes_wm_tr_active) {
+                    snes_upload_babana_stall();
+                    g_snes_wm_tr_active = 0u;
+                }
             }
             if (g_portrait_dma_dirty) {
                 flush_portrait_vblank_dma();

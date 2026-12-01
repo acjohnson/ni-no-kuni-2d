@@ -200,6 +200,7 @@ enum {
 
 /* Sprite VRAM Slots (52 core sprites + 9 host internal slots = 61 x 4 = 244 tiles) */
 #define SPR_TIMED_RING_SLOT    52u
+#define SPR_WINDMILL_TR_SLOT   53u /* Top-Right 16x16 quadrant for full 32x32 spinning windmill blades */
 #define SPR_BATTLE_VFX_SLOT    55u
 #define SPR_ATLAS_HERO_SLOT    56u
 #define SPR_ATLAS_RETICLE_SLOT 57u
@@ -453,7 +454,7 @@ static u8 genesis_tall_slot(u8 sprite_id) {
 }
 
 /* Persistent RAM buffer for rotating 16x16 windmill blades (Chrono terrain anim streams from ROM!) */
-static u32 g_anim_windmill[4][32];
+static u32 g_anim_windmill[4][64]; /* 4 frames x (4 TL + 4 TR tiles) -> full 32x32 wheel via 180-deg HV-flip */
 static u8  g_last_env_frame = 255;
 
 static void p8_fill(u8 col) {
@@ -1356,46 +1357,62 @@ static void bake_all_sprites(void) {
     }
 }
 
-/* Pre-bake 4 smooth rotational frames for 16x16 windmill sails (terrain anims stream from ROM!) */
+static u8 gen_wm_blade_col(s16 along, s16 perp) {
+    if (along < 4 || along > 30) return 0u;
+    if (along >= 29 && perp >= -2 && perp <= 9) return 1u;
+    if (perp >= -3 && perp <= -2 && along <= 29) return 1u;
+    if (perp >= -1 && perp <= 1) {
+        if (perp == 1 && along < 9) return 1u;
+        return (perp == 0) ? 12u : 11u;
+    }
+    if (along >= 9 && along <= 28 && perp >= 2 && perp <= 9) {
+        if (perp >= 8) return 1u;
+        if (along <= 10 || along >= 27) return 11u;
+        if ((along >= 15 && along <= 16) || (along >= 21 && along <= 22) || (perp == 5)) return 12u;
+        return (perp <= 4) ? 4u : 15u;
+    }
+    return 0u;
+}
+
+/* Pre-bake 4 smooth rotational frames for full 32x32 lattice-sail windmill blades (TL + TR; BL/BR via HV-flip) */
 static void bake_env_anim_frames(void) {
     for (u8 f = 0; f < 4u; f++) {
-        p16_clear();
-        if (f == 0u) {
-            /* Vertical / Horizontal '+' sails */
-            p16_rect(7, 0, 2, 16, 11); p16_rect(0, 7, 16, 2, 11);
-            p16_rect(9, 1, 2, 5, 15);  p16_rect(5, 10, 2, 5, 15);
-            p16_rect(10, 9, 5, 2, 15); p16_rect(1, 5, 5, 2, 15);
-        } else if (f == 1u) {
-            /* ~22.5 deg clockwise */
-            for (u8 i = 0; i < 8u; i++) {
-                u8 dx1 = (u8)(i >> 1);
-                g_pix16[(7 - i) * 16 + (7 + dx1)] = 11; g_pix16[(7 - i) * 16 + (8 + dx1)] = 15;
-                g_pix16[(8 + i) * 16 + (8 - dx1)] = 11; g_pix16[(8 + i) * 16 + (7 - dx1)] = 15;
-                g_pix16[(7 + dx1) * 16 + (8 + i)] = 11; g_pix16[(8 + dx1) * 16 + (8 + i)] = 15;
-                g_pix16[(8 - dx1) * 16 + (7 - i)] = 11; g_pix16[(7 - dx1) * 16 + (7 - i)] = 15;
+        u8 a = (u8)(f << 2);
+        s16 ca = (s16)HEARTH_SIN64[(a + 16u) & 63u];
+        s16 sa = (s16)HEARTH_SIN64[a & 63u];
+        for (u8 q = 0u; q < 2u; q++) {
+            u8 x_off = (u8)(q << 4);
+            p16_clear();
+            for (u8 py = 0u; py < 16u; py++) {
+                s16 dy = (s16)(((s16)py << 1) - 31);
+                for (u8 lx = 0u; lx < 16u; lx++) {
+                    s16 px = (s16)(x_off + lx);
+                    s16 dx = (s16)((px << 1) - 31);
+                    s16 r2 = (s16)(dx * dx + dy * dy);
+                    u8 c;
+                    if (r2 <= 18) c = 7u;
+                    else if (r2 <= 36) c = 6u;
+                    else if (r2 <= 52) c = 1u;
+                    else {
+                        s16 u = (s16)((dx * ca + dy * sa) >> 7);
+                        s16 v = (s16)((-dx * sa + dy * ca) >> 7);
+                        s16 a1 = (u >= 0) ? u : (s16)(-u);
+                        s16 p1 = (u >= 0) ? v : (s16)(-v);
+                        s16 a2 = (v >= 0) ? v : (s16)(-v);
+                        s16 p2 = (v >= 0) ? (s16)(-u) : u;
+                        u8 c2;
+                        c = gen_wm_blade_col(a1, p1);
+                        c2 = gen_wm_blade_col(a2, p2);
+                        if (c2 != 0u && (c == 0u || c == 1u)) c = c2;
+                    }
+                    g_pix16[(u16)((u16)py * 16u + (u16)lx)] = c;
+                }
             }
-        } else if (f == 2u) {
-            /* Diagonal 'X' 45 deg sails */
-            for (u8 i = 1; i < 15u; i++) {
-                g_pix16[i * 16 + i] = 11;
-                if (i + 1u < 16u) g_pix16[i * 16 + (i + 1u)] = 15;
-                g_pix16[i * 16 + (15u - i)] = 11;
-                if (i > 0u) g_pix16[(i - 1u) * 16 + (15u - i)] = 15;
-            }
-        } else {
-            /* ~67.5 deg clockwise */
-            for (u8 i = 0; i < 8u; i++) {
-                u8 dy1 = (u8)(i >> 1);
-                g_pix16[(7 - dy1) * 16 + (8 + i)] = 11; g_pix16[(8 - dy1) * 16 + (8 + i)] = 15;
-                g_pix16[(8 + dy1) * 16 + (7 - i)] = 11; g_pix16[(7 + dy1) * 16 + (7 - i)] = 15;
-                g_pix16[(7 - i) * 16 + (7 - dy1)] = 11; g_pix16[(7 - i) * 16 + (8 - dy1)] = 15;
-                g_pix16[(8 + i) * 16 + (8 + dy1)] = 11; g_pix16[(8 + i) * 16 + (7 + dy1)] = 15;
-            }
+            pack_pix16_sprite_to_buf(g_anim_windmill[f] + (q ? 32u : 0u));
         }
-        p16_rect(6, 6, 4, 4, 7); /* Golden hub */
-        pack_pix16_sprite_to_buf(g_anim_windmill[f]);
     }
     gen_dma_stage_push((u16)(VRAM_SPR_BASE + SPR_WINDMILL_BLADES * 4u), g_anim_windmill[0], 4u);
+    gen_dma_stage_push((u16)(VRAM_SPR_BASE + SPR_WINDMILL_TR_SLOT * 4u), g_anim_windmill[0] + 32u, 4u);
     gen_dma_stage_flush();
 }
 
@@ -1404,9 +1421,10 @@ static void tick_env_animations(u32 frame_count) {
     if (af == g_last_env_frame) return;
     g_last_env_frame = af;
 
-    /* Stream 30 animated Chrono water/flower/grass/rune/shoreline tiles (960 B) + 4 windmill tiles */
+    /* Stream 30 animated Chrono water/flower/grass/rune/shoreline tiles (960 B) + 8 windmill tiles (256 B) */
     gen_queue_rom_tiles_dma((const u32 *)GEN_CHRONO_ANIM[af], (u16)(VRAM_BG_BASE + 1u), GEN_CHRONO_ANIM_COUNT);
-    VDP_loadTileData(g_anim_windmill[af], VRAM_SPR_BASE + SPR_WINDMILL_BLADES * 4u, 4, DMA_QUEUE);
+    VDP_loadTileData(g_anim_windmill[af],       VRAM_SPR_BASE + SPR_WINDMILL_BLADES * 4u,  4, DMA_QUEUE);
+    VDP_loadTileData(g_anim_windmill[af] + 32u, VRAM_SPR_BASE + SPR_WINDMILL_TR_SLOT * 4u, 4, DMA_QUEUE);
 }
 
 /* ============================================================================
@@ -1685,7 +1703,8 @@ static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
                 bg1 == (u8)T_WORLD_SAND || bg1 == (u8)T_WATER ||
                 bg1 == (u8)T_FORD || bg1 == (u8)T_PALM_TREE ||
                 bg1 == (u8)T_DOCK_PIER || bg1 == (u8)T_BOULDER ||
-                bg1 == (u8)T_WORLD_PEAK) {
+                bg1 == (u8)T_WORLD_PEAK || bg1 == (u8)T_LANTERN_POST ||
+                bg1 == (u8)T_FLOWER_BED) {
                 u16 wx_w = (u16)((wx - 1u) & 255u);
                 u16 wx_e = (u16)((wx + 1u) & 255u);
                 u16 wy_n = (wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(wy - 1u);
@@ -2825,6 +2844,26 @@ static void render_sprites(const HearthPpuPacket *ppu) {
             VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(2, 3),
                 TILE_ATTR_FULL(pal, 0, 0, flip_x, tile), (u8)(count + 1u));
             count++;
+        } else if (o->sprite_id == SPR_WINDMILL_BLADES) {
+            /* Full 32x32 spinning windmill wheel (4 x 16x16 quadrants via exact 180-deg HV-flip symmetry) */
+            s16 cx = (s16)(o->x + ppu->shake_x);
+            s16 cy = (s16)(o->y + ppu->shake_y);
+            u16 tl_t = (u16)(VRAM_SPR_BASE + SPR_WINDMILL_BLADES * 4u);
+            u16 tr_t = (u16)(VRAM_SPR_BASE + SPR_WINDMILL_TR_SLOT * 4u);
+            static const s8 QDX[4] = { -16, 0, -16, 0 };
+            static const s8 QDY[4] = { -16, -16, 0, 0 };
+            for (u8 q = 0u; q < 4u && count < 60u; q++) {
+                s16 qx = (s16)(cx + QDX[q]);
+                s16 qy = (s16)(cy + QDY[q]);
+                u8 hv = (u8)((q >= 2u) ? 1u : 0u);
+                u16 qt = ((q == 0u || q == 3u) ? tl_t : tr_t);
+                if (qx < -16 || qx >= 320 || qy < -16 || qy >= 224) continue;
+                if (g_win_layout >= 2u && qy >= 148) continue;
+                /* HUD Window plane has prio=1, so prio=0 windmill quads hardware-clip cleanly behind top HUD! */
+                VDP_setSpriteFull(count, qx, qy, SPRITE_SIZE(2, 2),
+                    TILE_ATTR_FULL(pal, 0, hv, hv, qt), (u8)(count + 1u));
+                count++;
+            }
         } else {
             sy = (s16)(o->y - ((o->layer == 2) ? 8 : 16) + ppu->shake_y);
             if (sx < -16 || sx >= 320 || sy < -16 || sy >= 224) continue;
