@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { IntroState } from '../core/types';
 import cgAlderbrookDusk from '../assets/images/cinema_ed_alderbrook.jpg';
-import cgHollowOakChase from '../assets/images/cinema_hollow_oak_chase_1795309261000.jpg';
-import cgEvertaleVista from '../assets/images/cinema_evertale_panorama_1795309261863.jpg';
-import cgShadowGrandma from '../assets/images/cinema_shadow_grandma_1795309261174.jpg';
-import cgBedroomComfort from '../assets/images/cinema_bedroom_comfort_v2_1795309287400.jpg';
-import cgPipWindow from '../assets/images/cinema_pip_window_1795309260734.jpg';
+import cgHollowOakChase from '../assets/images/cinema_ed_oak_chase_1796166094322.jpg';
+import cgEvertaleVista from '../assets/images/cinema_ed_evertale_1796166096428.jpg';
+import cgShadowGrandma from '../assets/images/cinema_ed_shadow_a_1796166100862.jpg';
+import cgBedroomComfort from '../assets/images/cinema_ed_bedroom_1796166105795.jpg';
+import cgPipWindow from '../assets/images/cinema_ed_pip_window_1796166107614.jpg';
 import cgAtticKeepsake from '../assets/images/cg_attic_keepsake_1795315522510.jpg';
 import cgPipDreamReturn from '../assets/images/cg_pip_dream_return_gnome_1795450641504.jpg';
 import cgHollowOakAwakens from '../assets/images/cg_hollow_oak_awakens_gnome_1795450642131.jpg';
@@ -18,12 +18,14 @@ import cgPortalReach from '../assets/images/cinema_ed_oak_a.jpg';
 import cgPortalStep from '../assets/images/cinema_ed_hand_a.jpg';
 import cgPortalReachB from '../assets/images/cinema_ed_oak_b.jpg';
 import cgPortalStepB from '../assets/images/cinema_ed_hand_b.jpg';
+import cgShadowGrandmaB from '../assets/images/cinema_ed_shadow_b_1796166103768.jpg';
 
 const CG_PORTAL_REACH = 14;
 const CG_PORTAL_STEP = 15;
 const CG_PORTAL_REACH_B = 16;
 const CG_PORTAL_STEP_B = 17;
-const CG_PORTAL_VORTEX = 18;
+const CG_SHADOW_GRANDMA_B = 18;
+const CG_PORTAL_VORTEX = 19;
 
 const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
   {
@@ -115,6 +117,11 @@ const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
     src: cgPortalStepB,
     alt: '90s pixel-art anime impact cel: Rowan’s fingertips touch the portal, bursting with concentric ripples and blazing light beams',
     fallbackBg: 'linear-gradient(180deg, #122836 0%, #589c88 52%, #1c2c34 100%)',
+  },
+  {
+    src: cgShadowGrandmaB,
+    alt: '90s pixel-art anime impact cel: Shadow Grandma lunging forward with violet lightning beneath the eclipse',
+    fallbackBg: 'linear-gradient(180deg, #16092a 0%, #4d1768 52%, #140822 100%)',
   },
 ];
 
@@ -386,6 +393,23 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
             ctx.beginPath();
             ctx.moveTo(rx, ry);
             ctx.lineTo(w, ry + slopeY);
+            ctx.stroke();
+          }
+        }
+      } else if (mode === 3 && curScene === CG_SHADOW_GRANDMA_B) {
+        /* Crackling electric magenta-violet anime lightning bolts pulsing over Shadow Grandma's lunge cel */
+        const ox = w * 0.34;
+        const oy = h * 0.56;
+        for (let b = 0; b < 3; b++) {
+          const jitter = (tick * 5 + b * 23) & 31;
+          if (jitter < 14) {
+            ctx.strokeStyle = b === 1 ? 'rgba(255, 232, 255, 0.55)' : 'rgba(216, 114, 255, 0.42)';
+            ctx.lineWidth = b === 1 ? 3.5 : 5.5;
+            ctx.beginPath();
+            ctx.moveTo(ox, oy);
+            const targetY = oy + (b - 1) * 115 + Math.sin(tick * 0.35 + b) * 24;
+            ctx.lineTo(w * 0.65, (oy + targetY) * 0.5 + (b % 2 === 0 ? -14 : 14));
+            ctx.lineTo(w, targetY);
             ctx.stroke();
           }
         }

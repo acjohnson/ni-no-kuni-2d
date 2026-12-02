@@ -25,11 +25,11 @@ OUT_SNES_ASM = os.path.join(ROOT, "engine", "platform", "cinema_cg_snes.asm")
 # High-color painted storybook plates preserved for Native PC (SDL2) & Web
 SDL_PLATES = [
     ("ALDERBROOK_DUSK",      "cinema_ed_alderbrook.jpg"),
-    ("HOLLOW_OAK_CHASE",     "cinema_hollow_oak_chase_1795309261000.jpg"),
-    ("EVERTALE_PANORAMA",    "cinema_evertale_panorama_1795309261863.jpg"),
-    ("SHADOW_GRANDMA",       "cinema_shadow_grandma_1795309261174.jpg"),
-    ("BEDROOM_COMFORT",      "cinema_bedroom_comfort_v2_1795309287400.jpg"),
-    ("PIP_WINDOW",           "cinema_pip_window_1795309260734.jpg"),
+    ("HOLLOW_OAK_CHASE",     "cinema_ed_oak_chase_1796166094322.jpg"),
+    ("EVERTALE_PANORAMA",    "cinema_ed_evertale_1796166096428.jpg"),
+    ("SHADOW_GRANDMA",       "cinema_ed_shadow_a_1796166100862.jpg"),
+    ("BEDROOM_COMFORT",      "cinema_ed_bedroom_1796166105795.jpg"),
+    ("PIP_WINDOW",           "cinema_ed_pip_window_1796166107614.jpg"),
     ("ATTIC_KEEPSAKE",       "cg_attic_keepsake_1795315522510.jpg"),
     ("PIP_DREAM_RETURN",     "cg_pip_dream_return_gnome_1795450641504.jpg"),
     ("HOLLOW_OAK_AWAKENS",   "cg_hollow_oak_awakens_gnome_1795450642131.jpg"),
@@ -42,16 +42,17 @@ SDL_PLATES = [
     ("PORTAL_STEP",          "cinema_ed_hand_a.jpg"),
     ("PORTAL_REACH_B",       "cinema_ed_oak_b.jpg"),
     ("PORTAL_STEP_B",        "cinema_ed_hand_b.jpg"),
+    ("SHADOW_GRANDMA_B",     "cinema_ed_shadow_b_1796166103768.jpg"),
 ]
 
 # Dedicated Pier Solar-style crisp 16-bit pixel-art plates for SNES (60-color) & Genesis (45-color)
 ROM_PLATES = [
     ("ALDERBROOK_DUSK",      "cinema_ed_alderbrook.jpg"),
-    ("HOLLOW_OAK_CHASE",     "pixel_cg_oak_chase_1795404215403.jpg"),
-    ("EVERTALE_PANORAMA",    "pixel_cg_evertale_1795404214742.jpg"),
-    ("SHADOW_GRANDMA",       "pixel_cg_shadow_gma_1795404214799.jpg"),
-    ("BEDROOM_COMFORT",      "pixel_cg_comfort_1795404215947.jpg"),
-    ("PIP_WINDOW",           "pixel_cg_pip_win_1795404215326.jpg"),
+    ("HOLLOW_OAK_CHASE",     "cinema_ed_oak_chase_1796166094322.jpg"),
+    ("EVERTALE_PANORAMA",    "cinema_ed_evertale_1796166096428.jpg"),
+    ("SHADOW_GRANDMA",       "cinema_ed_shadow_a_1796166100862.jpg"),
+    ("BEDROOM_COMFORT",      "cinema_ed_bedroom_1796166105795.jpg"),
+    ("PIP_WINDOW",           "cinema_ed_pip_window_1796166107614.jpg"),
     ("ATTIC_KEEPSAKE",       "pixel_cg_attic_1795404216431.jpg"),
     ("PIP_DREAM_RETURN",     "pixel_cg_pip_dream_sill_1795526954906.jpg"),
     ("HOLLOW_OAK_AWAKENS",   "pixel_cg_oak_wake_v2_1795404236718.jpg"),
@@ -64,6 +65,7 @@ ROM_PLATES = [
     ("PORTAL_STEP",          "cinema_ed_hand_a.jpg"),
     ("PORTAL_REACH_B",       "cinema_ed_oak_b.jpg"),
     ("PORTAL_STEP_B",        "cinema_ed_hand_b.jpg"),
+    ("SHADOW_GRANDMA_B",     "cinema_ed_shadow_b_1796166103768.jpg"),
 ]
 
 PORTRAITS = [

@@ -4128,7 +4128,8 @@ int main(bool hard_reset) {
             u8 is_anime_cel_swap = (u8)((prev_scene == 2u && scene_mode == 2u && !map_changed &&
                                          ((prev_intro == (u8)CG_PORTAL_REACH && g_hearth.intro.scene == (u8)CG_PORTAL_REACH_B) ||
                                           (prev_intro == (u8)CG_PORTAL_REACH_B && g_hearth.intro.scene == (u8)CG_PORTAL_STEP) ||
-                                          (prev_intro == (u8)CG_PORTAL_STEP && g_hearth.intro.scene == (u8)CG_PORTAL_STEP_B))) ? 1u : 0u);
+                                          (prev_intro == (u8)CG_PORTAL_STEP && g_hearth.intro.scene == (u8)CG_PORTAL_STEP_B) ||
+                                          (prev_intro == (u8)CG_SHADOW_GRANDMA && g_hearth.intro.scene == (u8)CG_SHADOW_GRANDMA_B))) ? 1u : 0u);
             g_last_scene_mode = scene_mode;
             g_last_intro_scene = g_hearth.intro.scene;
             g_last_map_rev = g_hearth.map_revision;
@@ -4137,9 +4138,10 @@ int main(bool hard_reset) {
 
             if (!same_zone_edit) {
                 if (is_anime_cel_swap) {
-                    /* Snappy Emerald Dragon-style anime cel cut: pure white-gold flash masks the 4-VBlank tile swap! */
+                    /* Snappy Emerald Dragon-style anime cel cut: white-gold or violet lightning flash masks the 4-VBlank tile swap! */
                     u16 flash_pal[16];
-                    for (u8 fi = 0u; fi < 16u; fi++) flash_pal[fi] = 0x0CEEu;
+                    u16 flash_col = (g_hearth.intro.scene == (u8)CG_SHADOW_GRANDMA_B) ? 0x0E8Eu : 0x0CEEu;
+                    for (u8 fi = 0u; fi < 16u; fi++) flash_pal[fi] = flash_col;
                     VDP_setBackgroundColor(1);
                     PAL_setColors(0, flash_pal, 16, DMA_QUEUE);
                     PAL_setColors(16, flash_pal, 16, DMA_QUEUE);

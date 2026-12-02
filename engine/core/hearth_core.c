@@ -1459,10 +1459,10 @@ static void apply_cinema_beat(HearthState *st, uint8_t beat_idx, bool plate_chan
         in->plate_timer = 0;
         in->fade = 15;
         in->fade_dir = 1u; /* Fade in smoothly from matte black */
-        if (b->plate_id == CG_SHADOW_GRANDMA) {
+        if (b->plate_id == CG_SHADOW_GRANDMA || b->plate_id == CG_SHADOW_GRANDMA_B) {
             st->shake_frames = 22;
             st->shake_intensity = 3;
-            st->flash_level = 10;
+            st->flash_level = (b->plate_id == CG_SHADOW_GRANDMA_B) ? 13 : 10;
             push_sfx(st, SFX_BATTLE_SWOOP);
         } else if (b->plate_id == CG_HOLLOW_OAK_AWAKENS || b->plate_id == CG_PORTAL_REACH) {
             st->flash_level = 6;
@@ -1650,7 +1650,17 @@ static void request_cinema_advance(HearthState *st) {
     if ((uint8_t)(in->beat + 1u) < bcnt) {
         const HearthCinemaBeat *cur = &scr[in->beat];
         const HearthCinemaBeat *nxt = &scr[in->beat + 1u];
-        if (cur->plate_id != nxt->plate_id || cur->act_num != nxt->act_num) {
+        if (cur->plate_id == (uint8_t)CG_SHADOW_GRANDMA && nxt->plate_id == (uint8_t)CG_SHADOW_GRANDMA_B) {
+            /* Crisp anime lightning hard-cut into Shadow Grandma lunge cel (no fade-to-black lag!) */
+            apply_cinema_beat(st, (uint8_t)(in->beat + 1u), false);
+            in->plate_timer = 0;
+            in->fade = 0u;
+            in->fade_dir = 0u;
+            HS.flash_level = 13;
+            HS.shake_frames = 22;
+            HS.shake_intensity = 3;
+            push_sfx(st, SFX_BATTLE_SWOOP);
+        } else if (cur->plate_id != nxt->plate_id || cur->act_num != nxt->act_num) {
             in->fade_dir = 2u;
         } else {
             apply_cinema_beat(st, (uint8_t)(in->beat + 1u), false);

@@ -54,6 +54,8 @@ int main(void) {
     bool saw_portal_reach = false;
     bool saw_portal_step = false;
     bool saw_portal_vortex = false;
+    bool saw_shadow_a = false;
+    bool saw_shadow_b = false;
     uint8_t last_plate_seen = 0u;
     for (int f = 0; f < 4000 && g_st.mode == MODE_INTRO; f++) {
         uint16_t pad = ((f % 6) == 0) ? PAD_A : 0;
@@ -64,11 +66,15 @@ int main(void) {
         if (g_st.intro.scene == CG_PORTAL_REACH) saw_portal_reach = true;
         if (g_st.intro.scene == CG_PORTAL_STEP) saw_portal_step = true;
         if (g_st.intro.scene == CG_PORTAL_VORTEX) saw_portal_vortex = true;
+        if (g_st.intro.scene == CG_SHADOW_GRANDMA) saw_shadow_a = true;
+        if (g_st.intro.scene == CG_SHADOW_GRANDMA_B) saw_shadow_b = true;
         last_plate_seen = g_st.intro.scene;
     }
     CHECK(saw_wonder_bgm && saw_shadow_bgm && saw_lullaby_bgm, "Opening cinema transitions through Wonder, Shadow, and Lullaby suites");
     CHECK(saw_portal_reach && saw_portal_step && saw_portal_vortex,
           "Opening cinema plays animated Portal Reach -> Portal Step -> Mode 7 Portal Vortex");
+    CHECK(saw_shadow_a && saw_shadow_b,
+          "Opening cinema plays 2-cel Shadow Grandma reveal (CG_SHADOW_GRANDMA -> CG_SHADOW_GRANDMA_B)");
     CHECK(HEARTH_CG_OAK_SCRIPT[HEARTH_CG_OAK_COUNT - 1u].plate_id == CG_PORTAL_VORTEX,
           "Chapter 1 Hollow Oak Awakening gameplay cutscene replays Mode 7 Portal Vortex");
     CHECK(last_plate_seen == CG_PIP_WINDOW && HEARTH_CINEMA_BEAT_COUNT == 24u,

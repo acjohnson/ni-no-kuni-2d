@@ -3131,6 +3131,7 @@ static u8 *snes_cg_tiles_ptr(u8 p) {
         case 15u: return (u8 *)&cg_plate15_tiles;
         case 16u: return (u8 *)&cg_plate16_tiles;
         case 17u: return (u8 *)&cg_plate17_tiles;
+        case 18u: return (u8 *)&cg_plate18_tiles;
         default:  return (u8 *)&cg_plate0_tiles;
     }
 }
@@ -3154,6 +3155,7 @@ static const u16 *snes_cg_map_ptr(u8 p) {
         case 15u: return (const u16 *)&cg_plate15_map;
         case 16u: return (const u16 *)&cg_plate16_map;
         case 17u: return (const u16 *)&cg_plate17_map;
+        case 18u: return (const u16 *)&cg_plate18_map;
         default:  return (const u16 *)&cg_plate0_map;
     }
 }
@@ -3177,6 +3179,7 @@ static u8 *snes_cg_pal_ptr(u8 p) {
         case 15u: return (u8 *)&cg_plate15_pal;
         case 16u: return (u8 *)&cg_plate16_pal;
         case 17u: return (u8 *)&cg_plate17_pal;
+        case 18u: return (u8 *)&cg_plate18_pal;
         default:  return (u8 *)&cg_plate0_pal;
     }
 }

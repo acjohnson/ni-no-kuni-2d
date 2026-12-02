@@ -287,8 +287,9 @@ typedef enum {
     CG_PORTAL_STEP          = 15, /* Shot 2A: 90s anime close-up — Rowan reaching hand toward portal */
     CG_PORTAL_REACH_B       = 16, /* Shot 1B: Cel-swap — Eyes wide in awe, scarf whips, Mido leaps */
     CG_PORTAL_STEP_B        = 17, /* Shot 2B: Impact cel — Hand enters portal, rings & light beams burst */
-    CG_PORTAL_VORTEX        = 18, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
-    CG_PLATE_COUNT          = 19
+    CG_SHADOW_GRANDMA_B     = 18, /* Scene 4B: Electric rock guitar impact cel — Shadow Grandma lunging with lightning */
+    CG_PORTAL_VORTEX        = 19, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
+    CG_PLATE_COUNT          = 20
 } HearthCinemaPlate;
 
 /* Expressive Character Dialogue Portraits (1:1 Painted Busts on Web/PC) */

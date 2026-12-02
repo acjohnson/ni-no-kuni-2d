@@ -2878,6 +2878,26 @@ static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu
                       : (fx == CIN_FX_EVERTALE_LANTERNS) ? 0xFFFFD878u
                       : 0xFFE8DCC8u;
         int pcount = (fx == CIN_FX_VIOLET_STORM) ? 26 : 18;
+        if (fx == CIN_FX_VIOLET_STORM && st->intro.scene == (uint8_t)CG_SHADOW_GRANDMA_B) {
+            /* Crackling diagonal magenta-violet anime lightning arcs synced to the rock guitar climax */
+            int ox = (w * 34) / 100;
+            int oy = view_y0 + (view_h * 56) / 100;
+            for (int b = 0; b < 3; b++) {
+                int jitter = ((int)(f * 5u) + b * 23) & 31;
+                if (jitter < 14) {
+                    int slope = (b == 0) ? -4 : (b == 1) ? -1 : 3;
+                    uint32_t lcol = (b == 1) ? 0xFFF2D6FFu : 0xFFD06EFFu;
+                    for (int x = 0; x < w; x++) {
+                        int dy = oy + ((x - ox) * slope) / 7 + ((HEARTH_SIN64[(x + (int)(f * 3u) + b * 19) & 63]) >> 5);
+                        if (dy >= view_y0 + 1 && dy < view_y0 + view_h - 2) {
+                            put_px_blend(x, dy,     0xFFFFFFFFu, 120);
+                            put_px_blend(x, dy - 1, lcol, 65);
+                            put_px_blend(x, dy + 1, lcol, 65);
+                        }
+                    }
+                }
+            }
+        }
         for (int i = 0; i < pcount; i++) {
             int px, py;
             if (fx == CIN_FX_VIOLET_STORM) {
