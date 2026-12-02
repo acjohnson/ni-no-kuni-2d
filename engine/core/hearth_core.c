@@ -429,6 +429,7 @@ static void set_field_enemy(
     e->preset = preset;
     e->biome = biome;
     e->is_boss = is_boss;
+    e->is_aquatic = false;
     e->alive = true;
     e->home_fx = fx;
     e->home_fy = fy;
@@ -441,6 +442,14 @@ static void set_field_enemy(
     e->alert_frames = 0;
     e->patrol_timer = timer;
     e->anim_frame = 0;
+}
+
+static void set_aquatic_enemy(
+    HearthFieldEnemy *e, const char *name, uint8_t sprite_id, uint8_t preset,
+    bool is_boss, int16_t tx, int16_t ty, uint8_t dir, uint8_t timer
+) {
+    set_field_enemy(e, name, sprite_id, preset, (uint8_t)BIOME_SEA, is_boss, tx, ty, dir, timer);
+    e->is_aquatic = true;
 }
 
 static void set_npc(
@@ -862,31 +871,70 @@ static void populate_globe_enemies_for_region(HearthState *st, uint8_t reg) {
     /* World Map stays 100% peaceful until Rowan bonds his first Familiar! */
     if (!st->flag_has_familiar) return;
 
+    /* Each of the 7 continents hosts 5 roaming biome-unique land monsters + 3 roaming aquatic sea monsters! */
     if (reg == REGION_DESERT) {
-        set_field_enemy(&st->field_enemies[0], "Dune Scorpion",  SPR_ENEMY_SCORPION, ENCOUNTER_DESERT_SCORPION, BIOME_DESERT, false, 120, 148, DIR_LEFT,  30);
-        set_field_enemy(&st->field_enemies[1], "Dune Scorpion",  SPR_ENEMY_SCORPION, ENCOUNTER_DESERT_SCORPION, BIOME_DESERT, false, 142, 142, DIR_DOWN,  55);
-        set_field_enemy(&st->field_enemies[2], "Dune Scorpion",  SPR_ENEMY_SCORPION, ENCOUNTER_DESERT_SCORPION, BIOME_DESERT, false, 146, 158, DIR_LEFT,  80);
-        set_field_enemy(&st->field_enemies[3], "Giant Sandworm", SPR_ENEMY_SANDWORM, ENCOUNTER_SANDWORM_BOSS,   BIOME_DESERT, true,  124, 160, DIR_RIGHT,  0);
+        set_field_enemy(&st->field_enemies[0],   "Dune Scorpion",  SPR_ENEMY_SCORPION,    ENCOUNTER_DESERT_SCORPION, BIOME_DESERT,   false, 252, 294, DIR_LEFT,  28);
+        set_field_enemy(&st->field_enemies[1],   "Dune Scorpion",  SPR_ENEMY_SCORPION,    ENCOUNTER_DESERT_SCORPION, BIOME_DESERT,   false, 294, 296, DIR_DOWN,  52);
+        set_field_enemy(&st->field_enemies[2],   "Sand Stinger",   SPR_ENEMY_SCORPION,    ENCOUNTER_DESERT_SCORPION, BIOME_DESERT,   false, 254, 328, DIR_RIGHT, 74);
+        set_field_enemy(&st->field_enemies[3],   "Giant Sandworm", SPR_ENEMY_SANDWORM,    ENCOUNTER_SANDWORM_BOSS,   BIOME_DESERT,   true,  260, 322, DIR_RIGHT,  0);
+        set_field_enemy(&st->field_enemies[4],   "Dune Scorpion",  SPR_ENEMY_SCORPION,    ENCOUNTER_DESERT_SCORPION, BIOME_DESERT,   false, 304, 324, DIR_LEFT,  40);
+        set_aquatic_enemy(&st->field_enemies[5], "Coral Snapper",  SPR_ENEMY_CORAL_CRAB,  ENCOUNTER_CORAL_REEF,      false, 226, 286, DIR_DOWN,  32);
+        set_aquatic_enemy(&st->field_enemies[6], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 222, 352, DIR_RIGHT, 58);
+        set_aquatic_enemy(&st->field_enemies[7], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false, 326, 312, DIR_LEFT,  80);
     } else if (reg == REGION_PARADISE) {
-        set_field_enemy(&st->field_enemies[0], "Reef Slime",     SPR_ENEMY_SLIME,    ENCOUNTER_MEADOW_PACK,     BIOME_PARADISE, false, 48, 148, DIR_RIGHT, 30);
-        set_field_enemy(&st->field_enemies[1], "Coral Moth",     SPR_ENEMY_DUSK_MOTH,ENCOUNTER_GLADE_DUO,       BIOME_PARADISE, false, 58, 146, DIR_LEFT,  60);
+        set_field_enemy(&st->field_enemies[0],   "Coral Snapper",  SPR_ENEMY_CORAL_CRAB,  ENCOUNTER_CORAL_REEF,      BIOME_PARADISE, false,  72, 292, DIR_RIGHT, 26);
+        set_field_enemy(&st->field_enemies[1],   "Coral Snapper",  SPR_ENEMY_CORAL_CRAB,  ENCOUNTER_CORAL_REEF,      BIOME_PARADISE, false, 126, 306, DIR_LEFT,  50);
+        set_field_enemy(&st->field_enemies[2],   "Reef Moth",      SPR_ENEMY_DUSK_MOTH,   ENCOUNTER_CORAL_REEF,      BIOME_PARADISE, false,  84, 324, DIR_UP,    70);
+        set_field_enemy(&st->field_enemies[3],   "Coral Snapper",  SPR_ENEMY_CORAL_CRAB,  ENCOUNTER_CORAL_REEF,      BIOME_PARADISE, false, 144, 284, DIR_DOWN,  42);
+        set_field_enemy(&st->field_enemies[4],   "Lagoon Slime",   SPR_ENEMY_SLIME,       ENCOUNTER_CORAL_REEF,      BIOME_PARADISE, false, 118, 328, DIR_RIGHT, 64);
+        set_aquatic_enemy(&st->field_enemies[5], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 108, 274, DIR_LEFT,  28);
+        set_aquatic_enemy(&st->field_enemies[6], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 184, 310, DIR_DOWN,  54);
+        set_aquatic_enemy(&st->field_enemies[7], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false,  74, 348, DIR_RIGHT, 78);
     } else if (reg == REGION_FROSTMERE) {
-        set_field_enemy(&st->field_enemies[0], "Frostcap",       SPR_ENEMY_GLOOMCAP, ENCOUNTER_MEADOW_PACK,     BIOME_FROST,    false, 122, 24, DIR_RIGHT, 30);
-        set_field_enemy(&st->field_enemies[1], "Glacier Imp",    SPR_ENEMY_THORNLING,ENCOUNTER_GLADE_DUO,       BIOME_FROST,    false, 134, 24, DIR_LEFT,  60);
+        set_field_enemy(&st->field_enemies[0],   "Frost Yeti",     SPR_ENEMY_FROST_YETI,  ENCOUNTER_FROST_PACK,      BIOME_FROST,    false, 180,  48, DIR_RIGHT, 28);
+        set_field_enemy(&st->field_enemies[1],   "Frost Yeti",     SPR_ENEMY_FROST_YETI,  ENCOUNTER_FROST_PACK,      BIOME_FROST,    false, 228,  44, DIR_LEFT,  50);
+        set_field_enemy(&st->field_enemies[2],   "Frost Yeti",     SPR_ENEMY_FROST_YETI,  ENCOUNTER_FROST_PACK,      BIOME_FROST,    false, 288,  48, DIR_DOWN,  72);
+        set_field_enemy(&st->field_enemies[3],   "Frostcap",       SPR_ENEMY_GLOOMCAP,    ENCOUNTER_FROST_PACK,      BIOME_FROST,    false, 336,  46, DIR_LEFT,  36);
+        set_field_enemy(&st->field_enemies[4],   "Frost Yeti",     SPR_ENEMY_FROST_YETI,  ENCOUNTER_FROST_PACK,      BIOME_FROST,    false, 142,  56, DIR_RIGHT, 62);
+        set_aquatic_enemy(&st->field_enemies[5], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 210,  72, DIR_RIGHT, 30);
+        set_aquatic_enemy(&st->field_enemies[6], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false, 274,  72, DIR_LEFT,  56);
+        set_aquatic_enemy(&st->field_enemies[7], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 332,  70, DIR_DOWN,  80);
     } else if (reg == REGION_CANOPY) {
-        set_field_enemy(&st->field_enemies[0], "Canopy Imp",     SPR_ENEMY_THORNLING,ENCOUNTER_GLADE_DUO,       BIOME_FOREST,   false, 206, 128, DIR_RIGHT, 30);
-        set_field_enemy(&st->field_enemies[1], "Jungle Moth",    SPR_ENEMY_DUSK_MOTH,ENCOUNTER_MEADOW_PACK,     BIOME_FOREST,   false, 218, 126, DIR_LEFT,  60);
+        set_field_enemy(&st->field_enemies[0],   "Canopy Maw",     SPR_ENEMY_JUNGLE_PLANT,ENCOUNTER_CANOPY_PACK,     BIOME_FOREST,   false, 388, 244, DIR_RIGHT, 28);
+        set_field_enemy(&st->field_enemies[1],   "Canopy Maw",     SPR_ENEMY_JUNGLE_PLANT,ENCOUNTER_CANOPY_PACK,     BIOME_FOREST,   false, 446, 216, DIR_LEFT,  52);
+        set_field_enemy(&st->field_enemies[2],   "Canopy Maw",     SPR_ENEMY_JUNGLE_PLANT,ENCOUNTER_CANOPY_PACK,     BIOME_FOREST,   false, 416, 288, DIR_UP,    74);
+        set_field_enemy(&st->field_enemies[3],   "Jungle Moth",    SPR_ENEMY_DUSK_MOTH,   ENCOUNTER_CANOPY_PACK,     BIOME_FOREST,   false, 452, 268, DIR_LEFT,  40);
+        set_field_enemy(&st->field_enemies[4],   "Canopy Maw",     SPR_ENEMY_JUNGLE_PLANT,ENCOUNTER_CANOPY_PACK,     BIOME_FOREST,   false, 416, 232, DIR_DOWN,  62);
+        set_aquatic_enemy(&st->field_enemies[5], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 356, 260, DIR_DOWN,  32);
+        set_aquatic_enemy(&st->field_enemies[6], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false, 478, 248, DIR_LEFT,  58);
+        set_aquatic_enemy(&st->field_enemies[7], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 444, 316, DIR_RIGHT, 82);
     } else if (reg == REGION_VOLCANO) {
-        set_field_enemy(&st->field_enemies[0], "Cinder Guard",   SPR_ENEMY_BOAR,     ENCOUNTER_BOAR_GUARD,      BIOME_VOLCANO,  false, 30,  64, DIR_RIGHT, 30);
-        set_field_enemy(&st->field_enemies[1], "Magma Slime",    SPR_ENEMY_SLIME,    ENCOUNTER_SEWER_PACK,      BIOME_VOLCANO,  false, 38,  62, DIR_LEFT,  60);
+        set_field_enemy(&st->field_enemies[0],   "Magma Golem",    SPR_ENEMY_MAGMA_GOLEM, ENCOUNTER_VOLCANO_PACK,    BIOME_VOLCANO,  false,  44, 104, DIR_RIGHT, 28);
+        set_field_enemy(&st->field_enemies[1],   "Magma Golem",    SPR_ENEMY_MAGMA_GOLEM, ENCOUNTER_VOLCANO_PACK,    BIOME_VOLCANO,  false,  82, 116, DIR_LEFT,  52);
+        set_field_enemy(&st->field_enemies[2],   "Magma Golem",    SPR_ENEMY_MAGMA_GOLEM, ENCOUNTER_VOLCANO_PACK,    BIOME_VOLCANO,  false,  92, 148, DIR_DOWN,  74);
+        set_field_enemy(&st->field_enemies[3],   "Cinder Guard",   SPR_ENEMY_BOAR,        ENCOUNTER_VOLCANO_PACK,    BIOME_VOLCANO,  false,  38, 158, DIR_RIGHT, 40);
+        set_field_enemy(&st->field_enemies[4],   "Magma Golem",    SPR_ENEMY_MAGMA_GOLEM, ENCOUNTER_VOLCANO_PACK,    BIOME_VOLCANO,  false,  68, 152, DIR_UP,    64);
+        set_aquatic_enemy(&st->field_enemies[5], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false, 114, 126, DIR_LEFT,  30);
+        set_aquatic_enemy(&st->field_enemies[6], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 104, 174, DIR_RIGHT, 56);
+        set_aquatic_enemy(&st->field_enemies[7], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false,  10, 144, DIR_DOWN,  82);
     } else if (reg == REGION_AETHERIS) {
-        set_field_enemy(&st->field_enemies[0], "Citadel Sentry", SPR_ENEMY_BOAR,     ENCOUNTER_BOAR_GUARD,      BIOME_BOARHOLD, false, 214, 64, DIR_RIGHT, 30);
-        set_field_enemy(&st->field_enemies[1], "Arcane Moth",    SPR_ENEMY_DUSK_MOTH,ENCOUNTER_GLADE_DUO,       BIOME_BOARHOLD, false, 226, 62, DIR_LEFT,  60);
-    } else if (reg == REGION_HEARTLAND) {
-        set_field_enemy(&st->field_enemies[0], "Gloomcap",   SPR_ENEMY_GLOOMCAP,  ENCOUNTER_MEADOW_PACK, BIOME_MEADOW, false,  88,  92, DIR_LEFT,  30);
-        set_field_enemy(&st->field_enemies[1], "Thornling",  SPR_ENEMY_THORNLING, ENCOUNTER_GLADE_DUO,   BIOME_MEADOW, false, 118,  86, DIR_DOWN,  55);
-        set_field_enemy(&st->field_enemies[2], "Dusk Moth",  SPR_ENEMY_DUSK_MOTH, ENCOUNTER_GLADE_DUO,   BIOME_MEADOW, false, 110,  98, DIR_LEFT,  80);
-        set_field_enemy(&st->field_enemies[3], "Boar Scout", SPR_ENEMY_BOAR,      ENCOUNTER_BOAR_GUARD,  BIOME_MEADOW, false, 124,  76, DIR_RIGHT, 45);
+        set_field_enemy(&st->field_enemies[0],   "Aether Drone",   SPR_ENEMY_AETHER_DRONE,ENCOUNTER_AETHER_PACK,     BIOME_BOARHOLD, false, 396, 112, DIR_RIGHT, 28);
+        set_field_enemy(&st->field_enemies[1],   "Aether Drone",   SPR_ENEMY_AETHER_DRONE,ENCOUNTER_AETHER_PACK,     BIOME_BOARHOLD, false, 464, 116, DIR_LEFT,  52);
+        set_field_enemy(&st->field_enemies[2],   "Aether Drone",   SPR_ENEMY_AETHER_DRONE,ENCOUNTER_AETHER_PACK,     BIOME_BOARHOLD, false, 394, 132, DIR_DOWN,  74);
+        set_field_enemy(&st->field_enemies[3],   "Aether Drone",   SPR_ENEMY_AETHER_DRONE,ENCOUNTER_AETHER_PACK,     BIOME_BOARHOLD, false, 462, 144, DIR_LEFT,  40);
+        set_field_enemy(&st->field_enemies[4],   "Aether Drone",   SPR_ENEMY_AETHER_DRONE,ENCOUNTER_AETHER_PACK,     BIOME_BOARHOLD, false, 446, 162, DIR_UP,    62);
+        set_aquatic_enemy(&st->field_enemies[5], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 372, 134, DIR_DOWN,  32);
+        set_aquatic_enemy(&st->field_enemies[6], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false, 412, 172, DIR_RIGHT, 58);
+        set_aquatic_enemy(&st->field_enemies[7], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 496, 136, DIR_LEFT,  80);
+    } else {
+        set_field_enemy(&st->field_enemies[0],   "Gloomcap",       SPR_ENEMY_GLOOMCAP,    ENCOUNTER_MEADOW_PACK,     BIOME_MEADOW,   false, 186, 184, DIR_LEFT,  28);
+        set_field_enemy(&st->field_enemies[1],   "Thornling",      SPR_ENEMY_THORNLING,   ENCOUNTER_GLADE_DUO,       BIOME_MEADOW,   false, 222, 166, DIR_DOWN,  52);
+        set_field_enemy(&st->field_enemies[2],   "Dusk Moth",      SPR_ENEMY_DUSK_MOTH,   ENCOUNTER_GLADE_DUO,       BIOME_MEADOW,   false, 192, 202, DIR_LEFT,  74);
+        set_field_enemy(&st->field_enemies[3],   "Boar Scout",     SPR_ENEMY_BOAR,        ENCOUNTER_BOAR_GUARD,      BIOME_MEADOW,   false, 248, 186, DIR_RIGHT, 42);
+        set_field_enemy(&st->field_enemies[4],   "Briar Imp",      SPR_ENEMY_THORNLING,   ENCOUNTER_MEADOW_PACK,     BIOME_MEADOW,   false, 222, 206, DIR_UP,    64);
+        set_aquatic_enemy(&st->field_enemies[5], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 198, 240, DIR_RIGHT, 30);
+        set_aquatic_enemy(&st->field_enemies[6], "Coral Snapper",  SPR_ENEMY_CORAL_CRAB,  ENCOUNTER_CORAL_REEF,      false, 244, 244, DIR_LEFT,  56);
+        set_aquatic_enemy(&st->field_enemies[7], "Abyssal Kraken", SPR_ENEMY_KRAKEN,      ENCOUNTER_KRAKEN_PACK,     false, 132, 166, DIR_DOWN,  82);
     }
 }
 
@@ -911,7 +959,7 @@ static void update_globe_region_streaming(HearthState *st, bool show_banner) {
     if (!HS.is_world_map) return;
     tx = (uint16_t)((uint16_t)WRAP_GLOBE_PX_X(FP_PX(HS.hero_fx)) >> 4);
     ty = (uint16_t)((uint16_t)wrap_globe_px_y(FP_PX(HS.hero_fy)) >> 4);
-    mkey = (uint16_t)(((ty >> 2) << 6) | (tx >> 2));
+    mkey = (uint16_t)(((ty >> 2) << 7) | (tx >> 2));
     if (mkey == g_last_region_macro) return;
     g_last_region_macro = mkey;
     reg = hearth_globe_region_at(tx, ty);
@@ -929,7 +977,7 @@ static void populate_zone_evertale_world(HearthState *st) {
     uint16_t tx = (uint16_t)((uint16_t)WRAP_GLOBE_PX_X(FP_PX(st->hero_fx)) >> 4);
     uint16_t ty = (uint16_t)((uint16_t)wrap_globe_px_y(FP_PX(st->hero_fy)) >> 4);
     uint8_t reg = hearth_globe_region_at(tx, ty);
-    g_last_region_macro = (uint16_t)(((ty >> 2) << 6) | (tx >> 2));
+    g_last_region_macro = (uint16_t)(((ty >> 2) << 7) | (tx >> 2));
     st->is_world_map = true;
     st->has_outdoor_tod = true;
     st->zone_is_dark = tod_phase_is_dark(st->tod_phase);
@@ -940,7 +988,7 @@ static void populate_zone_evertale_world(HearthState *st) {
     st->pip_visible = (st->ch2_step >= 3u || st->flag_has_familiar);
 
     /* All 14 landmarks across 7 continents live in ROM table HEARTH_GLOBE_LANDMARKS[]! */
-    populate_globe_enemies_for_region(st, (reg == REGION_DESERT) ? (uint8_t)REGION_DESERT : (uint8_t)REGION_HEARTLAND);
+    populate_globe_enemies_for_region(st, reg);
 }
 
 static void populate_zone_timber_pier(HearthState *st) {
@@ -1399,7 +1447,7 @@ void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t t
 
 void hearth_respawn_enemies(HearthState *st) {
     if (st->zone_id == ZONE_EVERTALE_WORLD && st->flag_has_familiar) {
-        populate_globe_enemies_for_region(st, (st->world_region_id == REGION_DESERT) ? (uint8_t)REGION_DESERT : (uint8_t)REGION_HEARTLAND);
+        populate_globe_enemies_for_region(st, st->world_region_id);
     } else if (st->zone_id == ZONE_HAMLET && st->story_stage != STORY_AGE5_FLASHBACK && st->flag_has_familiar) {
         set_field_enemy(&st->field_enemies[0], "Gloomcap",     SPR_ENEMY_GLOOMCAP,  ENCOUNTER_MEADOW_PACK, BIOME_MEADOW, false, 26, 15, DIR_LEFT, 30);
         set_field_enemy(&st->field_enemies[1], "Thornling",    SPR_ENEMY_THORNLING, ENCOUNTER_GLADE_DUO,   BIOME_MEADOW, false, 30, 10, DIR_DOWN, 55);
@@ -2528,6 +2576,69 @@ static void populate_battle_preset(HearthBattleState *b, uint8_t preset, int8_t 
             field_idx, false, 56, 15, 3, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
             1, 2, 1, LOCK_STAR, LOCK_NONE, LOCK_NONE);
         copy_str_safe(b->banner, sizeof(b->banner), "Sands of Babana Ambush!");
+    } else if (preset == ENCOUNTER_CORAL_REEF) {
+        b->enemy_count = 2;
+        set_battle_enemy(&b->enemies[0], "Coral Snapper", "Pincer Crush", SPR_ENEMY_CORAL_CRAB,
+            field_idx, false, 62, 15, 4, (int16_t)(right_base - 14), 110, (int16_t)(right_base + 54),
+            2, 2, 2, LOCK_SWORD, LOCK_STAR, LOCK_NONE);
+        set_battle_enemy(&b->enemies[1], "Lagoon Crab", "Reef Surge", SPR_ENEMY_CORAL_CRAB,
+            field_idx, false, 54, 14, 3, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
+            1, 2, 1, LOCK_SUN, LOCK_NONE, LOCK_NONE);
+        copy_str_safe(b->banner, sizeof(b->banner), "Suncrest Coral Ambush!");
+    } else if (preset == ENCOUNTER_FROST_PACK) {
+        b->enemy_count = 2;
+        set_battle_enemy(&b->enemies[0], "Frost Yeti", "Glacier Slam", SPR_ENEMY_FROST_YETI,
+            field_idx, false, 78, 18, 4, (int16_t)(right_base - 14), 108, (int16_t)(right_base + 54),
+            2, 2, 2, LOCK_SUN, LOCK_SWORD, LOCK_NONE);
+        set_battle_enemy(&b->enemies[1], "Ice Yeti", "Blizzard Roar", SPR_ENEMY_FROST_YETI,
+            field_idx, false, 68, 16, 3, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
+            1, 2, 1, LOCK_SUN, LOCK_NONE, LOCK_NONE);
+        copy_str_safe(b->banner, sizeof(b->banner), "Frostmere Snow Ambush!");
+    } else if (preset == ENCOUNTER_CANOPY_PACK) {
+        b->enemy_count = 2;
+        set_battle_enemy(&b->enemies[0], "Canopy Maw", "Vine Snap", SPR_ENEMY_JUNGLE_PLANT,
+            field_idx, false, 70, 17, 4, (int16_t)(right_base - 14), 108, (int16_t)(right_base + 54),
+            2, 2, 2, LOCK_SWORD, LOCK_SUN, LOCK_NONE);
+        set_battle_enemy(&b->enemies[1], "Jungle Moth", "Spore Cloud", SPR_ENEMY_DUSK_MOTH,
+            field_idx, false, 56, 15, 3, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
+            1, 2, 1, LOCK_STAR, LOCK_NONE, LOCK_NONE);
+        copy_str_safe(b->banner, sizeof(b->banner), "Canopy Wilds Ambush!");
+    } else if (preset == ENCOUNTER_VOLCANO_PACK) {
+        b->enemy_count = 2;
+        set_battle_enemy(&b->enemies[0], "Magma Golem", "Molten Quake", SPR_ENEMY_MAGMA_GOLEM,
+            field_idx, false, 86, 19, 5, (int16_t)(right_base - 14), 108, (int16_t)(right_base + 54),
+            2, 2, 2, LOCK_STAR, LOCK_SWORD, LOCK_NONE);
+        set_battle_enemy(&b->enemies[1], "Cinder Golem", "Lava Burst", SPR_ENEMY_MAGMA_GOLEM,
+            field_idx, false, 76, 18, 4, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
+            1, 2, 1, LOCK_STAR, LOCK_NONE, LOCK_NONE);
+        copy_str_safe(b->banner, sizeof(b->banner), "Cinderpeak Caldera Clash!");
+    } else if (preset == ENCOUNTER_AETHER_PACK) {
+        b->enemy_count = 2;
+        set_battle_enemy(&b->enemies[0], "Aether Drone", "Arc Beam", SPR_ENEMY_AETHER_DRONE,
+            field_idx, false, 82, 19, 5, (int16_t)(right_base - 14), 108, (int16_t)(right_base + 54),
+            2, 2, 2, LOCK_STAR, LOCK_SUN, LOCK_NONE);
+        set_battle_enemy(&b->enemies[1], "Pulse Drone", "Ion Sweep", SPR_ENEMY_AETHER_DRONE,
+            field_idx, false, 72, 17, 4, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
+            1, 2, 1, LOCK_SWORD, LOCK_NONE, LOCK_NONE);
+        copy_str_safe(b->banner, sizeof(b->banner), "Aetheris Defense Grid!");
+    } else if (preset == ENCOUNTER_SEA_SERPENT) {
+        b->enemy_count = 2;
+        set_battle_enemy(&b->enemies[0], "Tidal Serpent", "Maelstrom Coil", SPR_ENEMY_SEA_SERPENT,
+            field_idx, false, 76, 17, 4, (int16_t)(right_base - 14), 108, (int16_t)(right_base + 54),
+            2, 2, 2, LOCK_SUN, LOCK_STAR, LOCK_NONE);
+        set_battle_enemy(&b->enemies[1], "Coral Snapper", "Riptide Clamp", SPR_ENEMY_CORAL_CRAB,
+            field_idx, false, 58, 15, 3, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
+            1, 2, 1, LOCK_SWORD, LOCK_NONE, LOCK_NONE);
+        copy_str_safe(b->banner, sizeof(b->banner), "Open Sea Ambush!");
+    } else if (preset == ENCOUNTER_KRAKEN_PACK) {
+        b->enemy_count = 2;
+        set_battle_enemy(&b->enemies[0], "Abyssal Kraken", "Ink Tempest", SPR_ENEMY_KRAKEN,
+            field_idx, false, 98, 20, 5, (int16_t)(right_base - 14), 108, (int16_t)(right_base + 54),
+            2, 2, 3, LOCK_SWORD, LOCK_SUN, LOCK_STAR);
+        set_battle_enemy(&b->enemies[1], "Tidal Serpent", "Wave Lash", SPR_ENEMY_SEA_SERPENT,
+            field_idx, false, 70, 17, 4, (int16_t)(right_base + 16), 142, (int16_t)(right_base + 74),
+            1, 2, 1, LOCK_STAR, LOCK_NONE, LOCK_NONE);
+        copy_str_safe(b->banner, sizeof(b->banner), "Terror of the Deep!");
     } else {
         b->enemy_count = 2;
         set_battle_enemy(&b->enemies[0], "Gloomcap", "Spore Burst", SPR_ENEMY_GLOOMCAP,
@@ -2547,7 +2658,7 @@ uint8_t hearth_resolve_battle_biome(const HearthState *st) {
         uint16_t ty = (uint16_t)((uint16_t)wrap_globe_px_y(FP_PX(st->hero_fy)) >> 4);
         uint8_t bg1 = 0u, bg2 = 0u, col = 0u, reg = 0u;
         hearth_globe_cell(tx, ty, &bg1, &bg2, &col, &reg);
-        if (st->active_vehicle == VEH_RAFT ||
+        if (st->active_vehicle == VEH_RAFT || st->active_vehicle == VEH_SHIP ||
             bg1 == T_WORLD_OCEAN || bg1 == T_WORLD_SHALLOW) {
             return (reg == REGION_PARADISE && bg1 == T_WORLD_SHALLOW)
                 ? (uint8_t)BIOME_PARADISE : (uint8_t)BIOME_SEA;
@@ -4181,7 +4292,8 @@ static void step_enemy_patrol(HearthState *st, HearthFieldEnemy *e) {
         return;
     }
     c = (uint16_t)get_col_at_px(st, px, py);
-    if (c == COL_WALKABLE || c == COL_TALL_GRASS) {
+    if (e->is_aquatic ? (c == COL_WATER || c == COL_SHALLOW)
+                      : (c == COL_WALKABLE || c == COL_TALL_GRASS)) {
         e->fx = nfx;
         e->fy = nfy;
     } else {
@@ -4222,8 +4334,13 @@ static bool step_enemy_chase(HearthState *st, HearthFieldEnemy *e, int idx, int1
     }
     cx = (uint16_t)get_col_at_px(st, FP_PX(nfx), ey);
     cy = (uint16_t)get_col_at_px(st, ex, FP_PX(nfy));
-    if (cx == COL_WALKABLE || cx == COL_TALL_GRASS) e->fx = nfx;
-    if (cy == COL_WALKABLE || cy == COL_TALL_GRASS) e->fy = nfy;
+    if (e->is_aquatic) {
+        if (cx == COL_WATER || cx == COL_SHALLOW) e->fx = nfx;
+        if (cy == COL_WATER || cy == COL_SHALLOW) e->fy = nfy;
+    } else {
+        if (cx == COL_WALKABLE || cx == COL_TALL_GRASS) e->fx = nfx;
+        if (cy == COL_WALKABLE || cy == COL_TALL_GRASS) e->fy = nfy;
+    }
     adx = (dx < 0) ? (int16_t)(-dx) : dx;
     ady = (dy < 0) ? (int16_t)(-dy) : dy;
     e->dir = (uint8_t)((adx > ady)
@@ -4232,7 +4349,8 @@ static bool step_enemy_chase(HearthState *st, HearthFieldEnemy *e, int idx, int1
 
     doct = (adx > ady) ? (int16_t)(adx + (ady >> 1)) : (int16_t)(ady + (adx >> 1));
     if (doct < 16) {
-        uint8_t resolved_biome = e->is_boss ? e->biome : (uint8_t)BIOME_AUTO;
+        uint8_t resolved_biome = e->is_aquatic ? (uint8_t)BIOME_SEA
+                               : (e->is_boss ? e->biome : (uint8_t)BIOME_AUTO);
         hearth_start_battle(st, e->preset, resolved_biome, (int8_t)idx);
         return true;
     }
@@ -4244,11 +4362,14 @@ static void step_field_enemies(HearthState *st, bool can_engage) {
     int16_t hy = FP_PX(HS.hero_fy);
     int16_t i;
     HearthFieldEnemy *e = HS.field_enemies;
-    uint16_t check_aggro = (can_engage && HS.hero_safe_frames == 0 && HS.active_vehicle == VEH_FOOT) ? 1u : 0u;
+    uint16_t can_land_aggro = (can_engage && HS.hero_safe_frames == 0 && HS.active_vehicle == VEH_FOOT) ? 1u : 0u;
+    uint16_t can_sea_aggro  = (can_engage && HS.hero_safe_frames == 0 &&
+                               (HS.active_vehicle == VEH_RAFT || HS.active_vehicle == VEH_SHIP)) ? 1u : 0u;
     bool globe = HS.is_world_map;
 
     for (i = 0; i < HEARTH_MAX_FIELD_ENEMIES; i++, e++) {
         int16_t ex, ey, dx, dy, adx, ady, sight, doct;
+        uint16_t check_aggro;
 
         if (!e->alive) continue;
         e->anim_frame++;
@@ -4281,13 +4402,14 @@ static void step_field_enemies(HearthState *st, bool can_engage) {
             continue;
         }
 #endif
+        check_aggro = e->is_aquatic ? can_sea_aggro : can_land_aggro;
         if (check_aggro) {
-            sight = e->is_boss ? 52 : 66;
+            sight = e->is_boss ? 52 : (e->is_aquatic ? 74 : 66);
             if (dx > -sight && dx < sight && dy > -sight && dy < sight) {
                 adx = (dx < 0) ? (int16_t)(-dx) : dx;
                 ady = (dy < 0) ? (int16_t)(-dy) : dy;
                 doct = (adx > ady) ? (int16_t)(adx + (ady >> 1)) : (int16_t)(ady + (adx >> 1));
-                if (doct < (e->is_boss ? 56 : 71)) {
+                if (doct < (e->is_boss ? 56 : (e->is_aquatic ? 78 : 71))) {
                     if (step_enemy_chase(st, e, (int)i, dx, dy, ex, ey)) {
                         return;
                     }
@@ -6042,14 +6164,20 @@ static uint16_t build_explore_ppu_enemies(
     uint8_t fl;
     ST_UNUSED(st);
     for (i = 0; i < HEARTH_MAX_FIELD_ENEMIES && cnt < HEARTH_MAX_OAM; i++, e++) {
+        int16_t bob = 0;
         if (!e->alive) continue;
         sx = world_dx(st, FP_PX(e->fx), cx);
         if (sx < -24 || sx > max_sx) continue;
         ey = FP_PX(e->fy);
         sy = world_dy(st, ey, cy);
         if (sy < -24 || sy > 248) continue;
-        fl = (uint8_t)(OAM_FLAG_SHADOW | ((e->dir == DIR_RIGHT) ? OAM_FLAG_FLIP_X : 0));
-        cnt = push_explore_oam(p, cnt, sx, sy, e->sprite_id,
+        if (e->is_aquatic) {
+            bob = (int16_t)(HEARTH_SIN64[((e->anim_frame >> 2) + (uint16_t)(i * 11)) & 63u] >> 6);
+            fl = (uint8_t)((e->dir == DIR_RIGHT) ? OAM_FLAG_FLIP_X : 0);
+        } else {
+            fl = (uint8_t)(OAM_FLAG_SHADOW | ((e->dir == DIR_RIGHT) ? OAM_FLAG_FLIP_X : 0));
+        }
+        cnt = push_explore_oam(p, cnt, sx, (int16_t)(sy + bob), e->sprite_id,
             (uint8_t)((e->anim_frame >> 4) & 1u), e->dir, fl, AURA_NONE, sy);
     }
     return cnt;
@@ -6068,11 +6196,11 @@ static uint16_t build_explore_ppu_globe(
     const HearthGlobeFauna *fa;
     ST_UNUSED(st);
 
-    /* Hollow Oak Gateway Arch at Heartland (74, 108) */
+    /* Hollow Oak Gateway Arch at Heartland (146, 216) */
     if (cur_reg == REGION_HEARTLAND) {
-        sx = WRAP_DELTA_X((int16_t)((74 * 16 + 8) - cx));
+        sx = WRAP_DELTA_X((int16_t)((146 * 16 + 8) - cx));
         if (sx >= -24 && sx <= max_sx) {
-            sy = wrap_delta_y((int16_t)((108 * 16 + 10) - cy));
+            sy = wrap_delta_y((int16_t)((216 * 16 + 10) - cy));
             if (sy >= -24 && sy <= 248) {
                 cnt = push_explore_oam(p, cnt, sx, sy, SPR_HOLLOW_OAK,
                     (uint8_t)((fc16 >> 5) & 1u), DIR_DOWN, OAM_FLAG_SHADOW, AURA_NONE, (int16_t)(sy - 4));

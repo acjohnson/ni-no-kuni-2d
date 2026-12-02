@@ -55,9 +55,9 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
 /* Reclaim dead 16x16 slots for tall-only NPCs (31..35 = 20t, 37..39 = 12t) for lowercase ASCII 96..126! */
 #define VRAM_FONT_EXT_A    ((u16)(VRAM_SPR_BASE + SPR_NPC_TOWNSFOLK * 4u)) /* 20 tiles: ASCII 96..115 ('`'..'s') */
 #define VRAM_FONT_EXT_B    ((u16)(VRAM_SPR_BASE + SPR_NPC_TESSA * 4u))     /* 11 tiles: ASCII 116..126 ('t'..'~') */
-#define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 884..1243 (360 tiles): CG upper / Battle OR disjoint Vista+Atlas! */
+#define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 884..1243 (360 tiles): CG upper / Battle / Vista / Atlas */
 #define VRAM_VISTA_BASE    VRAM_CG_BASE                   /* 884..1059 (176 tiles: Alpine Parallax Vista = 163 tiles) */
-#define VRAM_ATLAS_BASE    ((u16)(VRAM_CG_BASE + 176u))   /* 1060..1243 (184 tiles: Deduplicated ROM Atlas = 174 tiles) */
+#define VRAM_ATLAS_BASE    VRAM_CG_BASE                   /* 884..1243 (360 tiles: 512x384 Organic ROM Atlas = 219 tiles) */
 #define VRAM_TALL_SPR_BASE ((u16)(VRAM_CG_BASE + 360u))
 #define VRAM_PORTRAIT_BASE ((u16)(VRAM_TALL_SPR_BASE + 84u)) /* 1328..1343: 16 tiles (32x32 PAL1/PAL2 dialogue portrait) */
 
@@ -713,12 +713,245 @@ static u8 g_atlas_baked = 0u;
 static u8 g_vista_vram_dirty = 1u;
 static u8 g_vista_has_castle = 255u;
 static u8 g_terrain_vram_dirty = 0u;
+static u8 g_gen_world_mons = 0u; /* 0 = Base Town/Dungeon slots, 1 = 7 Continent & Ocean Monsters */
 
-/* Instant ROM DMA upload of the pre-baked deduplicated 174-tile Evertale World Atlas (3 VBlanks = 50ms!)
- * Lives at VRAM_ATLAS_BASE (940..1227), completely disjoint from Alpine Parallax Vista (748..939)! */
+/* Instant ROM DMA upload of the pre-baked deduplicated 219-tile Evertale World Atlas (~4 VBlanks!)
+ * Shares VRAM_CG_BASE (884..1243 = 360 tiles), strictly below VRAM_TALL_SPR_BASE (1244)! */
 static void bake_genesis_atlas_bitmap(void) {
     gen_upload_rom_tiles_dma(GEN_ATLAS_TILES, VRAM_ATLAS_BASE, GEN_ATLAS_TILE_COUNT);
     g_atlas_baked = 1u;
+    g_vista_vram_dirty = 1u;
+}
+
+/* Zero-VRAM-overhead dynamic bank swap for 7 unused World Map slots (10,22,24,27,28,30,36)
+ * <-> 7 uniquely designed Continent & Ocean Monsters. Must run with g_vdp_bulk_depth == 0! */
+static void gen_sync_world_monster_bank(u8 world_bank) {
+    if (world_bank == g_gen_world_mons) return;
+    g_gen_world_mons = world_bank;
+    if (world_bank) {
+        /* Slot 10: SPR_ENEMY_CORAL_CRAB (Reef Crab - PAL3) */
+        p16_art(
+            ".111........111."
+            "1ab11......11ba1"
+            "1aac1..11..1caa1"
+            ".1a1111111111a1."
+            "..111c1aa1c111.."
+            "..19aaaaaaaa91.."
+            ".19aaabbbbaaa91."
+            ".19aaaccccaaa91."
+            "119aaaaaaaaaa911"
+            "1a199aaaaaa991a1"
+            "11.1999999991.11"
+            ".11.11111111.11."
+            "1a1.1a1..1a1.1a1"
+            "11..11....11..11"
+            "................"
+            "................");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOSS_BRIAR * 4u);
+
+        /* Slot 22: SPR_ENEMY_FROST_YETI (Frost Yeti - PAL1) */
+        p16_art(
+            "..11........11.."
+            ".1cd11111111dc1."
+            "..11deeeeeed11.."
+            "..1deeeeeeeed1.."
+            ".1de1b1dd1b1ed1."
+            ".1de111dd111ed1."
+            "1ddeee1111eeedd1"
+            "1deeeeeccdeeeed1"
+            "1dee1dddddd1eed1"
+            "11de1dddddd1ed11"
+            ".11d1deeeed1d11."
+            "..11deeeeeed11.."
+            "..1de111111ed1.."
+            "..1dc1....1cd1.."
+            "..1111....1111.."
+            "................");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_NPC_SHADOW_GRAN * 4u);
+
+        /* Slot 24: SPR_ENEMY_JUNGLE_PLANT (Canopy Maw - PAL3) */
+        p16_art(
+            "...1111111111..."
+            "..19aaaaaaaa91.."
+            ".19aa111111aa91."
+            ".19a1c1cc1c1a91."
+            "19aa11999911aa91"
+            "19a1b9aaaa9b1a91"
+            ".19a1c1cc1c1a91."
+            ".119aa1111aa911."
+            "..116788887611.."
+            ".16781677618761."
+            "16781.1671.18761"
+            ".111..1671..111."
+            ".....167761....."
+            "...1167777611..."
+            "..166666666661.."
+            "..111111111111..");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_ENEMY_RAT * 4u);
+
+        /* Slot 27: SPR_ENEMY_MAGMA_GOLEM (Magma Golem - PAL3) */
+        p16_art(
+            "....11111111...."
+            "...1deeeeeed1..."
+            "..1de1b11b1ed1.."
+            ".11de1c11c1ed11."
+            "1de1ddaaaaadd1ed"
+            "1de1d9abbba9d1ed"
+            "1dd1d9abcca9d1dd"
+            "1dd1dd9aaa9dd1dd"
+            "111.1ddddddd1.11"
+            "1e1.1de9a9ed1.1e"
+            "1d1..1deeed1..1d"
+            "111..1d111d1..11"
+            "....1dd1.1dd1..."
+            "...1ddd1.1ddd1.."
+            "...1111...1111.."
+            "................");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOSS_MUCKMAW * 4u);
+
+        /* Slot 28: SPR_ENEMY_AETHER_DRONE (Aether Drone - PAL1) */
+        p16_art(
+            "......1111......"
+            ".....1abba1....."
+            "..11.111111.11.."
+            ".1ab1cccccc1ba1."
+            "1ab1ccddddcc1ba1"
+            "1a1cdd1ee1ddc1a1"
+            "1a1cd1eeee1dc1a1"
+            "1a1cdd1ee1ddc1a1"
+            "1ab1ccddddcc1ba1"
+            ".1ab1cccccc1ba1."
+            "..11.11aa11.11.."
+            ".....11dd11....."
+            "....1d1ee1d1...."
+            ".....1.11.1....."
+            "................"
+            "................");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOSS_IRONFANG * 4u);
+
+        /* Slot 30: SPR_ENEMY_SEA_SERPENT (Tidal Serpent - PAL1) */
+        p16_art(
+            "......11111....."
+            ".....1ee1cc1...."
+            "....1ddcccc11..."
+            "...1dd1b1cccd1.."
+            "...1dc111ccdd1.."
+            "....111677cc1..."
+            ".....16777cc1..."
+            "..11167777c1...."
+            ".1cc67711671...."
+            "1cc6771..1761..."
+            "1d6771....17611."
+            ".11761..11167dc1"
+            "..1ee111ee111ee1"
+            ".1dddeeeddddeed1"
+            "..111111111111.."
+            "................");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOBBER * 4u);
+
+        /* Slot 36: SPR_ENEMY_KRAKEN (Abyssal Kraken - PAL3) */
+        p16_art(
+            "....11111111...."
+            "...1233443321..."
+            "..12344ff44321.."
+            "..123344443321.."
+            "..122333333221.."
+            "..121bc22cb121.."
+            "..121112211121.."
+            "...1223333221..."
+            ".11123211232111."
+            "1342212332122431"
+            "1211212112121121"
+            "11.13121.121311."
+            "...1211...1121.."
+            "..1311.....1131."
+            "..11.........11."
+            "................");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_LOCOMOTIVE * 4u);
+    } else {
+        /* Restore original Town/Dungeon sprites into slots 10, 24, 27, 28, 30, 36
+         * (Slot 22 Shadow Gran renders from VRAM_TALL_SPR_BASE on Genesis!) */
+        p16_clear();
+        p16_rect(1, 1, 14, 14, 2); p16_rect(2, 2, 12, 11, 6);
+        p16_rect(3, 1, 2, 3, 10); p16_rect(11, 1, 2, 3, 10);
+        p16_rect(4, 5, 3, 2, 11); p16_rect(9, 5, 3, 2, 11);
+        p16_rect(4, 9, 8, 2, 10);
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOSS_BRIAR * 4u);
+
+        p16_art(
+            "................"
+            "................"
+            "................"
+            "....111........."
+            "...1da11111....."
+            "..11dddeeeed11.."
+            ".11d1aeeeeeeed1."
+            "1a11deeeeeeeed1."
+            ".111ddeddddded11"
+            "...11dd1111dd1a1"
+            "....1d1....1d1a1"
+            "....111....1111."
+            "................"
+            "................"
+            "................"
+            "................");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_ENEMY_RAT * 4u);
+
+        p16_art(
+            "....11.11.11...."
+            "....1c1bc1c1...."
+            "....1bbbbbb1...."
+            "..111111111111.."
+            ".17888777776661."
+            "178c877777766661"
+            "1771cb1771bc1661"
+            "1771111771111661"
+            "1677777777776661"
+            "1671111111111661"
+            "1671c1c11c1c1661"
+            "1661111111111661"
+            "1666677777666661"
+            "1666666666666661"
+            ".11666666666611."
+            "..111111111111..");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOSS_MUCKMAW * 4u);
+
+        p16_art(
+            ".11..........11."
+            "1cc1.111111.1cc1"
+            ".1c11deeeed11c1."
+            "..11dd2222dd11.."
+            "..1dd111111dd1.."
+            "..1d1a1221a1d1.."
+            ".1c1122222211c1."
+            ".1cc11111111cc1."
+            ".19aa1deed1aa91."
+            "19aaa1d99d1aaa91"
+            "19aa91deed19aa91"
+            "19aa91d22d19aa91"
+            ".19991111119991."
+            "..11d11..11d11.."
+            "...1dd1..1dd1..."
+            "...1111..1111...");
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOSS_IRONFANG * 4u);
+
+        p16_clear();
+        p16_rect(7, 2, 2, 3, 11);
+        p16_rect(5, 5, 6, 3, 9);
+        p16_rect(5, 8, 6, 3, 14);
+        p16_rect(3, 11, 10, 1, 13);
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_BOBBER * 4u);
+
+        p16_clear();
+        p16_rect(2, 1, 3, 4, 5); p16_rect(1, 1, 5, 1, 7);
+        p16_rect(1, 5, 9, 7, 5); p16_rect(5, 3, 3, 2, 7);
+        p16_rect(10, 2, 5, 10, 10); p16_rect(11, 4, 3, 3, 15);
+        p16_rect(0, 9, 2, 4, 4);
+        p16_rect(2, 12, 3, 3, 10); p16_rect(6, 12, 3, 3, 10); p16_rect(11, 12, 3, 3, 10);
+        p16_rect(2, 13, 12, 1, 7);
+        upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_LOCOMOTIVE * 4u);
+    }
+    gen_dma_stage_flush();
 }
 
 static void bake_all_sprites(void) {
@@ -1675,7 +1908,7 @@ static void bake_genesis_parallax_vista(u8 with_castle) {
     gen_dma_stage_flush();
     g_vista_vram_dirty = 0u;
     g_vista_has_castle = with_castle;
-    /* Disjoint from VRAM_ATLAS_BASE (940..1227) — World Atlas stays hot in VRAM! */
+    g_atlas_baked = 0u; /* Shares VRAM_CG_BASE (884..1243) with 219-tile World Atlas -> reload lazily on Atlas open */
 }
 
 static void draw_genesis_parallax_vista(void) {
@@ -2925,9 +3158,24 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
 /* ============================================================================
  * 5. HARDWARE SPRITE TABLE (SAT) UPLOAD
  * ============================================================================ */
+static u8 gen_world_mon_slot(u8 spr_id) {
+    switch (spr_id) {
+        case SPR_ENEMY_CORAL_CRAB:   return SPR_BOSS_BRIAR;
+        case SPR_ENEMY_FROST_YETI:   return SPR_NPC_SHADOW_GRAN;
+        case SPR_ENEMY_JUNGLE_PLANT: return SPR_ENEMY_RAT;
+        case SPR_ENEMY_MAGMA_GOLEM:  return SPR_BOSS_MUCKMAW;
+        case SPR_ENEMY_AETHER_DRONE: return SPR_BOSS_IRONFANG;
+        case SPR_ENEMY_SEA_SERPENT:  return SPR_BOBBER;
+        case SPR_ENEMY_KRAKEN:       return SPR_LOCOMOTIVE;
+        default:                     return spr_id;
+    }
+}
+
 static u16 sprite_palette(u8 spr_id) {
     if (spr_id <= SPR_FAMILIAR_LUMINA || spr_id == SPR_PET_MILO ||
         spr_id == SPR_BOBBER || spr_id == SPR_RAFT || spr_id == SPR_FAUNA_FROG ||
+        spr_id == SPR_ENEMY_FROST_YETI || spr_id == SPR_ENEMY_AETHER_DRONE ||
+        spr_id == SPR_ENEMY_SEA_SERPENT ||
         (spr_id >= SPR_EMOTE_BANG && spr_id <= SPR_HEART_ORB)) return PAL1;
     if (spr_id <= SPR_NPC_GUARD || spr_id == SPR_WINDMILL_BLADES || spr_id == SPR_WAYSTONE ||
         spr_id == SPR_CHEST || spr_id == SPR_CHEST_OPEN || spr_id == SPR_NPC_MOUSE ||
@@ -3104,7 +3352,7 @@ static void render_sprites(const HearthPpuPacket *ppu) {
                          : ((o->frame == 2u) ? SPR_PIP_SQUASH_SLOT : SPR_PIP);
                 tile = (u16)(VRAM_SPR_BASE + (u16)pslot * 4u);
             } else {
-                tile = (u16)(VRAM_SPR_BASE + (u16)o->sprite_id * 4u);
+                tile = (u16)(VRAM_SPR_BASE + (u16)gen_world_mon_slot(o->sprite_id) * 4u);
             }
             VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(2, 2),
                 TILE_ATTR_FULL(pal, 0, 0, flip_x, tile), (u8)(count + 1u));
@@ -3404,7 +3652,6 @@ static void gen_run_boot_stage(u8 target_stage) {
     if (target_stage >= 2u && g_boot_stage < 2u) {
         bake_all_sprites();
         bake_env_anim_frames();
-        bake_genesis_atlas_bitmap(); /* Preload 174-tile ROM Atlas (3 VBlanks, disjoint from Vista!) */
         g_boot_stage = 2u;
     }
 }
@@ -4052,6 +4299,7 @@ int main(bool hard_reset) {
         g_last_map_rev = g_hearth.map_revision;
         g_last_zone_id = g_hearth.zone_id;
         bake_genesis_zone_metas();
+        gen_sync_world_monster_bank((u8)(g_hearth.zone_id == ZONE_EVERTALE_WORLD ? 1u : 0u));
 
         /* Pre-bake vista outside bulk lock if starting on an alpine exterior */
         if (g_hearth.mode != MODE_INTRO && !g_hearth.is_world_map &&
@@ -4165,6 +4413,9 @@ int main(bool hard_reset) {
                 gen_invalidate_globe_cache();
                 bake_genesis_zone_metas();
             }
+            if (!same_zone_edit && scene_mode == 0u) {
+                gen_sync_world_monster_bank((u8)(g_hearth.zone_id == ZONE_EVERTALE_WORLD ? 1u : 0u));
+            }
             if ((prev_scene != 0u && scene_mode != prev_scene) ||
                 (scene_mode != 2u && g_terrain_vram_dirty)) {
                 /* Clear visible planes, WINDOW & SAT sprites BEFORE any multi-VBlank VRAM DMA
@@ -4243,8 +4494,15 @@ int main(bool hard_reset) {
             }
         }
 
-        /* 2. Fast 3-VBlank ROM DMA reload of World Atlas if evicted by a Cinema CG or Battle BG */
+        /* 2. Fast 4-VBlank ROM DMA reload of World Atlas if evicted by Vista, Cinema CG or Battle BG */
         if (g_hearth.atlas_open && !g_atlas_baked) {
+            if (!g_hearth.is_world_map && ppu->has_mountain_vista) {
+                gen_vdp_begin_bulk();
+                VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 0, 0, 40, 28);
+                VDP_setWindowHPos(FALSE, 0);
+                VDP_setWindowFullScreen();
+                gen_vdp_end_bulk();
+            }
             bake_genesis_atlas_bitmap();
         }
 

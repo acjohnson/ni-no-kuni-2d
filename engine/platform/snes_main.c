@@ -165,6 +165,7 @@ static u16 g_last_tod_phase    = 0xFFFFu;
 static u8  g_last_outdoor_tod  = 255;
 static u8  g_pal_dirty         = 0;
 static u8  g_snes_alder_fauna  = 0u; /* 0 = Globe Fauna (slots 43..45), 1 = Witch/Frog/Deer */
+static u8  g_snes_world_mons   = 0u; /* 0 = Base Town/Dungeon slots, 1 = 7 Continent & Ocean Monsters */
 static u8  g_snes_wm_tr_active = 0u; /* 0 = Babana Stall in slot 48 (0xC0), 1 = Windmill 32x32 TR quad */
 static u8  g_last_portrait_id  = 0;
 static u8  g_portrait_dma_dirty = 0;
@@ -227,7 +228,7 @@ static u8 g_anim_windmill[4][8][32];
 
 /* Boot-strip left 8x8 OBJ tile index for tall 16x24 sprites (0 = standard 16x16 sprite).
  * Packed into freed 16x16 slots 50..54 & 61..62 (2 horizontal 16x8 strips per slot, all <= 0xFD). */
-static const u8 SPR_BOOT_TILE_LUT[52] = {
+static const u8 SPR_BOOT_TILE_LUT[59] = {
     0xC4u, 0x00u, 0x00u, 0x00u, /* 0..3: Hero, Pip, Bramble, Lumina */
     0xC6u, 0xD6u, 0xC8u,        /* 4..6: Elder, Clara, Guard */
     0x00u, 0x00u, 0x00u, 0x00u, /* 7..10: Enemies */
@@ -246,7 +247,8 @@ static const u8 SPR_BOOT_TILE_LUT[52] = {
     0x00u, 0x00u,               /* 41..42: Desert Enemies */
     0x00u, 0x00u, 0x00u, 0x00u, /* 43..46: Fauna */
     0xFCu, 0x00u,               /* 47..48: Shipwright Orin, Babana Stall */
-    0x00u, 0x00u, 0x00u         /* 49..51: Witch Morwen, Swamp Frog, Woodland Deer (bank-swapped slots 43..45) */
+    0x00u, 0x00u, 0x00u,        /* 49..51: Witch Morwen, Swamp Frog, Woodland Deer (bank-swapped slots 43..45) */
+    0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u /* 52..58: Continent & Aquatic World Monsters */
 };
 
 /* ============================================================================
@@ -3112,6 +3114,239 @@ static void snes_upload_fauna_bank(u8 alder_bank) {
     }
 }
 
+/* Zero-VRAM-overhead dynamic bank swap for 7 unused World Map slots (10,22,24,27,28,30,36)
+ * <-> 7 uniquely designed Continent & Ocean Monsters (Coral Crab, Frost Yeti, Canopy Maw,
+ * Magma Golem, Aether Drone, Tidal Serpent, Abyssal Kraken). */
+static void snes_sync_world_monster_bank(u8 world_bank) {
+    if (world_bank == g_snes_world_mons) return;
+    g_snes_world_mons = world_bank;
+    if (world_bank) {
+        /* Slot 10 (0x24): SPR_ENEMY_CORAL_CRAB (Reef Crab - crimson/coral shell & gold claws, PAL3) */
+        p16_art(
+            ".111........111."
+            "1ab11......11ba1"
+            "1aac1..11..1caa1"
+            ".1a1111111111a1."
+            "..111c1aa1c111.."
+            "..19aaaaaaaa91.."
+            ".19aaabbbbaaa91."
+            ".19aaaccccaaa91."
+            "119aaaaaaaaaa911"
+            "1a199aaaaaa991a1"
+            "11.1999999991.11"
+            ".11.11111111.11."
+            "1a1.1a1..1a1.1a1"
+            "11..11....11..11"
+            "................"
+            "................");
+        upload_obj_sprite16(SPR_BOSS_BRIAR);
+
+        /* Slot 22 (0x4C): SPR_ENEMY_FROST_YETI (Frost Yeti - snow-white fur & ice horns, PAL1) */
+        p16_art(
+            "..11........11.."
+            ".1cd11111111dc1."
+            "..11deeeeeed11.."
+            "..1deeeeeeeed1.."
+            ".1de1b1dd1b1ed1."
+            ".1de111dd111ed1."
+            "1ddeee1111eeedd1"
+            "1deeeeeccdeeeed1"
+            "1dee1dddddd1eed1"
+            "11de1dddddd1ed11"
+            ".11d1deeeed1d11."
+            "..11deeeeeed11.."
+            "..1de111111ed1.."
+            "..1dc1....1cd1.."
+            "..1111....1111.."
+            "................");
+        upload_obj_sprite16(SPR_NPC_SHADOW_GRAN);
+
+        /* Slot 24 (0x60): SPR_ENEMY_JUNGLE_PLANT (Canopy Maw - toothed floral jaws & vines, PAL3) */
+        p16_art(
+            "...1111111111..."
+            "..19aaaaaaaa91.."
+            ".19aa111111aa91."
+            ".19a1c1cc1c1a91."
+            "19aa11999911aa91"
+            "19a1b9aaaa9b1a91"
+            ".19a1c1cc1c1a91."
+            ".119aa1111aa911."
+            "..116788887611.."
+            ".16781677618761."
+            "16781.1671.18761"
+            ".111..1671..111."
+            ".....167761....."
+            "...1167777611..."
+            "..166666666661.."
+            "..111111111111..");
+        upload_obj_sprite16(SPR_ENEMY_RAT);
+
+        /* Slot 27 (0x66): SPR_ENEMY_MAGMA_GOLEM (Magma Golem - basalt boulders & lava core, PAL3) */
+        p16_art(
+            "....11111111...."
+            "...1deeeeeed1..."
+            "..1de1b11b1ed1.."
+            ".11de1c11c1ed11."
+            "1de1ddaaaaadd1ed"
+            "1de1d9abbba9d1ed"
+            "1dd1d9abcca9d1dd"
+            "1dd1dd9aaa9dd1dd"
+            "111.1ddddddd1.11"
+            "1e1.1de9a9ed1.1e"
+            "1d1..1deeed1..1d"
+            "111..1d111d1..11"
+            "....1dd1.1dd1..."
+            "...1ddd1.1ddd1.."
+            "...1111...1111.."
+            "................");
+        upload_obj_sprite16(SPR_BOSS_MUCKMAW);
+
+        /* Slot 28 (0x68): SPR_ENEMY_AETHER_DRONE (Aether Drone - hovering brass/cyan mech, PAL1) */
+        p16_art(
+            "......1111......"
+            ".....1abba1....."
+            "..11.111111.11.."
+            ".1ab1cccccc1ba1."
+            "1ab1ccddddcc1ba1"
+            "1a1cdd1ee1ddc1a1"
+            "1a1cd1eeee1dc1a1"
+            "1a1cdd1ee1ddc1a1"
+            "1ab1ccddddcc1ba1"
+            ".1ab1cccccc1ba1."
+            "..11.11aa11.11.."
+            ".....11dd11....."
+            "....1d1ee1d1...."
+            ".....1.11.1....."
+            "................"
+            "................");
+        upload_obj_sprite16(SPR_BOSS_IRONFANG);
+
+        /* Slot 30 (0x6C): SPR_ENEMY_SEA_SERPENT (Tidal Serpent - coiled aquatic sea dragon, PAL1) */
+        p16_art(
+            "......11111....."
+            ".....1ee1cc1...."
+            "....1ddcccc11..."
+            "...1dd1b1cccd1.."
+            "...1dc111ccdd1.."
+            "....111677cc1..."
+            ".....16777cc1..."
+            "..11167777c1...."
+            ".1cc67711671...."
+            "1cc6771..1761..."
+            "1d6771....17611."
+            ".11761..11167dc1"
+            "..1ee111ee111ee1"
+            ".1dddeeeddddeed1"
+            "..111111111111.."
+            "................");
+        upload_obj_sprite16(SPR_BOBBER);
+
+        /* Slot 36 (0x88): SPR_ENEMY_KRAKEN (Abyssal Kraken - violet mantle & tentacles, PAL3) */
+        p16_art(
+            "....11111111...."
+            "...1233443321..."
+            "..12344ff44321.."
+            "..123344443321.."
+            "..122333333221.."
+            "..121bc22cb121.."
+            "..121112211121.."
+            "...1223333221..."
+            ".11123211232111."
+            "1342212332122431"
+            "1211212112121121"
+            "11.13121.121311."
+            "...1211...1121.."
+            "..1311.....1131."
+            "..11.........11."
+            "................");
+        upload_obj_sprite16(SPR_LOCOMOTIVE);
+    } else {
+        /* Restore original Town/Dungeon sprites into slots 10, 22, 24, 27, 28, 30, 36 */
+        p16_clear();
+        p16_rect(1, 1, 14, 14, 2); p16_rect(2, 2, 12, 11, 6);
+        p16_rect(3, 1, 2, 3, 10); p16_rect(11, 1, 2, 3, 10);
+        p16_rect(4, 5, 3, 2, 11); p16_rect(9, 5, 3, 2, 11);
+        p16_rect(4, 9, 8, 2, 10);
+        upload_obj_sprite16(SPR_BOSS_BRIAR);
+
+        hearth_bake_npc_16x24(g_pix24, SPR_NPC_SHADOW_GRAN, 0u);
+        upload_obj_sprite24_fb(SPR_NPC_SHADOW_GRAN, SPR_BOOT_TILE_LUT[SPR_NPC_SHADOW_GRAN]);
+
+        p16_art(
+            "................"
+            "................"
+            "................"
+            "....111........."
+            "...1da11111....."
+            "..11dddeeeed11.."
+            ".11d1aeeeeeeed1."
+            "1a11deeeeeeeed1."
+            ".111ddeddddded11"
+            "...11dd1111dd1a1"
+            "....1d1....1d1a1"
+            "....111....1111."
+            "................"
+            "................"
+            "................"
+            "................");
+        upload_obj_sprite16(SPR_ENEMY_RAT);
+
+        p16_art(
+            "....11.11.11...."
+            "....1c1bc1c1...."
+            "....1bbbbbb1...."
+            "..111111111111.."
+            ".17888777776661."
+            "178c877777766661"
+            "1771cb1771bc1661"
+            "1771111771111661"
+            "1677777777776661"
+            "1671111111111661"
+            "1671c1c11c1c1661"
+            "1661111111111661"
+            "1666677777666661"
+            "1666666666666661"
+            ".11666666666611."
+            "..111111111111..");
+        upload_obj_sprite16(SPR_BOSS_MUCKMAW);
+
+        p16_art(
+            ".11..........11."
+            "1cc1.111111.1cc1"
+            ".1c11deeeed11c1."
+            "..11dd2222dd11.."
+            "..1dd111111dd1.."
+            "..1d1a1221a1d1.."
+            ".1c1122222211c1."
+            ".1cc11111111cc1."
+            ".19aa1deed1aa91."
+            "19aaa1d99d1aaa91"
+            "19aa91deed19aa91"
+            "19aa91d22d19aa91"
+            ".19991111119991."
+            "..11d11..11d11.."
+            "...1dd1..1dd1..."
+            "...1111..1111...");
+        upload_obj_sprite16(SPR_BOSS_IRONFANG);
+
+        p16_clear();
+        p16_rect(7, 2, 2, 3, 11);
+        p16_rect(5, 5, 6, 3, 9);
+        p16_rect(5, 8, 6, 3, 14);
+        p16_rect(3, 11, 10, 1, 13);
+        upload_obj_sprite16(SPR_BOBBER);
+
+        p16_clear();
+        p16_rect(2, 1, 3, 4, 5);   p16_rect(1, 1, 5, 1, 7);
+        p16_rect(1, 5, 9, 7, 5);   p16_rect(5, 3, 3, 2, 7);
+        p16_rect(10, 2, 5, 10, 10); p16_rect(11, 4, 3, 3, 15);
+        p16_rect(0, 9, 2, 4, 4);
+        p16_rect(2, 12, 3, 3, 10); p16_rect(6, 12, 3, 3, 10); p16_rect(11, 12, 3, 3, 10);
+        p16_rect(2, 13, 12, 1, 7);
+        upload_obj_sprite16(SPR_LOCOMOTIVE);
+    }
+}
+
 static u8 *snes_cg_tiles_ptr(u8 p) {
     switch (p) {
         case 1u:  return (u8 *)&cg_plate1_tiles;
@@ -3401,6 +3636,8 @@ static void snes_exit_mode7_vortex(void) {
     bgSetScroll(0, 0, 0);
 
     g_snes_bg2_castle = 255u; /* Re-bake BG2 parallax vista lazily when entering an outdoor vista zone */
+    g_snes_alder_fauna = 0u;  /* Base Globe Fauna bank restored by bake_obj_sprites_part7() */
+    g_snes_world_mons = 0u;   /* Base Town/Dungeon slots restored by bake_obj_sprites_part2..5 + hero_ext() */
     g_ui_layout = 255u;
     g_last_hud_sig = 0xFFFFFFFFu;
     g_last_rowan_key = 0xFFu;
@@ -4194,8 +4431,8 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
 /* ============================================================================
  * 8. SNES HARDWARE OAM SPRITE RENDERER (Direct oamMemory[] Shadow Writes)
  * ============================================================================ */
-/* Pre-combined 16-bit word: ((0x20 | (pal << 1)) << 8) | tile (52 core sprites) */
-static const u16 SPR_TILE_ATTR_LUT[52] = {
+/* Pre-combined 16-bit word: ((0x20 | (pal << 1)) << 8) | tile (59 core sprites) */
+static const u16 SPR_TILE_ATTR_LUT[59] = {
     0x2200u, 0x2202u, 0x2204u, 0x2206u, /* 0..3: Hero, Pip, Bramble, Lumina (PAL1) */
     0x2408u, 0x240Au, 0x240Cu,          /* 4..6: Elder, Clara, Guard (PAL2) */
     0x260Eu, 0x2620u, 0x2622u, 0x2624u, /* 7..10: Gloomcap, Thornling, DuskMoth, Briar (PAL3) */
@@ -4214,7 +4451,9 @@ static const u16 SPR_TILE_ATTR_LUT[52] = {
     0x26A2u, 0x26A4u,                   /* 41..42: Dune Scorpion, Giant Sandworm (PAL3) */
     0x24A6u, 0x24A8u, 0x24AAu, 0x24ACu, /* 43..46: Camel, Penguin, Monkey, Robot (PAL2) */
     0x24AEu, 0x24C0u,                   /* 47..48: Shipwright Orin, Babana Stall (PAL2) */
-    0x24A6u, 0x22A8u, 0x24AAu           /* 49..51: Witch Morwen (PAL2), Swamp Frog (PAL1), Woodland Deer (PAL2) */
+    0x24A6u, 0x22A8u, 0x24AAu,          /* 49..51: Witch Morwen (PAL2), Swamp Frog (PAL1), Woodland Deer (PAL2) */
+    0x2624u, 0x224Cu, 0x2660u, 0x2666u, /* 52..55: Coral Crab (PAL3), Frost Yeti (PAL1), Canopy Maw (PAL3), Magma Golem (PAL3) */
+    0x2268u, 0x226Cu, 0x2688u           /* 56..58: Aether Drone (PAL1), Tidal Serpent (PAL1), Abyssal Kraken (PAL3) */
 };
 
 static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
@@ -5528,7 +5767,9 @@ int main(void) {
                 u8 want_alder_fauna = (u8)((g_hearth.zone_id == ZONE_DEEP_WOODS ||
                                             g_hearth.zone_id == ZONE_MISTY_SWAMP ||
                                             g_hearth.zone_id == ZONE_WITCH_HOUSE) ? 1u : 0u);
+                u8 want_world_mons = (u8)((g_hearth.zone_id == ZONE_EVERTALE_WORLD) ? 1u : 0u);
                 snes_upload_fauna_bank(want_alder_fauna);
+                snes_sync_world_monster_bank(want_world_mons);
                 if (g_hearth.has_windmill) {
                     snes_dma_windmill_frame(g_env_frame);
                 } else if (g_hearth.zone_id == ZONE_BABANA_OASIS && g_snes_wm_tr_active) {

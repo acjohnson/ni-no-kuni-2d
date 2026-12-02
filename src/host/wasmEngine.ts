@@ -246,6 +246,13 @@ const SPRITE_MAP: readonly SpriteId[] = [
   'npc_witch',
   'fauna_frog',
   'fauna_deer',
+  'enemy_coral_crab',
+  'enemy_frost_yeti',
+  'enemy_jungle_plant',
+  'enemy_magma_golem',
+  'enemy_aether_drone',
+  'enemy_sea_serpent',
+  'enemy_kraken',
 ];
 
 const TOD_NAMES: readonly string[] = ['Morning', 'Afternoon', 'Dusk', 'Moonlit Night'];
@@ -337,6 +344,20 @@ function presetToCode(preset: EncounterPreset): number {
       return 7;
     case 'SANDWORM_BOSS':
       return 8;
+    case 'CORAL_REEF':
+      return 9;
+    case 'FROST_PACK':
+      return 10;
+    case 'CANOPY_PACK':
+      return 11;
+    case 'VOLCANO_PACK':
+      return 12;
+    case 'AETHER_PACK':
+      return 13;
+    case 'SEA_SERPENT':
+      return 14;
+    case 'KRAKEN_PACK':
+      return 15;
     default:
       return 0;
   }
@@ -868,7 +889,7 @@ export class WasmHearthEngine {
       const hx = fromFp(i32[s + 18]);
       const hy = fromFp(i32[s + 19]);
       debugBoxes.push({ x: hx - 5 - camX, y: hy - 3 - camY, w: 10, h: 6, color: '#5AD2F4' });
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 8; i++) {
         const fb = this.fieldBoxesIdx + i * FIELD_BOX_STRIDE;
         if (i32[fb + 0] !== 0) {
           debugBoxes.push({

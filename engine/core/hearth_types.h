@@ -108,7 +108,7 @@ typedef int32_t fp16_t;
 #define HEARTH_MAX_FTEXT            16
 #define HEARTH_TRAIL_LEN            48
 #define HEARTH_MAX_NPCS             8
-#define HEARTH_MAX_FIELD_ENEMIES    4
+#define HEARTH_MAX_FIELD_ENEMIES    8
 #define HEARTH_MAX_BATTLE_ENEMIES   2
 #define HEARTH_MAX_LOCKS            3
 #define HEARTH_MAX_PORTALS          8
@@ -381,7 +381,14 @@ typedef enum {
     ENCOUNTER_BOAR_GUARD      = 5,
     ENCOUNTER_IRONFANG_BOSS   = 6,
     ENCOUNTER_DESERT_SCORPION = 7,
-    ENCOUNTER_SANDWORM_BOSS   = 8
+    ENCOUNTER_SANDWORM_BOSS   = 8,
+    ENCOUNTER_CORAL_REEF      = 9,
+    ENCOUNTER_FROST_PACK      = 10,
+    ENCOUNTER_CANOPY_PACK     = 11,
+    ENCOUNTER_VOLCANO_PACK    = 12,
+    ENCOUNTER_AETHER_PACK     = 13,
+    ENCOUNTER_SEA_SERPENT     = 14,
+    ENCOUNTER_KRAKEN_PACK     = 15
 } HearthEncounterPreset;
 
 /* Heart-Mending Aura States */
@@ -446,7 +453,14 @@ typedef enum {
     SPR_NPC_WITCH        = 49,
     SPR_FAUNA_FROG       = 50,
     SPR_FAUNA_DEER       = 51,
-    SPR_COUNT            = 52
+    SPR_ENEMY_CORAL_CRAB = 52, /* Suncrest Paradise armored coral pincer crab */
+    SPR_ENEMY_FROST_YETI = 53, /* Frostmere North horned snow beast */
+    SPR_ENEMY_JUNGLE_PLANT = 54, /* Canopy Wilds snapping carnivorous vine maw */
+    SPR_ENEMY_MAGMA_GOLEM  = 55, /* Cinderpeak Caldera cracked obsidian lava titan */
+    SPR_ENEMY_AETHER_DRONE = 56, /* Aetheris Citadel hovering magitek sentry */
+    SPR_ENEMY_SEA_SERPENT  = 57, /* Evertale Ocean coiled azure sea leviathan */
+    SPR_ENEMY_KRAKEN       = 58, /* Deep Sea crimson-violet abyssal kraken */
+    SPR_COUNT            = 59
 } HearthSpriteId;
 
 /* Abstract Sound Driver Command IDs (SDL2 Synth / Genesis PSG / SNES SPC700 / Web Audio) */
@@ -844,6 +858,7 @@ typedef struct {
     uint8_t  preset;
     uint8_t  biome;
     bool     is_boss;
+    bool     is_aquatic;
     bool     alive;
     fp16_t   home_fx, home_fy;
     fp16_t   fx, fy;

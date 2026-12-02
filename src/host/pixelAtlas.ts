@@ -2118,5 +2118,311 @@ export class PixelAtlas {
       ctx.fillRect(13 - step, 15, 1, 4);
       register('fauna_deer', 0, f, c);
     }
+
+    // 1. Coral Snapper (Suncrest Paradise — armored coral pincer crab, 2-frame snapping claws)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(22, 18);
+      const ctx = c.getContext('2d')!;
+      const snap = f === 1 ? 1 : 0;
+      // Raised twin pincers
+      ctx.fillStyle = '#1E1216';
+      ctx.fillRect(1, 2 - snap, 6, 6);
+      ctx.fillRect(15, 2 - snap, 6, 6);
+      ctx.fillStyle = '#E84C3D';
+      ctx.fillRect(2, 3 - snap, 4, 4);
+      ctx.fillRect(16, 3 - snap, 4, 4);
+      ctx.fillStyle = '#FF9278';
+      ctx.fillRect(2, 3 - snap, 2, 2);
+      ctx.fillRect(18, 3 - snap, 2, 2);
+      if (snap === 0) {
+        ctx.fillStyle = '#1E1216';
+        ctx.fillRect(4, 3, 2, 2);
+        ctx.fillRect(16, 3, 2, 2);
+      }
+      // Stalked golden eyes
+      ctx.fillStyle = '#1E1216';
+      ctx.fillRect(7, 3, 3, 4);
+      ctx.fillRect(12, 3, 3, 4);
+      ctx.fillStyle = '#FFE05C';
+      ctx.fillRect(8, 4, 1, 2);
+      ctx.fillRect(13, 4, 1, 2);
+      // Domed coral carapace
+      ctx.fillStyle = '#1E1216';
+      ctx.fillRect(4, 6, 14, 8);
+      ctx.fillStyle = '#D93B32';
+      ctx.fillRect(5, 7, 12, 6);
+      ctx.fillStyle = '#FF745C';
+      ctx.fillRect(6, 7, 10, 3);
+      ctx.fillStyle = '#FFD0A8';
+      ctx.fillRect(8, 8, 5, 1);
+      ctx.fillStyle = '#B02826';
+      ctx.fillRect(6, 11, 10, 2);
+      // Skittering legs
+      ctx.fillStyle = '#1E1216';
+      ctx.fillRect(2, 12 + snap, 3, 4);
+      ctx.fillRect(6, 13 - snap, 3, 4);
+      ctx.fillRect(13, 13 + snap, 3, 4);
+      ctx.fillRect(17, 12 - snap, 3, 4);
+      ctx.fillStyle = '#F25F4C';
+      ctx.fillRect(3, 13 + snap, 1, 2);
+      ctx.fillRect(7, 14 - snap, 1, 2);
+      ctx.fillRect(14, 14 + snap, 1, 2);
+      ctx.fillRect(18, 13 - snap, 1, 2);
+      register('enemy_coral_crab', 0, f, c);
+    }
+
+    // 2. Frost Yeti (Frostmere North — shaggy horned glacier beast)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(22, 24);
+      const ctx = c.getContext('2d')!;
+      const bob = f === 1 ? 1 : 0;
+      // Curved glacier horns
+      ctx.fillStyle = '#1A2438';
+      ctx.fillRect(3, 1 + bob, 4, 4);
+      ctx.fillRect(15, 1 + bob, 4, 4);
+      ctx.fillStyle = '#84DCFF';
+      ctx.fillRect(4, 2 + bob, 2, 2);
+      ctx.fillRect(16, 2 + bob, 2, 2);
+      // Broad furry head & shoulders
+      ctx.fillStyle = '#1A2438';
+      ctx.fillRect(4, 3 + bob, 14, 15);
+      ctx.fillStyle = '#C8E6F8';
+      ctx.fillRect(5, 4 + bob, 12, 13);
+      ctx.fillStyle = '#F4FBFF';
+      ctx.fillRect(6, 4 + bob, 10, 7);
+      // Blue-slate face & glowing cyan eyes
+      ctx.fillStyle = '#4B6B94';
+      ctx.fillRect(7, 6 + bob, 8, 5);
+      ctx.fillStyle = '#5AF0FF';
+      ctx.fillRect(8, 7 + bob, 2, 2);
+      ctx.fillRect(12, 7 + bob, 2, 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(9, 10 + bob, 4, 1);
+      // Heavy shaggy arms
+      ctx.fillStyle = '#1A2438';
+      ctx.fillRect(1, 9 + (1 - bob), 4, 9);
+      ctx.fillRect(17, 9 + bob, 4, 9);
+      ctx.fillStyle = '#DCEFF9';
+      ctx.fillRect(2, 10 + (1 - bob), 2, 7);
+      ctx.fillRect(18, 10 + bob, 2, 7);
+      // Stomping legs
+      ctx.fillStyle = '#1A2438';
+      ctx.fillRect(5, 18, 5, 5 - bob);
+      ctx.fillRect(12, 18, 5, 4 + bob);
+      ctx.fillStyle = '#9BC2DE';
+      ctx.fillRect(6, 18, 3, 3 - bob);
+      ctx.fillRect(13, 18, 3, 2 + bob);
+      register('enemy_frost_yeti', 0, f, c);
+    }
+
+    // 3. Canopy Maw (Canopy Wilds — carnivorous spotted scarlet-and-emerald jungle plant)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(22, 22);
+      const ctx = c.getContext('2d')!;
+      const open = f === 1 ? 2 : 0;
+      // Snapping blossom head
+      ctx.fillStyle = '#182418';
+      ctx.fillRect(4, 1, 14, 10 + open);
+      ctx.fillStyle = '#C9283E';
+      ctx.fillRect(5, 2, 12, 8 + open);
+      ctx.fillStyle = '#FF5C6C';
+      ctx.fillRect(6, 2, 10, 3);
+      // Golden flower spots
+      ctx.fillStyle = '#FFD95A';
+      ctx.fillRect(6, 3, 2, 2);
+      ctx.fillRect(14, 3, 2, 2);
+      // Fanged maw interior
+      ctx.fillStyle = '#380D1C';
+      ctx.fillRect(5, 6, 12, 3 + open);
+      ctx.fillStyle = '#FFFDF4';
+      ctx.fillRect(6, 6, 2, 2);
+      ctx.fillRect(10, 6, 2, 2);
+      ctx.fillRect(14, 6, 2, 2);
+      ctx.fillRect(8, 7 + open, 2, 2);
+      ctx.fillRect(12, 7 + open, 2, 2);
+      // Thick leafy vine stem & splayed jungle fronds
+      ctx.fillStyle = '#182418';
+      ctx.fillRect(9, 11 + open, 4, 8 - open);
+      ctx.fillRect(2, 14, 7, 5);
+      ctx.fillRect(13, 14, 7, 5);
+      ctx.fillStyle = '#2CA048';
+      ctx.fillRect(10, 11 + open, 2, 7 - open);
+      ctx.fillRect(3, 15, 5, 3);
+      ctx.fillRect(14, 15, 5, 3);
+      ctx.fillStyle = '#6CE068';
+      ctx.fillRect(4, 15, 3, 1);
+      ctx.fillRect(15, 15, 3, 1);
+      // Rooted base
+      ctx.fillStyle = '#182418';
+      ctx.fillRect(6, 18, 10, 4);
+      ctx.fillStyle = '#3D7A36';
+      ctx.fillRect(7, 19, 8, 2);
+      register('enemy_jungle_plant', 0, f, c);
+    }
+
+    // 4. Magma Golem (Cinderpeak Caldera — cracked basalt titan with glowing molten core)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(24, 24);
+      const ctx = c.getContext('2d')!;
+      const pulse = f === 1;
+      // Jagged basalt body & rocky shoulders
+      ctx.fillStyle = '#1A1418';
+      ctx.fillRect(4, 2, 16, 16);
+      ctx.fillRect(1, 7, 5, 11);
+      ctx.fillRect(18, 7, 5, 11);
+      ctx.fillStyle = '#4A424C';
+      ctx.fillRect(5, 3, 14, 14);
+      ctx.fillRect(2, 8, 3, 9);
+      ctx.fillRect(19, 8, 3, 9);
+      ctx.fillStyle = '#6C626E';
+      ctx.fillRect(6, 3, 12, 4);
+      ctx.fillRect(2, 8, 3, 3);
+      ctx.fillRect(19, 8, 3, 3);
+      // Glowing molten lava veins & core
+      ctx.fillStyle = pulse ? '#FF6A1A' : '#E83B14';
+      ctx.fillRect(9, 9, 6, 5);
+      ctx.fillRect(6, 11, 12, 2);
+      ctx.fillRect(11, 7, 2, 9);
+      ctx.fillStyle = pulse ? '#FFF078' : '#FFB830';
+      ctx.fillRect(10, 10, 4, 3);
+      // Blazing magma eyes
+      ctx.fillStyle = '#FFF078';
+      ctx.fillRect(8, 5, 2, 2);
+      ctx.fillRect(14, 5, 2, 2);
+      // Heavy basalt feet
+      ctx.fillStyle = '#1A1418';
+      ctx.fillRect(5, 18, 5, 5);
+      ctx.fillRect(14, 18, 5, 5);
+      ctx.fillStyle = '#3B343E';
+      ctx.fillRect(6, 19, 3, 3);
+      ctx.fillRect(15, 19, 3, 3);
+      register('enemy_magma_golem', 0, f, c);
+    }
+
+    // 5. Aether Drone (Aetheris Citadel — hovering chrome & electric-cyan magitek sentry)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(22, 22);
+      const ctx = c.getContext('2d')!;
+      const hov = f === 1 ? -1 : 0;
+      // Plasma wing-fins
+      ctx.fillStyle = '#182236';
+      ctx.fillRect(1, 5 + hov, 5, 9);
+      ctx.fillRect(16, 5 + hov, 5, 9);
+      ctx.fillStyle = '#5278A8';
+      ctx.fillRect(2, 6 + hov, 3, 7);
+      ctx.fillRect(17, 6 + hov, 3, 7);
+      ctx.fillStyle = '#4AF2FF';
+      ctx.fillRect(2, 8 + hov, 2, 3);
+      ctx.fillRect(18, 8 + hov, 2, 3);
+      // Central ivory-alloy hull
+      ctx.fillStyle = '#182236';
+      ctx.fillRect(5, 3 + hov, 12, 13);
+      ctx.fillStyle = '#DCE4F0';
+      ctx.fillRect(6, 4 + hov, 10, 11);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(7, 4 + hov, 8, 3);
+      ctx.fillStyle = '#8AA0BE';
+      ctx.fillRect(6, 12 + hov, 10, 3);
+      // Glowing cyan scanner visor & core
+      ctx.fillStyle = '#182236';
+      ctx.fillRect(7, 7 + hov, 8, 4);
+      ctx.fillStyle = f === 1 ? '#8CFFFF' : '#2ED8F8';
+      ctx.fillRect(8, 8 + hov, 6, 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(10, 8 + hov, 2, 2);
+      // Hover thruster glow
+      ctx.fillStyle = '#4AF2FF';
+      ctx.fillRect(8, 17 + hov, 6, 2);
+      ctx.fillStyle = '#C8FFFF';
+      ctx.fillRect(9, 19 + hov, 4, 2);
+      register('enemy_aether_drone', 0, f, c);
+    }
+
+    // 6. Tidal Serpent (Evertale Ocean — sinuous cobalt & turquoise sea dragon rising from surf)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(24, 22);
+      const ctx = c.getContext('2d')!;
+      const sw = f === 1 ? 1 : 0;
+      // Golden dorsal fin crest
+      ctx.fillStyle = '#122038';
+      ctx.fillRect(8, 1 + sw, 6, 4);
+      ctx.fillStyle = '#FFD24C';
+      ctx.fillRect(9, 2 + sw, 4, 2);
+      ctx.fillRect(13, 5 + sw, 2, 5);
+      // Arched dragon head & neck
+      ctx.fillStyle = '#122038';
+      ctx.fillRect(3, 3 + sw, 11, 7);
+      ctx.fillRect(8, 8 + sw, 7, 9);
+      ctx.fillRect(13, 11 - sw, 8, 6);
+      ctx.fillStyle = '#2078B8';
+      ctx.fillRect(4, 4 + sw, 9, 5);
+      ctx.fillRect(9, 9 + sw, 5, 7);
+      ctx.fillRect(14, 12 - sw, 6, 4);
+      ctx.fillStyle = '#48C4DC';
+      ctx.fillRect(5, 4 + sw, 7, 2);
+      ctx.fillRect(15, 12 - sw, 4, 2);
+      // Pale golden belly scales & fierce amber eye
+      ctx.fillStyle = '#F6DF8C';
+      ctx.fillRect(9, 10 + sw, 2, 5);
+      ctx.fillRect(4, 7 + sw, 4, 1);
+      ctx.fillStyle = '#FFE448';
+      ctx.fillRect(6, 5 + sw, 2, 2);
+      // White foaming ocean wave ring at waterline
+      ctx.fillStyle = '#5AE0F0';
+      ctx.fillRect(3, 17, 18, 3);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(4 + sw, 17, 6, 2);
+      ctx.fillRect(13 - sw, 17, 6, 2);
+      register('enemy_sea_serpent', 0, f, c);
+    }
+
+    // 7. Abyssal Kraken (Deep Ocean — crowned crimson-violet tentacled terror of the deep!)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(24, 24);
+      const ctx = c.getContext('2d')!;
+      const wave = f === 1 ? 1 : 0;
+      // Bulbous crimson-violet mantle dome
+      ctx.fillStyle = '#1B0E24';
+      ctx.fillRect(6, 1 + wave, 12, 11);
+      ctx.fillRect(4, 4 + wave, 16, 8);
+      ctx.fillStyle = '#7E2868';
+      ctx.fillRect(7, 2 + wave, 10, 9);
+      ctx.fillRect(5, 5 + wave, 14, 6);
+      ctx.fillStyle = '#C8447E';
+      ctx.fillRect(8, 3 + wave, 8, 4);
+      ctx.fillStyle = '#F27CA8';
+      ctx.fillRect(9, 3 + wave, 4, 2);
+      // Glowing golden abyssal eyes
+      ctx.fillStyle = '#1B0E24';
+      ctx.fillRect(7, 8 + wave, 3, 3);
+      ctx.fillRect(14, 8 + wave, 3, 3);
+      ctx.fillStyle = '#FFE248';
+      ctx.fillRect(8, 9 + wave, 2, 2);
+      ctx.fillRect(14, 9 + wave, 2, 2);
+      // Writhing outer & inner tentacles
+      ctx.fillStyle = '#1B0E24';
+      ctx.fillRect(1, 10 - wave, 5, 9);
+      ctx.fillRect(18, 10 + wave, 5, 9);
+      ctx.fillRect(6, 12, 4, 8);
+      ctx.fillRect(14, 12, 4, 8);
+      ctx.fillStyle = '#9E3272';
+      ctx.fillRect(2, 11 - wave, 3, 7);
+      ctx.fillRect(19, 11 + wave, 3, 7);
+      ctx.fillRect(7, 12, 2, 7);
+      ctx.fillRect(15, 12, 2, 7);
+      // Pale pink suction cups
+      ctx.fillStyle = '#FFB6D4';
+      ctx.fillRect(3, 12 - wave, 1, 1);
+      ctx.fillRect(3, 15 - wave, 1, 1);
+      ctx.fillRect(20, 12 + wave, 1, 1);
+      ctx.fillRect(20, 15 + wave, 1, 1);
+      // Churning ocean surf foam
+      ctx.fillStyle = '#5AD8F0';
+      ctx.fillRect(2, 19, 20, 3);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(4 + wave, 19, 5, 2);
+      ctx.fillRect(14 - wave, 19, 6, 2);
+      register('enemy_kraken', 0, f, c);
+    }
   }
 }

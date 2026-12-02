@@ -2769,6 +2769,117 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
             spr_box(ox, oy,  4,  -4, 2, 3 + dstep, 0xFF965A28u, flip, flash, sx, sy);
             break;
         }
+        case SPR_ENEMY_CORAL_CRAB: {
+            /* Suncrest Coral Snapper: Crimson-Coral Carapace, Raised Twin Claws & Stalked Gold Eyes */
+            int snap = ((frame >> 3) & 1u) ? 1 : 0;
+            spr_box(ox, oy, -9, -15 - snap,  5, 5, 0xFFE84C3Du, flip, flash, sx, sy);
+            spr_box(ox, oy,  4, -15 - snap,  5, 5, 0xFFE84C3Du, flip, flash, sx, sy);
+            spr_box(ox, oy, -8, -14 - snap,  2, 2, 0xFFFF9A7Cu, flip, flash, sx, sy);
+            spr_box(ox, oy,  6, -14 - snap,  2, 2, 0xFFFF9A7Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -14,  2, 3, 0xFFFFE05Cu, flip, flash, sx, sy);
+            spr_box(ox, oy,  2, -14,  2, 3, 0xFFFFE05Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -7, -11, 14, 7, 0xFFD93B32u, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -10, 10, 3, 0xFFFF7A60u, flip, flash, sx, sy);
+            spr_box(ox, oy, -8,  -4 + snap,  2, 4, 0xFFB02826u, flip, flash, sx, sy);
+            spr_box(ox, oy, -4,  -4 - snap,  2, 4, 0xFFB02826u, flip, flash, sx, sy);
+            spr_box(ox, oy,  2,  -4 + snap,  2, 4, 0xFFB02826u, flip, flash, sx, sy);
+            spr_box(ox, oy,  6,  -4 - snap,  2, 4, 0xFFB02826u, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_ENEMY_FROST_YETI: {
+            /* Frostmere North Frost Yeti: Shaggy Snow-White Fur, Glacier Horns & Glowing Cyan Eyes */
+            int ybob = ((frame >> 3) & 1u) ? 1 : 0;
+            spr_box(ox, oy, -7, -21 + ybob,  3, 3, 0xFF84DCFFu, flip, flash, sx, sy);
+            spr_box(ox, oy,  4, -21 + ybob,  3, 3, 0xFF84DCFFu, flip, flash, sx, sy);
+            spr_box(ox, oy, -6, -19 + ybob, 12, 14, 0xFFC8E6F8u, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -18 + ybob, 10,  7, 0xFFF4FBFFu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -16 + ybob,  8,  5, 0xFF4B6B94u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3, -15 + ybob,  2,  2, 0xFF5AF0FFu, flip, flash, sx, sy);
+            spr_box(ox, oy,  1, -15 + ybob,  2,  2, 0xFF5AF0FFu, flip, flash, sx, sy);
+            spr_box(ox, oy, -9, -13 - ybob,  3,  8, 0xFFDCEFF9u, flip, flash, sx, sy);
+            spr_box(ox, oy,  6, -13 + ybob,  3,  8, 0xFFDCEFF9u, flip, flash, sx, sy);
+            spr_box(ox, oy, -5,  -5,  4, 5 - ybob, 0xFF9BC2DEu, flip, flash, sx, sy);
+            spr_box(ox, oy,  1,  -5,  4, 4 + ybob, 0xFF9BC2DEu, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_ENEMY_JUNGLE_PLANT: {
+            /* Canopy Wilds Canopy Maw: Snapping Crimson-Spotted Blossom & Emerald Vine Fronds */
+            int jaw = ((frame >> 3) & 1u) ? 2 : 0;
+            spr_box(ox, oy, -6, -20, 12, 8 + jaw, 0xFFC9283Eu, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -19, 10, 3,       0xFFFF5C6Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -18,  2, 2,       0xFFFFD95Au, flip, flash, sx, sy);
+            spr_box(ox, oy,  3, -18,  2, 2,       0xFFFFD95Au, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -15, 10, 3 + jaw, 0xFF380D1Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -15,  2, 2,       0xFFFFFDF4u, flip, flash, sx, sy);
+            spr_box(ox, oy,  2, -15,  2, 2,       0xFFFFFDF4u, flip, flash, sx, sy);
+            spr_box(ox, oy, -2, -11 + jaw, 4, 9 - jaw, 0xFF2CA048u, flip, flash, sx, sy);
+            spr_box(ox, oy, -8,  -7,  6, 3,       0xFF42C45Au, flip, flash, sx, sy);
+            spr_box(ox, oy,  2,  -7,  6, 3,       0xFF42C45Au, flip, flash, sx, sy);
+            spr_box(ox, oy, -5,  -3, 10, 3,       0xFF286C34u, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_ENEMY_MAGMA_GOLEM: {
+            /* Cinderpeak Magma Golem: Basalt Titan with Blazing Lava Fissures */
+            int gp = ((frame >> 3) & 1u);
+            uint32_t lava_c = gp ? 0xFFFF6A1Au : 0xFFE83B14u;
+            uint32_t core_c = gp ? 0xFFFFF078u : 0xFFFFB830u;
+            spr_box(ox, oy, -7, -20, 14, 15, 0xFF4A424Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -6, -19, 12,  4, 0xFF6C626Eu, flip, flash, sx, sy);
+            spr_box(ox, oy, -10,-14,  3, 10, 0xFF4A424Cu, flip, flash, sx, sy);
+            spr_box(ox, oy,  7, -14,  3, 10, 0xFF4A424Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -13,  8,  5, lava_c,      flip, flash, sx, sy);
+            spr_box(ox, oy, -2, -12,  4,  3, core_c,      flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -17,  2,  2, 0xFFFFF078u, flip, flash, sx, sy);
+            spr_box(ox, oy,  2, -17,  2,  2, 0xFFFFF078u, flip, flash, sx, sy);
+            spr_box(ox, oy, -6,  -5,  4,  5, 0xFF3B343Eu, flip, flash, sx, sy);
+            spr_box(ox, oy,  2,  -5,  4,  5, 0xFF3B343Eu, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_ENEMY_AETHER_DRONE: {
+            /* Aetheris Citadel Aether Drone: Hovering Chrome Sentry with Cyan Plasma Wings */
+            int hv = ((frame >> 3) & 1u) ? -2 : -1;
+            spr_box(ox, oy, -9, -15 + hv,  4, 8, 0xFF5278A8u, flip, flash, sx, sy);
+            spr_box(ox, oy,  5, -15 + hv,  4, 8, 0xFF5278A8u, flip, flash, sx, sy);
+            spr_box(ox, oy, -8, -13 + hv,  2, 3, 0xFF4AF2FFu, flip, flash, sx, sy);
+            spr_box(ox, oy,  6, -13 + hv,  2, 3, 0xFF4AF2FFu, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -17 + hv, 10, 11, 0xFFDCE4F0u, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -16 + hv,  8,  3, 0xFFFFFFFFu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -13 + hv,  8,  4, 0xFF182236u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3, -12 + hv,  6,  2, 0xFF4AF2FFu, flip, flash, sx, sy);
+            spr_box(ox, oy, -3,  -5 + hv,  6,  2, 0xFF8CFFFFu, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_ENEMY_SEA_SERPENT: {
+            /* Evertale Ocean Tidal Serpent: Coiled Azure Leviathan Surging from Seafoam */
+            int sw = ((frame >> 3) & 1u) ? 1 : 0;
+            spr_box(ox, oy, -3, -20 + sw,  5, 3, 0xFFFFD24Cu, flip, flash, sx, sy);
+            spr_box(ox, oy, -8, -17 + sw, 10, 6, 0xFF2078B8u, flip, flash, sx, sy);
+            spr_box(ox, oy, -7, -17 + sw,  8, 2, 0xFF48C4DCu, flip, flash, sx, sy);
+            spr_box(ox, oy, -6, -15 + sw,  2, 2, 0xFFFFE448u, flip, flash, sx, sy);
+            spr_box(ox, oy, -3, -12 + sw,  6, 9, 0xFF2078B8u, flip, flash, sx, sy);
+            spr_box(ox, oy, -2, -11 + sw,  2, 6, 0xFFF6DF8Cu, flip, flash, sx, sy);
+            spr_box(ox, oy,  2,  -9 - sw,  7, 6, 0xFF2A8CCCu, flip, flash, sx, sy);
+            spr_box(ox, oy, -9,  -4,      18, 3, 0xFF5AE0F0u, flip, flash, sx, sy);
+            spr_box(ox, oy, -7 + sw, -4,   6, 2, 0xFFFFFFFFu, flip, flash, sx, sy);
+            spr_box(ox, oy,  2 - sw, -4,   6, 2, 0xFFFFFFFFu, flip, flash, sx, sy);
+            break;
+        }
+        case SPR_ENEMY_KRAKEN: {
+            /* Deep Ocean Abyssal Kraken: Crimson-Violet Crown, Glowing Eyes & Writhing Tentacles */
+            int kw = ((frame >> 3) & 1u) ? 1 : 0;
+            spr_box(ox, oy, -6, -21 + kw, 12, 10, 0xFF7E2868u, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -20 + kw, 10,  4, 0xFFC8447Eu, flip, flash, sx, sy);
+            spr_box(ox, oy, -4, -14 + kw,  2,  2, 0xFFFFE248u, flip, flash, sx, sy);
+            spr_box(ox, oy,  2, -14 + kw,  2,  2, 0xFFFFE248u, flip, flash, sx, sy);
+            spr_box(ox, oy, -10,-12 - kw,  4,  9, 0xFF9E3272u, flip, flash, sx, sy);
+            spr_box(ox, oy,  6, -12 + kw,  4,  9, 0xFF9E3272u, flip, flash, sx, sy);
+            spr_box(ox, oy, -5, -11,       3,  8, 0xFF9E3272u, flip, flash, sx, sy);
+            spr_box(ox, oy,  2, -11,       3,  8, 0xFF9E3272u, flip, flash, sx, sy);
+            spr_box(ox, oy, -9,  -4,      18,  3, 0xFF5AD8F0u, flip, flash, sx, sy);
+            spr_box(ox, oy, -7 + kw, -4,   5,  2, 0xFFFFFFFFu, flip, flash, sx, sy);
+            spr_box(ox, oy,  2 - kw, -4,   6,  2, 0xFFFFFFFFu, flip, flash, sx, sy);
+            break;
+        }
         default:
             break;
     }

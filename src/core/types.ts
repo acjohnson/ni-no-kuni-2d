@@ -110,7 +110,14 @@ export type EncounterPreset =
   | 'BOAR_GUARD'
   | 'IRONFANG_BOSS'
   | 'DESERT_PACK'
-  | 'SANDWORM_BOSS';
+  | 'SANDWORM_BOSS'
+  | 'CORAL_REEF'
+  | 'FROST_PACK'
+  | 'CANOPY_PACK'
+  | 'VOLCANO_PACK'
+  | 'AETHER_PACK'
+  | 'SEA_SERPENT'
+  | 'KRAKEN_PACK';
 
 export type LockKind = 'SWORD' | 'SUN' | 'STAR';
 
@@ -342,7 +349,14 @@ export type SpriteId =
   | 'babana_stall'
   | 'npc_witch'
   | 'fauna_frog'
-  | 'fauna_deer';
+  | 'fauna_deer'
+  | 'enemy_coral_crab'
+  | 'enemy_frost_yeti'
+  | 'enemy_jungle_plant'
+  | 'enemy_magma_golem'
+  | 'enemy_aether_drone'
+  | 'enemy_sea_serpent'
+  | 'enemy_kraken';
 
 export type PortraitId =
   | 'hero'

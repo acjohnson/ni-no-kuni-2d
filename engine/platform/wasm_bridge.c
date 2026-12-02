@@ -506,6 +506,12 @@ void wasm_start_quick_battle(uint32_t preset) {
     else if (preset == ENCOUNTER_SEWER_BOSS) biome = (uint8_t)BIOME_SEWER;
     else if (preset == ENCOUNTER_IRONFANG_BOSS) biome = (uint8_t)BIOME_BOARHOLD;
     else if (preset == ENCOUNTER_SANDWORM_BOSS) biome = (uint8_t)BIOME_DESERT;
+    else if (preset == ENCOUNTER_CORAL_REEF) biome = (uint8_t)BIOME_PARADISE;
+    else if (preset == ENCOUNTER_FROST_PACK) biome = (uint8_t)BIOME_FROST;
+    else if (preset == ENCOUNTER_CANOPY_PACK) biome = (uint8_t)BIOME_FOREST;
+    else if (preset == ENCOUNTER_VOLCANO_PACK) biome = (uint8_t)BIOME_VOLCANO;
+    else if (preset == ENCOUNTER_AETHER_PACK) biome = (uint8_t)BIOME_BOARHOLD;
+    else if (preset == ENCOUNTER_SEA_SERPENT || preset == ENCOUNTER_KRAKEN_PACK) biome = (uint8_t)BIOME_SEA;
     g_state.ppu.sfx_count = 0;
     hearth_start_battle(&g_state, (uint8_t)preset, biome, -1);
     append_ppu_sfx();

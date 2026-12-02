@@ -314,10 +314,16 @@ int main(void) {
     hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 208, 170);
     {
         int active_world_enemies = 0;
+        int land_cnt = 0, sea_cnt = 0;
         for (int i = 0; i < HEARTH_MAX_FIELD_ENEMIES; i++) {
-            if (g_st.field_enemies[i].alive) active_world_enemies++;
+            if (g_st.field_enemies[i].alive) {
+                active_world_enemies++;
+                if (g_st.field_enemies[i].is_aquatic) sea_cnt++;
+                else land_cnt++;
+            }
         }
-        CHECK(active_world_enemies == 4, "Bonding first Familiar awakens visible roaming enemies on Evertale World Map");
+        CHECK(active_world_enemies == 8 && land_cnt == 5 && sea_cnt == 3,
+              "Bonding first Familiar awakens 5 land + 3 aquatic roaming enemies on Evertale World Map");
     }
 
     /* Chapter 2 Raft Story: Heartland Timber Pier -> 3 Sun-Cedar Planks -> Unlock Cedar Raft */
@@ -422,8 +428,55 @@ int main(void) {
             CHECK(rp->terrain_pal_id == ZPAL_EVERTALE_WORLD,
                   "World Map keeps unified ZPAL_EVERTALE_WORLD palette across all continents (zero snaps)");
             bgm_mask |= (1u << rp->bgm_id);
+            {
+                int land_ok = 0, sea_ok = 0;
+                for (int ei = 0; ei < HEARTH_MAX_FIELD_ENEMIES; ei++) {
+                    const HearthFieldEnemy *fe = &g_st.field_enemies[ei];
+                    uint8_t ebg1, ebg2, ecol, ereg;
+                    uint16_t etx, ety;
+                    if (!fe->alive) continue;
+                    etx = (uint16_t)((FP_PX(fe->fx) >> 4) & 511);
+                    ety = (uint16_t)(FP_PX(fe->fy) >> 4);
+                    hearth_globe_cell(etx, ety, &ebg1, &ebg2, &ecol, &ereg);
+                    if (fe->is_aquatic) {
+                        if (ecol == COL_WATER || ecol == COL_SHALLOW) sea_ok++;
+                    } else {
+                        if (ecol == COL_WALKABLE || ecol == COL_TALL_GRASS) land_ok++;
+                    }
+                }
+                CHECK(land_ok == 5 && sea_ok == 3,
+                      "Every continent spawns 5 walkable-land enemies + 3 swimmable-water aquatic monsters");
+            }
         }
         CHECK(bgm_mask != 0u, "All 7 continents stream regional BGM seamlessly");
+    }
+
+    /* Verify aquatic monster naval battle trigger on Raft & all 7 new unique encounter presets */
+    {
+        const uint8_t new_presets[7] = {
+            ENCOUNTER_CORAL_REEF, ENCOUNTER_FROST_PACK, ENCOUNTER_CANOPY_PACK,
+            ENCOUNTER_VOLCANO_PACK, ENCOUNTER_AETHER_PACK, ENCOUNTER_SEA_SERPENT,
+            ENCOUNTER_KRAKEN_PACK
+        };
+        const uint8_t expected_spr[7] = {
+            SPR_ENEMY_CORAL_CRAB, SPR_ENEMY_FROST_YETI, SPR_ENEMY_JUNGLE_PLANT,
+            SPR_ENEMY_MAGMA_GOLEM, SPR_ENEMY_AETHER_DRONE, SPR_ENEMY_SEA_SERPENT,
+            SPR_ENEMY_KRAKEN
+        };
+        g_st.active_vehicle = VEH_RAFT;
+        g_st.hero_fx = g_st.field_enemies[5].fx;
+        g_st.hero_fy = g_st.field_enemies[5].fy;
+        hearth_step_60hz(&g_st, 0);
+        CHECK(g_st.mode == MODE_BATTLE && g_st.battle.biome == BIOME_SEA,
+              "Touching an aquatic ocean monster while on Cedar Raft launches a BIOME_SEA naval battle");
+        for (int np = 0; np < 7; np++) {
+            hearth_start_battle(&g_st, new_presets[np], (np >= 5) ? BIOME_SEA : BIOME_MEADOW, -1);
+            CHECK(g_st.mode == MODE_BATTLE && g_st.battle.enemy_count >= 1u &&
+                  g_st.battle.enemies[0].sprite_id == expected_spr[np],
+                  "All 7 new continent & aquatic encounter presets spawn their unique monster sprite");
+        }
+        g_st.mode = MODE_EXPLORE;
+        g_st.active_vehicle = VEH_AIRSHIP;
     }
 
     /* Verify World Atlas toggle via PAD_SELECT, PAD_START (Genesis 3-btn & SNES), and PAD_X */
