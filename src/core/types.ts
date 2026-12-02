@@ -123,11 +123,11 @@ export const WORLD_W = 88;
 export const WORLD_H = 56;
 export const MAX_MAP_CELLS = WORLD_W * WORLD_H;
 
-/* Milestone 4: 256x192 Full-Toroidal Evertale Globe + 64x48 Macro Atlas + 24x18 Live Stream Window */
-export const GLOBE_W = 256;
-export const GLOBE_H = 192;
-export const ATLAS_W = 64;
-export const ATLAS_H = 48;
+/* 512x384 Full-Toroidal Evertale Globe + 128x96 Macro Atlas + 24x18 Live Stream Window */
+export const GLOBE_W = 512;
+export const GLOBE_H = 384;
+export const ATLAS_W = 128;
+export const ATLAS_H = 96;
 export const VIEW_TILE_W = 24;
 export const VIEW_TILE_H = 18;
 

@@ -51,10 +51,10 @@ static void request_zone_warp(HearthState *st, uint8_t dst_zone, uint16_t tx, ui
 /* ============================================================================
  * INTERNAL INTEGER & TOROIDAL GLOBE MATH HELPERS
  * ============================================================================ */
-#define GLOBE_PX_W  4096
-#define GLOBE_PX_H  3072
-#define GLOBE_FP_W  ((fp16_t)1048576L)
-#define GLOBE_FP_H  ((fp16_t)786432L)
+#define GLOBE_PX_W  8192
+#define GLOBE_PX_H  6144
+#define GLOBE_FP_W  ((fp16_t)2097152L)
+#define GLOBE_FP_H  ((fp16_t)1572864L)
 
 static int16_t iclamp16(int16_t v, int16_t lo, int16_t hi) {
     return (v < lo) ? lo : ((v > hi) ? hi : v);
@@ -65,8 +65,8 @@ static uint16_t map_row_offset(uint16_t ty, uint8_t mw) {
     return (uint16_t)((ty << 5) + (ty << 3) + (ty << 2));
 }
 
-#define WRAP_GLOBE_PX_X(x) ((int16_t)((uint16_t)(x) & 4095u))
-#define WRAP_DELTA_X(d)    ((int16_t)((((uint16_t)(d) + 2048u) & 4095u) - 2048u))
+#define WRAP_GLOBE_PX_X(x) ((int16_t)((uint16_t)(x) & 8191u))
+#define WRAP_DELTA_X(d)    ((int16_t)((((uint16_t)(d) + 4096u) & 8191u) - 4096u))
 #define WRAP_GLOBE_FP_X(f) ((fp16_t)((uint32_t)(f) & (uint32_t)(GLOBE_FP_W - 1)))
 
 static int16_t wrap_globe_px_y(int16_t y) {
@@ -86,9 +86,9 @@ static fp16_t wrap_globe_fp_y(fp16_t fy) {
     return fy;
 }
 
-/* GLOBE_FP_H == 786432 == 0x000C0000: a single 16-bit high-word check proves 0 <= fy < GLOBE_FP_H! */
+/* GLOBE_FP_H == 1572864 == 0x00180000: a single 16-bit high-word check proves 0 <= fy < GLOBE_FP_H! */
 #define FAST_WRAP_GLOBE_FP_Y(fy_) \
-    (((uint16_t)((uint32_t)(fy_) >> 16) < 12u) ? (fy_) : wrap_globe_fp_y(fy_))
+    (((uint16_t)((uint32_t)(fy_) >> 16) < 24u) ? (fy_) : wrap_globe_fp_y(fy_))
 
 static int16_t wrap_delta_y(int16_t dy) {
     if (dy > (GLOBE_PX_H >> 1)) dy = (int16_t)(dy - GLOBE_PX_H);
@@ -461,7 +461,7 @@ static void set_npc(
 
 static void set_portal_rect(
     HearthPortal *pt, uint8_t tx, uint8_t ty, uint8_t tw, uint8_t th, uint8_t dst_zone,
-    uint8_t dst_tx, uint8_t dst_ty, uint8_t req_stage, const char *label
+    uint16_t dst_tx, uint16_t dst_ty, uint8_t req_stage, const char *label
 ) {
     pt->active = true;
     pt->tx = tx;
@@ -477,7 +477,7 @@ static void set_portal_rect(
 
 static void set_portal(
     HearthPortal *pt, uint8_t tx, uint8_t ty, uint8_t dst_zone,
-    uint8_t dst_tx, uint8_t dst_ty, uint8_t req_stage, const char *label
+    uint16_t dst_tx, uint16_t dst_ty, uint8_t req_stage, const char *label
 ) {
     set_portal_rect(pt, tx, ty, 1u, 1u, dst_zone, dst_tx, dst_ty, req_stage, label);
 }
@@ -968,7 +968,7 @@ static void populate_zone_timber_pier(HearthState *st) {
     set_npc(&st->npcs[0], 0, "Shipwright Orin", SPR_NPC_SHIPWRIGHT, 21, 16, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[1], 1, "Deckhand Kip",    SPR_NPC_TOWNSFOLK,  15, 11, DIR_RIGHT, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 19, 0, 6, 1, ZONE_EVERTALE_WORLD, 108, 112, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 19, 0, 6, 1, ZONE_EVERTALE_WORLD, 218, 226, 0, "Evertale Globe");
 }
 
 static void populate_zone_coral_cove(HearthState *st) {
@@ -997,7 +997,7 @@ static void populate_zone_coral_cove(HearthState *st) {
     set_npc(&st->npcs[1], 1, "Diver Maya",     SPR_NPC_CLARA,      26, 15, DIR_LEFT, AURA_NONE);
     set_npc(&st->npcs[2], 2, "Reef Monkey",    SPR_FAUNA_MONKEY,   11, 18, DIR_RIGHT, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 20, 0, 4, 1, ZONE_EVERTALE_WORLD, 52, 148, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 20, 0, 4, 1, ZONE_EVERTALE_WORLD, 104, 298, 0, "Evertale Globe");
 }
 
 static void populate_zone_babana_oasis(HearthState *st) {
@@ -1023,7 +1023,7 @@ static void populate_zone_babana_oasis(HearthState *st) {
     set_npc(&st->npcs[1], 1, "Guide Farid",   SPR_NPC_CORIN,    27, 15, DIR_LEFT, AURA_NONE);
     set_npc(&st->npcs[2], 2, "Oasis Camel",   SPR_FAUNA_CAMEL,  15, 18, DIR_RIGHT, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 19, 27, 6, 1, ZONE_EVERTALE_WORLD, 132, 156, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 19, 27, 6, 1, ZONE_EVERTALE_WORLD, 272, 314, 0, "Evertale Globe");
     set_portal(&st->portals[1],  9,  9, ZONE_BABANA_TENT,     20,  19, 0, "Babana Caravanserai");
 }
 
@@ -1049,7 +1049,7 @@ static void populate_zone_sunhill_market(HearthState *st) {
     set_npc(&st->npcs[2], 2, "Mido",            SPR_PET_MILO,      22, 11, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[3], 3, "Market Florist",  SPR_NPC_TOWNSFOLK, 26, 18, DIR_LEFT, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 19, 27, 6, 1, ZONE_EVERTALE_WORLD, 104, 84, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 19, 27, 6, 1, ZONE_EVERTALE_WORLD, 208, 170, 0, "Evertale Globe");
     set_portal(&st->portals[1], 11, 18, ZONE_SUNHILL_BAKERY,  20, 19, 0, "Tessa's Tea House");
     set_portal(&st->portals[2], 31,  9, ZONE_SUNHILL_ARCHIVE, 20, 19, 0, "Corin's Archive");
 }
@@ -1068,7 +1068,7 @@ static void populate_zone_castle_gate(HearthState *st) {
     set_npc(&st->npcs[0], 0, "Royal Sentinel", SPR_NPC_SENTINEL, 19, 11, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[1], 1, "Royal Sentinel", SPR_NPC_SENTINEL, 24, 11, DIR_DOWN, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 18, 27, 8, 1, ZONE_EVERTALE_WORLD, 104, 70, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 18, 27, 8, 1, ZONE_EVERTALE_WORLD, 208, 136, 0, "Evertale Globe");
 }
 
 static void populate_zone_bramble_edge(HearthState *st) {
@@ -1089,7 +1089,7 @@ static void populate_zone_bramble_edge(HearthState *st) {
 
     set_npc(&st->npcs[0], 0, "Lantern Keeper", SPR_NPC_JASPER, 16, 13, DIR_DOWN, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 0, 12, 1, 4, ZONE_EVERTALE_WORLD, 132, 88, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 0, 12, 1, 4, ZONE_EVERTALE_WORLD, 268, 182, 0, "Evertale Globe");
 }
 
 static void populate_zone_sunken_ruins(HearthState *st) {
@@ -1104,7 +1104,7 @@ static void populate_zone_sunken_ruins(HearthState *st) {
 
     set_npc(&st->npcs[0], 0, "Antiquarian", SPR_NPC_ELDER, 21, 11, DIR_DOWN, AURA_NONE);
 
-    set_portal_rect(&st->portals[0], 0, 11, 1, 4, ZONE_EVERTALE_WORLD, 130, 108, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0], 0, 11, 1, 4, ZONE_EVERTALE_WORLD, 264, 214, 0, "Evertale Globe");
 }
 
 static void populate_zone_hamlet(HearthState *st) {
@@ -1152,7 +1152,7 @@ static void populate_zone_hamlet(HearthState *st) {
             ? (st->flag_guard_mended ? AURA_MENDED : AURA_HOLLOW_FEAR)
             : AURA_NONE);
 
-    set_portal_rect(&st->portals[0],  0, 12, 1, 3, ZONE_EVERTALE_WORLD, 78, 88, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0],  0, 12, 1, 3, ZONE_EVERTALE_WORLD, 156, 178, 0, "Evertale Globe");
     set_portal(&st->portals[1],  6,  9, ZONE_HAMLET_MILL,    20, 19, 0, "Old Stone Windmill");
     set_portal(&st->portals[2], 13,  7, ZONE_ELDER_STUDY,    20, 19, 0, "Elder Wren's Study");
 
@@ -1194,7 +1194,7 @@ static void populate_zone_whiskerburgh(HearthState *st) {
     set_npc(&st->npcs[1], 1, "Barnaby Shop", SPR_NPC_MOUSE, 29,  9, DIR_DOWN, AURA_NONE);
     set_npc(&st->npcs[2], 2, "Angler Pippo", SPR_NPC_MOUSE, 22, 16, DIR_LEFT, AURA_NONE);
 
-    set_portal_rect(&st->portals[0],  0, 12, 1, 3, ZONE_EVERTALE_WORLD, 138, 76, 0, "Evertale Globe");
+    set_portal_rect(&st->portals[0],  0, 12, 1, 3, ZONE_EVERTALE_WORLD, 284, 154, 0, "Evertale Globe");
     set_portal_rect(&st->portals[1], 21,  2, 2, 1, ZONE_SEWERS,          21, 23, STORY_SEWER_KEY, "Sunken Sewers");
     set_portal(&st->portals[2], 12,  8, ZONE_WHISKER_GUILD,   20, 19, 0, "Whisker Guildhall");
 }
@@ -1347,7 +1347,7 @@ void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t t
     st->hero_vx = 0;
     st->hero_vy = 0;
     if (zone_id == ZONE_EVERTALE_WORLD) {
-        st->hero_fx = TO_FP((int16_t)((tx & 255u) * 16u + 8u));
+        st->hero_fx = TO_FP((int16_t)((tx & 511u) * 16u + 8u));
         st->hero_fy = TO_FP((int16_t)((ty % HEARTH_GLOBE_H) * 16u + 8u));
     } else {
         st->hero_fx = TO_FP((int16_t)tx * 16 + 8);
@@ -1563,7 +1563,7 @@ static void finish_cinema_mode(HearthState *st, bool play_sfx) {
         st->flag_has_heart_vessel = false;
         st->pip_visible = false;
         st->mode = MODE_EXPLORE;
-        hearth_enter_zone(st, ZONE_EVERTALE_WORLD, 74, 110);
+        hearth_enter_zone(st, ZONE_EVERTALE_WORLD, 146, 218);
         st->hero_dir = DIR_UP;
         st->warp_fade = 14;
         if (play_sfx) push_sfx(st, SFX_CONFIRM);
@@ -1953,7 +1953,7 @@ void hearth_start_story(HearthState *st) {
 
 void hearth_start_sandbox(HearthState *st) {
 #if HEARTH_DESIGNER_MODE
-    /* Designer Mode: Jump straight onto the 256x192 Evertale Globe with travel tiers ready! */
+    /* Designer Mode: Jump straight onto the 512x384 Evertale Globe with travel tiers ready! */
     if (st->story_stage < STORY_EVERTALE_AWAKENED) {
         st->story_stage = STORY_EVERTALE_AWAKENED;
     }
@@ -1976,7 +1976,7 @@ void hearth_start_sandbox(HearthState *st) {
     st->battle.active = false;
     st->shop.active = false;
     st->fishing.active = false;
-    hearth_enter_zone(st, ZONE_EVERTALE_WORLD, 104, 84);
+    hearth_enter_zone(st, ZONE_EVERTALE_WORLD, 208, 170);
     st->hero_dir = DIR_DOWN;
     push_sfx(st, SFX_CONFIRM);
 #else
@@ -2014,8 +2014,8 @@ void hearth_designer_cycle_vehicle(HearthState *st) {
 
 void hearth_designer_warp_region(HearthState *st, uint8_t region_id) {
 #if HEARTH_DESIGNER_MODE
-    static const uint16_t rx[REGION_COUNT] = { 104u, 132u,  52u, 128u, 212u,  32u, 220u };
-    static const uint16_t ry[REGION_COUNT] = {  84u, 155u, 147u,  22u, 126u,  62u,  62u };
+    static const uint16_t rx[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
+    static const uint16_t ry[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
     if (!st->designer_sandbox) return;
     if (region_id >= REGION_COUNT) region_id = REGION_HEARTLAND;
     st->atlas_open = false;
@@ -5355,7 +5355,7 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
             return;
         }
         if (st->story_stage >= STORY_EVERTALE_AWAKENED) {
-            request_zone_warp(st, ZONE_EVERTALE_WORLD, 74, 110);
+            request_zone_warp(st, ZONE_EVERTALE_WORLD, 146, 218);
         } else if (st->ch1_step >= 6u) {
             hearth_start_story_cg(st, 3u);
         } else {

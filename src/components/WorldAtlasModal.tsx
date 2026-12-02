@@ -73,7 +73,7 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
 
-    const scale = 4;
+    const scale = 2;
     const w = ATLAS_W * scale;
     const h = ATLAS_H * scale;
     if (canvas.width !== w || canvas.height !== h) {
@@ -81,7 +81,7 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
       canvas.height = h;
     }
 
-    // 1. Paint 64x48 toroidal macro-biome globe cells
+    // 1. Paint 128x96 toroidal macro-biome globe cells
     for (let y = 0; y < ATLAS_H; y++) {
       const rowOff = y * ATLAS_W;
       for (let x = 0; x < ATLAS_W; x++) {
@@ -94,13 +94,13 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
     // 2. Subtle graticule lines emphasizing full toroidal wrap (E-W & N-S)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
-    for (let gx = 16; gx < ATLAS_W; gx += 16) {
+    for (let gx = 32; gx < ATLAS_W; gx += 32) {
       ctx.beginPath();
       ctx.moveTo(gx * scale + 0.5, 0);
       ctx.lineTo(gx * scale + 0.5, h);
       ctx.stroke();
     }
-    for (let gy = 12; gy < ATLAS_H; gy += 12) {
+    for (let gy = 24; gy < ATLAS_H; gy += 24) {
       ctx.beginPath();
       ctx.moveTo(0, gy * scale + 0.5);
       ctx.lineTo(w, gy * scale + 0.5);
@@ -168,8 +168,8 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
           <div className="relative border-2 border-[#6E552E] bg-[#0B1C34] p-0.5 shadow-inner">
             <canvas
               ref={canvasRef}
-              width={ATLAS_W * 4}
-              height={ATLAS_H * 4}
+              width={ATLAS_W * 2}
+              height={ATLAS_H * 2}
               className="pixelated block h-auto w-full max-w-[320px]"
             />
           </div>

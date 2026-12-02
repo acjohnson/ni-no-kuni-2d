@@ -130,15 +130,15 @@ EXPECT_SOLID = {
 GLOBE_UNIFIED_ZPAL = 10
 SHALLOW_TILES = {T_WORLD_SHALLOW, T_WORLD_CORAL}
 
-# Bounding boxes (tx0, ty0, tx1, ty1) for per-continent zoomed PNG crops
+# Bounding boxes (tx0, ty0, tx1, ty1) for per-continent zoomed PNG crops (512x384 globe)
 CONTINENT_CROPS = {
-    0: ("00_heartland",  64,  58, 152, 120),
-    1: ("01_desert",    110, 126, 174, 178),
-    2: ("02_paradise",   14, 126, 110, 174),
-    3: ("03_frostmere",  56,   2, 200,  38),
-    4: ("04_canopy",    186,  98, 254, 158),
-    5: ("05_volcano",     6,  38,  64,  86),
-    6: ("06_aetheris",  192,  38, 256,  86),
+    0: ("00_heartland",  112, 104, 340, 240),
+    1: ("01_desert",     208, 260, 348, 364),
+    2: ("02_paradise",    24, 256, 200, 352),
+    3: ("03_frostmere",   84,  12, 432,  80),
+    4: ("04_canopy",     348, 188, 488, 324),
+    5: ("05_volcano",     12,  76, 120, 180),
+    6: ("06_aetheris",   360,  80, 500, 172),
 }
 
 # Severity & Category Annotation Colors (R, G, B)
@@ -2158,10 +2158,12 @@ def audit_globe(globe_info, cells, meta_names, meta_tiles, pal_rgb, water_flows)
                 add_issue("CRITICAL", "BLOCKED", "LANDMARK_UNREACHABLE", lx, ly,
                           f"Globe landmark '{lm['name']}' is not reachable from {rname} main walkable land", reg_id)
 
-    # Global Raft BFS from Timber Pier (108, 114) to verify Heartland <-> Suncrest <-> Babana
+    # Global Raft BFS from Heartland Timber Pier to verify Heartland <-> Suncrest <-> Babana
+    pier_lm = next((lm for lm in globe_info["landmarks"] if "Timber Pier" in lm["name"]), globe_info["landmarks"][7])
+    pier_pt = (pier_lm["tx"], pier_lm["ty"])
     raft_vis = set()
-    q = collections.deque([(108, 114)])
-    raft_vis.add((108, 114))
+    q = collections.deque([pier_pt])
+    raft_vis.add(pier_pt)
     while q:
         ux, uy = q.popleft()
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -2616,8 +2618,10 @@ def build_contact_sheet(out_path, sheet_title, entries, cols, cell_w, cell_h):
 
 
 def render_globe_overview_png(out_path, w, h, cells, pal_rgb, meta_tiles, issues):
-    """Render 4x-downsampled 1024x768 overview of the entire 256x192 globe (4px per tile) with issue pins."""
-    img_w, img_h = w * 4, h * 4
+    """Render 1024x768 overview of the entire globe (2px/tile for 512x384, 4px/tile for 256x192) with issue pins."""
+    ppt = 2 if w >= 512 else 4
+    step = 16 // ppt
+    img_w, img_h = w * ppt, h * ppt
     buf = bytearray(img_w * img_h * 3)
     t0_arr = meta_tiles[0]
     for y in range(h):
@@ -2627,12 +2631,12 @@ def render_globe_overview_png(out_path, w, h, cells, pal_rgb, meta_tiles, issues
             tile = t0_arr[meta]
             zp = pal_rgb[pal_id]
             px = tile.px
-            for sy in range(4):
-                row_off = ((y * 4 + sy) * img_w + x * 4) * 3
-                src_y = sy * 4 + 1
+            for sy in range(ppt):
+                row_off = ((y * ppt + sy) * img_w + x * ppt) * 3
+                src_y = sy * step + (step >> 1)
                 qy = 2 if src_y >= 8 else 0
-                for sx in range(4):
-                    src_x = sx * 4 + 1
+                for sx in range(ppt):
+                    src_x = sx * step + (step >> 1)
                     sp = zp[tile.qpal[qy + (1 if src_x >= 8 else 0)]]
                     r, g, b = sp[px[src_y * 16 + src_x]]
                     off = row_off + sx * 3
@@ -2643,9 +2647,9 @@ def render_globe_overview_png(out_path, w, h, cells, pal_rgb, meta_tiles, issues
         col = CAT_COLORS.get(iss["category"], (255, 255, 255))
         ix, iy = iss["x"], iss["y"]
         if 0 <= ix < w and 0 <= iy < h:
-            tint_tile(buf, img_w, img_h, ix * 4, iy * 4, 4, col, alpha=0.65)
+            tint_tile(buf, img_w, img_h, ix * ppt, iy * ppt, ppt, col, alpha=0.65)
             if iss["severity"] == "CRITICAL":
-                draw_rect_outline(buf, img_w, img_h, max(0, ix * 4 - 2), max(0, iy * 4 - 2), 8, 8, col, thick=1)
+                draw_rect_outline(buf, img_w, img_h, max(0, ix * ppt - 2), max(0, iy * ppt - 2), ppt + 4, ppt + 4, col, thick=1)
     write_png_rgb(out_path, img_w, img_h, buf)
     return img_w, img_h, buf, clean_hash
 
@@ -2943,7 +2947,7 @@ def main():
     print("  PROJECT HEARTH — 7-PASS WORLD, AUTOTILE, SEAM & CONSOLE AUDIT REPORT")
     print("========================================================================")
     print(f"  Cells audited: {len(dump['zones']) * 44 * 28 + g_info['w'] * g_info['h']:,} "
-          f"({len(dump['zones'])} zones + 256x192 Globe [Master + SNES + Genesis])")
+          f"({len(dump['zones'])} zones + {g_info['w']}x{g_info['h']} Globe [Master + SNES + Genesis])")
     print(f"  VRAM footprint: SNES={dump['snes_tile_count']}/510 tiles | Genesis={dump['gen_tile_count']}/535 tiles")
     print(f"  Console Audit : SNES/Genesis VRAM, OAM, Particles, HUD, Portraits & 816-tcc = "
           f"{'PASS (0 issues)' if not console_issues else f'{len(console_issues)} finding(s)'}")

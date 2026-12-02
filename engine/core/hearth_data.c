@@ -1167,125 +1167,173 @@ static void build_zone_boarhold(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
 }
 
 /* ============================================================================
- * 256x192 FULL-TOROIDAL EVERTALE GLOBE (Zero-RAM Pure-ROM Streaming!)
+ * 512x384 FULL-TOROIDAL EVERTALE GLOBE (Zero-RAM Pure-ROM Streaming!)
  *
- * Backed by a 64x48 ROM macro-biome grid (each cell = 4x4 tiles, 3,072 bytes in ROM,
+ * Backed by a 128x96 ROM macro-biome grid (each cell = 4x4 tiles, 12,384 bytes in ROM,
  * 0 bytes in RAM!). Every platform streams cells on demand via hearth_globe_cell().
  *
- * 7 Seamless Continents across the Toroidal Globe (X mod 256, Y mod 192):
- *  0: Emerald Heartland (Center-West)  — 8 Landmarks (Hollow Oak .. Timber Pier)
- *  1: Sands of Babana   (South-East)   — Hot dunes, camels, scorpions, sandworm, Oasis
- *  2: Suncrest Paradise (South-West)   — Beaches, turquoise reefs, pirates, Coral Cove
- *  3: Frostmere North   (Far North)    — Perpetual festive winter wonderland, penguins
- *  4: Canopy Wilds      (East)         — Amazon rainforest, treetop platforms, monkeys
- *  5: Cinderpeak Caldera(North-West)   — Fiery Death-Mountain volcano, obsidian & lava
- *  6: Aetheris Citadel  (North-East)   — High-tech magitek civilization, chrome & robots
+ * 7 Organic Continents across the Toroidal Globe (X mod 512, Y mod 384):
+ *  0: Emerald Heartland (Center-West)  — 8 Landmarks (Hollow Oak .. Timber Pier) + River
+ *  1: Sands of Babana   (South-East)   — Sweeping dunes, Caravan Road, Obelisk Ruins, Oasis
+ *  2: Suncrest Paradise (South-West)   — Crescent Coral Lagoon, Lagoon Pier, Seaside Ruins
+ *  3: Frostmere North   (Far North)    — Glacial fjords, Noel Village, Fjord Pier, Ice Shrine
+ *  4: Canopy Wilds      (East)         — Amazon delta, Treetop Boardwalk, Stepped Temple
+ *  5: Cinderpeak Caldera(North-West)   — Supervolcano crater, Obsidian Lava Bridge, Gatehouse
+ *  6: Aetheris Citadel  (North-East)   — Star-harbor fortress, Grand Magitek Causeways, Spire
  * ============================================================================ */
 static const char GLOBE_MACRO_ROWS[HEARTH_ATLAS_H][HEARTH_ATLAS_W + 1] = {
-/* 00 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-/* 01 */ "~~~~~~~~~~~~~~~~~~~~~iiiiiiIIiiiiiiiiIIiiiii~~~~~~~~~~~~~~~~~~~~",
-/* 02 */ "~~~~~~~~~~~~~~~~~~iiiiiIIiiiiiiiiiiiiiiiiIIiiii~~~~~~~~~~~~~~~~~",
-/* 03 */ "~~~~~~~~~~~~~~~~iiiiiiiiiIIiiiiiiiIIiiiiiiiiiiiii~~~~~~~~~~~~~~~",
-/* 04 */ "~~~~~~~~~~~~~~~iiiiiIIiiiiiiiiiiiiiiiiiiiiIIiiiiii~~~~~~~~~~~~~~",
-/* 05 */ "~~~~~~~~~~~~~~~iiiiiiiiiIiiiiiiiiiiiiiiiiiiiIiiiii~~~~~~~~~~~~~~",
-/* 06 */ "~~~~~~~~~~~~~~~~iiiiiiiiiiiIIiiiiiiiiIIiiiiiiiiii~~~~~~~~~~~~~~~",
-/* 07 */ "~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~",
-/* 08 */ "~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~",
-/* 09 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-/* 10 */ "~~~~~~VVVVVV~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTTTTT~~~",
-/* 11 */ "~~~~VVvvvvVVV~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTttttttTT~",
-/* 12 */ "~~~VVvvlvvvvVV~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTttttttttT~",
-/* 13 */ "~~VVvvvlvvVVvvV~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTttTTttttttT",
-/* 14 */ "~~vvvvlllvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTttttttttttTT",
-/* 15 */ "~~vvvvllvvvVVvv~~~~~~mmmmmmmmmmmmmmmmmm~~~~~~~~~~~tttttttttttttt",
-/* 16 */ "~~VVvvllvvvvvvv~~~~mggggggggggggggggggggm~~~~~~~~~tttttTTttttttt",
-/* 17 */ "~~~VvvllvvvvvVV~~~bggggggghhhhhhhggggggggb~~~~~~~~TTttttttttttTT",
-/* 18 */ "~~~VVvvlvvvvVV~~~bggggggggghhhhhggggggggggb~~~~~~~~TTttttttttTT~",
-/* 19 */ "~~~~VVvvvvvvV~~~bgggggfffggggggggggfgggggggb~~~~~~~~~TTtttttt~~~",
-/* 20 */ "~~~~~VVvvVV~~~~~bggggggggghhhhhhhggggggggggb~~~~~~~~~~~TttT~~~~~",
-/* 21 */ "~~~~~~~~~~~~~~~~bggggggggghhhhhhhggggfffgggb~~~~~~~~~~~~~~~~~~~~",
-/* 22 */ "~~~~~~~~~~~~~~~~bgggggggggggggggggggffffgggb~~~~~~~~~~~~~~~~~~~~",
-/* 23 */ "~~~~~~~~~~~~~~~~bgggggggggggggggggggffffgggb~~~~~~~~~~~~~~~~~~~~",
-/* 24 */ "~~~~~~~~~~~~~~~~bggggggggggggggggggggggggggb~~~~~~~~~~~~~~~~~~~~",
-/* 25 */ "~~~~~~~~~~~~~~~~bggggggggggggfffgggggggggggb~~~~~~~~JJjjjjJJ~~~~",
-/* 26 */ "~~~~~~~~~~~~~~~~bggggggggggggfffgggggggggggb~~~~~~JJjjjjjjjjJJ~~",
-/* 27 */ "~~~~~~~~~~~~~~~~bfgggggggggggggggggggggggggb~~~~~JjjjjJJjjjjjjJ~",
-/* 28 */ "~~~~~~~~~~~~~~~~~bbbbbbbbbbbbbbbbbbbbbbbbbb~~~~~JJjjjjjjjjJJjjJ~",
-/* 29 */ "~~~~~~~~~~~~~~~~~~~~ssssssssssssssss~~~~~~~~~~~~jjjjJJjjjjjjjjJ~",
-/* 30 */ "~~~~~~~~~~~~~~~~~ssssssssssssssssssss~~~~~~~~~~~jjjjjjjjjjjjjjj~",
-/* 31 */ "~~~~~~~~~~~~~~sssssssssssssssssssssssss~~~~~~~~~jjjjjjjJJjjjjjj~",
-/* 32 */ "~~~~~~~~~~~sssssspppppppsssssssbbbbbbsss~~~~~~~~jjjjjjjjjjjjjjj~",
-/* 33 */ "~~~~~~~~pppppprrrpppppppprssssbddddddbbb~~~~~~~~jjjjJJjjjjjjjjj~",
-/* 34 */ "~~~~~~ppppppppprpppppppppprssbddddddddddb~~~~~~~jjjjjjjjjjJJjjJ~",
-/* 35 */ "~~~~~ppppppppppppppppppppprrbddddddddddddb~~~~~~~JjjjjjjjjjjjjJ~",
-/* 36 */ "~~~~pppppppppppppppppppppprrdddddddddddddd~~~~~~~JJjjjJJjjjjjJJ~",
-/* 37 */ "~~~~pppppppppppppppppppprrrrdddddddddddddd~~~~~~~~~JJjjjjjjjJJ~~",
-/* 38 */ "~~~~ppppppppppppppppppprrrrbdddddooooddddd~~~~~~~~~~~JjjjjjJ~~~~",
-/* 39 */ "~~~~~pppppppppppppppppprsssbdddddooooddddd~~~~~~~~~~~~~~~~~~~~~~",
-/* 40 */ "~~~~~~pppppppppppppppppr~~~bdddddddddddddb~~~~~~~~~~~~~~~~~~~~~~",
-/* 41 */ "~~~~~~~~pppppppppppppp~~~~~~bdddddddddddb~~~~~~~~~~~~~~~~~~~~~~~",
-/* 42 */ "~~~~~~~~~~pppppppppp~~~~~~~~~bdddddddddb~~~~~~~~~~~~~~~~~~~~~~~~",
-/* 43 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbbbbbbbb~~~~~~~~~~~~~~~~~~~~~~~~~",
-/* 44 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-/* 45 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-/* 46 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-/* 47 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+/* 00 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 01 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 02 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 03 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 04 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~IIIIIIIIIIIIIIIIIIIIIIIIIIII~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 05 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 06 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 07 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~IIIIIIIIIIIIIIIIIIIIIiiiiiiiiiiiiiiiiiiiIIIIIIIIIIIIIIIIIIIIIIII~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 08 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~IIIIIIIIIIIIIIIIIIIIIIIIiiiiiiiiiiiiiiiiiiiIIIIIIIIIIIIIIIIIIIIIIIIII~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 09 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~iiiIIIIIIIIIIIIIIiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiIIIIIIIIIIIIIIIiiiii~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 10 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 11 */ "~~~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~~~~",
+/* 12 */ "~~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~~~",
+/* 13 */ "~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~~",
+/* 14 */ "~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiii~~~~~iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii~~~~~iiiiiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~~",
+/* 15 */ "~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiiiii~~~~~iiiiiiiiiiiiii~~~~~iiiiiiiiiiiii~~~~~~~~iiiiiiiiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~~~",
+/* 16 */ "~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiiiiiiii~~~~~~~~iiiiiiiiii~~~~~~~~~~~~iiiiiiiii~~~~~~~~~~~~iiiiiiiiiiii~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 17 */ "~~~~~~~~~~~~~~~~~~~~~~~iiiiiiiiiiiiii~~~~~~~~~~~~iiiiiii~~~~~~~~~~~~~~~~~~iiiiii~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 18 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~iiiiiii~~~~~~~~~~~~~~~~iii~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 19 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 20 */ "~~~~~~~vvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 21 */ "~~~~~~vvvvvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTTTTT~~~~~~~",
+/* 22 */ "~~~~~vvvvvvvvvvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTTTTTT~~~~~~~~~~TTttttttTT~~~~~",
+/* 23 */ "~~~~~vvvvvvvvVVVVvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TTtttttttTt~~~~~~~TttttttttttT~~~~",
+/* 24 */ "~~~~~vvvvvVVVVVVVVVvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~TtttttttttttttttttttttttttttttT~~~~",
+/* 25 */ "~~~~~vvvvVVvvvvvvvvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~tttttttttttttttttttttttttttttttT~~~~",
+/* 26 */ "~~~~~vvvVVvvvvvvvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ttttttttttttttttttttttttttttttT~~~~~",
+/* 27 */ "~~~~~~VVVvvvvvvvvvvvvv~~~~~~~~~~~~~~~~~~~~~~~~~~~~~mmmmmmmmm~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~tttttttttttttttttttttttttttttttT~~~~~",
+/* 28 */ "~~~~~~VVvvvvvvvvvvvvv~~~~~~~~~~~~~~~~~~~~~~~mmmmmmmmmmmmmmmmmmm~~~~~~~~~~~~~~~~~~~~~~~~~~~~tttttttttTtttttttttttttTttttttT~~~~~~",
+/* 29 */ "~~~~~~VVvvvvllvvvvvvv~~~~~~~~~~~~~~~~~~~~~mmmmmmmmmmmmmmmmmmmmmmmm~~~~~~~~~~~~~~~~~~~~~~~~~tttttttttttttttttttttttttttttT~~~~~~~",
+/* 30 */ "~~~~~VVVvvvllllvvvvvvv~~~~~~~~~~~~~~~~~~mmmmmmmmmmmmmmmmmmmmmmmmmmmm~~~~~~~~~~~~~~~~~~~~~~~~ttttttttttttttttttttttttttttT~~~~~~~",
+/* 31 */ "~~~~~VVVvvvllllvvvvvvv~~~~~~~~~~~~~~~~~~mmmmmmmgggggggggggmmmmmmmmmg~~~~~~~~~~~~~~~~~~~~~~~~~~tttttttttttttttttttttttttttT~~~~~~",
+/* 32 */ "~~~~~VVVvvvllllvvvvvvvvv~~~~~~~~~~~~~~~~bgggggggggggggggggggggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~ttttttttttttttttttttttttttT~~~~~~",
+/* 33 */ "~~~~~VVVvvvllllvvvvvvvvvvv~~~~~~~~~~~~~~~bggggggggggggggggggggggggggb~bbbbbbb~~~~~~~~~~~~~~~~~~~tttttttttttttttttttttttttt~~~~~~",
+/* 34 */ "~~~~~VVVvvvvllvvvvvvvvvvvvv~~~~~~~~~~~~~~bgggggghhhhhhhhhhgggggggggggbgggggggbb~~~~~~~~~~~~~~~~~tttttttttttttttttttttttttt~~~~~~",
+/* 35 */ "~~~~~vvvvvvvllvvvvVVVvvvvvvv~~~~~~~~~~~~~bgggghhhhhhhhhhhhhhgggggggggggggggggggbb~~~~~~~~~~~~~~~~ttt~~~tttttttttttTtttttttt~~~~~",
+/* 36 */ "~~~~vvvvvvvvllvvvvVVVvvvvvvvv~~~~~~~~~~~~bgggghhhhhhhhhhhhhhgggggggghhhhhggggggggb~~~~~~~~~~~~~~~~~~~~~~~ttttttttttttttttttt~~~~",
+/* 37 */ "~~~~vvvvvvvvllvvvvVVVvvvvvvvv~~~~~~~~~~~~bgggghhhhhhhhhhhhhhgggggghhhhhhhhhgggggggb~~~~~~~~~~~~~~~~~~~~~~~tttttttttttttttttt~~~~",
+/* 38 */ "~~~~vvvvvvvvllvvvvvvvvvvvvvvv~~~~~~~~~~~~bgffffhhhhhhhhhhhhgggggghhhhhhhhhhhgggggggb~~~~~~~~~~~~~~~~~~~~~~tttttttttttttttttt~~~~",
+/* 39 */ "~~~~vvvvvvvvvvvvvvvvvvvvvvvvv~~~~~~~~~~~bgfffffffghhhhhhggggggggghhhhhhhhhhhgggggggb~~~~~~~~~~~~~~~~~~~~~~ttttttttttttttttt~~~~~",
+/* 40 */ "~~~~vvvvvvvvvvvvvvvvvvvvvvvv~~~~~~~~bbbbggfffffffggggggggggggggggghhhhhhhhhggggggggb~~~~~~~~~~~~~~~~~~~~~~ttttttttttttttttt~~~~~",
+/* 41 */ "~~~~~vvvvvvvvvv~vvvvvvvvvvv~~~~~~~bbgggggggfffffggggggggggggggggggghhhhhhhgggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~tttttttt~~~~~~~",
+/* 42 */ "~~~~~~vvvvvvvv~~~vvvvvvvvv~~~~~~bbggggggggggggggggggggggggggggggggggghhhgggggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 43 */ "~~~~~~~vvvvvv~~~~~~vvvv~~~~~~~~bggggggggggggggggggggggggggggggggggggggfffgggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 44 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggggggggggggggggggggggggggggggggggggfffffgggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 45 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggggggggggggggggggggggggggggggggggggfffffggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 46 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bggggggggggggggggggggggggggggggggggggggggfffffggggbb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 47 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggggfffgggggggggggggggggggffffgggggggfffffgbbb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 48 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggfffffffggggggggggggggggffffffgggfffffffgb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~jjjjj~~~~~~~~~~~~~~~",
+/* 49 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggfffffffggggggggggggggggffffffgggggfffggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjj~~~~~~~~~~~~",
+/* 50 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggfffffffggggggggggggggggffffffggggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjj~~~~~~~~~~",
+/* 51 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggfffffffgggggggggggggggggffffgggggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjj~~~~~~~~~",
+/* 52 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bggggggggfffggggggggggggggggggggggggggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjj~~~~~~~~",
+/* 53 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggggfggggggggggggggggggggggggggggggggggb~~~~~~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjj~~~~~~~",
+/* 54 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bgggggggggggggggggggggggggggggggggggggggggggb~~~~~~~~~~~~~~~~~~~~~~~JJJJjjjjjjjjjjjjjjjjjj~~~~~~~",
+/* 55 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbgggggggggggggggggggggggggbbbbgggggggggggggbb~~~~~~~~~~~~~~~~~~~~JJJJJJjjjjjjjjjjjjjjjjj~~~~~~~",
+/* 56 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbgggggggggggbbbbbbbbbbbb~~~~bgggggggggggggb~~~~~~~~~~~~~~jjjjjjJJJJJJJjjjjjjjjjjjjjjjj~~~~~~~",
+/* 57 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbgggggggbb~~~sssssssss~~~~~bbgggggggggbb~~~~~~~~~~~~~jjjjjjjjjJJJJJjjjjjjjJJJJJjjjjj~~~~~~~",
+/* 58 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbbbbbb~sssssssssssssssss~~~bbbbbbbbb~~~~~~~~~~~~~~jjjjjjjjjjjJJJjjjjjjjjJJJJJjjjj~~~~~~~~",
+/* 59 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~sssssssssssssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjJJJJJJJjjj~~~~~~~~",
+/* 60 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~sssssssssssssssssssssssssss~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjjjJJJJJjjjjj~~~~~~~",
+/* 61 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~sssssssssssssssssssssssssssssssssssssss~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjjjJJJJJjjjjj~~~~~~~",
+/* 62 */ "~~~~~~~~~~~~~~~~~~~~~~~~~ssssssssssssssssssssssssssssssssssssssssss~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjjjjjjjj~~~~~~~~~~~~",
+/* 63 */ "~~~~~~~~~~~~~~~~~~~~~~~~~sssssssssssssssssssssssssssssssssssssssss~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjjjjjj~~~~~~~~~~~~~",
+/* 64 */ "~~~~~~~~~~~~~~~~~~~~~~~~~ssssssssssssssss~sssssssssssssssssssssssss~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjjjjjj~~~~~~~~~~~~~",
+/* 65 */ "~~~~~~~~~~~~~~~~~~~~~~~ssssssssssssssppppppppssssssssssssssssssssss~~~~~~~~~~~~~~~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjjjjj~~~~~~~~~~~~~",
+/* 66 */ "~~~~~~~~~~~~~~~~~~~~~~srrrrrrrrrrrsspppppppppppssssssssssssssssssss~~~~~~~~~bbbbbb~~~~~~~~~jjjjjjjjjjjjjjjjjjjjjjjj~~~~~~~~~~~~~",
+/* 67 */ "~~~~~~~~~~~~~~ppppppppp~rrrrrrrrrrppppppppppppppsssssssssssssssssss~bb~~~bbbddddddbbb~~~~~~~~~jjjjjjjjjjjjjjjjJJJjj~~~~~~~~~~~~~",
+/* 68 */ "~~~~~~~~~~~~ppppppppppprrrrrrrrrrrppppppppppppppsssssssssssssbbbbbbbddbbbddddddddddddb~~~~~~~~~jjjjjjjjjjjjjjJJJJJjj~~~~~~~~~~~~",
+/* 69 */ "~~~~~~~~~~~pppppppppppprrrrrrrrrrrpppppppppppppprsssssssssssbddddddddddddddddddddddddb~~~~~~~~~jjjJJJjjjjjjjjJJJJJjjjj~~~~~~~~~~",
+/* 70 */ "~~~~~~~~~~pppppppppppppprrrrrrrrrppppppppppppppprssssssssss~dddddddddddddddddddddddddb~~~~~~~~~~jJJJJJjjjjjjjJJJJJjjjj~~~~~~~~~~",
+/* 71 */ "~~~~~~~~~~ppppppppppppppprrrrrrrpppppppppppppppprsssssssssssbddddddddddddddddddddddddb~~~~~~~~~jJJJJJJJjjjjjjjJJJjjjj~~~~~~~~~~~",
+/* 72 */ "~~~~~~~~~pppppppppppppppppppppppppppppppppppppprrssssssssss~~bdddddddddddddddddddddddb~~~~~~~~jjjJJJJJjjjjjjjjjj~~~~~~~~~~~~~~~~",
+/* 73 */ "~~~~~~~~~pppppppppppppppppppppppppppppppppppppprrssssssss~~~~bddddddddddddddddddddddb~~~~~~~~~jjjjJJJjjjjjjjjj~~~~~~~~~~~~~~~~~~",
+/* 74 */ "~~~~~~~~~pppppppppppppppppppppppppppppppppppppprrssssssss~~~~bdddddddddddddddddddddb~~~~~~~~~jjjjjjjjjjjjjjjjj~~~~~~~~~~~~~~~~~~",
+/* 75 */ "~~~~~~~~~ppppppppppppppppppppppppppppppppppppprrrssssssss~~~~bdddddddddddddddddddbbb~~~~~~~~~jjjjjjjjjjjjjjjjj~~~~~~~~~~~~~~~~~~",
+/* 76 */ "~~~~~~~~~ppppppppppppppppppppppppppppppppppppprrrssssssss~~~bdddddooooodddddddddb~~~~~~~~~~~~~jjjjjjjjjjjjjjjj~~~~~~~~~~~~~~~~~~",
+/* 77 */ "~~~~~~~~~ppppppppppppppppppppppppppppppppppppsrrrsssssss~~~bdddddooooooodddddddb~~~~~~~~~~~~~~jjjjjjjjjjjjjj~~~~~~~~~~~~~~~~~~~~",
+/* 78 */ "~~~~~~~~~~pppppppppppppppppppppppppppppppppp~srrrssssssbbbbddddddooooooodddddddb~~~~~~~~~~~~~~~~jjjjjjjjjj~~~~~~~~~~~~~~~~~~~~~~",
+/* 79 */ "~~~~~~~~~~ppppppppppppppppppppppppppppppppp~~~srrssssbbddddddddddooooooodddddddb~~~~~~~~~~~~~~~~~~~jjj~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 80 */ "~~~~~~~~~pppppppppppppppppppppppppp~~~pppp~~~~~ssssssbddddddddddddoooooddddddddb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 81 */ "~~~~~~~~ppppppppppppppppppppppppp~~~~~~~~~~~~~~~~~~~~bdddddddddddddddddddddddddb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 82 */ "~~~~~~~ppppppppppppppppppppppppp~~~~~~~~~~~~~~~~~~~~~bddddddddddddddddddddddddddb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 83 */ "~~~~~~~ppppppppppppppppppppppppp~~~~~~~~~~~~~~~~~~~~~bdddddddddddddddddddddddddddbbb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 84 */ "~~~~~~~~ppppppppppppppppppppppp~~~~~~~~~~~~~~~~~~~~~~~bddddddddddddddddddddddddddddd~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 85 */ "~~~~~~~~ppppppppppppp~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bdddddddddddddddddddddddddddb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 86 */ "~~~~~~~~~~ppppppppp~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbdddddddddddddddddddddddddb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 87 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbbbbbbbbbbbbdddddddddddb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 88 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bddddddddbb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 89 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~bbbbbbbb~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 90 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 91 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 92 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 93 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 94 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+/* 95 */ "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
 };
 
 /* 14 Major Globe Landmarks Across All 7 Continents */
 const HearthGlobeLandmark HEARTH_GLOBE_LANDMARKS[HEARTH_GLOBE_LANDMARK_COUNT] = {
     /* Emerald Heartland (0..7) */
-    {  74u, 108u, REGION_HEARTLAND, ZONE_HOLLOW_GLADE,   22u, 14u,  0u, 1u, "Hollow Oak Gate" },
-    {  78u,  86u, REGION_HEARTLAND, ZONE_HAMLET,          3u, 13u,  1u, 1u, "Windmill Hamlet" },
-    { 104u,  82u, REGION_HEARTLAND, ZONE_SUNHILL_MARKET, 22u, 24u,  1u, 1u, "Sunhill Market" },
-    { 104u,  68u, REGION_HEARTLAND, ZONE_CASTLE_GATE,    22u, 24u,  2u, 1u, "Castle Aurelia" },
-    { 132u,  86u, REGION_HEARTLAND, ZONE_BRAMBLE_EDGE,    5u, 14u,  3u, 1u, "Bramblewood Crossing" },
-    { 130u, 106u, REGION_HEARTLAND, ZONE_SUNKEN_RUINS,    6u, 13u,  4u, 1u, "Sunken Watchtower" },
-    { 138u,  74u, REGION_HEARTLAND, ZONE_WHISKERBURGH,    4u, 14u,  1u, 1u, "Whiskerburgh" },
-    { 108u, 114u, REGION_HEARTLAND, ZONE_TIMBER_PIER,    22u,  6u,  5u, 1u, "Heartland Timber Pier" },
+    { 146u, 216u, REGION_HEARTLAND, ZONE_HOLLOW_GLADE,   22u, 14u,  0u, 1u, "Hollow Oak Gate" },
+    { 156u, 176u, REGION_HEARTLAND, ZONE_HAMLET,          3u, 13u,  1u, 1u, "Windmill Hamlet" },
+    { 208u, 168u, REGION_HEARTLAND, ZONE_SUNHILL_MARKET, 22u, 24u,  1u, 1u, "Sunhill Market" },
+    { 208u, 134u, REGION_HEARTLAND, ZONE_CASTLE_GATE,    22u, 24u,  2u, 1u, "Castle Aurelia" },
+    { 268u, 180u, REGION_HEARTLAND, ZONE_BRAMBLE_EDGE,    5u, 14u,  3u, 1u, "Bramblewood Crossing" },
+    { 264u, 212u, REGION_HEARTLAND, ZONE_SUNKEN_RUINS,    6u, 13u,  4u, 1u, "Sunken Watchtower" },
+    { 284u, 152u, REGION_HEARTLAND, ZONE_WHISKERBURGH,    4u, 14u,  1u, 1u, "Whiskerburgh" },
+    { 218u, 228u, REGION_HEARTLAND, ZONE_TIMBER_PIER,    22u,  6u,  5u, 1u, "Heartland Timber Pier" },
     /* Suncrest Paradise (8) */
-    {  52u, 146u, REGION_PARADISE,  ZONE_CORAL_COVE,     22u,  8u,  6u, 1u, "Suncrest Coral Cove" },
+    { 104u, 296u, REGION_PARADISE,  ZONE_CORAL_COVE,     22u,  8u,  6u, 1u, "Suncrest Coral Cove" },
     /* Sands of Babana (9) */
-    { 132u, 154u, REGION_DESERT,    ZONE_BABANA_OASIS,   22u, 24u,  7u, 1u, "Oasis of Babana" },
+    { 272u, 312u, REGION_DESERT,    ZONE_BABANA_OASIS,   22u, 24u,  7u, 1u, "Oasis of Babana" },
     /* Outer 4 Continents — Preview Landmarks (10..13) */
-    { 128u,  22u, REGION_FROSTMERE, 255u,                 0u,  0u,  8u, 0u, "Frostmere Noel Village" },
-    { 212u, 126u, REGION_CANOPY,    255u,                 0u,  0u,  9u, 0u, "Canopy Treetop Village" },
-    {  32u,  62u, REGION_VOLCANO,   255u,                 0u,  0u, 10u, 0u, "Cinderpeak Caldera Gate" },
-    { 220u,  62u, REGION_AETHERIS,  255u,                 0u,  0u, 11u, 0u, "Aetheris Citadel Spire" }
+    { 256u,  48u, REGION_FROSTMERE, 255u,                 0u,  0u,  8u, 0u, "Frostmere Noel Village" },
+    { 424u, 256u, REGION_CANOPY,    255u,                 0u,  0u,  9u, 0u, "Canopy Treetop Village" },
+    {  68u, 128u, REGION_VOLCANO,   255u,                 0u,  0u, 10u, 0u, "Cinderpeak Caldera Gate" },
+    { 432u, 128u, REGION_AETHERIS,  255u,                 0u,  0u, 11u, 0u, "Aetheris Citadel Spire" }
 };
 
 /* 24 Ambient Biome Fauna Sprites Streamed by Proximity on the Toroidal Globe */
 const HearthGlobeFauna HEARTH_GLOBE_FAUNA[HEARTH_GLOBE_FAUNA_COUNT] = {
     /* Sands of Babana — Camels */
-    { 120u, 144u, SPR_FAUNA_CAMEL,   REGION_DESERT,    0u },
-    { 144u, 150u, SPR_FAUNA_CAMEL,   REGION_DESERT,   12u },
-    { 118u, 160u, SPR_FAUNA_CAMEL,   REGION_DESERT,   24u },
-    { 152u, 142u, SPR_FAUNA_CAMEL,   REGION_DESERT,   36u },
+    { 252u, 294u, SPR_FAUNA_CAMEL,   REGION_DESERT,    0u },
+    { 288u, 302u, SPR_FAUNA_CAMEL,   REGION_DESERT,   12u },
+    { 248u, 326u, SPR_FAUNA_CAMEL,   REGION_DESERT,   24u },
+    { 302u, 292u, SPR_FAUNA_CAMEL,   REGION_DESERT,   36u },
     /* Suncrest Paradise — Glowing Coral Reef Wisps (unique to Paradise!) */
-    {  36u, 144u, SPR_FAMILIAR_LUMINA, REGION_PARADISE,  4u },
-    {  64u, 154u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 18u },
-    {  46u, 136u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 30u },
-    {  62u, 138u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 42u },
+    {  76u, 296u, SPR_FAMILIAR_LUMINA, REGION_PARADISE,  4u },
+    { 128u, 314u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 18u },
+    {  92u, 316u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 30u },
+    { 144u, 296u, SPR_FAMILIAR_LUMINA, REGION_PARADISE, 42u },
     /* Frostmere North — Penguins */
-    { 100u,  18u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE, 2u },
-    { 116u,  24u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,14u },
-    { 140u,  20u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,26u },
-    { 156u,  26u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,38u },
-    {  84u,  22u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,50u },
-    { 170u,  18u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE, 8u },
+    { 200u,  46u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE, 2u },
+    { 232u,  52u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,14u },
+    { 278u,  46u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,26u },
+    { 312u,  50u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,38u },
+    { 156u,  52u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE,50u },
+    { 356u,  46u, SPR_FAUNA_PENGUIN, REGION_FROSTMERE, 8u },
     /* Canopy Wilds — Jungle Monkeys */
-    { 200u, 118u, SPR_FAUNA_MONKEY,  REGION_CANOPY,    6u },
-    { 224u, 122u, SPR_FAUNA_MONKEY,  REGION_CANOPY,   20u },
-    { 204u, 136u, SPR_FAUNA_MONKEY,  REGION_CANOPY,   34u },
-    { 228u, 138u, SPR_FAUNA_MONKEY,  REGION_CANOPY,   48u },
+    { 398u, 246u, SPR_FAUNA_MONKEY,  REGION_CANOPY,    6u },
+    { 446u, 250u, SPR_FAUNA_MONKEY,  REGION_CANOPY,   20u },
+    { 408u, 272u, SPR_FAUNA_MONKEY,  REGION_CANOPY,   34u },
+    { 434u, 278u, SPR_FAUNA_MONKEY,  REGION_CANOPY,   48u },
     /* Aetheris Citadel — Hovering Magitek Robots */
-    { 208u,  54u, SPR_FAUNA_ROBOT,   REGION_AETHERIS,  0u },
-    { 232u,  56u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 16u },
-    { 212u,  70u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 32u },
-    { 230u,  68u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 44u },
+    { 408u, 114u, SPR_FAUNA_ROBOT,   REGION_AETHERIS,  0u },
+    { 456u, 118u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 16u },
+    { 418u, 140u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 32u },
+    { 454u, 140u, SPR_FAUNA_ROBOT,   REGION_AETHERIS, 44u },
     /* Cinderpeak Caldera — Ancient Obsidian Sentinels (Death Mountain guardians, zero robots!) */
-    {  24u,  54u, SPR_NPC_SENTINEL,  REGION_VOLCANO,  10u },
-    {  40u,  70u, SPR_NPC_SENTINEL,  REGION_VOLCANO,  28u }
+    {  44u, 114u, SPR_NPC_SENTINEL,  REGION_VOLCANO,  10u },
+    {  86u, 152u, SPR_NPC_SENTINEL,  REGION_VOLCANO,  28u }
 };
 
 static uint8_t macro_char_to_region(char c, uint8_t mx, uint8_t my) {
@@ -1297,33 +1345,33 @@ static uint8_t macro_char_to_region(char c, uint8_t mx, uint8_t my) {
     if (c == 'p' || c == 'r') return REGION_PARADISE;
     if (c == 'g' || c == 'h' || c == 'f' || c == 'm') return REGION_HEARTLAND;
     if (c == 'b') {
-        if (my >= 32u) return (mx < 22u) ? REGION_PARADISE : REGION_DESERT;
+        if (my >= 62u) return (mx < 48u) ? REGION_PARADISE : REGION_DESERT;
         return REGION_HEARTLAND;
     }
     /* Ocean / Shallows infer nearest continent band cleanly for seamless audio/palette transitions */
-    if (my <= 9u) return REGION_FROSTMERE;
-    if (my <= 22u) {
-        if (mx < 15u) return REGION_VOLCANO;
-        if (mx >= 46u) return REGION_AETHERIS;
+    if (my <= 19u) return REGION_FROSTMERE;
+    if (my <= 44u) {
+        if (mx < 30u) return REGION_VOLCANO;
+        if (mx >= 88u) return REGION_AETHERIS;
         return REGION_HEARTLAND;
     }
-    if (my <= 30u) {
-        if (mx >= 44u) return REGION_CANOPY;
+    if (my <= 60u) {
+        if (mx >= 86u) return REGION_CANOPY;
         return REGION_HEARTLAND;
     }
-    if (mx >= 44u && my <= 40u) return REGION_CANOPY;
-    if (mx < 22u) return REGION_PARADISE;
-    if (mx < 44u) return REGION_DESERT;
+    if (mx >= 86u && my <= 82u) return REGION_CANOPY;
+    if (mx < 48u) return REGION_PARADISE;
+    if (mx < 86u) return REGION_DESERT;
     return REGION_HEARTLAND;
 }
 
-/* Multiply-free 65-byte-stride lookup: my * 65 + mx == (my << 6) + my + mx (zero __mulhi3 on SNES 65816!) */
+/* Multiply-free 129-byte-stride lookup: my * 129 + mx == (my << 7) + my + mx (zero __mulhi3 on SNES 65816!) */
 #define GLOBE_MACRO_CHAR(mx, my) \
-    ((&GLOBE_MACRO_ROWS[0][0])[((uint16_t)(my) << 6) + (uint16_t)(my) + (uint16_t)(mx)])
+    ((&GLOBE_MACRO_ROWS[0][0])[((uint16_t)(my) << 7) + (uint16_t)(my) + (uint16_t)(mx)])
 
 uint8_t hearth_globe_atlas_cell(uint8_t mx, uint8_t my) {
     char c;
-    mx = (uint8_t)(mx & 63u);
+    mx = (uint8_t)(mx & 127u);
     while (my >= (uint8_t)HEARTH_ATLAS_H) my = (uint8_t)(my - (uint8_t)HEARTH_ATLAS_H);
     c = GLOBE_MACRO_CHAR(mx, my);
     switch (c) {
@@ -1331,7 +1379,7 @@ uint8_t hearth_globe_atlas_cell(uint8_t mx, uint8_t my) {
         case 's': return 1u; /* Turquoise Shallows (Raftable) */
         case 'r': return 2u; /* Coral Reef Shoals (Raftable) */
         case 'g': case 'h': case 'f': case 'm': return 3u; /* Emerald Heartland */
-        case 'b': return (my >= 32u) ? ((mx < 22u) ? 5u : 4u) : 3u;
+        case 'b': return (my >= 62u) ? ((mx < 48u) ? 5u : 4u) : 3u;
         case 'd': case 'o': return 4u; /* Sands of Babana */
         case 'p': return 5u; /* Suncrest Paradise */
         case 'i': case 'I': return 6u; /* Frostmere North */
@@ -1343,7 +1391,7 @@ uint8_t hearth_globe_atlas_cell(uint8_t mx, uint8_t my) {
 }
 
 uint8_t hearth_globe_region_at(uint16_t tx, uint16_t ty) {
-    uint8_t mx = (uint8_t)((tx & 255u) >> 2);
+    uint8_t mx = (uint8_t)((tx & 511u) >> 2);
     uint16_t y = ty;
     uint8_t my;
     while (y >= HEARTH_GLOBE_H) y = (uint16_t)(y - HEARTH_GLOBE_H);
@@ -1393,49 +1441,47 @@ static const uint8_t GLOBE_CHAR_BASE_COL[128] = {
     4                                /* 127 */
 };
 
-/* Pruned Emerald Heartland (x=68..148, y=64..118) landmark/road overlay.
- * Splits by tight Y-bands so 90%+ of Heartland tiles take only 2-5 comparisons instead of 23! */
+/* Pruned Emerald Heartland (x=140..290, y=128..231) landmark, road & river overlay.
+ * Splits by tight Y-bands so 90%+ of Heartland tiles take only 2-5 comparisons! */
 static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_t *p_bg2, uint8_t *p_col) {
-    if (y <= 76u) {
-        if (x >= 101u && x <= 107u) {
-            if (y >= 68u && x >= 103u && x <= 105u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
-            if (y == 68u && (x == 102u || x == 106u)) {
+    if (y <= 155u) {
+        /* Northern Heartland: Castle Aurelia (208,134), King's Highway, Whiskerburgh (284,152) */
+        if (x >= 205u && x <= 211u) {
+            if (y >= 134u && x >= 207u && x <= 209u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
+            if (y == 134u && (x == 206u || x == 210u)) {
                 *p_bg1 = T_LANTERN_POST; *p_col = COL_SOLID;
-            } else if ((y == 68u && (x == 101u || x == 107u)) || (y == 69u && x == 106u)) {
+            } else if ((y == 134u && (x == 205u || x == 211u)) || (y == 135u && (x == 206u || x == 210u))) {
                 *p_bg1 = T_GRASS; *p_col = COL_WALKABLE;
-            } else if (y == 67u) {
+            } else if (y == 133u) {
                 /* Grand White-Marble Castle Aurelia Base & Arched Portcullis Gatehouse */
-                if (x == 104u) *p_bg1 = T_WINDMILL_DOOR;
-                else if (x == 101u || x == 103u || x == 105u || x == 107u) *p_bg1 = T_SHRINE_PILLAR;
+                if (x == 208u) *p_bg1 = T_WINDMILL_DOOR;
+                else if (x == 205u || x == 207u || x == 209u || x == 211u) *p_bg1 = T_SHRINE_PILLAR;
                 else *p_bg1 = T_WORLD_TOWN;
                 *p_col = COL_SOLID;
-            } else if (y == 66u) {
-                /* Crenellated White-Marble Curtain Walls & Royal Keep */
-                *p_bg1 = (x == 104u) ? T_SHRINE_PILLAR : T_WORLD_TOWN;
+            } else if (y == 132u) {
+                *p_bg1 = (x == 208u) ? T_SHRINE_PILLAR : T_WORLD_TOWN;
                 *p_col = COL_SOLID;
-            } else if (y == 65u) {
-                /* Flanking Royal Cobalt Watchtower Spires + Central White-Marble Upper Keep */
-                if (x == 101u || x == 107u) {
+            } else if (y == 131u) {
+                if (x == 205u || x == 211u) {
                     *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID;
-                } else if (x >= 103u && x <= 105u) {
+                } else if (x >= 207u && x <= 209u) {
                     *p_bg1 = T_WORLD_TOWN; *p_col = COL_SOLID;
                 }
-            } else if (y == 64u && x == 104u) {
-                /* Soaring Grand Central Royal Cobalt Spire */
+            } else if (y == 130u && x == 208u) {
                 *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID;
             }
-        } else if (x >= 130u && x <= 140u) {
-            if (y >= 75u && x <= 132u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-            if (y >= 74u && x >= 131u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-            if (x >= 136u) {
-                if (y == 71u && x >= 137u && x <= 139u) {
+        } else if (x >= 267u && x <= 286u) {
+            if (y >= 152u && y <= 153u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
+            if (y >= 153u && x <= 269u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
+            if (x >= 282u) {
+                if (y == 149u && x >= 283u && x <= 285u) {
                     *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID;
-                } else if (y == 72u) {
-                    *p_bg1 = (x >= 137u && x <= 139u) ? T_ROOF_BODY : T_ROOF_TOP;
+                } else if (y == 150u) {
+                    *p_bg1 = (x >= 283u && x <= 285u) ? T_ROOF_BODY : T_ROOF_TOP;
                     *p_col = COL_SOLID;
-                } else if (y == 73u) {
-                    if (x == 138u) *p_bg1 = T_WALL_DOOR;
-                    else if (x == 137u || x == 139u) *p_bg1 = T_WALL_WOOD;
+                } else if (y == 151u) {
+                    if (x == 284u) *p_bg1 = T_WALL_DOOR;
+                    else if (x == 283u || x == 285u) *p_bg1 = T_WALL_WOOD;
                     else *p_bg1 = T_WALL_WINDOW;
                     *p_col = COL_SOLID;
                 }
@@ -1443,146 +1489,286 @@ static void globe_apply_heartland(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_
         }
         return;
     }
-    if (y <= 88u) {
-        if (x <= 79u) {
-            if (x >= 77u) {
-                /* Classic Windmill Hamlet (Central Dual-Blade Stone Windmill 78 flanked by Cottages 77 & 79) */
-                if (y >= 86u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-                else if (y == 85u) {
-                    *p_bg1 = (x == 78u) ? T_WINDMILL_DOOR : T_WALL_WINDOW;
-                    *p_col = COL_SOLID;
-                } else if (y == 84u) {
-                    *p_bg1 = (x == 78u) ? T_WINDMILL_WALL : T_ROOF_TOP;
-                    *p_col = COL_SOLID;
-                } else if (y == 83u && x == 78u) {
-                    *p_bg1 = T_WINDMILL_ROOF;
-                    *p_col = COL_SOLID;
-                }
+    if (y <= 182u) {
+        /* Central Heartland: Windmill Hamlet (156,176), Sunhill Market (208,168), River + Bridge, Bramblewood (268,180) */
+        if (x >= 155u && x <= 157u) {
+            if (y >= 176u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
+            else if (y == 175u) {
+                *p_bg1 = (x == 156u) ? T_WINDMILL_DOOR : T_WALL_WINDOW;
+                *p_col = COL_SOLID;
+            } else if (y == 174u) {
+                *p_bg1 = (x == 156u) ? T_WINDMILL_WALL : T_ROOF_TOP;
+                *p_col = COL_SOLID;
+            } else if (y == 173u && x == 156u) {
+                *p_bg1 = T_WINDMILL_ROOF;
+                *p_col = COL_SOLID;
             }
             return;
         }
-        if (y >= 86u && x <= 135u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-        if (x >= 102u && x <= 106u) {
-            if (x >= 103u && x <= 105u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
-            if (y == 79u && x >= 103u && x <= 105u) {
+        /* Grand East-West Royal Road (y=176..178) */
+        if (y >= 176u && y <= 178u && x >= 155u && x <= 269u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        }
+        /* Scenic Heartland River (x=235..237) crossed by Grand Royal Bridge at y=176..178 */
+        if (x >= 235u && x <= 237u && y >= 158u) {
+            if (y >= 176u && y <= 178u) {
+                *p_bg1 = T_BRIDGE; *p_col = COL_WALKABLE;
+            } else {
+                *p_bg1 = T_WORLD_SHALLOW; *p_col = COL_SHALLOW;
+            }
+            return;
+        }
+        if (x >= 206u && x <= 210u) {
+            if (x >= 207u && x <= 209u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
+            if (y == 165u && x >= 207u && x <= 209u) {
                 *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID;
-            } else if (y == 80u) {
-                *p_bg1 = (x >= 103u && x <= 105u) ? T_ROOF_BODY : T_ROOF_TOP;
+            } else if (y == 166u) {
+                *p_bg1 = (x >= 207u && x <= 209u) ? T_ROOF_BODY : T_ROOF_TOP;
                 *p_col = COL_SOLID;
-            } else if (y == 81u) {
-                if (x == 104u) *p_bg1 = T_WALL_DOOR;
-                else if (x == 103u || x == 105u) *p_bg1 = T_WALL_WOOD;
+            } else if (y == 167u) {
+                if (x == 208u) *p_bg1 = T_WALL_DOOR;
+                else if (x == 207u || x == 209u) *p_bg1 = T_WALL_WOOD;
                 else *p_bg1 = T_WALL_WINDOW;
                 *p_col = COL_SOLID;
-            } else if (y == 82u && (x == 102u || x == 106u)) {
+            } else if (y == 168u && (x == 206u || x == 210u)) {
                 *p_bg1 = T_FLOWER_BED; *p_col = COL_SOLID;
             }
-        } else if (x >= 130u && x <= 132u) {
+        } else if (x >= 267u && x <= 269u) {
             *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
-            if (x == 132u) {
-                if (y == 85u) { *p_bg1 = T_SHRINE_PILLAR; *p_col = COL_SOLID; }
-                else if (y == 86u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
+            if (y == 179u && x == 268u) { *p_bg1 = T_SHRINE_PILLAR; *p_col = COL_SOLID; }
+            else if (y == 180u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
+        }
+        return;
+    }
+    if (y <= 205u) {
+        /* Wide Central-South Meadow: 3 north-south roads + meandering Heartland River */
+        if (x >= 155u && x <= 157u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        } else if (x >= 207u && x <= 209u) {
+            *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE;
+        } else if (x >= 267u && x <= 269u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        } else if (x >= 235u && x <= 237u) {
+            *p_bg1 = T_WORLD_SHALLOW; *p_col = COL_SHALLOW;
+        }
+        return;
+    }
+    /* Southern Heartland (y = 206..231): Hollow Oak (146,216), Sunken Watchtower (264,212), Timber Pier (218,228) */
+    if (y <= 225u) {
+        /* King's Highway bend east onto Timber Pier Harbor Road (y=206..208) */
+        if (y <= 208u && x >= 207u && x <= 219u) {
+            *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE;
+        }
+        if (x >= 217u && x <= 219u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        }
+        /* Southern Woodland Road (y=216..218) linking Hollow Oak -> Timber Pier -> River Bridge -> Watchtower */
+        if (y >= 216u && y <= 218u && x >= 146u && x <= 269u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        }
+        if (x >= 155u && x <= 157u && y <= 218u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        }
+        if (x >= 267u && x <= 269u && y <= 218u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        }
+        /* Heartland River entering southern bay + Southern Bridge (y=216..218) */
+        if (y <= 223u && x >= 235u && x <= 237u) {
+            if (y >= 216u && y <= 218u) {
+                *p_bg1 = T_BRIDGE; *p_col = COL_WALKABLE;
+            } else {
+                *p_bg1 = T_WORLD_SHALLOW; *p_col = COL_SHALLOW;
             }
         }
-        return;
-    }
-    if (y <= 101u) {
-        /* Vast central Heartland plain: ONLY 3 narrow north-south roads! */
-        if (x <= 79u) {
-            if (x >= 77u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-        } else if (x <= 105u) {
-            if (x >= 103u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
-        } else if (x >= 130u && x <= 132u) {
-            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        /* Hollow Oak Sacred Glade (x=143..154, y=213..220) */
+        if (x >= 143u && x <= 154u && y >= 213u && y <= 220u) {
+            if (y < 216u || y > 218u || x < 146u) {
+                *p_bg1 = T_GRASS; *p_col = COL_WALKABLE;
+            }
+            if (x >= 145u && x <= 147u) {
+                if (x == 146u && y == 216u) { *p_bg1 = T_HOLLOW_OAK; *p_col = COL_SOLID; }
+                if (y == 215u) {
+                    if (p_bg2 != NULL) { *p_bg2 = O_OAK_CROWN; }
+                }
+                if (x == 146u && y == 217u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
+            }
         }
-        return;
-    }
-    /* Southern Heartland (y = 102..118) */
-    if (y <= 113u) {
-        if (y >= 106u && x >= 72u && x <= 82u) {
-            *p_bg1 = (y >= 110u && y <= 111u) ? T_DIRT : T_GRASS; *p_col = COL_WALKABLE;
-        }
-        if (x >= 77u && x <= 79u && y <= 111u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-        if (x >= 103u && x <= 110u) {
-            if (x <= 105u && y <= 104u) { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
-            if (y <= 104u && x >= 104u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-            if (x >= 107u && x <= 109u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-            /* Shipwright Orin's Harbor Boathouse (x=104..106, y=112..113) & East Harbor Lantern (110, 113) */
-            if (y == 112u && x >= 104u && x <= 106u) {
-                *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID;
-            } else if (y == 113u && x >= 104u && x <= 106u) {
-                *p_bg1 = (x == 105u) ? T_WALL_DOOR : T_WALL_WINDOW;
+        /* Sunken Watchtower (x=263..265, y=209..211) */
+        if (x >= 263u && x <= 265u && y >= 209u && y <= 215u) {
+            if (y == 209u && x == 264u) {
+                *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID;
+            } else if (y == 210u) {
+                *p_bg1 = (x == 264u) ? T_WINDMILL_WALL : T_SHRINE_PILLAR;
                 *p_col = COL_SOLID;
-            } else if (y == 113u && x == 110u) {
+            } else if (y == 211u) {
+                *p_bg1 = (x == 264u) ? T_WINDMILL_DOOR : T_WORLD_RUINS;
+                *p_col = COL_SOLID;
+            } else if (y >= 212u && x == 264u) {
+                *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+            }
+        }
+        /* Shipwright Orin's Harbor Boathouse (x=214..216, y=224..225) & East Lantern (220,225) */
+        if (y >= 224u && x >= 214u && x <= 220u) {
+            if (y == 224u && x <= 216u) {
+                *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID;
+            } else if (y == 225u && x <= 216u) {
+                *p_bg1 = (x == 215u) ? T_WALL_DOOR : T_WALL_WINDOW;
+                *p_col = COL_SOLID;
+            } else if (y == 225u && x == 220u) {
                 *p_bg1 = T_LANTERN_POST; *p_col = COL_SOLID;
             }
         }
-        if (y >= 109u && y <= 111u && x >= 74u && x <= 132u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-        if (x >= 130u && x <= 132u && y <= 109u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-        if (x >= 73u && x <= 75u) {
-            if (x == 74u && y == 108u) { *p_bg1 = T_HOLLOW_OAK; *p_col = COL_SOLID; }
-            if (y == 107u) {
-                if (p_bg2 != NULL) { *p_bg2 = O_OAK_CROWN; }
-            }
-            if (x == 74u && y == 109u) { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
-        }
-        if (x >= 129u && x <= 131u) {
-            if (y == 103u && x == 130u) {
-                *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID;
-            } else if (y == 104u) {
-                *p_bg1 = (x == 130u) ? T_WINDMILL_WALL : T_SHRINE_PILLAR;
-                *p_col = COL_SOLID;
-            } else if (y == 105u) {
-                *p_bg1 = (x == 130u) ? T_WINDMILL_DOOR : T_WORLD_RUINS;
-                *p_col = COL_SOLID;
-            }
-        }
-    } else if (y <= 116u && x >= 107u && x <= 109u) {
+    } else if (y <= 230u && x >= 217u && x <= 219u) {
         *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE;
     }
 }
 
+/* Scenic Regional Overlays across the 6 Outer Continents (Roads, Bridges, Piers, Shrines, Ruins) */
 static void globe_apply_outer_landmarks(uint16_t x, uint16_t y, uint8_t *p_bg1, uint8_t *p_col) {
-    if (y >= 143u && y <= 157u) {
-        if (x >= 49u && x <= 55u && y <= 149u) {
-            *p_bg1 = T_WORLD_BEACH; *p_col = COL_WALKABLE;
-            if (x >= 51u && x <= 53u) {
-                if (y == 144u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
-                else if (y == 145u) { *p_bg1 = (x == 52u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+    if (y >= 270u && y <= 320u) {
+        /* Suncrest Paradise (x=94..138, y=284..304): Coral Cove Inn, Lagoon Pier & Seaside Ruins */
+        if (x >= 94u && x <= 138u && y >= 284u && y <= 304u) {
+            if (x >= 108u && x <= 110u && y <= 295u) {
+                *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE;
+                return;
             }
-            if (x == 52u && y == 147u) { *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE; }
-        } else if (x >= 129u && x <= 135u && y >= 151u) {
-            *p_bg1 = T_GRASS; *p_col = COL_WALKABLE;
-            if (x >= 131u && x <= 133u) {
-                if (y == 152u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
-                else if (y == 153u) { *p_bg1 = (x == 132u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+            if (x >= 101u && x <= 107u && y >= 293u && y <= 299u) {
+                if (y >= 296u) { *p_bg1 = T_WORLD_BEACH; *p_col = COL_WALKABLE; }
+                if (x >= 103u && x <= 105u) {
+                    if (y == 294u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+                    else if (y == 295u) { *p_bg1 = (x == 104u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+                }
+            } else if (x >= 133u && x <= 136u && y >= 294u && y <= 295u) {
+                *p_bg1 = (x == 134u || x == 135u) ? T_WORLD_RUINS : T_SHRINE_PILLAR;
+                *p_col = COL_SOLID;
             }
-            if ((x == 129u || x == 135u) && y == 153u) { *p_bg1 = T_PALM_TREE; *p_col = COL_SOLID; }
+            if (y >= 296u && y <= 297u && x >= 104u && x <= 134u) {
+                *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+            }
+            if (x == 104u && y == 297u) { *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE; }
+            return;
         }
-    } else if (y <= 24u) {
-        if (y >= 20u && x >= 126u && x <= 130u) {
-            *p_bg1 = T_WORLD_SNOW; *p_col = COL_WALKABLE;
-            if (x >= 127u && x <= 129u) {
-                if (y == 20u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
-                else if (y == 21u) { *p_bg1 = (x == 128u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+        /* Sands of Babana (x=264..302, y=270..320): Oasis Pavilion, Spring Pool, Caravan Road & Obelisks */
+        if (x >= 264u && x <= 302u) {
+            if (x >= 271u && x <= 273u && y <= 309u) {
+                if (y <= 273u) { *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE; }
+                else { *p_bg1 = T_DIRT; *p_col = COL_WALKABLE; }
+                return;
             }
+            if (y >= 312u && y <= 313u && x >= 274u && x <= 296u) {
+                *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+            }
+            if (x >= 265u && x <= 277u && y >= 309u && y <= 315u) {
+                *p_bg1 = T_GRASS; *p_col = COL_WALKABLE;
+                if (x >= 266u && x <= 268u && y >= 312u && y <= 314u) {
+                    *p_bg1 = T_WORLD_SHALLOW; *p_col = COL_SHALLOW;
+                } else if (x >= 271u && x <= 273u) {
+                    if (y == 310u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+                    else if (y == 311u) { *p_bg1 = (x == 272u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+                } else if ((x == 269u || x == 275u) && y == 311u) {
+                    *p_bg1 = T_PALM_TREE; *p_col = COL_SOLID;
+                }
+            } else if (x >= 297u && x <= 300u && y >= 309u && y <= 311u) {
+                if (y == 309u && (x == 298u || x == 299u)) { *p_bg1 = T_SHRINE_PILLAR; *p_col = COL_SOLID; }
+                else if (y >= 310u) { *p_bg1 = (x == 297u || x == 300u) ? T_SHRINE_PILLAR : T_WORLD_RUINS; *p_col = COL_SOLID; }
+            }
+            return;
         }
-    } else if (y >= 60u && y <= 63u) {
-        if (x >= 30u && x <= 34u) {
-            *p_bg1 = T_ROCKY_PATH; *p_col = COL_WALKABLE;
-            if (x >= 31u && x <= 33u && y == 61u) { *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID; }
-        } else if (x >= 218u && x <= 222u) {
-            *p_bg1 = T_WORLD_TECH; *p_col = COL_WALKABLE;
-            if (x == 220u && y == 60u) { *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID; }
-            else if (x >= 219u && x <= 221u && y == 61u) {
-                *p_bg1 = (x == 220u) ? T_WINDMILL_DOOR : T_WORLD_TOWN;
+    }
+    if (y >= 38u && y <= 63u) {
+        /* Frostmere North (x=246..288): Noel Village, Fjord Pier & Ancient Ice Shrine */
+        if (x >= 246u && x <= 288u) {
+            if (x >= 255u && x <= 257u && y >= 48u) {
+                if (y >= 60u) { *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE; }
+                else { *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE; }
+                return;
+            }
+            if (y >= 49u && y <= 50u && x >= 250u && x <= 284u) {
+                *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE;
+            }
+            if (x >= 254u && x <= 258u && y >= 45u && y <= 49u) {
+                if (y <= 47u && x >= 255u && x <= 257u) {
+                    if (y == 46u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+                    else if (y == 47u) { *p_bg1 = (x == 256u) ? T_WALL_DOOR : T_WALL_WINDOW; *p_col = COL_SOLID; }
+                }
+            } else if ((x >= 249u && x <= 250u) || (x >= 262u && x <= 263u)) {
+                if (y == 47u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+                else if (y == 48u) {
+                    *p_bg1 = (x == 250u || x == 262u) ? T_WALL_DOOR : T_WALL_WINDOW;
+                    *p_col = COL_SOLID;
+                }
+            } else if (x >= 282u && x <= 286u && y >= 46u && y <= 47u) {
+                *p_bg1 = (x == 282u || x == 286u) ? T_SHRINE_PILLAR : T_WORLD_RUINS;
                 *p_col = COL_SOLID;
             }
         }
-    } else if (y >= 124u && y <= 128u) {
-        if (x >= 210u && x <= 214u) {
-            *p_bg1 = T_WORLD_JUNGLE; *p_col = COL_WALKABLE;
-            if (x >= 211u && x <= 213u && y == 125u) { *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE; }
+        return;
+    }
+    if (y >= 112u && y <= 146u) {
+        /* Cinderpeak Caldera (x=48..84, y=120..146): Gatehouse, Ash Road & Obsidian Lava Bridge */
+        if (x >= 48u && x <= 84u && y >= 120u) {
+            if (y >= 132u && y <= 133u && x <= 68u) {
+                if (x <= 59u) { *p_bg1 = T_BRIDGE; *p_col = COL_WALKABLE; }
+                else { *p_bg1 = T_ROCKY_PATH; *p_col = COL_WALKABLE; }
+                return;
+            }
+            if (x >= 67u && x <= 69u && y >= 128u && y <= 143u) {
+                *p_bg1 = T_ROCKY_PATH; *p_col = COL_WALKABLE;
+                return;
+            }
+            if (x >= 66u && x <= 70u && y >= 125u && y <= 129u) {
+                *p_bg1 = T_ROCKY_PATH; *p_col = COL_WALKABLE;
+                if (y == 126u && x == 68u) { *p_bg1 = T_SHRINE_PILLAR; *p_col = COL_SOLID; }
+                else if (y == 127u && x >= 67u && x <= 69u) { *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID; }
+            }
+            return;
+        }
+        /* Aetheris Citadel (x=410..454, y=112..144): Grand Cross-Causeways & Spire Complex */
+        if (x >= 410u && x <= 454u && y <= 144u) {
+            if (x >= 431u && x <= 433u && y >= 114u && y <= 142u) {
+                *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE;
+            } else if (y >= 128u && y <= 130u && x >= 414u && x <= 450u) {
+                *p_bg1 = T_COBBLE; *p_col = COL_WALKABLE;
+            }
+            if (x >= 430u && x <= 434u && y >= 125u && y <= 127u) {
+                if (y == 125u && x == 432u) { *p_bg1 = T_WORLD_CASTLE; *p_col = COL_SOLID; }
+                else if (y == 126u && x >= 431u && x <= 433u) {
+                    *p_bg1 = (x == 432u) ? T_WORLD_CASTLE : T_WORLD_TOWN;
+                    *p_col = COL_SOLID;
+                } else if (y == 127u) {
+                    if (x == 432u) *p_bg1 = T_WINDMILL_DOOR;
+                    else if (x == 430u || x == 434u) *p_bg1 = T_SHRINE_PILLAR;
+                    else *p_bg1 = T_WORLD_TOWN;
+                    *p_col = COL_SOLID;
+                }
+            } else if ((y == 127u && (x == 418u || x == 446u)) ||
+                       ((y == 118u || y == 138u) && (x == 430u || x == 434u))) {
+                *p_bg1 = T_SHRINE_PILLAR; *p_col = COL_SOLID;
+            }
+        }
+        return;
+    }
+    if (y >= 248u && y <= 276u && x >= 416u && x <= 436u) {
+        /* Canopy Wilds: Treetop Boardwalk Village, Jungle Trail & Stepped Temple Ruins */
+        if (y >= 272u && y <= 274u && x >= 421u && x <= 427u) {
+            if (y == 272u && (x == 423u || x == 425u)) { *p_bg1 = T_SHRINE_PILLAR; *p_col = COL_SOLID; }
+            else if (y == 273u && x >= 422u && x <= 426u) { *p_bg1 = T_WORLD_RUINS; *p_col = COL_SOLID; }
+            else if (y == 274u) {
+                *p_bg1 = (x == 421u || x == 427u) ? T_SHRINE_PILLAR : T_WORLD_RUINS;
+                *p_col = COL_SOLID;
+            }
+            return;
+        }
+        if (x >= 422u && x <= 426u && y >= 254u && y <= 257u) {
+            *p_bg1 = T_DOCK_PIER; *p_col = COL_WALKABLE;
+        } else if (x >= 423u && x <= 425u && y >= 258u && y <= 271u) {
+            *p_bg1 = T_DIRT; *p_col = COL_WALKABLE;
+        } else if ((x >= 420u && x <= 421u) || (x >= 427u && x <= 428u)) {
+            if (y == 252u) { *p_bg1 = T_ROOF_TOP; *p_col = COL_SOLID; }
+            else if (y == 253u) {
+                *p_bg1 = (x == 421u || x == 427u) ? T_WALL_DOOR : T_WALL_WINDOW;
+                *p_col = COL_SOLID;
+            }
         }
     }
 }
@@ -1679,7 +1865,7 @@ static char globe_smooth_macro_char(uint16_t x, uint16_t y) {
     uint8_t sy = (uint8_t)(y & 3u);
     uint8_t mx = (uint8_t)(x >> 2);
     uint8_t my = (uint8_t)(y >> 2);
-    uint16_t row_off = (uint16_t)(((uint16_t)my << 6) + (uint16_t)my);
+    uint16_t row_off = (uint16_t)(((uint16_t)my << 7) + (uint16_t)my);
     const char *row_cur = &GLOBE_MACRO_ROWS[0][0] + row_off;
     char c = row_cur[mx];
     uint8_t mx_h, my_v;
@@ -1691,7 +1877,7 @@ static char globe_smooth_macro_char(uint16_t x, uint16_t y) {
     }
 
     /* Check horizontal neighbor FIRST — ~75% of border cells return immediately without touching my_v! */
-    mx_h = (sx <= 1u) ? (uint8_t)((mx - 1u) & 63u) : (uint8_t)((mx + 1u) & 63u);
+    mx_h = (sx <= 1u) ? (uint8_t)((mx - 1u) & 127u) : (uint8_t)((mx + 1u) & 127u);
     ch = row_cur[mx_h];
     if (ch == c) {
         return c;
@@ -1742,7 +1928,7 @@ static uint8_t globe_base_bg1(char c, uint16_t x, uint16_t y, uint8_t hash) {
 }
 
 void hearth_globe_cell(uint16_t tx, uint16_t ty, uint8_t *out_bg1, uint8_t *out_bg2, uint8_t *out_col, uint8_t *out_region) {
-    uint16_t x = (uint16_t)(tx & 255u);
+    uint16_t x = (uint16_t)(tx & 511u);
     uint16_t y = ty;
     uint8_t  mx, my, hash, col, bg1, bg2 = O_NONE;
     char     c;
@@ -1762,14 +1948,10 @@ void hearth_globe_cell(uint16_t tx, uint16_t ty, uint8_t *out_bg1, uint8_t *out_
         else               col = (bg1 == T_BOULDER)   ? COL_SOLID : COL_WALKABLE;
     }
 
-    if (y >= 64u && y <= 118u) {
-        if (x >= 68u && x <= 148u) {
-            globe_apply_heartland(x, y, &bg1, &bg2, &col);
-        } else if (y == 64u) {
-            if (x >= 30u && x <= 34u) { bg1 = T_ROCKY_PATH; col = COL_WALKABLE; }
-            else if (x >= 218u && x <= 222u) { bg1 = T_WORLD_TECH; col = COL_WALKABLE; }
-        }
-    } else {
+    if (y >= 128u && y <= 231u && x >= 140u && x <= 290u) {
+        globe_apply_heartland(x, y, &bg1, &bg2, &col);
+    } else if ((y >= 38u && y <= 63u) || (y >= 112u && y <= 146u) ||
+               (y >= 248u && y <= 320u)) {
         globe_apply_outer_landmarks(x, y, &bg1, &col);
     }
 
@@ -1781,19 +1963,19 @@ void hearth_globe_cell(uint16_t tx, uint16_t ty, uint8_t *out_bg1, uint8_t *out_
 
 /* Ultra-fast 2-argument collision query with 4-slot tile cache (90%+ O(1) hit rate while walking!) */
 uint8_t hearth_globe_col(uint16_t tx, uint16_t ty) {
-    static uint16_t col_key[4] = { 0xFFFFu, 0xFFFFu, 0xFFFFu, 0xFFFFu };
+    static uint32_t col_key[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };
     static uint8_t  col_val[4] = { 0u, 0u, 0u, 0u };
     static uint8_t  col_next   = 0u;
-    uint16_t x = (uint16_t)(tx & 255u);
+    uint16_t x = (uint16_t)(tx & 511u);
     uint16_t y = ty;
-    uint16_t key;
+    uint32_t key;
     uint8_t  col, dummy_bg1 = 0u;
     char     c;
 
     if (y >= HEARTH_GLOBE_H) {
         while (y >= HEARTH_GLOBE_H) y = (uint16_t)(y - HEARTH_GLOBE_H);
     }
-    key = (uint16_t)((y << 8) | x);
+    key = ((uint32_t)y << 9) | (uint32_t)x;
     if (col_key[0] == key) return col_val[0];
     if (col_key[1] == key) return col_val[1];
     if (col_key[2] == key) return col_val[2];
@@ -1808,13 +1990,10 @@ uint8_t hearth_globe_col(uint16_t tx, uint16_t ty) {
         else               col = (hash == 2u) ? COL_SOLID : COL_WALKABLE;
     }
 
-    if (y >= 64u && y <= 118u) {
-        if (x >= 68u && x <= 148u) {
-            globe_apply_heartland(x, y, &dummy_bg1, NULL, &col);
-        } else if (y == 64u) {
-            if ((x >= 30u && x <= 34u) || (x >= 218u && x <= 222u)) col = COL_WALKABLE;
-        }
-    } else if (y <= 24u || (y >= 60u && y <= 63u) || (y >= 124u && y <= 128u) || (y >= 143u && y <= 157u)) {
+    if (y >= 128u && y <= 231u && x >= 140u && x <= 290u) {
+        globe_apply_heartland(x, y, &dummy_bg1, NULL, &col);
+    } else if ((y >= 38u && y <= 63u) || (y >= 112u && y <= 146u) ||
+               (y >= 248u && y <= 320u)) {
         globe_apply_outer_landmarks(x, y, &dummy_bg1, &col);
     }
     col_key[col_next] = key;
@@ -1826,7 +2005,7 @@ uint8_t hearth_globe_col(uint16_t tx, uint16_t ty) {
 /* Batch horizontal globe metatile streamer (hoists constant Y, macro rows & Y-band checks!) */
 void hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_t *dst_meta) {
     uint16_t y = wy;
-    uint16_t x = (uint16_t)(wx0 & 255u);
+    uint16_t x = (uint16_t)(wx0 & 511u);
     uint16_t y_h, y_s, off_cur, off_v;
     uint8_t k, y_band, bg1, bg2, col, hash, sy, my, my_v, sy_mid;
     const char *row_cur;
@@ -1841,15 +2020,15 @@ void hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_t *
     my_v = (sy <= 1u)
          ? ((my == 0u) ? (uint8_t)(HEARTH_ATLAS_H - 1u) : (uint8_t)(my - 1u))
          : ((my + 1u >= (uint8_t)HEARTH_ATLAS_H) ? 0u : (uint8_t)(my + 1u));
-    off_cur = (uint16_t)(((uint16_t)my << 6) + (uint16_t)my);
-    off_v   = (uint16_t)(((uint16_t)my_v << 6) + (uint16_t)my_v);
+    off_cur = (uint16_t)(((uint16_t)my << 7) + (uint16_t)my);
+    off_v   = (uint16_t)(((uint16_t)my_v << 7) + (uint16_t)my_v);
     row_cur = &GLOBE_MACRO_ROWS[0][0] + off_cur;
     row_v   = &GLOBE_MACRO_ROWS[0][0] + off_v;
 
     /* Classify Y-band ONCE for the entire row! (0 = zero landmarks in this row!) */
-    if (y >= 64u && y <= 118u) {
-        y_band = 1u;
-    } else if ((y >= 143u && y <= 157u) || y <= 24u || (y >= 60u && y <= 63u) || (y >= 124u && y <= 128u)) {
+    if (y >= 128u && y <= 231u) {
+        y_band = (y <= 146u) ? 3u : 1u;
+    } else if ((y >= 38u && y <= 63u) || (y >= 112u && y <= 127u) || (y >= 248u && y <= 320u)) {
         y_band = 2u;
     } else {
         y_band = 0u;
@@ -1860,7 +2039,7 @@ void hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_t *
         uint8_t mx = (uint8_t)(x >> 2);
         char c = row_cur[mx];
         if (!(sy_mid && (sx == 1u || sx == 2u))) {
-            uint8_t mx_h = (sx <= 1u) ? (uint8_t)((mx - 1u) & 63u) : (uint8_t)((mx + 1u) & 63u);
+            uint8_t mx_h = (sx <= 1u) ? (uint8_t)((mx - 1u) & 127u) : (uint8_t)((mx + 1u) & 127u);
             char ch = row_cur[mx_h];
             if (ch != c) {
                 char cv = row_v[mx];
@@ -1881,23 +2060,26 @@ void hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_t *
         }
         bg2 = O_NONE;
         if (y_band == 1u) {
-            if (x >= 68u && x <= 148u) {
+            if (x >= 140u && x <= 290u) {
                 globe_apply_heartland(x, y, &bg1, &bg2, &col);
-            } else if (y == 64u) {
-                if (x >= 30u && x <= 34u) bg1 = T_ROCKY_PATH;
-                else if (x >= 218u && x <= 222u) bg1 = T_WORLD_TECH;
+            }
+        } else if (y_band == 3u) {
+            if (x >= 140u && x <= 290u) {
+                globe_apply_heartland(x, y, &bg1, &bg2, &col);
+            } else if ((x >= 48u && x <= 84u) || (x >= 410u && x <= 454u)) {
+                globe_apply_outer_landmarks(x, y, &bg1, &col);
             }
         } else if (y_band == 2u) {
             globe_apply_outer_landmarks(x, y, &bg1, &col);
         }
         *dst_meta++ = (bg2 != O_NONE) ? (uint8_t)255u : ((bg1 < 64u) ? bg1 : (uint8_t)T_WORLD_OCEAN);
-        x = (uint16_t)((x + 1u) & 255u);
+        x = (uint16_t)((x + 1u) & 511u);
     }
 }
 
 /* Batch vertical globe metatile streamer (hoists constant X, macro col & X-band checks!) */
 void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *dst_meta) {
-    uint16_t x = (uint16_t)(wx & 255u);
+    uint16_t x = (uint16_t)(wx & 511u);
     uint16_t y = wy0;
     uint16_t x_h, x_s, row_off;
     uint8_t  k, x_band, bg1, bg2, col, hash, sx, mx, mx_h, sx_mid, my, sy;
@@ -1909,16 +2091,16 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
     sx  = (uint8_t)(x & 3u);
     mx  = (uint8_t)(x >> 2);
     sx_mid = (sx == 1u || sx == 2u) ? 1u : 0u;
-    mx_h = (sx <= 1u) ? (uint8_t)((mx - 1u) & 63u) : (uint8_t)((mx + 1u) & 63u);
+    mx_h = (sx <= 1u) ? (uint8_t)((mx - 1u) & 127u) : (uint8_t)((mx + 1u) & 127u);
     my = (uint8_t)(y >> 2);
     sy = (uint8_t)(y & 3u);
-    row_off = (uint16_t)(((uint16_t)my << 6) + (uint16_t)my);
+    row_off = (uint16_t)(((uint16_t)my << 7) + (uint16_t)my);
 
     /* Classify X-band ONCE for the entire column! (0 = zero landmarks in this column!) */
-    if (x >= 68u && x <= 148u) {
-        x_band = 1u; /* Heartland (+ possibly Frostmere 126..130 or Babana 129..135) */
-    } else if ((x >= 30u && x <= 34u) || (x >= 49u && x <= 55u) ||
-               (x >= 210u && x <= 214u) || (x >= 218u && x <= 222u)) {
+    if (x >= 140u && x <= 290u) {
+        x_band = 1u; /* Heartland (+ possibly Frostmere 246..288 or Babana 264..290) */
+    } else if ((x >= 48u && x <= 84u) || (x >= 94u && x <= 138u) ||
+               (x >= 291u && x <= 302u) || (x >= 410u && x <= 454u)) {
         x_band = 2u; /* Outer continent landmark column */
     } else {
         x_band = 0u;
@@ -1932,9 +2114,9 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
                 uint16_t off_v;
                 char cv;
                 if (sy <= 1u) {
-                    off_v = (my == 0u) ? (uint16_t)((HEARTH_ATLAS_H - 1u) * 65u) : (uint16_t)(row_off - 65u);
+                    off_v = (my == 0u) ? (uint16_t)((HEARTH_ATLAS_H - 1u) * 129u) : (uint16_t)(row_off - 129u);
                 } else {
-                    off_v = (my + 1u >= (uint8_t)HEARTH_ATLAS_H) ? 0u : (uint16_t)(row_off + 65u);
+                    off_v = (my + 1u >= (uint8_t)HEARTH_ATLAS_H) ? 0u : (uint16_t)(row_off + 129u);
                 }
                 cv = base_ptr[off_v + mx];
                 if (cv != c) {
@@ -1954,16 +2136,13 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
         }
         bg2 = O_NONE;
         if (x_band == 1u) {
-            if (y >= 64u && y <= 118u) {
+            if (y >= 128u && y <= 231u) {
                 globe_apply_heartland(x, y, &bg1, &bg2, &col);
-            } else if (y <= 24u || (y >= 151u && y <= 157u)) {
+            } else if ((y >= 38u && y <= 63u) || (y >= 270u && y <= 320u)) {
                 globe_apply_outer_landmarks(x, y, &bg1, &col);
             }
         } else if (x_band == 2u) {
-            if (y == 64u) {
-                if (x >= 30u && x <= 34u) bg1 = T_ROCKY_PATH;
-                else if (x >= 218u && x <= 222u) bg1 = T_WORLD_TECH;
-            } else if ((y >= 60u && y <= 63u) || (y >= 124u && y <= 128u) || (y >= 143u && y <= 149u)) {
+            if ((y >= 112u && y <= 146u) || (y >= 248u && y <= 320u)) {
                 globe_apply_outer_landmarks(x, y, &bg1, &col);
             }
         }
@@ -1973,7 +2152,7 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
         if (sy >= 4u) {
             sy = 0u;
             my++;
-            row_off = (uint16_t)(row_off + 65u);
+            row_off = (uint16_t)(row_off + 129u);
             if (y >= HEARTH_GLOBE_H) {
                 y = 0u;
                 my = 0u;

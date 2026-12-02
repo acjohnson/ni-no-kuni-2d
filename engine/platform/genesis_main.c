@@ -1708,7 +1708,7 @@ static void gen_invalidate_globe_cache(void) {
 static inline void gen_globe_cell_cached(u16 wx, u16 wy, u8 *out_bg1, u8 *out_bg2) {
     u16 cx = (u16)(wx & 31u);
     u16 cy = (u16)(wy & 31u);
-    u16 tag = (u16)(((wx & 255u) << 8) | (wy & 255u));
+    u16 tag = (u16)(((wx >> 5) << 8) | (wy >> 5));
     if (g_globe_tag[cy][cx] != tag) {
         u8 b1 = 0u, b2 = 0u;
         hearth_globe_cell(wx, wy, &b1, &b2, NULL, NULL);
@@ -1740,7 +1740,7 @@ static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
     u16 emp = gen_meta_attr(GEN_META_TL[CM_EMPTY]);
 
     if (g_hearth.is_world_map) {
-        u16 wx = (u16)((u16)mx & 255u);
+        u16 wx = (u16)((u16)mx & 511u);
         s16 wy_s = my;
         u8 bg1, bg2, m1;
         u16 cx, cy, tag;
@@ -1749,7 +1749,7 @@ static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
         u16 wy = (u16)wy_s;
         cx = (u16)(wx & 31u);
         cy = (u16)(wy & 31u);
-        tag = (u16)((wx << 8) | wy);
+        tag = (u16)(((wx >> 5) << 8) | (wy >> 5));
         if (g_globe_mtag[cy][cx] == tag) {
             m1  = g_globe_meta[cy][cx];
             bg2 = g_globe_bg2[cy][cx];
@@ -1762,8 +1762,8 @@ static void resolve_metatile_attrs(s16 mx, s16 my, u8 use_parallax,
                 bg1 == (u8)T_DOCK_PIER || bg1 == (u8)T_BOULDER ||
                 bg1 == (u8)T_WORLD_PEAK || bg1 == (u8)T_LANTERN_POST ||
                 bg1 == (u8)T_FLOWER_BED) {
-                u16 wx_w = (u16)((wx - 1u) & 255u);
-                u16 wx_e = (u16)((wx + 1u) & 255u);
+                u16 wx_w = (u16)((wx - 1u) & 511u);
+                u16 wx_e = (u16)((wx + 1u) & 511u);
                 u16 wy_n = (wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(wy - 1u);
                 u16 wy_d = ((u16)(wy + 1u) >= (u16)HEARTH_GLOBE_H) ? 0u : (u16)(wy + 1u);
                 u8 tn, ts, tw, te, tnw, tne, tsw, tse;
@@ -2982,12 +2982,12 @@ static void render_sprites(const HearthPpuPacket *ppu) {
 
     /* 60fps Hardware Sprites floating over the 192x128 Pixel-Art World Atlas (cols 8..31, rows 3..18) */
     if (g_hearth.atlas_open) {
-        u16 htx = (u16)((u16)(FP_PX(g_hearth.hero_fx) >> 4) & 255u);
+        u16 htx = (u16)((u16)(FP_PX(g_hearth.hero_fx) >> 4) & 511u);
         s16 hty_s = (s16)(FP_PX(g_hearth.hero_fy) >> 4);
         while (hty_s < 0) hty_s = (s16)(hty_s + HEARTH_GLOBE_H);
         while (hty_s >= HEARTH_GLOBE_H) hty_s = (s16)(hty_s - HEARTH_GLOBE_H);
-        s16 hx = (s16)(56 + (s16)(((htx * 3u) >> 2)));
-        s16 hy = (s16)(16 + (s16)(((u16)hty_s * 171u) >> 8));
+        s16 hx = (s16)(56 + (s16)(((htx * 3u) >> 3)));
+        s16 hy = (s16)(16 + (s16)(((u16)hty_s * 171u) >> 9));
         u16 hpal = ((g_hearth.frame_count & 8u) != 0u) ? PAL3 : PAL1;
         VDP_setSpriteFull(count, hx, hy, SPRITE_SIZE(2, 2),
             TILE_ATTR_FULL(hpal, 1, 0, 0, VRAM_SPR_BASE + SPR_ATLAS_HERO_SLOT * 4u),
@@ -2996,11 +2996,11 @@ static void render_sprites(const HearthPpuPacket *ppu) {
 
 #if HEARTH_DESIGNER_MODE
         if (g_hearth.designer_sandbox) {
-            static const u16 WARP_RX[REGION_COUNT] = { 104u, 132u,  52u, 128u, 212u,  32u, 220u };
-            static const u16 WARP_RY[REGION_COUNT] = {  84u, 155u, 147u,  22u, 126u,  62u,  62u };
+            static const u16 WARP_RX[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
+            static const u16 WARP_RY[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
             u8 cid = (g_hearth.atlas_cursor < REGION_COUNT) ? g_hearth.atlas_cursor : 0u;
-            s16 wx = (s16)(56 + (s16)((WARP_RX[cid] * 3u) >> 2));
-            s16 wy = (s16)(16 + (s16)((WARP_RY[cid] * 171u) >> 8));
+            s16 wx = (s16)(56 + (s16)((WARP_RX[cid] * 3u) >> 3));
+            s16 wy = (s16)(16 + (s16)((WARP_RY[cid] * 171u) >> 9));
             u16 wpal = ((g_hearth.frame_count & 8u) != 0u) ? PAL1 : PAL3;
             VDP_setSpriteFull(count, wx, wy, SPRITE_SIZE(2, 2),
                 TILE_ATTR_FULL(wpal, 1, 0, 0, VRAM_SPR_BASE + SPR_ATLAS_RETICLE_SLOT * 4u),

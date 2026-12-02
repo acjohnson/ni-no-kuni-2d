@@ -195,8 +195,8 @@ int main(int argc, char **argv) {
             int yn = (y + HEARTH_GLOBE_H - 1) % HEARTH_GLOBE_H;
             int ys = (y + 1) % HEARTH_GLOBE_H;
             for (int x = 0; x < HEARTH_GLOBE_W; x++) {
-                int xw = (x + HEARTH_GLOBE_W - 1) & 255;
-                int xe = (x + 1) & 255;
+                int xw = (x + HEARTH_GLOBE_W - 1) & (HEARTH_GLOBE_W - 1);
+                int xe = (x + 1) & (HEARTH_GLOBE_W - 1);
                 int idx = y * HEARTH_GLOBE_W + x;
                 uint8_t bg1 = g_bg1[idx];
                 uint8_t bg2 = g_bg2[idx];

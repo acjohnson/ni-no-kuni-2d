@@ -413,9 +413,9 @@ static uint8_t hearth_resolve_chrono_meta(uint8_t t, uint8_t ov,
     }
     if (t == T_LANTERN_UNLIT) return (uint8_t)CM_LAMP_UNLIT;
     if (t == T_WORLD_PEAK) {
-        if ((is_world && my < 40u) || tn == T_WORLD_SNOW || ts == T_WORLD_SNOW || tw == T_WORLD_SNOW || te == T_WORLD_SNOW)
+        if ((is_world && my < 80u) || tn == T_WORLD_SNOW || ts == T_WORLD_SNOW || tw == T_WORLD_SNOW || te == T_WORLD_SNOW)
             return (uint8_t)CM_PEAK_SNOW;
-        if (is_world && mx < 68u && my >= 36u && my < 90u)
+        if (is_world && mx < 120u && my >= 80u && my < 180u)
             return (uint8_t)CM_PEAK_VOLCANO;
         return T_WORLD_PEAK;
     }

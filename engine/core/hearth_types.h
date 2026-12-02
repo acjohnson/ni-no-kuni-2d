@@ -89,7 +89,7 @@ typedef int32_t fp16_t;
 
 /* Virtual Hardware Budgets
  * Local zones (towns, cottages, dungeons) use compact 44x28 RAM arrays (1,232 cells).
- * The 256x192 Evertale Toroidal Globe streams on-the-fly from ROM with ZERO RAM map overhead! */
+ * The 512x384 Evertale Toroidal Globe streams on-the-fly from ROM with ZERO RAM map overhead! */
 #define HEARTH_TILE_SIZE            16
 #define HEARTH_MAP_W                44
 #define HEARTH_MAP_H                28
@@ -97,10 +97,10 @@ typedef int32_t fp16_t;
 #define HEARTH_MAX_MAP_W            HEARTH_MAP_W
 #define HEARTH_MAX_MAP_H            HEARTH_MAP_H
 #define HEARTH_MAX_MAP_CELLS        HEARTH_MAP_CELLS
-#define HEARTH_GLOBE_W              256
-#define HEARTH_GLOBE_H              192
-#define HEARTH_ATLAS_W              64
-#define HEARTH_ATLAS_H              48
+#define HEARTH_GLOBE_W              512
+#define HEARTH_GLOBE_H              384
+#define HEARTH_ATLAS_W              128
+#define HEARTH_ATLAS_H              96
 #define HEARTH_GLOBE_LANDMARK_COUNT 14
 #define HEARTH_GLOBE_FAUNA_COUNT    24
 #define HEARTH_MAX_OAM              64
@@ -869,7 +869,7 @@ typedef struct {
     uint8_t tx, ty;
     uint8_t tw, th;
     uint8_t dst_zone;
-    uint8_t dst_tx, dst_ty;
+    uint16_t dst_tx, dst_ty;
     uint8_t req_stage;
     const char *label;
 } HearthPortal;

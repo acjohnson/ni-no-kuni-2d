@@ -4759,9 +4759,9 @@ def emit_c_header(zone_pals, gen_pals, frames_meta, snes_tiles, snes_anim, snes_
     out.append("    }")
     out.append("    if (t == T_LANTERN_UNLIT) return (uint8_t)CM_LAMP_UNLIT;")
     out.append("    if (t == T_WORLD_PEAK) {")
-    out.append("        if ((is_world && my < 40u) || tn == T_WORLD_SNOW || ts == T_WORLD_SNOW || tw == T_WORLD_SNOW || te == T_WORLD_SNOW)")
+    out.append("        if ((is_world && my < 80u) || tn == T_WORLD_SNOW || ts == T_WORLD_SNOW || tw == T_WORLD_SNOW || te == T_WORLD_SNOW)")
     out.append("            return (uint8_t)CM_PEAK_SNOW;")
-    out.append("        if (is_world && mx < 68u && my >= 36u && my < 90u)")
+    out.append("        if (is_world && mx < 120u && my >= 80u && my < 180u)")
     out.append("            return (uint8_t)CM_PEAK_VOLCANO;")
     out.append("        return T_WORLD_PEAK;")
     out.append("    }")
@@ -5367,8 +5367,8 @@ def emit_web_ts(zone_pals, frames_meta):
         "  }",
         "  if (t === 63) return CM_LAMP_UNLIT;",
         "  if (t === 48) {",
-        "    if ((isWorld && my < 40) || tn === 56 || ts === 56 || tw === 56 || te === 56) return CM_PEAK_SNOW;",
-        "    if (isWorld && mx < 68 && my >= 36 && my < 90) return CM_PEAK_VOLCANO;",
+        "    if ((isWorld && my < 80) || tn === 56 || ts === 56 || tw === 56 || te === 56) return CM_PEAK_SNOW;",
+        "    if (isWorld && mx < 120 && my >= 80 && my < 180) return CM_PEAK_VOLCANO;",
         "    return 48;",
         "  }",
         "  if (t === 61) {",

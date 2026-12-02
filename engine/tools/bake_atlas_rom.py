@@ -30,7 +30,7 @@ def parse_globe_data():
     if not m:
         raise RuntimeError("Could not find GLOBE_MACRO_ROWS in hearth_data.c")
     rows = re.findall(r'"([^"]+)"', m.group(1))
-    assert len(rows) == 48 and all(len(r) == 64 for r in rows), "Expected 64x48 GLOBE_MACRO_ROWS"
+    assert len(rows) == 96 and all(len(r) == 128 for r in rows), "Expected 128x96 GLOBE_MACRO_ROWS"
 
     lm_m = re.search(
         r"HEARTH_GLOBE_LANDMARKS\[HEARTH_GLOBE_LANDMARK_COUNT\]\s*=\s*\{(.*?)\};",
@@ -44,13 +44,13 @@ def parse_globe_data():
         mm = re.search(r"\{\s*(\d+)u?,\s*(\d+)u?,.*?,\s*(\d+)u?,\s*\"", line)
         if mm:
             tx, ty, enterable = int(mm.group(1)), int(mm.group(2)), int(mm.group(3))
-            lms.append(((tx * 3) >> 2, (ty * 171) >> 8, 13 if enterable else 14))
+            lms.append(((tx * 3) >> 3, (ty * 171) >> 9, 13 if enterable else 14))
     assert len(lms) == 14, f"Expected 14 landmarks, got {len(lms)}"
     return rows, lms
 
 
 def atlas_cell(rows, ax, ay):
-    c = rows[ay % 48][ax & 63]
+    c = rows[ay % 96][ax & 127]
     if c == "~":
         return 0
     if c == "s":
@@ -61,8 +61,10 @@ def atlas_cell(rows, ax, ay):
         return 3
     if c in "do":
         return 4
-    if c in "pb":
+    if c == "p":
         return 5
+    if c == "b":
+        return (5 if ax < 48 else 4) if ay >= 62 else 3
     if c in "iI":
         return 6
     if c in "jJ":
@@ -76,42 +78,38 @@ def atlas_cell(rows, ax, ay):
 
 def bake():
     rows, lms = parse_globe_data()
-    px_ax = [min(px // 3, 63) for px in range(192)]
-    px_mod3 = [px % 3 for px in range(192)]
-    px_grat = [1 if (px % 24) == 0 else 0 for px in range(192)]
+    # Exact 192x128 -> 128x96 mapping: ax = (px * 2) // 3, ay = (py * 3) >> 2
+    px_ax = [(px * 2) // 3 for px in range(192)]
+    px_grat = [1 if px in (48, 96, 144) else 0 for px in range(192)]
 
     uniq = {}
     tiles = []
     tmap = []
 
     for ty in range(16):
-        ay0 = ty * 3
-        ay_next = min(ay0 + 3, 47)
-        r3 = [[atlas_cell(rows, ax, ay0 + s) for ax in range(64)] for s in range(3)]
-        bel = [atlas_cell(rows, ax, ay_next) for ax in range(64)]
+        ty0 = ty * 8
         for tx in range(24):
-            tx0, ty0 = tx * 8, ty * 8
+            tx0 = tx * 8
             words = []
             for ly in range(8):
                 py = ty0 + ly
-                sub = 0 if ly < 3 else (1 if ly < 5 else 2)
-                py_grat = 1 if py in (0, 24, 48, 72, 96, 120) else 0
+                ay = (py * 3) >> 2
+                ay_n = ((max(py - 1, 0)) * 3) >> 2
+                ay_s = ((min(py + 1, 127)) * 3) >> 2
+                py_grat = 1 if py in (32, 64, 96) else 0
                 py_even = 1 if (py & 1) == 0 else 0
-                is_row_seam = 1 if ly in (3, 5) else 0
                 w = 0
                 for lx in range(8):
                     px = tx0 + lx
                     ax = px_ax[px]
-                    cell = r3[sub][ax]
+                    cell = atlas_cell(rows, ax, ay)
                     col = (cell if cell < 10 else 0) + 2
                     if cell == 0 and ((px_grat[px] and py_even) or (py_grat and ((px & 1) == 0))):
                         col = 15
-                    if cell < 3:
-                        if is_row_seam and sub > 0 and r3[sub - 1][ax] >= 3:
+                    if cell >= 3:
+                        if ay_s != ay and atlas_cell(rows, ax, ay_s) < 3:
                             col = 1
-                        elif px_mod3[px] == 0 and ax > 0 and r3[sub][ax - 1] >= 3:
-                            col = 1
-                    elif ly == 7 and bel[ax] < 3:
+                    elif cell < 3 and ay_n != ay and atlas_cell(rows, ax, ay_n) >= 3:
                         col = 1
                     for lpx, lpy, lcol in lms:
                         dx, dy = px - lpx, py - lpy
@@ -174,11 +172,8 @@ def bake():
         mm = re.search(r"\{\s*(\d+)u?,\s*(\d+)u?,.*?,\s*(\d+)u?,\s*\"", line)
         if mm:
             tx, ty, enterable = int(mm.group(1)), int(mm.group(2)), int(mm.group(3))
-            qy = ty >> 2
-            row3 = qy // 3
-            qrem = qy % 3
-            lpx = (tx >> 2) * 3 + 1
-            lpy = (row3 << 3) + (1 if qrem == 0 else (4 if qrem == 1 else 6))
+            lpx = (tx * 3) >> 3
+            lpy = (ty * 171) >> 9
             snes_lms.append((lpx, lpy, 12 if enterable else 13))
     assert len(snes_lms) == 14
 
@@ -187,28 +182,23 @@ def bake():
     snes_map = []
     for ty in range(16):
         gy0 = ty * 8
-        ay0 = ty * 3
-        ay_next = (ay0 + 3) if (ay0 + 3 < 48) else 0
-        r3 = [[atlas_cell(rows, ax, ay0 + s) for ax in range(64)] for s in range(3)]
-        bel = [atlas_cell(rows, ax, ay_next) for ax in range(64)]
         for tx in range(24):
             gx0 = tx * 8
             pix = []
             for py in range(8):
                 gy = gy0 + py
-                sub = 0 if py < 3 else (1 if py < 6 else 2)
+                ay = (gy * 3) >> 2
+                ay_s = ((min(gy + 1, 127)) * 3) >> 2
                 for px in range(8):
                     gx = gx0 + px
-                    ax = min(gx // 3, 63)
+                    ax = px_ax[gx]
                     if gx in (0, 191) or gy in (0, 127):
                         col = 6  # Gilded bronze outer map border
                     else:
-                        cell = r3[sub][ax]
+                        cell = atlas_cell(rows, ax, ay)
                         col = cell + 2
-                        if cell >= 3 and py in (2, 5, 7):
-                            sc = r3[sub + 1][ax] if sub < 2 else bel[ax]
-                            if sc == 0:
-                                col = 1
+                        if cell >= 3 and ay_s != ay and atlas_cell(rows, ax, ay_s) == 0:
+                            col = 1
                         elif cell == 0:
                             if ((gx in (48, 96, 144)) and ((gy & 1) == 0)) or (
                                 (gy in (32, 64, 96)) and ((gx & 1) == 0)

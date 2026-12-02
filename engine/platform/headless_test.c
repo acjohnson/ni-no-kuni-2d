@@ -204,7 +204,7 @@ int main(void) {
     }
     CHECK(saw_world_vista, "Hollow Oak CG chains seamlessly into Plate 9 (Continent of Evertale Vista CG)");
     CHECK(g_st.zone_id == ZONE_EVERTALE_WORLD && g_st.is_world_map && g_st.ppu.globe_w == HEARTH_GLOBE_W && g_st.ppu.globe_h == HEARTH_GLOBE_H,
-          "Evertale arrival places Rowan on expansive 256x192 Toroidal Globe");
+          "Evertale arrival places Rowan on expansive 512x384 Toroidal Globe");
     CHECK(g_st.ppu.bgm_id == BGM_HEARTLAND,
           "Emerald Heartland plays its dedicated pastoral overworld theme (BGM_HEARTLAND)");
     CHECK(!g_st.flag_has_familiar && !g_st.flag_has_heart_vessel && !g_st.pip_visible,
@@ -232,24 +232,24 @@ int main(void) {
                 if (reg < REGION_COUNT) seen_regions |= (uint16_t)(1u << reg);
             }
         }
-        CHECK(seen_regions == 0x7Fu, "All 7 continents present on 64x48 globe macro-grid");
-        CHECK(shallow_cells >= 40u, "Turquoise shallow raft channels link the southern regions");
+        CHECK(seen_regions == 0x7Fu, "All 7 continents present on 128x96 globe macro-grid");
+        CHECK(shallow_cells >= 80u, "Turquoise shallow raft channels link the southern regions");
     }
 
-    /* Verify Hollow Oak arrival (74,110) can freely walk out and reach ALL 8 Heartland landmarks on foot! */
+    /* Verify Hollow Oak arrival (146,218) can freely walk out and reach ALL 8 Heartland landmarks on foot! */
     {
         static uint8_t vis[HEARTH_GLOBE_W * HEARTH_GLOBE_H];
-        static uint16_t q[HEARTH_GLOBE_W * HEARTH_GLOBE_H];
+        static uint32_t q[HEARTH_GLOBE_W * HEARTH_GLOBE_H];
         int head = 0, tail = 0, reachable_count = 0;
-        int start_idx = 110 * HEARTH_GLOBE_W + 74;
+        int start_idx = 218 * HEARTH_GLOBE_W + 146;
         uint8_t bg1, bg2, col, reg;
         for (int i = 0; i < HEARTH_GLOBE_W * HEARTH_GLOBE_H; i++) vis[i] = 0u;
-        hearth_globe_cell(74, 110, &bg1, &bg2, &col, &reg);
-        CHECK(col == COL_WALKABLE && reg == REGION_HEARTLAND, "Hollow Oak arrival tile (74,110) is walkable in Heartland");
+        hearth_globe_cell(146, 218, &bg1, &bg2, &col, &reg);
+        CHECK(col == COL_WALKABLE && reg == REGION_HEARTLAND, "Hollow Oak arrival tile (146,218) is walkable in Heartland");
         vis[start_idx] = 1;
-        q[tail++] = (uint16_t)start_idx;
+        q[tail++] = (uint32_t)start_idx;
         while (head < tail) {
-            int cur = q[head++];
+            int cur = (int)q[head++];
             int cx = cur % HEARTH_GLOBE_W;
             int cy = cur / HEARTH_GLOBE_W;
             const int dx[4] = { 1, -1, 0, 0 };
@@ -263,12 +263,12 @@ int main(void) {
                     hearth_globe_cell((uint16_t)nx, (uint16_t)ny, &bg1, &bg2, &col, &reg);
                     if (col == COL_WALKABLE) {
                         vis[nidx] = 1;
-                        q[tail++] = (uint16_t)nidx;
+                        q[tail++] = (uint32_t)nidx;
                     }
                 }
             }
         }
-        CHECK(reachable_count > 1200, "Hollow Oak arrival connects to >1200 walkable Heartland globe tiles");
+        CHECK(reachable_count > 12000, "Hollow Oak arrival connects to >12000 walkable Heartland globe tiles");
         for (int lm = 0; lm < 8; lm++) {
             int ltx = (int)HEARTH_GLOBE_LANDMARKS[lm].tx;
             int lty = (int)HEARTH_GLOBE_LANDMARKS[lm].ty + ((lm == 0) ? 1 : 0);
@@ -311,7 +311,7 @@ int main(void) {
     for (int f = 0; f < 600 && g_st.mode == MODE_CUTSCENE; f++) hearth_step_60hz(&g_st, ((f & 3) == 0) ? PAD_A : 0);
     CHECK(g_st.flag_has_familiar && g_st.flag_has_wand, "Bramblewood Boundary Stone bonds Rowan's first Familiars");
 
-    hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 104, 84);
+    hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 208, 170);
     {
         int active_world_enemies = 0;
         for (int i = 0; i < HEARTH_MAX_FIELD_ENEMIES; i++) {
@@ -323,32 +323,32 @@ int main(void) {
     /* Chapter 2 Raft Story: Heartland Timber Pier -> 3 Sun-Cedar Planks -> Unlock Cedar Raft */
     {
         uint8_t b1, b2, col, reg;
-        hearth_globe_cell(105u, 113u, &b1, &b2, &col, &reg);
-        CHECK(b1 == T_WALL_DOOR && col == COL_SOLID, "Heartland Timber Pier Boathouse sits visibly at (105,113)");
-        hearth_globe_cell(78u, 83u, &b1, &b2, &col, &reg);
+        hearth_globe_cell(215u, 225u, &b1, &b2, &col, &reg);
+        CHECK(b1 == T_WALL_DOOR && col == COL_SOLID, "Heartland Timber Pier Boathouse sits visibly at (215,225)");
+        hearth_globe_cell(156u, 173u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_WINDMILL_ROOF && col == COL_SOLID, "World Map Windmill Hamlet displays central windmill roof");
-        hearth_globe_cell(77u, 84u, &b1, &b2, &col, &reg);
+        hearth_globe_cell(155u, 174u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_ROOF_TOP && col == COL_SOLID, "World Map Windmill Hamlet displays west flanking cottage roof");
-        hearth_globe_cell(79u, 84u, &b1, &b2, &col, &reg);
+        hearth_globe_cell(157u, 174u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_ROOF_TOP && col == COL_SOLID, "World Map Windmill Hamlet displays east flanking cottage roof");
-        hearth_globe_cell(104u, 81u, &b1, &b2, &col, &reg);
+        hearth_globe_cell(208u, 167u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_WALL_DOOR && col == COL_SOLID, "World Map Sunhill Market displays central Market Hall door");
-        hearth_globe_cell(104u, 64u, &b1, &b2, &col, &reg);
+        hearth_globe_cell(208u, 130u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_WORLD_CASTLE && col == COL_SOLID, "World Map Castle Aurelia displays soaring royal cobalt spire");
-        hearth_globe_cell(104u, 67u, &b1, &b2, &col, &reg);
+        hearth_globe_cell(208u, 133u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_WINDMILL_DOOR && col == COL_SOLID, "World Map Castle Aurelia displays arched gatehouse door");
-        hearth_globe_cell(104u, 68u, &b1, &b2, &col, &reg);
+        hearth_globe_cell(208u, 134u, &b1, &b2, &col, &reg);
         CHECK(b1 == T_COBBLE && col == COL_WALKABLE, "World Map Castle Aurelia cobblestone boulevard reaches gate");
-        CHECK(HEARTH_GLOBE_LANDMARKS[7].tx == 108u && HEARTH_GLOBE_LANDMARKS[7].ty == 114u,
-              "Heartland Timber Pier enter trigger aligns with pier threshold (108,114)");
+        CHECK(HEARTH_GLOBE_LANDMARKS[7].tx == 218u && HEARTH_GLOBE_LANDMARKS[7].ty == 228u,
+              "Heartland Timber Pier enter trigger aligns with pier threshold (218,228)");
     }
     hearth_enter_zone(&g_st, ZONE_HAMLET, 8, 12);
     CHECK(g_st.map_bg1[5 * HEARTH_MAP_W + 14] == T_ROOF_BODY, "Windmill Hamlet cottage roof has no tree growing through it");
 
     hearth_enter_zone(&g_st, ZONE_TIMBER_PIER, 22, 11);
     CHECK(g_st.zone_id == ZONE_TIMBER_PIER && g_st.npcs[0].sprite_id == SPR_NPC_SHIPWRIGHT, "Heartland Timber Pier loads with Shipwright Orin");
-    CHECK(g_st.portals[0].dst_tx == 108u && g_st.portals[0].dst_ty == 112u,
-          "Heartland Timber Pier exit spawns north on highway (108,112) with zero re-entry trap");
+    CHECK(g_st.portals[0].dst_tx == 218u && g_st.portals[0].dst_ty == 226u,
+          "Heartland Timber Pier exit spawns north on highway (218,226) with zero re-entry trap");
     hearth_start_cutscene(&g_st, CUTSCENE_CH2_ORIN_START);
     for (int f = 0; f < 600 && g_st.mode == MODE_CUTSCENE; f++) hearth_step_60hz(&g_st, ((f & 3) == 0) ? PAD_A : 0);
     CHECK(g_st.ch2_step == 5u, "Orin asks Rowan to gather 3 Sun-Cedar Driftwood Planks");
@@ -361,15 +361,15 @@ int main(void) {
     /* Verify Raft BFS connectivity across turquoise shallows: Timber Pier -> Suncrest Coral Cove -> Oasis of Babana */
     {
         static uint8_t vis[HEARTH_GLOBE_W * HEARTH_GLOBE_H];
-        static uint16_t q[HEARTH_GLOBE_W * HEARTH_GLOBE_H];
+        static uint32_t q[HEARTH_GLOBE_W * HEARTH_GLOBE_H];
         int head = 0, tail = 0;
-        int start_idx = 114 * HEARTH_GLOBE_W + 108;
+        int start_idx = 228 * HEARTH_GLOBE_W + 218;
         uint8_t bg1, bg2, col, reg;
         for (int i = 0; i < HEARTH_GLOBE_W * HEARTH_GLOBE_H; i++) vis[i] = 0u;
         vis[start_idx] = 1;
-        q[tail++] = (uint16_t)start_idx;
+        q[tail++] = (uint32_t)start_idx;
         while (head < tail) {
-            int cur = q[head++];
+            int cur = (int)q[head++];
             int cx = cur % HEARTH_GLOBE_W;
             int cy = cur / HEARTH_GLOBE_W;
             const int dx[4] = { 1, -1, 0, 0 };
@@ -382,37 +382,37 @@ int main(void) {
                     hearth_globe_cell((uint16_t)nx, (uint16_t)ny, &bg1, &bg2, &col, &reg);
                     if (col == COL_WALKABLE || col == COL_SHALLOW) {
                         vis[nidx] = 1;
-                        q[tail++] = (uint16_t)nidx;
+                        q[tail++] = (uint32_t)nidx;
                     }
                 }
             }
         }
-        CHECK(vis[146 * HEARTH_GLOBE_W + 52], "Cedar Raft reaches Suncrest Coral Cove (52,146) via turquoise shallows");
-        CHECK(vis[154 * HEARTH_GLOBE_W + 132], "Cedar Raft reaches Oasis of Babana (132,154) via turquoise shallows");
+        CHECK(vis[296 * HEARTH_GLOBE_W + 104], "Cedar Raft reaches Suncrest Coral Cove (104,296) via turquoise shallows");
+        CHECK(vis[312 * HEARTH_GLOBE_W + 272], "Cedar Raft reaches Oasis of Babana (272,312) via turquoise shallows");
     }
 
     /* Verify auto-board Cedar Raft on COL_SHALLOW, disembark on land, and deep-sea hint on COL_WATER */
-    hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 108, 115);
+    hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 218, 229);
     CHECK(g_st.active_vehicle == VEH_FOOT, "Standing on Heartland Timber Pier starts on foot");
     for (int f = 0; f < 80 && g_st.active_vehicle != VEH_RAFT; f++) hearth_step_60hz(&g_st, PAD_DOWN);
     CHECK(g_st.active_vehicle == VEH_RAFT, "Stepping into turquoise shallows auto-boards Cedar Raft");
     for (int f = 0; f < 80 && g_st.active_vehicle != VEH_FOOT; f++) hearth_step_60hz(&g_st, PAD_UP);
     CHECK(g_st.active_vehicle == VEH_FOOT, "Stepping back ashore auto-disembarks Cedar Raft");
 
-    /* Verify Toroidal Wrap (West past tx=0 -> tx=255, North past ty=0 -> ty=191) using Ship/Airship tier */
+    /* Verify Toroidal Wrap (West past tx=0 -> tx=511, North past ty=0 -> ty=383) using Ship/Airship tier */
     g_st.vehicle_unlocked_mask |= VEH_MASK_AIRSHIP;
     g_st.active_vehicle = VEH_AIRSHIP;
     g_st.hero_fx = TO_FP(2 * 16 + 8);
     g_st.hero_fy = TO_FP(2 * 16 + 8);
     for (int f = 0; f < 30; f++) hearth_step_60hz(&g_st, PAD_LEFT);
-    CHECK(FROM_FP(g_st.hero_fx) > 3800, "Flying west past X=0 wraps seamlessly to east edge (X~4096)");
+    CHECK(FROM_FP(g_st.hero_fx) > 7800, "Flying west past X=0 wraps seamlessly to east edge (X~8192)");
     for (int f = 0; f < 30; f++) hearth_step_60hz(&g_st, PAD_UP);
-    CHECK(FROM_FP(g_st.hero_fy) > 2800, "Flying north past Y=0 wraps seamlessly to south edge (Y~3072)");
+    CHECK(FROM_FP(g_st.hero_fy) > 5800, "Flying north past Y=0 wraps seamlessly to south edge (Y~6144)");
 
     /* Verify all 7 continents stream distinct world_region_id & bgm_id while keeping unified ZPAL_EVERTALE_WORLD palette */
     {
-        const uint16_t rx[7] = { 104, 132, 52, 128, 212, 32, 220 };
-        const uint16_t ry[7] = { 84, 154, 146, 22, 126, 62, 62 };
+        const uint16_t rx[7] = { 208, 272, 104, 256, 424,  68, 432 };
+        const uint16_t ry[7] = { 170, 312, 296,  48, 256, 128, 128 };
         uint32_t bgm_mask = 0u;
         for (int r = 0; r < 7; r++) {
             g_st.hero_fx = TO_FP((int)rx[r] * 16 + 8);
@@ -465,7 +465,7 @@ int main(void) {
 #else
     CHECK(!g_st.ppu.designer_mode_enabled, "DESIGNER_MODE=0 cleanly disables Designer Mode for release builds");
 #endif
-    printf("[PASS] Full 256x192 Toroidal Globe, 7 Continents, Chapter 2 Raft Story & Atlas\n");
+    printf("[PASS] Full 512x384 Toroidal Globe, 7 Continents, Chapter 2 Raft Story & Atlas\n");
 
     /* 4. Explore Evertale Sandbox + Atlas Quick-Warp/Vessel Cycling + 8-Way Fixed-Point Movement */
     hearth_start_sandbox(&g_st);
@@ -813,13 +813,13 @@ int main(void) {
         seen_biomes |= (uint16_t)(1u << hearth_resolve_battle_biome(&g_st));
 
         /* Globe continents + open sea raft check */
-        hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 128, 22); /* Frostmere */
+        hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 256, 48); /* Frostmere */
         g_st.active_vehicle = VEH_FOOT;
         CHECK(hearth_resolve_battle_biome(&g_st) == BIOME_FROST, "Frostmere globe continent resolves to BIOME_FROST");
         seen_biomes |= (uint16_t)(1u << hearth_resolve_battle_biome(&g_st));
 
-        g_st.hero_fx = TO_FP(32 * 16 + 8);
-        g_st.hero_fy = TO_FP(62 * 16 + 8); /* Cinderpeak */
+        g_st.hero_fx = TO_FP(68 * 16 + 8);
+        g_st.hero_fy = TO_FP(128 * 16 + 8); /* Cinderpeak */
         CHECK(hearth_resolve_battle_biome(&g_st) == BIOME_VOLCANO, "Cinderpeak globe continent resolves to BIOME_VOLCANO");
         seen_biomes |= (uint16_t)(1u << hearth_resolve_battle_biome(&g_st));
 
@@ -913,7 +913,7 @@ int main(void) {
 
         /* Return to World Map at Night -> zone_is_dark tracks smooth night phase */
         g_st.tod_phase = 768u;
-        hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 104, 84);
+        hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 208, 170);
         CHECK(g_st.has_outdoor_tod && g_st.zone_is_dark && g_st.ppu.zone_is_dark,
               "World Map at Night (tod_phase=768) sets zone_is_dark seamlessly");
 
@@ -1172,16 +1172,16 @@ int main(void) {
               g_st.map_col[13 * HEARTH_MAP_W + 0] == COL_WALKABLE,
               "Windmill Hamlet west clearing is an open dirt exit road to x=0");
 
-        /* 14b. Walk west across all 3 west road rows (y=12, 13, 14) -> warps cleanly to Evertale Globe (78, 88) */
+        /* 14b. Walk west across all 3 west road rows (y=12, 13, 14) -> warps cleanly to Evertale Globe (156, 178) */
         for (uint16_t wy = 12u; wy <= 14u; wy++) {
             hearth_enter_zone(&g_st, ZONE_HAMLET, 3u, wy);
             for (int f = 0; f < 90 && g_st.zone_id != ZONE_EVERTALE_WORLD; f++) {
                 hearth_step_60hz(&g_st, PAD_LEFT);
             }
             CHECK(g_st.zone_id == ZONE_EVERTALE_WORLD &&
-                  (FP_PX(g_st.hero_fx) / 16) == 78 &&
-                  (FP_PX(g_st.hero_fy) / 16) == 88,
-                  "Windmill Hamlet west road exit warps cleanly to Evertale Globe (78, 88)");
+                  (FP_PX(g_st.hero_fx) / 16) == 156 &&
+                  (FP_PX(g_st.hero_fy) / 16) == 178,
+                  "Windmill Hamlet west road exit warps cleanly to Evertale Globe (156, 178)");
         }
 
         /* 14c. Verify Windmill & Elder Wren's Study entrances and non-bouncing exits */

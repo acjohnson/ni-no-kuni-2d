@@ -2215,9 +2215,9 @@ static u8 snes_resolve_world_border(u8 t, u8 tn, u8 ts, u8 tw, u8 te,
     }
 
     if (t == T_WORLD_PEAK) {
-        if (my < 40u || tn == T_WORLD_SNOW || ts == T_WORLD_SNOW || tw == T_WORLD_SNOW || te == T_WORLD_SNOW)
+        if (my < 80u || tn == T_WORLD_SNOW || ts == T_WORLD_SNOW || tw == T_WORLD_SNOW || te == T_WORLD_SNOW)
             return (u8)CM_PEAK_SNOW;
-        if (mx < 68u && my >= 36u && my < 90u)
+        if (mx < 120u && my >= 80u && my < 180u)
             return (u8)CM_PEAK_VOLCANO;
         return (u8)T_WORLD_PEAK;
     }
@@ -2300,18 +2300,18 @@ static u8 find_or_alloc_row_slot(u16 wx0, u16 wy, u8 avoid0, u8 avoid1, u8 *hit)
                 *hit = 1u;
                 return s;
             }
-            if (g_row_wx0[s] < 256u) {
-                if (((g_row_wx0[s] + 1u) & 255u) == wx0) {
+            if (g_row_wx0[s] < 512u) {
+                if (((g_row_wx0[s] + 1u) & 511u) == wx0) {
                     base = (u16)ROW_SLOT_OFF[s];
                     for (k = 0u; k < 19u; k++) {
                         g_row_cache[(u16)(base + k)] = g_row_cache[(u16)(base + k + 1u)];
                     }
-                    hearth_globe_stream_row((u16)((wx0 + 19u) & 255u), wy, 1u, &g_row_cache[(u16)(base + 19u)]);
+                    hearth_globe_stream_row((u16)((wx0 + 19u) & 511u), wy, 1u, &g_row_cache[(u16)(base + 19u)]);
                     g_row_wx0[s] = wx0;
                     *hit = 1u;
                     return s;
                 }
-                if (((g_row_wx0[s] - 1u) & 255u) == wx0) {
+                if (((g_row_wx0[s] - 1u) & 511u) == wx0) {
                     base = (u16)ROW_SLOT_OFF[s];
                     for (k = 19u; k > 0u; k--) {
                         g_row_cache[(u16)(base + k)] = g_row_cache[(u16)(base + k - 1u)];
@@ -2422,7 +2422,7 @@ static void write_globe_row_bg1_half(s16 mx_start, s16 my, u16 wx, u16 wy, u8 sa
     mx_k = (s16)(mx_start + (s16)k_start);
     off = (u16)(row_off + (((u16)mx_k & 15u) << 1));
     if (((u16)mx_k & 16u) != 0u) off = (u16)(off + 1024u);
-    cur_wx = (u16)((wx + (u16)k_start) & 255u);
+    cur_wx = (u16)((wx + (u16)k_start) & 511u);
     wy_8 = (u8)(wy & 3u);
     ia = (u16)(ROW_SLOT_OFF[sa] + (u16)k_start + 1u);
     ib = (u16)(ROW_SLOT_OFF[sb] + (u16)k_start + 1u);
@@ -2457,7 +2457,7 @@ static void write_globe_row_bg1_half(s16 mx_start, s16 my, u16 wx, u16 wy, u8 sa
         g_bg1_map[(u16)(off + 33u)]  = SNES_META_BR[m];
         off = (u16)(off + 2u);
         if ((off & 31u) == 0u) off = (u16)((off - 32u) ^ 1024u);
-        cur_wx = (u16)((cur_wx + 1u) & 255u);
+        cur_wx = (u16)((cur_wx + 1u) & 511u);
     }
 
     if (k_end >= 18u) {
@@ -2511,7 +2511,7 @@ static void step_world_strip_job(u8 flush_all) {
                 else { g_wjob_stage = 2u; }
                 if (!flush_all) return;
             } else if (g_wjob_stage == 2u) {
-                wx_side = (u16)((g_wjob_wx - 1u) & 255u);
+                wx_side = (u16)((g_wjob_wx - 1u) & 511u);
                 g_wjob_sa = find_or_alloc_col_slot(wx_side, g_wjob_aux0, g_wjob_sb, 255u, &hit);
                 if (hit) {
                     g_wjob_stage = 4u;
@@ -2521,7 +2521,7 @@ static void step_world_strip_job(u8 flush_all) {
                     if (!flush_all) return;
                 }
             } else if (g_wjob_stage == 3u) {
-                wx_side = (u16)((g_wjob_wx - 1u) & 255u);
+                wx_side = (u16)((g_wjob_wx - 1u) & 511u);
                 wy_h2 = (u16)(g_wjob_aux0 + 9u);
                 if (wy_h2 >= (u16)HEARTH_GLOBE_H) wy_h2 = (u16)(wy_h2 - (u16)HEARTH_GLOBE_H);
                 hearth_globe_stream_col(wx_side, wy_h2, 9u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sa] + 9u)]);
@@ -2530,7 +2530,7 @@ static void step_world_strip_job(u8 flush_all) {
                 g_wjob_stage = 4u;
                 if (!flush_all) return;
             } else if (g_wjob_stage == 4u) {
-                wx_side = (u16)((g_wjob_wx + 1u) & 255u);
+                wx_side = (u16)((g_wjob_wx + 1u) & 511u);
                 g_wjob_sc = find_or_alloc_col_slot(wx_side, g_wjob_aux0, g_wjob_sb, g_wjob_sa, &hit);
                 if (hit) {
                     g_wjob_stage = 6u;
@@ -2540,7 +2540,7 @@ static void step_world_strip_job(u8 flush_all) {
                     if (!flush_all) return;
                 }
             } else if (g_wjob_stage == 5u) {
-                wx_side = (u16)((g_wjob_wx + 1u) & 255u);
+                wx_side = (u16)((g_wjob_wx + 1u) & 511u);
                 wy_h2 = (u16)(g_wjob_aux0 + 9u);
                 if (wy_h2 >= (u16)HEARTH_GLOBE_H) wy_h2 = (u16)(wy_h2 - (u16)HEARTH_GLOBE_H);
                 hearth_globe_stream_col(wx_side, wy_h2, 9u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sc] + 9u)]);
@@ -2570,7 +2570,7 @@ static void step_world_strip_job(u8 flush_all) {
                     if (!flush_all) return;
                 }
             } else if (g_wjob_stage == 1u) {
-                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 255u), g_wjob_wy, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sb] + 10u)]);
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 511u), g_wjob_wy, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sb] + 10u)]);
                 g_row_wy[g_wjob_sb]  = g_wjob_wy;
                 g_row_wx0[g_wjob_sb] = g_wjob_aux0;
                 g_wjob_need_nb = strip_row_needs_neighbors(g_wjob_sb);
@@ -2589,7 +2589,7 @@ static void step_world_strip_job(u8 flush_all) {
                 }
             } else if (g_wjob_stage == 3u) {
                 wy_n = (g_wjob_wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(g_wjob_wy - 1u);
-                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 255u), wy_n, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sa] + 10u)]);
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 511u), wy_n, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sa] + 10u)]);
                 g_row_wy[g_wjob_sa]  = wy_n;
                 g_row_wx0[g_wjob_sa] = g_wjob_aux0;
                 g_wjob_stage = 4u;
@@ -2604,7 +2604,7 @@ static void step_world_strip_job(u8 flush_all) {
                     if (!flush_all) return;
                 }
             } else if (g_wjob_stage == 5u) {
-                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 255u), g_wjob_aux1, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sc] + 10u)]);
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 511u), g_wjob_aux1, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sc] + 10u)]);
                 g_row_wy[g_wjob_sc]  = g_wjob_aux1;
                 g_row_wx0[g_wjob_sc] = g_wjob_aux0;
                 g_wjob_stage = 6u;
@@ -2634,7 +2634,7 @@ static void queue_globe_col_job(s16 mx, s16 my_start) {
     g_wjob_stage = 0u;
     g_wjob_mx    = mx;
     g_wjob_my    = my_start;
-    g_wjob_wx    = (u16)((u16)mx & 255u);
+    g_wjob_wx    = (u16)((u16)mx & 511u);
     g_wjob_wy    = wy;
     g_wjob_aux0  = (wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(wy - 1u);
     step_world_strip_job(0u);
@@ -2644,7 +2644,7 @@ static void queue_globe_row_job(s16 mx_start, s16 my) {
     s16 wy_s;
     u16 wx, wy;
     if (g_wjob_kind != 0u) step_world_strip_job(1u);
-    wx = (u16)((u16)mx_start & 255u);
+    wx = (u16)((u16)mx_start & 511u);
     wy_s = my;
     while (wy_s < 0) wy_s = (s16)(wy_s + HEARTH_GLOBE_H);
     while (wy_s >= HEARTH_GLOBE_H) wy_s = (s16)(wy_s - HEARTH_GLOBE_H);
@@ -2655,7 +2655,7 @@ static void queue_globe_row_job(s16 mx_start, s16 my) {
     g_wjob_my    = my;
     g_wjob_wx    = wx;
     g_wjob_wy    = wy;
-    g_wjob_aux0  = (u16)((wx - 1u) & 255u);
+    g_wjob_aux0  = (u16)((wx - 1u) & 511u);
     g_wjob_aux1  = ((u16)(wy + 1u) >= (u16)HEARTH_GLOBE_H) ? 0u : (u16)(wy + 1u);
     step_world_strip_job(0u);
 }
@@ -2843,10 +2843,10 @@ static void stream_world_bg1(s16 cam_x, s16 cam_y) {
     dx = (s16)(cmx - g_last_cam_mx);
     dy = (s16)(cmy - g_last_cam_my);
     if (g_hearth.is_world_map) {
-        if (dx > 128) dx = (s16)(dx - HEARTH_GLOBE_W);
-        else if (dx < -128) dx = (s16)(dx + HEARTH_GLOBE_W);
-        if (dy > 96) dy = (s16)(dy - HEARTH_GLOBE_H);
-        else if (dy < -96) dy = (s16)(dy + HEARTH_GLOBE_H);
+        if (dx > 256) dx = (s16)(dx - HEARTH_GLOBE_W);
+        else if (dx < -256) dx = (s16)(dx + HEARTH_GLOBE_W);
+        if (dy > 192) dy = (s16)(dy - HEARTH_GLOBE_H);
+        else if (dy < -192) dy = (s16)(dy + HEARTH_GLOBE_H);
     }
 
     if (dx > 2 || dx < -2 || dy > 2 || dy < -2) {
@@ -4500,23 +4500,23 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
         }
     } else if (g_hearth.atlas_open) {
         /* 60fps Hardware Sprites floating over the 192x128 Pixel-Art World Atlas (16x16 OBJ_LARGE) */
-        u16 htx = (u16)((u16)(FP_PX(g_hearth.hero_fx) >> 4) & 255u);
+        u16 htx = (u16)((u16)(FP_PX(g_hearth.hero_fx) >> 4) & 511u);
         s16 hty_s = (s16)(FP_PX(g_hearth.hero_fy) >> 4);
         while (hty_s < 0) hty_s = (s16)(hty_s + HEARTH_GLOBE_H);
         while (hty_s >= HEARTH_GLOBE_H) hty_s = (s16)(hty_s - HEARTH_GLOBE_H);
-        sx = (s16)(24 + (s16)(((htx + htx + htx) >> 2)));
-        sy = (s16)(16 + (s16)(((u16)hty_s * 171u) >> 8));
+        sx = (s16)(24 + (s16)(((htx + htx + htx) >> 3)));
+        sy = (s16)(16 + (s16)(((u16)hty_s * 171u) >> 9));
         rpal = ((((u16)g_hearth.frame_count) & 8u) != 0u) ? 0x36u : 0x32u;
         EMIT_SNES_OAM(sx, sy, 0xE0u, (u8)rpal, 1u);
 
 #if HEARTH_DESIGNER_MODE
         if (g_hearth.designer_sandbox) {
-            static const u16 WARP_RX[REGION_COUNT] = { 104u, 132u,  52u, 128u, 212u,  32u, 220u };
-            static const u16 WARP_RY[REGION_COUNT] = {  84u, 155u, 147u,  22u, 126u,  62u,  62u };
+            static const u16 WARP_RX[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
+            static const u16 WARP_RY[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
             u8 cid = (g_hearth.atlas_cursor < REGION_COUNT) ? g_hearth.atlas_cursor : 0u;
             u16 wtx = WARP_RX[cid];
-            sx = (s16)(24 + (s16)(((wtx + wtx + wtx) >> 2)));
-            sy = (s16)(16 + (s16)((WARP_RY[cid] * 171u) >> 8));
+            sx = (s16)(24 + (s16)(((wtx + wtx + wtx) >> 3)));
+            sy = (s16)(16 + (s16)((WARP_RY[cid] * 171u) >> 9));
             rpal = ((((u16)g_hearth.frame_count) & 8u) != 0u) ? 0x32u : 0x36u;
             EMIT_SNES_OAM(sx, sy, 0xE2u, (u8)rpal, 1u);
         }

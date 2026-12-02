@@ -4209,13 +4209,13 @@ static void render_world_atlas_overlay(const HearthState *st) {
     static const char *VEH_LABELS[6] = {
         "On Foot", "Cedar Raft", "Ship", "Balloon", "Airship", "Spaceship"
     };
-    static const uint16_t WARP_RX[REGION_COUNT] = { 104u, 132u,  52u, 128u, 212u,  32u, 220u };
-    static const uint16_t WARP_RY[REGION_COUNT] = {  84u, 155u, 147u,  22u, 126u,  62u,  62u };
+    static const uint16_t WARP_RX[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
+    static const uint16_t WARP_RY[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
     int w = (int)g_ppu_w;
     int h = (int)g_ppu_h;
-    int scale = (w >= 300) ? 3 : 2;
-    int map_w = HEARTH_ATLAS_W * scale;
-    int map_h = HEARTH_ATLAS_H * scale;
+    /* Crisp 192x144 (exact 1.5x of 128x96) fits cleanly inside both 256x224 and 320x224 */
+    int map_w = (HEARTH_ATLAS_W * 3) / 2;
+    int map_h = (HEARTH_ATLAS_H * 3) / 2;
 #if HEARTH_DESIGNER_MODE
     bool show_designer = st->designer_sandbox;
 #else
@@ -4238,12 +4238,14 @@ static void render_world_atlas_overlay(const HearthState *st) {
     const char *reg = (st->world_region_id < REGION_COUNT) ? HEARTH_REGION_NAMES[st->world_region_id] : "Evertale";
     draw_text(bx + bw - (int)strlen(reg) * 6 - 8, by + 5, reg, 0xFF9AD8F4u, false);
 
-    /* 64x48 ROM Biome Grid */
-    for (uint8_t ay = 0; ay < HEARTH_ATLAS_H; ay++) {
-        for (uint8_t ax = 0; ax < HEARTH_ATLAS_W; ax++) {
+    /* 128x96 ROM Biome Grid sampled crisply to 192x144 */
+    for (int py = 0; py < map_h; py++) {
+        uint8_t ay = (uint8_t)((py * 2) / 3);
+        for (int px = 0; px < map_w; px++) {
+            uint8_t ax = (uint8_t)((px * 2) / 3);
             uint8_t cell = hearth_globe_atlas_cell(ax, ay);
             uint32_t c = ATLAS_COLORS[(cell < 10u) ? cell : 0u];
-            fill_rect_px(mx0 + (int)ax * scale, my0 + (int)ay * scale, scale, scale, c);
+            fill_rect_px(mx0 + px, my0 + py, 1, 1, c);
         }
     }
     draw_rect_outline(mx0 - 1, my0 - 1, map_w + 2, map_h + 2, 0xFF9E8248u);
@@ -4251,28 +4253,28 @@ static void render_world_atlas_overlay(const HearthState *st) {
     /* 14 Landmark Pins */
     for (uint8_t i = 0; i < HEARTH_GLOBE_LANDMARK_COUNT; i++) {
         const HearthGlobeLandmark *lm = &HEARTH_GLOBE_LANDMARKS[i];
-        int lx = mx0 + ((int)(lm->tx / 4u)) * scale;
-        int ly = my0 + ((int)(lm->ty / 4u)) * scale;
-        fill_rect_px(lx, ly, scale, scale, lm->enterable ? 0xFFFFF1A8u : 0xFFE8A048u);
+        int lx = mx0 + ((int)lm->tx * map_w) / HEARTH_GLOBE_W;
+        int ly = my0 + ((int)lm->ty * map_h) / HEARTH_GLOBE_H;
+        fill_rect_px(lx - 1, ly - 1, 3, 3, lm->enterable ? 0xFFFFF1A8u : 0xFFE8A048u);
     }
 
     /* Designer Mode Selected Continent Warp Reticle */
     if (show_designer) {
         uint8_t cid = (st->atlas_cursor < REGION_COUNT) ? st->atlas_cursor : 0u;
-        int wx = mx0 + ((int)(WARP_RX[cid] / 4u)) * scale;
-        int wy = my0 + ((int)(WARP_RY[cid] / 4u)) * scale;
+        int wx = mx0 + ((int)WARP_RX[cid] * map_w) / HEARTH_GLOBE_W;
+        int wy = my0 + ((int)WARP_RY[cid] * map_h) / HEARTH_GLOBE_H;
         uint32_t rc = ((st->frame_count >> 3) & 1u) ? 0xFFFFF1A8u : 0xFF66E2FFu;
-        draw_rect_outline(wx - 3, wy - 3, scale + 6, scale + 6, rc);
+        draw_rect_outline(wx - 4, wy - 4, 9, 9, rc);
     }
 
     /* Blinking Live Hero Marker */
     int htx = ((FROM_FP(st->hero_fx) / HEARTH_TILE_SIZE) % HEARTH_GLOBE_W + HEARTH_GLOBE_W) % HEARTH_GLOBE_W;
     int hty = ((FROM_FP(st->hero_fy) / HEARTH_TILE_SIZE) % HEARTH_GLOBE_H + HEARTH_GLOBE_H) % HEARTH_GLOBE_H;
-    int px = mx0 + (htx / 4) * scale;
-    int py = my0 + (hty / 4) * scale;
+    int px = mx0 + (htx * map_w) / HEARTH_GLOBE_W;
+    int py = my0 + (hty * map_h) / HEARTH_GLOBE_H;
     uint32_t hc = ((st->frame_count >> 3) & 1u) ? 0xFFFFFFFFu : 0xFFFF4A4Au;
-    fill_rect_px(px - 1, py - 1, scale + 2, scale + 2, 0xFF14101Cu);
-    fill_rect_px(px, py, scale, scale, hc);
+    fill_rect_px(px - 2, py - 2, 5, 5, 0xFF14101Cu);
+    fill_rect_px(px - 1, py - 1, 3, 3, hc);
 
     char foot[72];
     const char *vname = (st->active_vehicle < 6u) ? VEH_LABELS[st->active_vehicle] : "On Foot";

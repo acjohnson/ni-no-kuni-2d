@@ -240,8 +240,9 @@ def test_platform(platform, core_path, rom_path, dump_dir):
             sess.step(90, (1 << BTN_LEFT) | (1 << BTN_UP))
 
         # Walk south-west to Emerald Heartland southern beach (both deep ocean + shallow lagoon visible)
-        sess.step(360, 1 << BTN_DOWN)
-        sess.step(240, 1 << BTN_LEFT)
+        sess.step(560, 1 << BTN_DOWN)
+        sess.step(250, 1 << BTN_LEFT)
+        sess.step(120, 1 << BTN_DOWN)
         sess.step(20)
 
         f0 = sess.grab_rgb()

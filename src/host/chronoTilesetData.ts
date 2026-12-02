@@ -491,8 +491,8 @@ export function resolveChronoMeta(
   }
   if (t === 63) return CM_LAMP_UNLIT;
   if (t === 48) {
-    if ((isWorld && my < 40) || tn === 56 || ts === 56 || tw === 56 || te === 56) return CM_PEAK_SNOW;
-    if (isWorld && mx < 68 && my >= 36 && my < 90) return CM_PEAK_VOLCANO;
+    if ((isWorld && my < 80) || tn === 56 || ts === 56 || tw === 56 || te === 56) return CM_PEAK_SNOW;
+    if (isWorld && mx < 120 && my >= 80 && my < 180) return CM_PEAK_VOLCANO;
     return 48;
   }
   if (t === 61) {
