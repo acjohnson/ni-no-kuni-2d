@@ -153,6 +153,9 @@ static u8  g_bg1_row_dirty    = 0;
 static u16 g_bg1_dirty_row_off = 0u;
 static u8  g_env_dirty        = 0;
 static u8  g_env_frame        = 255;
+static u8  g_wm_dirty         = 0u;
+static u8  g_wm_on_screen     = 0u;
+static u8  g_wm_uploaded_frame = 255u;
 static u8  g_prev_oam_cnt     = 0;
 static s16 g_last_cam_mx      = -999;
 static s16 g_last_cam_my      = -999;
@@ -224,8 +227,8 @@ static u8  g_wjob_need_nb = 0u;
 /* 32x32 4bpp canvas in Bank $7E WRAM for procedural retro boot splash emblems */
 static u8 g_splash_32[1024];
 
-/* Windmill 32x32 OBJ: [frame][0..3 = TL tiles T,T+1,T+16,T+17; 4..7 = TR tiles T2,T2+1,T2+16,T2+17] */
-static u8 g_anim_windmill[4][8][32];
+/* Windmill 32x32 OBJ flat buffer (4 frames x 256 B: +0..+63 TL top, +64..+127 TL bot, +128..+191 TR top, +192..+255 TR bot) */
+static u8 g_anim_windmill[1024];
 
 /* Boot-strip left 8x8 OBJ tile index for tall 16x24 sprites (0 = standard 16x16 sprite).
  * Packed into freed 16x16 slots 50..54 & 61..62 (2 horizontal 16x8 strips per slot, all <= 0xFD). */
@@ -1887,20 +1890,28 @@ static u8 snes_wm_blade_col(s16 along, s16 perp) {
     return 0u;
 }
 
+/* Compile-time VRAM word addresses for 32x32 Windmill wheel: slot 11 (0x26/0x36) & slot 48 (0xC0/0xD0) */
+#define VRAM_WM_TL0 ((u16)(VRAM_OBJ_GFX + (0x26u << 4)))
+#define VRAM_WM_TL1 ((u16)(VRAM_OBJ_GFX + (0x36u << 4)))
+#define VRAM_WM_TR0 ((u16)(VRAM_OBJ_GFX + (0xC0u << 4)))
+#define VRAM_WM_TR1 ((u16)(VRAM_OBJ_GFX + (0xD0u << 4)))
+
 static void snes_dma_windmill_frame(u8 af) {
-    u16 t1 = sprite_slot_to_tile(SPR_WINDMILL_BLADES);
-    u16 t2 = sprite_slot_to_tile(SPR_WINDMILL_TR_SLOT);
-    dmaCopyVram(g_anim_windmill[af][0], (u16)(VRAM_OBJ_GFX + (t1 << 4)),         64u);
-    dmaCopyVram(g_anim_windmill[af][2], (u16)(VRAM_OBJ_GFX + ((t1 + 16u) << 4)), 64u);
-    dmaCopyVram(g_anim_windmill[af][4], (u16)(VRAM_OBJ_GFX + (t2 << 4)),         64u);
-    dmaCopyVram(g_anim_windmill[af][6], (u16)(VRAM_OBJ_GFX + ((t2 + 16u) << 4)), 64u);
+    u8 idx = (u8)(af & 3u);
+    u8 *src = g_anim_windmill + ((u16)idx << 8);
+    dmaCopyVram(src,                VRAM_WM_TL0, 64u);
+    dmaCopyVram((u8 *)(src + 64u),  VRAM_WM_TL1, 64u);
+    dmaCopyVram((u8 *)(src + 128u), VRAM_WM_TR0, 64u);
+    dmaCopyVram((u8 *)(src + 192u), VRAM_WM_TR1, 64u);
     g_snes_wm_tr_active = 1u;
+    g_wm_uploaded_frame = idx;
 }
 
 /* Pre-bake 4 rotational frames of the full 32x32 lattice-sail windmill wheel (TL + TR; BL/BR via HV-flip) */
 static void bake_env_windmill_frames(void) {
-    u8 f, q, py, lx, a, x_off, c, c2, base;
+    u8 f, q, py, lx, a, x_off, c, c2;
     s16 ca, sa, dy, px, dx, r2, u, v, a1, p1, a2, p2;
+    u8 *dst;
 
     for (f = 0u; f < 4u; f++) {
         a = (u8)(f << 2);
@@ -1908,7 +1919,6 @@ static void bake_env_windmill_frames(void) {
         sa = (s16)HEARTH_SIN64[a & 63u];
         for (q = 0u; q < 2u; q++) {
             x_off = (u8)(q << 4);
-            base = (u8)(q << 2);
             p16_clear();
             for (py = 0u; py < 16u; py++) {
                 dy = (s16)(((s16)py << 1) - 31);
@@ -1936,10 +1946,11 @@ static void bake_env_windmill_frames(void) {
                     g_pix16[(u16)(((u16)py << 4) + (u16)lx)] = c;
                 }
             }
-            copy_sub16_to_pix8(0u, 0u); encode_pix8_to_buf(g_anim_windmill[f][base]);
-            copy_sub16_to_pix8(8u, 0u); encode_pix8_to_buf(g_anim_windmill[f][(u8)(base + 1u)]);
-            copy_sub16_to_pix8(0u, 8u); encode_pix8_to_buf(g_anim_windmill[f][(u8)(base + 2u)]);
-            copy_sub16_to_pix8(8u, 8u); encode_pix8_to_buf(g_anim_windmill[f][(u8)(base + 3u)]);
+            dst = g_anim_windmill + (((u16)f << 8) + (q ? 128u : 0u));
+            copy_sub16_to_pix8(0u, 0u); encode_pix8_to_buf(dst);
+            copy_sub16_to_pix8(8u, 0u); encode_pix8_to_buf(dst + 32u);
+            copy_sub16_to_pix8(0u, 8u); encode_pix8_to_buf(dst + 64u);
+            copy_sub16_to_pix8(8u, 8u); encode_pix8_to_buf(dst + 96u);
         }
     }
     /* Upload frame 0 immediately during boot Force Blank */
@@ -3683,6 +3694,10 @@ static void snes_exit_mode7_vortex(void) {
     g_snes_bg2_castle = 255u; /* Re-bake BG2 parallax vista lazily when entering an outdoor vista zone */
     g_snes_alder_fauna = 0u;  /* Base Globe Fauna bank restored by bake_obj_sprites_part7() */
     g_snes_world_mons = 0u;   /* Base Town/Dungeon slots restored by bake_obj_sprites_part2..5 + hero_ext() */
+    g_snes_emberfox_bank = 0u;
+    g_snes_wm_tr_active = 0u;
+    g_wm_uploaded_frame = 255u;
+    g_wm_dirty = 0u;
     g_ui_layout = 255u;
     g_last_hud_sig = 0xFFFFFFFFu;
     g_last_rowan_key = 0xFFu;
@@ -4789,6 +4804,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     (void)ppu;
 
     count = 0u;
+    g_wm_on_screen = 0u;
     op = oamMemory;
     hp = oamMemory + 512u;
     hi_byte = 0u;
@@ -4885,18 +4901,21 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                     }
                 }
             } else if (sid == (u16)SPR_WINDMILL_BLADES) {
-                /* Full 32x32 spinning windmill wheel (unrolled 4x 16x16 quads, OBJ prio 2 hardware-clipped by BG0 HUD) */
-                s16 wcx = (s16)(optr->x + shx);
-                s16 wcy = (s16)(optr->y + shy);
-                s16 lx  = (s16)(wcx - 16);
-                s16 ty  = (s16)(wcy - 16);
-                if (ty >= -15 && ty < max_y) {
-                    if (lx >= -15 && lx < 256 && count < 118u) EMIT_SNES_OAM(lx,  ty,  0x26u, 0x24u, 1u);
-                    if (wcx >= -15 && wcx < 256 && count < 118u) EMIT_SNES_OAM(wcx, ty,  0xC0u, 0x24u, 1u);
-                }
-                if (wcy >= -15 && wcy < max_y) {
-                    if (lx >= -15 && lx < 256 && count < 118u) EMIT_SNES_OAM(lx,  wcy, 0xC0u, 0xE4u, 1u);
-                    if (wcx >= -15 && wcx < 256 && count < 118u) EMIT_SNES_OAM(wcx, wcy, 0x26u, 0xE4u, 1u);
+                /* Full 32x32 spinning windmill wheel (unrolled 4x 16x16 quads, zero extra stack locals, visibility gated) */
+                sx_r   = (s16)(optr->x + shx);
+                sy_bot = (s16)(optr->y + shy);
+                sx     = (s16)(sx_r - 16);
+                sy     = (s16)(sy_bot - 16);
+                if (sx_r >= -15 && sx < 256 && sy_bot >= -15 && sy < max_y) {
+                    g_wm_on_screen = 1u;
+                    if (sy >= -15 && sy < max_y) {
+                        if (sx >= -15 && sx < 256 && count < 118u) EMIT_SNES_OAM(sx,   sy,     0x26u, 0x24u, 1u);
+                        if (sx_r >= -15 && sx_r < 256 && count < 118u) EMIT_SNES_OAM(sx_r, sy,     0xC0u, 0x24u, 1u);
+                    }
+                    if (sy_bot >= -15 && sy_bot < max_y) {
+                        if (sx >= -15 && sx < 256 && count < 118u) EMIT_SNES_OAM(sx,   sy_bot, 0xC0u, 0xE4u, 1u);
+                        if (sx_r >= -15 && sx_r < 256 && count < 118u) EMIT_SNES_OAM(sx_r, sy_bot, 0x26u, 0xE4u, 1u);
+                    }
                 }
             } else {
                 /* Standard 16x16 sprite (OBJ_LARGE under OBJ_SIZE8_L16) */
@@ -5200,20 +5219,25 @@ static void flush_all_maps_force_blank(void) {
 }
 
 static void flush_env_vblank_dma(void) {
-    u8 af = g_env_frame;
-    u16 anim_bytes = (u16)(SNES_CHRONO_ANIM_COUNT * 32u); /* 1024 B: 32 Chrono/Mana animated 8x8 tiles */
+    static const u16 CHRONO_ANIM_OFF[4] = {
+        0u,
+        (u16)(SNES_CHRONO_ANIM_COUNT * 32u),
+        (u16)(SNES_CHRONO_ANIM_COUNT * 64u),
+        (u16)(SNES_CHRONO_ANIM_COUNT * 96u)
+    };
+    u8 af = (u8)(g_env_frame & 3u);
 
-    /* Single contiguous 1024-byte ROM DMA updates tiles 1..32 (water, foam shores, flowers, fire, lava!) */
-    dmaCopyVram((u8 *)&snes_chrono_anim_frames + (u16)((u16)af * anim_bytes),
-                (u16)(VRAM_BG1_GFX + 16u), anim_bytes);
-    if (g_hearth.has_windmill) {
-        snes_dma_windmill_frame(af);
-    }
-    g_env_dirty = 0;
+    /* Single contiguous 1024-byte ROM DMA updates tiles 1..32 (zero tcc__mul, zero windmill stacking!) */
+    dmaCopyVram((u8 *)&snes_chrono_anim_frames + CHRONO_ANIM_OFF[af],
+                (u16)(VRAM_BG1_GFX + 16u), (u16)(SNES_CHRONO_ANIM_COUNT * 32u));
+    g_env_dirty = 0u;
 }
 
 static void flush_one_vblank_dma(void) {
-    /* Stay strictly under SNES NTSC VBlank DMA budget (~2.6 KB max per frame) with ZERO CPU grading math! */
+    u8 did_minor = 0u;
+    /* Strict SNES NTSC VBlank DMA discipline (never exceed ~1.5 KB + NMI 544B OAM = ~2.0 KB total!).
+     * Chrono terrain (1024B) and Windmill blades (256B) are staggered onto SEPARATE isolated VBlanks
+     * and never stack with BG1 map halves, BG1 row strips, Portraits, Dialogue/Battle boxes, or minor DMAs! */
     if (g_pal_cgram_mask != 0u) {
         u8 pm = g_pal_cgram_mask;
         if (pm & 1u) dmaCopyCGram((u8 *)(g_staged_cgram +  0u),  0u, 32u);
@@ -5221,47 +5245,66 @@ static void flush_one_vblank_dma(void) {
         if (pm & 4u) dmaCopyCGram((u8 *)(g_staged_cgram + 32u), 32u, 32u);
         if (pm & 8u) dmaCopyCGram((u8 *)(g_staged_cgram + 48u), 48u, 32u);
         g_pal_cgram_mask = 0u;
+        did_minor = 1u;
     }
     if (g_pal7_dma_dirty) {
         upload_pal7_atlas_or_portrait(g_pal7_is_portrait);
         g_pal7_dma_dirty = 0u;
-    }
-    if (g_portrait_dma_dirty) {
-        flush_portrait_vblank_dma();
+        did_minor = 1u;
     }
     if (g_rowan_dma_dirty) {
         flush_rowan_vblank_dma();
+        did_minor = 1u;
     }
     if (g_bg1_dirty_l) {
         dmaCopyVram((u8 *)g_bg1_map, VRAM_BG1_MAP, 2048u);
-        g_bg1_dirty_l = 0;
-    } else if (g_bg1_dirty_r) {
+        g_bg1_dirty_l = 0u;
+        return;
+    }
+    if (g_bg1_dirty_r) {
         dmaCopyVram((u8 *)(g_bg1_map + 1024), (u16)(VRAM_BG1_MAP + 1024u), 2048u);
-        g_bg1_dirty_r = 0;
-    } else {
-        if (g_bg1_row_dirty) {
-            /* Surgical 128B + 128B = 256B metatile row strip across both SC_64x32 halves */
-            u16 roff = g_bg1_dirty_row_off;
-            dmaCopyVram((u8 *)(g_bg1_map + roff), (u16)(VRAM_BG1_MAP + roff), 128u);
-            dmaCopyVram((u8 *)(g_bg1_map + 1024u + roff), (u16)(VRAM_BG1_MAP + 1024u + roff), 128u);
-            g_bg1_row_dirty = 0u;
-        }
-        if (g_bg0_dirty == 1u) {
-            /* Explore HUD row 1 only (64 bytes -> 0.4 scanlines) */
-            dmaCopyVram((u8 *)(g_bg0_map + 32u), (u16)(VRAM_BG0_MAP + 32u), 64u);
-            g_bg0_dirty = 0u;
-        } else if (g_bg0_dirty == 2u) {
-            /* Dialogue / Battle box rows 20..26 only (448 bytes -> 2.7 scanlines) */
-            dmaCopyVram((u8 *)(g_bg0_map + 640u), (u16)(VRAM_BG0_MAP + 640u), 448u);
-            g_bg0_dirty = 0u;
-            return;
-        } else if (g_bg0_dirty >= 3u) {
-            dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1856u);
-            g_bg0_dirty = 0u;
-            return;
-        }
-        if (g_env_dirty) {
+        g_bg1_dirty_r = 0u;
+        return;
+    }
+    if (g_bg0_dirty >= 3u) {
+        dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1856u);
+        g_bg0_dirty = 0u;
+        return;
+    }
+    if (g_portrait_dma_dirty) {
+        flush_portrait_vblank_dma();
+        return;
+    }
+    if (g_bg0_dirty == 2u) {
+        /* Dialogue / Battle box rows 20..26 only (448 bytes -> 2.7 scanlines) */
+        dmaCopyVram((u8 *)(g_bg0_map + 640u), (u16)(VRAM_BG0_MAP + 640u), 448u);
+        g_bg0_dirty = 0u;
+        return;
+    }
+    if (g_bg1_row_dirty) {
+        /* Surgical 128B + 128B = 256B metatile row strip across both SC_64x32 halves */
+        u16 roff = g_bg1_dirty_row_off;
+        dmaCopyVram((u8 *)(g_bg1_map + roff), (u16)(VRAM_BG1_MAP + roff), 128u);
+        dmaCopyVram((u8 *)(g_bg1_map + 1024u + roff), (u16)(VRAM_BG1_MAP + 1024u + roff), 128u);
+        g_bg1_row_dirty = 0u;
+        return;
+    }
+    if (g_bg0_dirty == 1u) {
+        /* Explore HUD row 1 only (64 bytes -> 0.4 scanlines) */
+        dmaCopyVram((u8 *)(g_bg0_map + 32u), (u16)(VRAM_BG0_MAP + 32u), 64u);
+        g_bg0_dirty = 0u;
+        did_minor = 1u;
+    }
+    if (g_env_dirty) {
+        if (!did_minor) {
             flush_env_vblank_dma();
+        }
+        return;
+    }
+    if (g_wm_dirty) {
+        if (!did_minor) {
+            snes_dma_windmill_frame(g_env_frame);
+            g_wm_dirty = 0u;
         }
     }
 }
@@ -5971,6 +6014,9 @@ int main(void) {
             update_ui_layer(ppu);
             render_snes_sprites(ppu);
         }
+        if (scene_kind == 0u && g_hearth.has_windmill && g_wm_on_screen && g_wm_uploaded_frame != g_env_frame) {
+            g_wm_dirty = 1u;
+        }
 
         /* Trigger SPC700 gameplay SFX */
         for (i = 0; i < ppu->sfx_count; i++) {
@@ -6005,6 +6051,7 @@ int main(void) {
                 g_bg1_row_dirty = 0u;
                 g_bg0_dirty     = 0;
                 g_env_dirty     = 0;
+                g_wm_dirty      = 0u;
                 if (want_mod != g_cur_bgm_mod) {
                     load_snes_music(want_mod);
                 }
@@ -6059,6 +6106,7 @@ int main(void) {
                 } else if (g_hearth.zone_id == ZONE_BABANA_OASIS && g_snes_wm_tr_active) {
                     snes_upload_babana_stall();
                     g_snes_wm_tr_active = 0u;
+                    g_wm_uploaded_frame = 255u;
                 }
             } else if (scene_kind == 1u) {
                 u8 bi, want_world_mons = 0u, need_local_slot = 0u;
@@ -6096,6 +6144,7 @@ int main(void) {
             g_bg1_row_dirty = 0u;
             g_bg0_dirty     = 0;
             g_env_dirty     = 0;
+            g_wm_dirty      = 0u;
             /* Latch exact hardware scroll BEFORE revealing display -> zero 1-frame scroll jump! */
             if (scene_kind != 0u) {
                 bgSetScroll(1, (u16)(-ppu->shake_x), (u16)(-ppu->shake_y));

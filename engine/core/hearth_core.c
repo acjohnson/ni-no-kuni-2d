@@ -7162,6 +7162,7 @@ static uint16_t build_explore_ppu_layer2(
     int16_t hsx, int16_t hsy, int16_t psx, int16_t psy, int16_t max_sx
 ) {
     int16_t i, sx, sy;
+    uint16_t rot2;
     const HearthFieldEnemy *e = HS.field_enemies;
     ST_UNUSED(st);
 #if defined(HEARTH_TARGET_SNES)
@@ -7181,8 +7182,10 @@ static uint16_t build_explore_ppu_layer2(
                 }
                 sy = world_dy(st, (int16_t)(175 * 16 + 4), cy);
                 if (sy >= -24 && sy <= 248 && cnt < HEARTH_MAX_OAM) {
+                    rot2 = (uint16_t)(HS.windmill_rot + 22u);
+                    if (rot2 >= 360u) rot2 = (uint16_t)(rot2 - 360u);
                     OAM_SET_IDX(p, cnt, sx, sy, SPR_WINDMILL_BLADES, 0, DIR_DOWN, 0, FP_ONE, FP_ONE, AURA_NONE, 2, 2000,
-                        (uint16_t)((HS.windmill_rot + 22u) % 360u));
+                        rot2);
                     cnt++;
                 }
             }
@@ -7207,7 +7210,7 @@ static uint16_t build_explore_ppu_layer2(
         }
     }
     for (i = 0; i < HEARTH_MAX_FIELD_ENEMIES && cnt < HEARTH_MAX_OAM; i++, e++) {
-        if (e->alive && e->alert_frames > 0) {
+        if (e->alert_frames > 0 && e->alive) {
             emit_emote_oam(p, cnt++, world_dx(st, FP_PX(e->fx), cx),
                 (int16_t)(world_dy(st, FP_PX(e->fy), cy) - 26), SPR_EMOTE_BANG);
         }

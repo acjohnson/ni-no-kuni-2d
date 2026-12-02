@@ -1206,6 +1206,60 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
                 add("CRITICAL", "Audio", "SFX_PORTAL_VORTEX_MERGED",
                     f"{host_lbl} audio host merges SFX_PORTAL into SFX_VORTEX (doorways would play the vortex roar!)")
 
+    # 7i. SNES VBlank DMA Budget, Windmill Stagger & 65816 Zero-Div/Mul Hot-Path Audit
+    # Prevents Chrono terrain (1024B) + Windmill blades (256B) + BG1/Portrait/HUD DMAs from stacking
+    # into a single NTSC VBlank or running tcc__mul / % 360 during gameplay!
+    m_env_dma = re.search(r"static void flush_env_vblank_dma\([^)]*\)\s*\{.*?\n\}", snes_src, re.S)
+    if not m_env_dma:
+        add("ERROR", "SNES", "SNES_ENV_DMA_MISSING",
+            "snes_main.c is missing flush_env_vblank_dma()")
+    else:
+        env_body = m_env_dma.group(0)
+        if "snes_dma_windmill_frame" in env_body:
+            add("CRITICAL", "SNES", "SNES_WINDMILL_VBLANK_STACK",
+                "flush_env_vblank_dma() calls snes_dma_windmill_frame() in the same VBlank as 1024B Chrono tiles "
+                "(stagger windmill DMA onto its own isolated VBlank via g_wm_dirty!)")
+        if re.search(r"\baf\s*\*\s*\w+|\w+\s*\*\s*af\b", env_body):
+            add("ERROR", "SNES-816TCC", "SNES_ENV_VBLANK_MUL",
+                "flush_env_vblank_dma() uses runtime multiply on af inside VBlank (use const LUT or shift)")
+
+    m_wm_dma = re.search(r"static void snes_dma_windmill_frame\([^)]*\)\s*\{.*?\n\}", snes_src, re.S)
+    if m_wm_dma:
+        wm_body = m_wm_dma.group(0)
+        if "sprite_slot_to_tile" in wm_body:
+            add("ERROR", "SNES-816TCC", "SNES_WINDMILL_SLOT_CALL",
+                "snes_dma_windmill_frame() calls sprite_slot_to_tile() at runtime inside VBlank (use compile-time VRAM constants)")
+        if re.search(r"g_anim_windmill\s*\[[^\]]+\]\s*\[", wm_body):
+            add("ERROR", "SNES-816TCC", "SNES_WINDMILL_3D_INDEX",
+                "snes_dma_windmill_frame() uses multi-dimensional g_anim_windmill indexing (flatten to 1D + << 8)")
+
+    m_one_dma = re.search(r"static void flush_one_vblank_dma\([^)]*\)\s*\{.*?\n\}", snes_src, re.S)
+    if m_one_dma:
+        one_body = m_one_dma.group(0)
+        if "g_wm_dirty" not in one_body or "g_env_dirty" not in one_body:
+            add("CRITICAL", "SNES", "SNES_VBLANK_STAGGER_MISSING",
+                "flush_one_vblank_dma() must stagger g_env_dirty (1024B) and g_wm_dirty (256B) onto separate VBlanks")
+        else:
+            env_pos = one_body.find("if (g_env_dirty)")
+            wm_pos = one_body.find("if (g_wm_dirty)")
+            if env_pos < 0 or wm_pos < 0 or "return;" not in one_body[env_pos:wm_pos]:
+                add("CRITICAL", "SNES", "SNES_WINDMILL_ENV_NO_RETURN",
+                    "flush_one_vblank_dma() must return after g_env_dirty before executing g_wm_dirty")
+        for guard_flag in ("g_bg1_dirty_l", "g_bg1_dirty_r", "g_portrait_dma_dirty", "g_bg1_row_dirty"):
+            m_blk = re.search(rf"if\s*\(\s*{guard_flag}\s*\)\s*\{{([^}}]*)\}}", one_body, re.S)
+            if not m_blk or "return;" not in m_blk.group(1):
+                add("ERROR", "SNES", "SNES_VBLANK_HEAVY_STACK",
+                    f"flush_one_vblank_dma() does not return after {guard_flag} (risks overflowing 37-scanline NTSC VBlank)")
+
+    if "g_wm_on_screen" not in snes_src:
+        add("ERROR", "SNES", "SNES_WINDMILL_OFFSCREEN_DMA",
+            "snes_main.c must gate g_wm_dirty on on-screen visibility (g_wm_on_screen) so off-screen globe tiles skip windmill DMA")
+
+    m_layer2 = re.search(r"static uint16_t build_explore_ppu_layer2\(.*?\n\}", core_src, re.S)
+    if m_layer2 and "%" in m_layer2.group(0):
+        add("ERROR", "SNES-816TCC", "CORE_WINDMILL_MODULO",
+            "hearth_core.c build_explore_ppu_layer2() uses modulo (%) per frame (replace with subtraction wrap for 65816/68000)")
+
     return issues
 
 

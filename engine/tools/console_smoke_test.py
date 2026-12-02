@@ -222,22 +222,36 @@ def test_platform(platform, core_path, rom_path, dump_dir):
         sess.tap(BTN_DOWN, 4, 14)
         sess.tap(BTN_START, 4, 120)
 
-        # Genesis 60fps World-Map scroll smoothness check (verifies VInt PSG + split viewport streaming)
-        if platform == "Genesis":
-            prev_f = None
-            same_f = 0
-            for _ in range(90):
-                sess.step(1, (1 << BTN_RIGHT) | (1 << BTN_DOWN))
-                cur_f = sess.grab_rgb()[24:]
-                if prev_f is not None and np.array_equal(cur_f, prev_f):
-                    same_f += 1
-                prev_f = cur_f
-            if same_f > 6:
-                failures.append(
-                    f"Genesis: World Map diagonal scrolling dropped too many frames ({same_f}/90 VBlanks)"
-                )
-            # Walk back toward spawn center before heading to southern beach
-            sess.step(90, (1 << BTN_LEFT) | (1 << BTN_UP))
+        # 60fps World-Map scroll & windmill rotation smoothness check (both SNES & Genesis!)
+        # Verifies staggered VBlank DMA (Chrono 1024B vs Windmill 256B), VInt audio, and split viewport streaming
+        prev_f = None
+        same_f = 0
+        for _ in range(90):
+            sess.step(1, (1 << BTN_RIGHT) | (1 << BTN_DOWN))
+            cur_f = sess.grab_rgb()[24:]
+            if prev_f is not None and np.array_equal(cur_f, prev_f):
+                same_f += 1
+            prev_f = cur_f
+        max_drop = 6
+        if same_f > max_drop:
+            save_debug_png(dump_dir, f"{platform.lower()}_fail_scroll_drops.png", sess.grab_rgb())
+            failures.append(
+                f"{platform}: World Map diagonal scrolling dropped too many frames ({same_f}/90 VBlanks)"
+            )
+        # Walk back toward spawn center (near Windmill Hamlet) and verify smooth 60fps while windmill turns
+        wm_prev = None
+        wm_same = 0
+        for _ in range(90):
+            sess.step(1, (1 << BTN_LEFT) | (1 << BTN_UP))
+            cur_f = sess.grab_rgb()[24:]
+            if wm_prev is not None and np.array_equal(cur_f, wm_prev):
+                wm_same += 1
+            wm_prev = cur_f
+        if wm_same > max_drop:
+            save_debug_png(dump_dir, f"{platform.lower()}_fail_windmill_drops.png", sess.grab_rgb())
+            failures.append(
+                f"{platform}: World Map scrolling near Windmill Hamlet dropped too many frames ({wm_same}/90 VBlanks)"
+            )
 
         # Walk south-west to Emerald Heartland southern beach (both deep ocean + shallow lagoon visible)
         sess.step(560, 1 << BTN_DOWN)
