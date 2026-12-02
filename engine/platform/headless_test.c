@@ -51,6 +51,7 @@ int main(void) {
     bool saw_prologue_bgm = false;
     bool saw_wonder_bgm = false;
     bool saw_vortex_bgm = false;
+    bool saw_vortex_sfx = false;
     bool saw_shadow_bgm = false;
     bool saw_lullaby_bgm = false;
     bool saw_prologue_montage = false;
@@ -70,6 +71,9 @@ int main(void) {
         if (p->bgm_id == BGM_VORTEX) saw_vortex_bgm = true;
         if (p->bgm_id == BGM_SHADOW) saw_shadow_bgm = true;
         if (p->bgm_id == BGM_CINEMA_LULLABY) saw_lullaby_bgm = true;
+        for (uint8_t s = 0u; s < p->sfx_count; s++) {
+            if (p->sfx_queue[s] == SFX_VORTEX) saw_vortex_sfx = true;
+        }
         if (g_st.intro.scene == CG_PROLOGUE_STATION) saw_prologue_montage = true;
         if (g_st.intro.scene == CG_PORTAL_REACH) saw_portal_reach = true;
         if (g_st.intro.scene == CG_PORTAL_STEP) saw_portal_step = true;
@@ -80,6 +84,7 @@ int main(void) {
     }
     CHECK(saw_prologue_bgm && saw_wonder_bgm && saw_vortex_bgm && saw_shadow_bgm && saw_lullaby_bgm,
           "Opening cinema transitions through Prologue, Wonder, Vortex, Shadow, and Lullaby suites");
+    CHECK(saw_vortex_sfx, "Opening cinema Hollow Oak portal & Mode 7 vortex emit dedicated SFX_VORTEX");
     CHECK(saw_prologue_montage, "Opening cinema plays the serene 4-shot Alderbrook montage before the 6:15 train");
     CHECK(saw_portal_reach && saw_portal_step && saw_portal_vortex,
           "Opening cinema plays animated Portal Reach -> Portal Step -> Mode 7 Portal Vortex");
@@ -661,21 +666,33 @@ int main(void) {
             { ZONE_WHISKERBURGH,  12,  8, ZONE_WHISKER_GUILD   },
             { ZONE_BABANA_OASIS,   9,  9, ZONE_BABANA_TENT     }
         };
+        bool saw_door_portal_sfx = false;
+        bool saw_door_vortex_sfx = false;
         for (int b = 0; b < 8; b++) {
             hearth_enter_zone(&g_st, BLDGS[b].parent_zone, BLDGS[b].door_tx, (uint16_t)(BLDGS[b].door_ty + 1u));
             g_st.hero_dir = DIR_UP;
             for (int f = 0; f < 30 && g_st.zone_id != BLDGS[b].interior_zone; f++) {
-                hearth_step_60hz(&g_st, PAD_UP);
+                const HearthPpuPacket *dp = hearth_step_60hz(&g_st, PAD_UP);
+                for (uint8_t s = 0u; s < dp->sfx_count; s++) {
+                    if (dp->sfx_queue[s] == SFX_PORTAL) saw_door_portal_sfx = true;
+                    if (dp->sfx_queue[s] == SFX_VORTEX) saw_door_vortex_sfx = true;
+                }
             }
             CHECK(g_st.zone_id == BLDGS[b].interior_zone, "Exterior building door enters cozy interior zone");
             CHECK(g_st.npcs[0].active && g_st.npcs[1].active && g_st.npcs[2].active,
                   "Interior building populated with 3 whimsical craft NPCs");
             /* Step south through interior doorway to return to parent town */
             for (int f = 0; f < 40 && g_st.zone_id != BLDGS[b].parent_zone; f++) {
-                hearth_step_60hz(&g_st, PAD_DOWN);
+                const HearthPpuPacket *dp = hearth_step_60hz(&g_st, PAD_DOWN);
+                for (uint8_t s = 0u; s < dp->sfx_count; s++) {
+                    if (dp->sfx_queue[s] == SFX_PORTAL) saw_door_portal_sfx = true;
+                    if (dp->sfx_queue[s] == SFX_VORTEX) saw_door_vortex_sfx = true;
+                }
             }
             CHECK(g_st.zone_id == BLDGS[b].parent_zone, "Interior exit portal returns cleanly to parent town");
         }
+        CHECK(saw_door_portal_sfx && !saw_door_vortex_sfx,
+              "Building doorway transitions emit SFX_PORTAL and never SFX_VORTEX");
 
         /* Helper lambda-style macro to interact with an NPC or sparkling pickup and close dialogue */
         #define INTERACT_AND_CLOSE(TX, TY, DIR_VAL) do { \
@@ -997,6 +1014,8 @@ int main(void) {
 
         /* 13d. Verify full-width screen-edge portal transitions (both lanes y=14 and y=15) & zero early/bounce triggers */
         g_st.alder_cg_seen_mask = 0x0Fu;
+        bool saw_edge_portal_sfx = false;
+        bool saw_edge_vortex_sfx = false;
         for (uint16_t lane = 14u; lane <= 15u; lane++) {
             hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 3u, lane);
             /* Walking west through tx=2 and tx=1 must NOT trigger early; reaching x=0 transitions to Graveyard */
@@ -1004,7 +1023,11 @@ int main(void) {
             CHECK(g_st.zone_id == ZONE_ALDERBROOK && !g_st.warp_pending,
                   "Alderbrook west road does not trigger Graveyard portal prematurely while inset from screen edge");
             for (int f = 0; f < 60 && g_st.zone_id != ZONE_ALDER_GRAVEYARD; f++) {
-                hearth_step_60hz(&g_st, PAD_LEFT);
+                const HearthPpuPacket *ep = hearth_step_60hz(&g_st, PAD_LEFT);
+                for (uint8_t s = 0u; s < ep->sfx_count; s++) {
+                    if (ep->sfx_queue[s] == SFX_PORTAL) saw_edge_portal_sfx = true;
+                    if (ep->sfx_queue[s] == SFX_VORTEX) saw_edge_vortex_sfx = true;
+                }
             }
             CHECK(g_st.zone_id == ZONE_ALDER_GRAVEYARD,
                   "Walking to left screen edge on either road lane (y=14 or y=15) enters Memorial Hill Graveyard");
@@ -1016,11 +1039,17 @@ int main(void) {
             /* Return east on both lanes y=14 and y=15 right at x=43 */
             hearth_enter_zone(&g_st, ZONE_ALDER_GRAVEYARD, 40u, lane);
             for (int f = 0; f < 60 && g_st.zone_id != ZONE_ALDERBROOK; f++) {
-                hearth_step_60hz(&g_st, PAD_RIGHT);
+                const HearthPpuPacket *ep = hearth_step_60hz(&g_st, PAD_RIGHT);
+                for (uint8_t s = 0u; s < ep->sfx_count; s++) {
+                    if (ep->sfx_queue[s] == SFX_PORTAL) saw_edge_portal_sfx = true;
+                    if (ep->sfx_queue[s] == SFX_VORTEX) saw_edge_vortex_sfx = true;
+                }
             }
             CHECK(g_st.zone_id == ZONE_ALDERBROOK,
                   "Walking to right screen edge on either Graveyard road lane (y=14 or y=15) returns to Alderbrook");
         }
+        CHECK(saw_edge_portal_sfx && !saw_edge_vortex_sfx,
+              "Area edge transitions emit SFX_PORTAL and never SFX_VORTEX");
         /* Walking east along Alderbrook main street (y=14) past Rowan's Cottage & Maple's Bakery never triggers doors */
         hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 8u, 14u);
         for (int f = 0; f < 120; f++) hearth_step_60hz(&g_st, PAD_RIGHT);

@@ -1106,6 +1106,106 @@ def audit_console_hardware(dump, meta_names, meta_tiles, snes_tiles, snes_meta_t
         add("ERROR", "Parity", "GLOBE_PALETTE_UNIFIED",
             "hearth_core.c populate_zone_evertale_world() must pin terrain_pal_id to unified ZPAL_EVERTALE_WORLD")
 
+    # 7h. Mode 7 VRAM Restoration Parity (SNES + Genesis) & 4-Target BGM/SFX Wiring Audit
+    # (1) SNES Mode 7 exit must restore EVERY bake_obj_sprites_*() bank loaded at boot + clear g_prev_oam_cnt
+    m_boot = re.search(r"static void snes_run_boot_stage\([^)]*\)\s*\{.*?\n\}", snes_src, re.S)
+    m_m7_exit = re.search(r"static void snes_exit_mode7_vortex\([^)]*\)\s*\{.*?\n\}", snes_src, re.S)
+    if not m_m7_exit:
+        add("ERROR", "SNES", "SNES_MODE7_EXIT_MISSING",
+            "snes_main.c is missing snes_exit_mode7_vortex() restoration routine")
+    elif m_boot:
+        boot_bakes = set(re.findall(r"\b(bake_obj_sprites_[a-zA-Z0-9_]+)\s*\(", m_boot.group(0)))
+        exit_bakes = set(re.findall(r"\b(bake_obj_sprites_[a-zA-Z0-9_]+)\s*\(", m_m7_exit.group(0)))
+        missing_bakes = sorted(boot_bakes - exit_bakes)
+        if missing_bakes:
+            add("CRITICAL", "SNES", "SNES_MODE7_OBJ_RESTORE",
+                f"snes_exit_mode7_vortex() omits OBJ VRAM re-bake calls loaded at boot: {', '.join(missing_bakes)} "
+                f"(causes corrupted character/NPC sprites after Mode 7 vortex!)")
+        if "g_prev_oam_cnt" not in m_m7_exit.group(0):
+            add("ERROR", "SNES", "SNES_MODE7_OAM_CACHE",
+                "snes_exit_mode7_vortex() must reset g_prev_oam_cnt so post-Mode-7 sprites render cleanly")
+
+    # (2) Genesis Mode 7 must never write outside terrain VRAM_BG_BASE and must re-bake terrain on exit
+    m_gen_m7 = re.search(r"static void draw_genesis_mode7_vortex\([^)]*\)\s*\{.*?\n\}", gen_src, re.S)
+    if m_gen_m7:
+        gm7_body = m_gen_m7.group(0)
+        for bad_vram in ("VRAM_SPR_BASE", "VRAM_UI_BASE", "VRAM_FONT_BASE"):
+            if bad_vram in gm7_body:
+                add("CRITICAL", "Genesis", "GEN_MODE7_VRAM_CLOBBER",
+                    f"draw_genesis_mode7_vortex() writes to {bad_vram} (must only use VRAM_BG_BASE)")
+    if "bake_bg_terrain_tiles()" not in gen_src:
+        add("ERROR", "Genesis", "GEN_MODE7_TERRAIN_RESTORE",
+            "genesis_main.c must call bake_bg_terrain_tiles() to restore terrain tiles after Mode 7 vortex")
+
+    # (3) 4-Target BGM & SFX Enum / Handler Parity (C Core <-> TS <-> Web <-> SDL2 <-> Genesis <-> SNES)
+    types_h = open(os.path.join(ROOT, "engine", "core", "hearth_types.h"), "r", encoding="utf-8").read()
+    ts_types = open(os.path.join(ROOT, "src", "core", "types.ts"), "r", encoding="utf-8").read()
+    wasm_ts = open(os.path.join(ROOT, "src", "host", "wasmEngine.ts"), "r", encoding="utf-8").read()
+    synth_ts = open(os.path.join(ROOT, "src", "host", "synthAudio.ts"), "r", encoding="utf-8").read()
+    sdl_src = open(os.path.join(ROOT, "engine", "platform", "sdl2_main.c"), "r", encoding="utf-8").read()
+    gen_aud = open(os.path.join(ROOT, "engine", "platform", "genesis_audio.h"), "r", encoding="utf-8").read()
+
+    # BGM parity
+    m_bgm_enum = re.search(r"typedef enum\s*\{(.*?)\}\s*HearthBgmId\s*;", types_h, re.S)
+    if m_bgm_enum:
+        bgm_entries = re.findall(r"\b(BGM_[A-Z0-9_]+)\s*=\s*(\d+)", m_bgm_enum.group(1))
+        bgm_count = next((int(v) for k, v in bgm_entries if k == "BGM_COUNT"), None)
+        bgm_names = [k for k, _ in bgm_entries if k != "BGM_COUNT"]
+        if bgm_count is not None:
+            m_bgm_map = re.search(r"const BGM_MAP\s*:[^=]*=\s*\[(.*?)\];", wasm_ts, re.S)
+            if m_bgm_map:
+                ts_bgm_ids = re.findall(r"'([A-Z0-9_]+)'", m_bgm_map.group(1))
+                if len(ts_bgm_ids) != bgm_count:
+                    add("CRITICAL", "Audio", "WEB_BGM_MAP_MISMATCH",
+                        f"wasmEngine.ts BGM_MAP has {len(ts_bgm_ids)} entries, expected BGM_COUNT={bgm_count}")
+                for tid in ts_bgm_ids:
+                    if not re.search(rf"^\s*{tid}\s*:\s*\{{", synth_ts, re.M):
+                        add("CRITICAL", "Audio", "WEB_BGM_TRACK_MISSING",
+                            f"synthAudio.ts BGM_TRACKS is missing track definition for '{tid}'")
+            m_sdl_bgm = re.search(r"static const BgmTrack BGM_TRACKS\[BGM_COUNT\]\s*=\s*\{(.*?)\};", sdl_src, re.S)
+            if m_sdl_bgm:
+                sdl_rows = re.findall(r"\{\s*\d+\s*,\s*\d+\s*,", m_sdl_bgm.group(1))
+                if len(sdl_rows) != bgm_count:
+                    add("CRITICAL", "Audio", "SDL2_BGM_COUNT_MISMATCH",
+                        f"sdl2_main.c BGM_TRACKS has {len(sdl_rows)} entries, expected BGM_COUNT={bgm_count}")
+            m_gen_bgm = re.search(r"static const GenBgmTrack GFM_TRACKS\[BGM_COUNT\]\s*=\s*\{(.*?)\};", gen_aud, re.S)
+            if m_gen_bgm:
+                gen_rows = re.findall(r"\{\s*\d+u?\s*,\s*\d+u?\s*,", m_gen_bgm.group(1))
+                if len(gen_rows) != bgm_count:
+                    add("CRITICAL", "Audio", "GEN_BGM_COUNT_MISMATCH",
+                        f"genesis_audio.h GFM_TRACKS has {len(gen_rows)} entries, expected BGM_COUNT={bgm_count}")
+            m_snes_res = re.search(r"static u16 resolve_snes_bgm_mod\([^)]*\)\s*\{.*?\n\}", snes_src, re.S)
+            if m_snes_res:
+                for req_bgm in ("BGM_VORTEX", "BGM_PROLOGUE", "BGM_CINEMA_WONDER", "BGM_SHADOW"):
+                    if req_bgm in bgm_names and req_bgm not in m_snes_res.group(0):
+                        add("ERROR", "Audio", "SNES_BGM_UNMAPPED",
+                            f"snes_main.c resolve_snes_bgm_mod() does not explicitly map {req_bgm}")
+
+    # SFX parity: C HearthSfxId == TS SfxId, and SFX_PORTAL vs SFX_VORTEX kept cleanly separated on all 4 hosts
+    m_sfx_c = re.search(r"typedef enum\s*\{(.*?)\}\s*HearthSfxId\s*;", types_h, re.S)
+    m_sfx_ts = re.search(r"export enum SfxId\s*\{(.*?)\}", ts_types, re.S)
+    if m_sfx_c and m_sfx_ts:
+        c_sfx = {k[4:]: int(v) for k, v in re.findall(r"\b(SFX_[A-Z0-9_]+)\s*=\s*(\d+)", m_sfx_c.group(1))}
+        ts_sfx = {k: int(v) for k, v in re.findall(r"\b([A-Z0-9_]+)\s*=\s*(\d+)", m_sfx_ts.group(1))}
+        for name, cid in c_sfx.items():
+            if ts_sfx.get(name) != cid:
+                add("CRITICAL", "Audio", "SFX_ENUM_PARITY",
+                    f"SfxId.{name} mismatch between hearth_types.h ({cid}) and src/core/types.ts ({ts_sfx.get(name)})")
+        for host_lbl, src_txt, pat_portal, pat_vortex in (
+            ("Web",     synth_ts, r"case\s+SfxId\.PORTAL\s*:\s*[^}]*?break\s*;", r"case\s+SfxId\.VORTEX\s*:"),
+            ("SDL2",    sdl_src,  r"case\s+SFX_PORTAL\s*:\s*[^}]*?break\s*;",   r"case\s+SFX_VORTEX\s*:"),
+            ("Genesis", gen_aud,  r"case\s+SFX_PORTAL\s*:\s*[^}]*?break\s*;",   r"case\s+SFX_VORTEX\s*:"),
+            ("SNES",    snes_src, r"case\s+SFX_PORTAL\s*:\s*[^}]*?break\s*;",   r"case\s+SFX_VORTEX\s*:"),
+        ):
+            m_p = re.search(pat_portal, src_txt, re.S)
+            m_v = re.search(pat_vortex, src_txt)
+            if not m_p or not m_v:
+                add("CRITICAL", "Audio", "SFX_VORTEX_SEPARATION",
+                    f"{host_lbl} audio host must handle SFX_PORTAL (doorways) and SFX_VORTEX (dimensional vortex) in separate cases")
+            elif "SFX_VORTEX" in m_p.group(0) or "SfxId.VORTEX" in m_p.group(0):
+                add("CRITICAL", "Audio", "SFX_PORTAL_VORTEX_MERGED",
+                    f"{host_lbl} audio host merges SFX_PORTAL into SFX_VORTEX (doorways would play the vortex roar!)")
+
     return issues
 
 

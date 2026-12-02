@@ -31,7 +31,7 @@
 #include "battle_bg_rom.h"
 #include "atlas_snes_rom.h"
 
-extern char SOUNDBANK__;
+#include "soundbank_cfg.h"
 extern char rowan_snes_tiles;
 extern char snes_atlas_tiles;
 extern char snes_chrono_tiles;
@@ -5121,7 +5121,7 @@ static void snes_run_boot_stage(u8 target_stage) {
         bake_env_windmill_frames();
         if (!g_spc_booted) {
             spcBoot();
-            spcSetBank((u8 *)&SOUNDBANK__);
+            snes_set_soundbanks();
             g_spc_booted = 1u;
         }
         if (g_cur_bgm_mod == 0xFFFFu) {

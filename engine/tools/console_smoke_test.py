@@ -361,6 +361,7 @@ def test_platform(platform, core_path, rom_path, dump_dir):
                         )
 
     # --- Run 2: Story Mode -> Rowan's Cottage (non-black interior) -> Exit to Alderbrook ---
+    cot_ref_frames = []
     with LibretroSession(core_path, rom_path) as sess:
         title_f = wait_for_title(sess, platform)
         if title_f < 0:
@@ -382,6 +383,9 @@ def test_platform(platform, core_path, rom_path, dump_dir):
             )
             if wood_ratio >= 0.18:
                 sess.step(30)
+                for _rf in range(4):
+                    cot_ref_frames.append(sess.grab_rgb().copy())
+                    sess.step(8)
                 break
         if wood_ratio < 0.18:
             save_debug_png(dump_dir, f"{platform.lower()}_fail_cottage.png", cot_img)
@@ -448,6 +452,67 @@ def test_platform(platform, core_path, rom_path, dump_dir):
                 print(
                     f"  [PASS] {platform:7s} Story+Exit : cottage_wood={wood_ratio * 100:.1f}% | "
                     f"alderbrook_luma={alder_luma:.1f} | transition_wall={(t_exit1 - t_exit0) * 1000:.1f}ms"
+                )
+
+    # --- Run 3: Full Opening Cinema -> Hardware Mode 7 Vortex -> Rowan's Cottage (Sprite & Palette Integrity) ---
+    with LibretroSession(core_path, rom_path) as sess:
+        title_f = wait_for_title(sess, platform)
+        if title_f < 0:
+            failures.append(f"{platform}: Post-Cinema Mode 7 test failed to reach Title Screen")
+            return failures, time.perf_counter() - t_start
+
+        sess.tap(BTN_START, 4, 40)  # NEW STORY -> opening cinema (do NOT skip with START!)
+        post_m7_img = None
+        post_wood = 0.0
+        cinema_steps = 0
+        for step_i in range(260):
+            # Advance beat-by-beat with BTN_A so Mode 7 vortex actually runs & exits cleanly
+            sess.tap(BTN_A, 3, 12)
+            cinema_steps = step_i + 1
+            if step_i < 45:
+                continue
+            cur = sess.grab_rgb()
+            cur_play = cur[24:]
+            # Check for Rowan's Cottage warm cedar floor + top dark navy HUD bar (distinguishes Cottage from CGs)
+            hud_bar = cur[0:16, 8:-8]
+            hud_navy = float(((hud_bar[:, :, 0] < 40) & (hud_bar[:, :, 1] < 50) & (hud_bar[:, :, 2] > 30)).mean())
+            wr = float(
+                ((cur_play[:, :, 0] > 120) & (cur_play[:, :, 1] > 70)
+                 & (cur_play[:, :, 0].astype(int) > cur_play[:, :, 2].astype(int) + 40)).mean()
+            )
+            if hud_navy > 0.35 and wr >= 0.18:
+                sess.step(30)
+                post_m7_img = sess.grab_rgb().copy()
+                post_wood = wr
+                break
+
+        if post_m7_img is None:
+            save_debug_png(dump_dir, f"{platform.lower()}_fail_post_mode7_timeout.png", sess.grab_rgb())
+            failures.append(f"{platform}: Full opening cinema through Mode 7 did not reach Rowan's Cottage")
+        elif cot_ref_frames:
+            # Compare post-Mode-7 cottage playfield & NPC sprite band (Grandma Mara + Mido + Rowan) against
+            # clean Run 2 reference frames; catches corrupted OBJ VRAM banks or palette drift after Mode 7!
+            h_img, w_img = post_m7_img.shape[:2]
+            cx0, cx1 = int(w_img * 0.32), int(w_img * 0.72)
+            best_play_diff = min(
+                float(np.mean(np.abs(post_m7_img[24:].astype(float) - ref[24:].astype(float))))
+                for ref in cot_ref_frames
+            )
+            best_spr_diff = min(
+                float(np.mean(np.abs(post_m7_img[60:145, cx0:cx1].astype(float) - ref[60:145, cx0:cx1].astype(float))))
+                for ref in cot_ref_frames
+            )
+            if best_play_diff > 6.5 or best_spr_diff > 10.0:
+                save_debug_png(dump_dir, f"{platform.lower()}_fail_post_mode7_sprites.png", post_m7_img)
+                save_debug_png(dump_dir, f"{platform.lower()}_ref_cottage_sprites.png", cot_ref_frames[0])
+                failures.append(
+                    f"{platform}: post-Mode-7 cottage/sprite corruption detected "
+                    f"(play_diff={best_play_diff:.2f}, sprite_band_diff={best_spr_diff:.2f})"
+                )
+            else:
+                print(
+                    f"  [PASS] {platform:7s} Post-Mode7 : reached cottage@{cinema_steps}taps | "
+                    f"wood={post_wood * 100:.1f}% | play_diff={best_play_diff:.2f} | spr_diff={best_spr_diff:.2f}"
                 )
 
     return failures, time.perf_counter() - t_start

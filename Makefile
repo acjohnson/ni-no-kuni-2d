@@ -117,7 +117,7 @@ NODE_IMAGE      ?= node:22-slim
 WEB_PORT        ?= 5173
 WEB_CACHE_DIR   := $(CURDIR)/$(TOOLCHAIN_DIR)/web
 
-.PHONY: all linux macos windows genesis genesis-stage snes wasm web web-run web-lint core-test map-audit map-audit-vision map-audit-bless console-test test test-full run deps-ubuntu clean distclean help
+.PHONY: all linux macos windows genesis genesis-stage snes wasm web web-run web-lint core-test snes-audio-test map-audit map-audit-vision map-audit-bless console-test test test-full run deps-ubuntu clean distclean help
 
 # Default target builds for the current machine
 all: $(HOST_TARGET)
@@ -264,13 +264,17 @@ console-test:
 	$(call PRINT_BUILD_BANNER,console-test)
 	@python3 engine/tools/console_smoke_test.py --snes-rom "$(BUILD_DIR)/snes/$(APP_NAME).sfc" --genesis-rom "$(BUILD_DIR)/genesis/$(APP_NAME).bin" $(CONSOLE_TEST_FLAGS)
 
+snes-audio-test: $(SNES_AUDIO_GEN) $(SNES_SRC) Makefile
+	@python3 engine/tools/check_snes_audio.py
+
 test:
 ifeq ($(filter 1 true yes,$(FULL)),)
 	@$(MAKE) --no-print-directory core-test
+	@$(MAKE) --no-print-directory snes-audio-test
 	@$(MAKE) --no-print-directory map-audit
 	@$(MAKE) --no-print-directory web-lint
 	@echo "========================================================================"
-	@echo "  [PASS] UNIFIED FAST TEST SUITE PASSED (core + map-audit + wasm + ts)"
+	@echo "  [PASS] UNIFIED FAST TEST SUITE PASSED (core + snes-audio + map-audit + wasm + ts)"
 	@echo "         Run 'make test-full' (or 'make test FULL=1') for full ROM & emulator checks."
 	@echo "========================================================================"
 else
@@ -279,6 +283,7 @@ endif
 
 test-full:
 	@$(MAKE) --no-print-directory core-test
+	@$(MAKE) --no-print-directory snes-audio-test
 	@$(MAKE) --no-print-directory map-audit
 	@$(MAKE) --no-print-directory $(HOST_TARGET)
 	@$(MAKE) --no-print-directory snes
@@ -427,6 +432,12 @@ snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_
 			'.BASE $$80' > "$(BUILD_DIR)/snes/hdr.asm"; \
 	fi; \
 	PVSNESLIB_HOME="$$PV_ROOT" $(MAKE) -C "$(BUILD_DIR)/snes" musics; \
+	SB_SYMS=$$(grep -Eo '^[[:space:]]*SOUNDBANK__[0-9]*:' "$(BUILD_DIR)/snes/res/soundbank.asm" | sed 's/^[[:space:]]*//; s/:$$//' | sort -u || true); \
+	if [ -z "$$SB_SYMS" ]; then SB_SYMS="SOUNDBANK__"; fi; \
+	{ for sym in $$SB_SYMS; do echo "extern char $${sym};"; done; \
+	  echo "static void snes_set_soundbanks(void) {"; \
+	  for sym in $$(printf '%s\n' $$SB_SYMS | sort -t_ -k3,3nr); do echo "    spcSetBank((u8 *)&$${sym});"; done; \
+	  echo "}"; } > "$(BUILD_DIR)/snes/src/soundbank_cfg.h"; \
 	PVSNESLIB_HOME="$$PV_ROOT" $(MAKE) -C "$(BUILD_DIR)/snes"; \
 	echo "Built SNES FastROM + SPC700 ROM: $(BUILD_DIR)/snes/hearth.sfc ($(BUILD_VER_FULL))"
 
