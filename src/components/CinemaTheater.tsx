@@ -22,7 +22,7 @@ import cgShadowGrandmaB from '../assets/images/cinema_ed_shadow_b_1796166103768.
 import cgPrologueTown from '../assets/images/cinema_ed_town_life_1796175498792.jpg';
 import cgPrologueBakery from '../assets/images/cinema_ed_bakery_1796175499719.jpg';
 import cgPrologueStream from '../assets/images/cinema_ed_stream_1796175503150.jpg';
-import cgPrologueStation from '../assets/images/cinema_ed_station_1796175503793.jpg';
+import cgPrologueStation from '../assets/images/cinema_ed_grand_terminal_1796177194168.jpg';
 
 const CG_PORTAL_REACH = 14;
 const CG_PORTAL_STEP = 15;
@@ -148,8 +148,8 @@ const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
   },
   {
     src: cgPrologueStation,
-    alt: 'Stationmaster Barnaby checking his brass pocket watch on Alderbrook quiet wooden train platform before dusk',
-    fallbackBg: 'linear-gradient(180deg, #4b3d66 0%, #c98658 52%, #29202e 100%)',
+    alt: 'Alderbrook Grand Terminal station plaza at golden late afternoon with its copper clock tower, glowing arched windows, and Stationmaster Barnaby checking his pocket watch',
+    fallbackBg: 'linear-gradient(180deg, #5d7c98 0%, #c89462 52%, #2c2420 100%)',
   },
 ];
 
@@ -521,16 +521,21 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
           }
         }
       } else if (curScene === CG_PROLOGUE_STATION) {
-        /* Warm pulsing brass lantern halo above Barnaby's quiet station platform */
-        const lx = w * 0.88;
-        const ly = h * 0.30;
-        const lRad = 54 + Math.sin(tick * 0.05) * 7;
-        const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, lRad);
-        grad.addColorStop(0, 'rgba(255, 224, 132, 0.34)');
-        grad.addColorStop(0.55, 'rgba(255, 184, 88, 0.12)');
-        grad.addColorStop(1, 'rgba(255, 160, 64, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(lx - lRad, ly - lRad, lRad * 2, lRad * 2);
+        /* Warm breathing glow over Grand Terminal's left street lamp, right wall lantern & brass clock face */
+        const lamps = [
+          { x: w * 0.18, y: h * 0.24, base: 56, phase: 0, alpha: 0.34 },
+          { x: w * 0.77, y: h * 0.41, base: 42, phase: 1.4, alpha: 0.30 },
+          { x: w * 0.535, y: h * 0.34, base: 48, phase: 2.6, alpha: 0.22 },
+        ];
+        for (const lm of lamps) {
+          const lRad = lm.base + Math.sin(tick * 0.045 + lm.phase) * 6;
+          const grad = ctx.createRadialGradient(lm.x, lm.y, 4, lm.x, lm.y, lRad);
+          grad.addColorStop(0, `rgba(255, 224, 132, ${lm.alpha.toFixed(2)})`);
+          grad.addColorStop(0.55, 'rgba(255, 184, 88, 0.11)');
+          grad.addColorStop(1, 'rgba(255, 160, 64, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(lm.x - lRad, lm.y - lRad, lRad * 2, lRad * 2);
+        }
       }
 
       rafId = window.requestAnimationFrame(draw);

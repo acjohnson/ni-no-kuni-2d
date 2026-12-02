@@ -178,6 +178,7 @@ const BGM_MAP: readonly BgmTrackId[] = [
   'TECH',
   'HEARTLAND',
   'PROLOGUE',
+  'VORTEX',
 ];
 
 const BVFX_MAP: readonly BattleVfxKind[] = [

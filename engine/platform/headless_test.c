@@ -50,6 +50,7 @@ int main(void) {
 
     bool saw_prologue_bgm = false;
     bool saw_wonder_bgm = false;
+    bool saw_vortex_bgm = false;
     bool saw_shadow_bgm = false;
     bool saw_lullaby_bgm = false;
     bool saw_prologue_montage = false;
@@ -66,6 +67,7 @@ int main(void) {
         const HearthPpuPacket *p = hearth_step_60hz(&g_st, pad);
         if (p->bgm_id == BGM_PROLOGUE) saw_prologue_bgm = true;
         if (p->bgm_id == BGM_CINEMA_WONDER) saw_wonder_bgm = true;
+        if (p->bgm_id == BGM_VORTEX) saw_vortex_bgm = true;
         if (p->bgm_id == BGM_SHADOW) saw_shadow_bgm = true;
         if (p->bgm_id == BGM_CINEMA_LULLABY) saw_lullaby_bgm = true;
         if (g_st.intro.scene == CG_PROLOGUE_STATION) saw_prologue_montage = true;
@@ -76,8 +78,8 @@ int main(void) {
         if (g_st.intro.scene == CG_SHADOW_GRANDMA_B) saw_shadow_b = true;
         last_plate_seen = g_st.intro.scene;
     }
-    CHECK(saw_prologue_bgm && saw_wonder_bgm && saw_shadow_bgm && saw_lullaby_bgm,
-          "Opening cinema transitions through Prologue, Wonder, Shadow, and Lullaby suites");
+    CHECK(saw_prologue_bgm && saw_wonder_bgm && saw_vortex_bgm && saw_shadow_bgm && saw_lullaby_bgm,
+          "Opening cinema transitions through Prologue, Wonder, Vortex, Shadow, and Lullaby suites");
     CHECK(saw_prologue_montage, "Opening cinema plays the serene 4-shot Alderbrook montage before the 6:15 train");
     CHECK(saw_portal_reach && saw_portal_step && saw_portal_vortex,
           "Opening cinema plays animated Portal Reach -> Portal Step -> Mode 7 Portal Vortex");

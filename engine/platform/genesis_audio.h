@@ -647,6 +647,47 @@ static const u8 GFM_PROLOGUE_DRUM[64] = {
     0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0
 };
 
+/* 19: BGM_VORTEX — "Astral Rift" First-Person Mode 7 Portal Vortex (D Lydian Spiral, 64 steps, 110ms) */
+static const u8 GFM_VORTEX_LEAD[64] = {
+    GN_D5, GN_E5, GN_Fs5, GN_A5, GN_B5, GN_A5, GN_Fs5, GN_E5,
+    GN_E5, GN_Fs5, GN_A5, GN_B5, GN_D6, GN_B5, GN_A5, GN_Fs5,
+    GN_E5, GN_Fs5, GN_Gs5, GN_B5, GN_D6, GN_B5, GN_Gs5, GN_Fs5,
+    GN_Fs5, GN_Gs5, GN_A5, GN_B5, GN_C6, GN_B5, GN_A5, GN_Gs5,
+
+    GN_G5, GN_A5, GN_B5, GN_D6, GN_C6, GN_B5, GN_A5, GN_G5,
+    GN_A5, GN_B5, GN_C6, GN_D6, GN_C6, GN_B5, GN_A5, GN_Fs5,
+    GN_D6, GN_B5, GN_A5, GN_Fs5, GN_D6, GN_B5, GN_A5, GN_E5,
+    GN_D6, GFM_HOLD, GN_C6, GN_B5, GN_A5, GN_Fs5, GN_E5, GN_D5
+};
+static const u8 GFM_VORTEX_ARP[64] = {
+    GN_D4, GN_A4, GN_E5, GN_A4, GN_D4, GN_A4, GN_Fs5, GN_A4,
+    GN_D4, GN_A4, GN_E5, GN_A4, GN_Fs4, GN_A4, GN_E5, GN_A4,
+    GN_E4, GN_B4, GN_Fs5, GN_B4, GN_E4, GN_B4, GN_Gs5, GN_B4,
+    GN_Fs4, GN_Cs5, GN_Gs5, GN_Cs5, GN_Fs4, GN_C5, GN_A5, GN_C5,
+
+    GN_G4, GN_D5, GN_A5, GN_D5, GN_G4, GN_D5, GN_B5, GN_D5,
+    GN_A4, GN_E5, GN_B5, GN_E5, GN_A4, GN_E5, GN_C6, GN_E5,
+    GN_B4, GN_Fs5, GN_D6, GN_Fs5, GN_A4, GN_E5, GN_C6, GN_E5,
+    GN_G4, GN_D5, GN_B5, GN_D5, GN_A4, GN_E5, GN_A5, GN_E5
+};
+static const u8 GFM_VORTEX_BASS[64] = {
+    GN_D2, GFM_HOLD, GN_D3, GFM_HOLD, GN_D2, GFM_HOLD, GN_A2, GFM_HOLD,
+    GN_D2, GFM_HOLD, GN_D3, GFM_HOLD, GN_D2, GFM_HOLD, GN_A2, GFM_HOLD,
+    GN_E2, GFM_HOLD, GN_E3, GFM_HOLD, GN_E2, GFM_HOLD, GN_B2, GFM_HOLD,
+    GN_Fs2, GFM_HOLD, GN_Fs3, GFM_HOLD, GN_Fs2, GFM_HOLD, GN_Cs3, GFM_HOLD,
+
+    GN_G2, GFM_HOLD, GN_G3, GFM_HOLD, GN_G2, GFM_HOLD, GN_D3, GFM_HOLD,
+    GN_A2, GFM_HOLD, GN_A3, GFM_HOLD, GN_A2, GFM_HOLD, GN_E3, GFM_HOLD,
+    GN_B2, GFM_HOLD, GN_Fs3, GFM_HOLD, GN_A2, GFM_HOLD, GN_E3, GFM_HOLD,
+    GN_G2, GFM_HOLD, GN_D3, GFM_HOLD, GN_A2, GFM_HOLD, GN_E3, GN_A2
+};
+static const u8 GFM_VORTEX_DRUM[64] = {
+    3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+    3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 2, 1,
+    3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+    3, 1, 2, 1, 3, 1, 2, 1,  3, 2, 1, 2, 3, 2, 2, 1
+};
+
 static const GenBgmTrack GFM_TRACKS[BGM_COUNT] = {
     /* 0: BGM_HAMLET         */ { 48u, 240u, GFM_HAMLET_LEAD,    GFM_HAMLET_ARP,    GFM_HAMLET_BASS,    GFM_HAMLET_DRUM    },
     /* 1: BGM_ALDERBROOK     */ { 96u, 245u, GFM_ALDER_LEAD,     GFM_ALDER_ARP,     GFM_ALDER_BASS,     GFM_ALDER_DRUM     },
@@ -666,7 +707,8 @@ static const GenBgmTrack GFM_TRACKS[BGM_COUNT] = {
     /* 15: BGM_VOLCANO       */ { 32u, 180u, GFM_VOLCANO_LEAD,   GFM_VOLCANO_ARP,   GFM_VOLCANO_BASS,   GFM_VOLCANO_DRUM   },
     /* 16: BGM_TECH          */ { 32u, 160u, GFM_TECH_LEAD,      GFM_TECH_ARP,      GFM_TECH_BASS,      GFM_TECH_DRUM      },
     /* 17: BGM_HEARTLAND     */ { 64u, 225u, GFM_HEARTLAND_LEAD, GFM_HEARTLAND_ARP, GFM_HEARTLAND_BASS, GFM_HEARTLAND_DRUM },
-    /* 18: BGM_PROLOGUE      */ { 64u, 285u, GFM_PROLOGUE_LEAD,  GFM_PROLOGUE_ARP,  GFM_PROLOGUE_BASS,  GFM_PROLOGUE_DRUM  }
+    /* 18: BGM_PROLOGUE      */ { 64u, 285u, GFM_PROLOGUE_LEAD,  GFM_PROLOGUE_ARP,  GFM_PROLOGUE_BASS,  GFM_PROLOGUE_DRUM  },
+    /* 19: BGM_VORTEX        */ { 64u, 110u, GFM_VORTEX_LEAD,    GFM_VORTEX_ARP,    GFM_VORTEX_BASS,    GFM_VORTEX_DRUM    }
 };
 
 /* ============================================================================
@@ -878,8 +920,9 @@ static u8  g_psg_env[4]    = { 15u, 15u, 15u, 15u };
 static u8  g_psg_decay[4]  = { 4u, 4u, 2u, 2u };
 static u8  g_psg_step[4]   = { 1u, 1u, 1u, 1u };
 static u8  g_psg_cnt[4]    = { 0u, 0u, 0u, 0u };
-static u16 g_psg_thud_hz   = 0u;
-static u16 g_psg_thud_drop = 0u;
+static u16 g_psg_thud_hz     = 0u;
+static u16 g_psg_thud_drop   = 0u;
+static u8  g_psg_vortex_left = 0u; /* 54-frame (~0.90s) hardware PSG spinning Doppler + wind-whoosh SFX */
 static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash decay, 2=active 60Hz YM2612 BGM + PSG SFX */
 static volatile u8 g_psg_bgm_id    = 0u;
 
@@ -1075,6 +1118,9 @@ static void gfm_apply_track_ensemble_bus(u8 track_id) {
         case BGM_PROLOGUE:
             lead_p = GFM_PATCH_CELESTA; arp_p = GFM_PATCH_PIANO;   bar_len = 4u; pastoral = 1u;
             break;
+        case BGM_VORTEX:
+            lead_p = GFM_PATCH_CELESTA; arp_p = GFM_PATCH_HARP;    chorus = 1u; bar_len = 8u; pastoral = 0u;
+            break;
         default:
             break;
     }
@@ -1222,6 +1268,16 @@ static void play_genesis_sfx(uint8_t sfx) {
             psg_trigger_tone(2, 523, 8, 1);
             break;
         case SFX_PORTAL:
+            /* Launch 54-frame (~0.90s) spinning Doppler PSG tone + sweeping white-noise wind whoosh */
+            SYS_disableInts();
+            g_psg_vortex_left = 54u;
+            PSG_setNoise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8);
+            PSG_setEnvelope(3, 8u);
+            g_psg_env[3] = 8u;
+            PSG_setFrequency(2, 220u);
+            PSG_setEnvelope(2, 7u);
+            g_psg_env[2] = 7u;
+            SYS_enableInts();
             break;
         case SFX_FISH_CATCH:
         case SFX_HEAL:
@@ -1237,6 +1293,43 @@ static void play_genesis_sfx(uint8_t sfx) {
 }
 
 static void psg_decay_all_raw(void) {
+    if (g_psg_vortex_left > 0u) {
+        u8 step = (u8)(54u - g_psg_vortex_left); /* 0..53 */
+        /* Bell-curve pitch rise (220 -> 1080 -> 380 Hz) + 12Hz spinning Doppler sine warble */
+        u16 base_hz = (step < 32u) ? (u16)(220u + (u16)step * 27u)
+                                   : (u16)(1084u - (u16)(step - 32u) * 32u);
+        s16 warble = (s16)((HEARTH_SIN64[(u8)((step * 11u) & 63u)] * 85) >> 7);
+        s16 hz_s = (s16)base_hz + warble;
+        if (hz_s < 140) hz_s = 140;
+        if (hz_s > 1600) hz_s = 1600;
+        PSG_setFrequency(2, (u16)hz_s);
+        u8 t_env = (step < 10u) ? (u8)(8u - (step >> 1))
+                 : (step < 34u) ? 3u
+                 : (u8)(3u + ((step - 34u) >> 1));
+        if (t_env > PSG_ENVELOPE_MIN) t_env = PSG_ENVELOPE_MIN;
+        g_psg_env[2] = t_env;
+        PSG_setEnvelope(2, t_env);
+
+        /* Sweeping PSG white-noise wind tunnel across CLOCK8 -> CLOCK4 -> CLOCK2 -> CLOCK4 -> CLOCK8 */
+        u8 nf = (step < 12u || step >= 44u) ? PSG_NOISE_FREQ_CLOCK8
+              : (step < 24u || step >= 36u) ? PSG_NOISE_FREQ_CLOCK4
+              : PSG_NOISE_FREQ_CLOCK2;
+        u8 n_env = (step < 12u) ? (u8)(10u - (step >> 1))
+                 : (step < 34u) ? 4u
+                 : (u8)(4u + ((step - 34u) >> 1));
+        if (n_env > PSG_ENVELOPE_MIN) n_env = PSG_ENVELOPE_MIN;
+        PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+        g_psg_env[3] = n_env;
+        PSG_setEnvelope(3, n_env);
+
+        g_psg_vortex_left--;
+        if (g_psg_vortex_left == 0u) {
+            g_psg_env[2] = PSG_ENVELOPE_MIN;
+            g_psg_env[3] = PSG_ENVELOPE_MIN;
+            PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
+            PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
+        }
+    }
     if (g_psg_env[0] < PSG_ENVELOPE_MIN && g_psg_thud_drop > 0u) {
         g_psg_thud_hz = (g_psg_thud_hz > (u16)(110u + g_psg_thud_drop))
                             ? (u16)(g_psg_thud_hz - g_psg_thud_drop)
@@ -1244,6 +1337,7 @@ static void psg_decay_all_raw(void) {
         PSG_setFrequency(0, g_psg_thud_hz);
     }
     for (u8 ch = 0u; ch < 4u; ch++) {
+        if (g_psg_vortex_left > 0u && (ch == 2u || ch == 3u)) continue;
         if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
             g_psg_cnt[ch]++;
             if (g_psg_cnt[ch] >= g_psg_decay[ch]) {
@@ -1351,13 +1445,13 @@ static void gfm_trigger_step_bus(u8 track_id) {
         }
         g_fm_timp_sweep = 0u;
         gfm_note_on_bus(5u, GN_G3, 0, g_fm_pastoral ? 6u : 2u);
-        if (g_psg_env[3] >= 10u) {
+        if (g_psg_vortex_left == 0u && g_psg_env[3] >= 10u) {
             psg_trigger_noise_raw(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK4,
                                   g_fm_pastoral ? 11u : 9u, 1u);
         }
     } else if (d == 1u) {
         /* Silky Brushed Hi-Hat / Shaker on PSG Noise (only if no louder SFX is active) */
-        if (g_psg_env[3] >= 12u) {
+        if (g_psg_vortex_left == 0u && g_psg_env[3] >= 12u) {
             psg_trigger_noise_raw(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK2,
                                   g_fm_pastoral ? 13u : 11u, 1u);
         }

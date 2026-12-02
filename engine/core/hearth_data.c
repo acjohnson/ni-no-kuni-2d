@@ -3103,7 +3103,7 @@ const HearthCinemaBeat HEARTH_CINEMA_SCRIPT[HEARTH_CINEMA_BEAT_COUNT] = {
       "Whispering Woods", "",
       "Rowan reached out - his fingers met warm",
       "light that burst across the clearing!" },
-    { 4u, CG_PORTAL_VORTEX, BGM_CINEMA_WONDER, CIN_CAM_ZOOM_IN, CIN_FX_PORTAL_VORTEX, SFX_TEXT_ELDER,
+    { 4u, CG_PORTAL_VORTEX, BGM_VORTEX, CIN_CAM_ZOOM_IN, CIN_FX_PORTAL_VORTEX, SFX_TEXT_ELDER,
       "Between Worlds", "",
       "Golden wind rushed past as two worlds",
       "spun into one..." },
@@ -3235,7 +3235,7 @@ const HearthCinemaBeat HEARTH_CG_OAK_SCRIPT[HEARTH_CG_OAK_COUNT] = {
       "The Hollow Oak", "Rowan",
       "Mido, wait!",
       "Rowan reached into the blazing light!" },
-    { 2u, CG_PORTAL_VORTEX, BGM_CINEMA_WONDER, CIN_CAM_ZOOM_IN, CIN_FX_PORTAL_VORTEX, SFX_TEXT_ELDER,
+    { 2u, CG_PORTAL_VORTEX, BGM_VORTEX, CIN_CAM_ZOOM_IN, CIN_FX_PORTAL_VORTEX, SFX_TEXT_ELDER,
       "Between Worlds", "",
       "Golden light folded around him as the",
       "Hollow Oak carried him across the sky..." }

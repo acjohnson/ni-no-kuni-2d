@@ -3380,6 +3380,7 @@ static void snes_exit_mode7_vortex(void) {
     bgSetMapPtr(2, VRAM_BG2_MAP, SC_64x32);
     oamInitGfxAttr(VRAM_OBJ_GFX, OBJ_SIZE8_L16);
     oamClear(0, 0);
+    g_prev_oam_cnt = 0u;
     setMode(BG_MODE1, 0);
     bgSetEnable(0);
     bgSetEnable(1);
@@ -3390,6 +3391,12 @@ static void snes_exit_mode7_vortex(void) {
     upload_bg0_atlas_rom();
     bake_obj_sprites_part1();
     bake_obj_sprites_part2();
+    bake_obj_sprites_part3();
+    bake_obj_sprites_part4();
+    bake_obj_sprites_part5();
+    bake_obj_sprites_part6();
+    bake_obj_sprites_part7();
+    bake_obj_sprites_hero_ext();
     upload_all_palettes();
     bgSetScroll(0, 0, 0);
 
@@ -4544,6 +4551,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
  * 8b. SONY SPC700 MUSIC & SOUND EFFECTS DRIVER (SNESMod Soundbank)
  * ============================================================================ */
 static u16 resolve_snes_bgm_mod(u8 bgm_id) {
+    if (bgm_id == BGM_VORTEX)         return (u16)MOD_HEARTH_VORTEX;
     if (bgm_id == BGM_ALDERBROOK || bgm_id == BGM_JUNGLE) return (u16)MOD_HEARTH_ALDERBROOK;
     if (bgm_id == BGM_CINEMA_WONDER || bgm_id == BGM_DESERT || bgm_id == BGM_PARADISE) return (u16)MOD_HEARTH_WONDER;
     if (bgm_id == BGM_CINEMA_LULLABY || bgm_id == BGM_FROST || bgm_id == BGM_PROLOGUE) return (u16)MOD_HEARTH_LULLABY;
@@ -4561,7 +4569,7 @@ static void load_snes_music(u16 mod_id) {
     g_cur_bgm_mod = mod_id;
     spcStop();
     spcLoad(mod_id);
-    for (j = 0; j < 6u; j++) {
+    for (j = 0; j < 7u; j++) {
         spcLoadEffect(j);
     }
     spcSetModuleVolume(168u);
@@ -4624,8 +4632,11 @@ static void play_snes_sfx(uint8_t sfx) {
         case SFX_VICTORY_FANFARE:
         case SFX_BATTLE_SWOOP:
         case SFX_FISH_CATCH:
-        case SFX_PORTAL:
             spcEffect(4u, 5u, 0xE8u);
+            break;
+        case SFX_PORTAL:
+            /* Dedicated 0.80s swirling bandpass wind-whoosh + Doppler LFO vortex SFX @ 8kHz (slot 6) */
+            spcEffect(2u, 6u, 0xF8u);
             break;
         default:
             break;
@@ -5105,7 +5116,7 @@ static void snes_splash_anim_tick(u8 splash_id, u8 tick) {
 static void snes_run_boot_stage(u8 target_stage) {
     u8 j;
     if (g_boot_stage < 1u && target_stage >= 1u) {
-        /* Stage 1: Windmill frames + SPC700 IPL boot + preload Title BGM & 9 SFX (0..5 game + 6..8 splash chimes) */
+        /* Stage 1: Windmill frames + SPC700 IPL boot + preload Title BGM & 10 SFX (0..6 game incl. Vortex + 7..9 splash chimes) */
         bake_env_windmill_frames();
         if (!g_spc_booted) {
             spcBoot();
@@ -5116,7 +5127,7 @@ static void snes_run_boot_stage(u8 target_stage) {
             g_cur_bgm_mod = (u16)MOD_HEARTH_ALDERBROOK;
             spcStop();
             spcLoad((u16)MOD_HEARTH_ALDERBROOK);
-            for (j = 0u; j < 9u; j++) {
+            for (j = 0u; j < 10u; j++) {
                 spcLoadEffect(j);
             }
             spcSetModuleVolume(168u);
@@ -5183,7 +5194,7 @@ static void run_snes_boot_splashes(void) {
         if (sp == 0u) {
             snes_run_boot_stage(1u);
             if (g_spc_booted) {
-                spcEffect(2u, 6u, 0xD8u); /* Super 16-Bit C5-E5-G5-C6 chime (8kHz) */
+                spcEffect(2u, 7u, 0xD8u); /* Super 16-Bit C5-E5-G5-C6 chime (8kHz) */
             }
         }
 
@@ -5191,9 +5202,9 @@ static void run_snes_boot_splashes(void) {
         for (f = 0u; f < 96u; f++) {
             if (f == 6u && g_spc_booted) {
                 if (sp == 1u) {
-                    spcEffect(2u, 7u, 0xD8u); /* Hearthworks A4-C#5-E5 warm chime (8kHz) */
+                    spcEffect(2u, 8u, 0xD8u); /* Hearthworks A4-C#5-E5 warm chime (8kHz) */
                 } else if (sp == 2u) {
-                    spcEffect(2u, 8u, 0xD8u); /* Project Hearth G4-B4-D5-G5 storybook chime (8kHz) */
+                    spcEffect(2u, 9u, 0xD8u); /* Project Hearth G4-B4-D5-G5 storybook chime (8kHz) */
                 }
             }
             if ((f & 7u) == 0u) {

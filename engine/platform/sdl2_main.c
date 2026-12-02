@@ -471,8 +471,10 @@ typedef enum {
     WAVE_SQUARE50 = 0,
     WAVE_SQUARE25 = 1,
     WAVE_TRIANGLE = 2,
-    WAVE_NOISE    = 3,
-    WAVE_SINE_SOFT = 4
+    WAVE_NOISE         = 3,
+    WAVE_SINE_SOFT     = 4,
+    WAVE_VORTEX_SWIRL  = 5,
+    WAVE_VORTEX_WHOOSH = 6
 } SynthWave;
 
 typedef struct {
@@ -1125,6 +1127,47 @@ static const uint8_t PROLOGUE_DRUM[64] = {
     0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0
 };
 
+/* 19: BGM_VORTEX — "Astral Rift" First-Person Mode 7 Portal Vortex (D Lydian Spiral, 64 steps, 110ms) */
+static const uint8_t VORTEX_LEAD[64] = {
+    N_D5, N_E5, N_Fs5, N_A5, N_B5, N_A5, N_Fs5, N_E5,
+    N_E5, N_Fs5, N_A5, N_B5, N_D6, N_B5, N_A5, N_Fs5,
+    N_E5, N_Fs5, N_Gs5, N_B5, N_D6, N_B5, N_Gs5, N_Fs5,
+    N_Fs5, N_Gs5, N_A5, N_B5, N_C6, N_B5, N_A5, N_Gs5,
+
+    N_G5, N_A5, N_B5, N_D6, N_C6, N_B5, N_A5, N_G5,
+    N_A5, N_B5, N_C6, N_D6, N_C6, N_B5, N_A5, N_Fs5,
+    N_D6, N_B5, N_A5, N_Fs5, N_D6, N_B5, N_A5, N_E5,
+    N_D6, BGM_HOLD, N_C6, N_B5, N_A5, N_Fs5, N_E5, N_D5
+};
+static const uint8_t VORTEX_ARP[64] = {
+    N_D4, N_A4, N_E5, N_A4, N_D4, N_A4, N_Fs5, N_A4,
+    N_D4, N_A4, N_E5, N_A4, N_Fs4, N_A4, N_E5, N_A4,
+    N_E4, N_B4, N_Fs5, N_B4, N_E4, N_B4, N_Gs5, N_B4,
+    N_Fs4, N_Cs5, N_Gs5, N_Cs5, N_Fs4, N_C5, N_A5, N_C5,
+
+    N_G4, N_D5, N_A5, N_D5, N_G4, N_D5, N_B5, N_D5,
+    N_A4, N_E5, N_B5, N_E5, N_A4, N_E5, N_C6, N_E5,
+    N_B4, N_Fs5, N_D6, N_Fs5, N_A4, N_E5, N_C6, N_E5,
+    N_G4, N_D5, N_B5, N_D5, N_A4, N_E5, N_A5, N_E5
+};
+static const uint8_t VORTEX_BASS[64] = {
+    N_D2, BGM_HOLD, N_D3, BGM_HOLD, N_D2, BGM_HOLD, N_A2, BGM_HOLD,
+    N_D2, BGM_HOLD, N_D3, BGM_HOLD, N_D2, BGM_HOLD, N_A2, BGM_HOLD,
+    N_E2, BGM_HOLD, N_E3, BGM_HOLD, N_E2, BGM_HOLD, N_B2, BGM_HOLD,
+    N_Fs2, BGM_HOLD, N_Fs3, BGM_HOLD, N_Fs2, BGM_HOLD, N_Cs3, BGM_HOLD,
+
+    N_G2, BGM_HOLD, N_G3, BGM_HOLD, N_G2, BGM_HOLD, N_D3, BGM_HOLD,
+    N_A2, BGM_HOLD, N_A3, BGM_HOLD, N_A2, BGM_HOLD, N_E3, BGM_HOLD,
+    N_B2, BGM_HOLD, N_Fs3, BGM_HOLD, N_A2, BGM_HOLD, N_E3, BGM_HOLD,
+    N_G2, BGM_HOLD, N_D3, BGM_HOLD, N_A2, BGM_HOLD, N_E3, N_A2
+};
+static const uint8_t VORTEX_DRUM[64] = {
+    3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+    3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 2, 1,
+    3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+    3, 1, 2, 1, 3, 1, 2, 1,  3, 2, 1, 2, 3, 2, 2, 1
+};
+
 static const BgmTrack BGM_TRACKS[BGM_COUNT] = {
     /* 0: BGM_HAMLET         */ { 48, 240, HAMLET_LEAD,    HAMLET_ARP,    HAMLET_BASS,    HAMLET_DRUM    },
     /* 1: BGM_ALDERBROOK     */ { 96, 245, ALDER_LEAD,     ALDER_ARP,     ALDER_BASS,     ALDER_DRUM     },
@@ -1144,7 +1187,8 @@ static const BgmTrack BGM_TRACKS[BGM_COUNT] = {
     /* 15: BGM_VOLCANO       */ { 32, 180, VOLCANO_LEAD,   VOLCANO_ARP,   VOLCANO_BASS,   VOLCANO_DRUM   },
     /* 16: BGM_TECH          */ { 32, 160, TECH_LEAD,      TECH_ARP,      TECH_BASS,      TECH_DRUM      },
     /* 17: BGM_HEARTLAND     */ { 64, 225, HEARTLAND_LEAD, HEARTLAND_ARP, HEARTLAND_BASS, HEARTLAND_DRUM },
-    /* 18: BGM_PROLOGUE      */ { 64, 285, PROLOGUE_LEAD,  PROLOGUE_ARP,  PROLOGUE_BASS,  PROLOGUE_DRUM  }
+    /* 18: BGM_PROLOGUE      */ { 64, 285, PROLOGUE_LEAD,  PROLOGUE_ARP,  PROLOGUE_BASS,  PROLOGUE_DRUM  },
+    /* 19: BGM_VORTEX        */ { 64, 110, VORTEX_LEAD,    VORTEX_ARP,    VORTEX_BASS,    VORTEX_DRUM    }
 };
 
 /* ----------------------------------------------------------------------------
@@ -1434,6 +1478,13 @@ static void bgm_apply_track_ensemble(uint8_t track_id) {
             g_bgm.ch[0].vibrato = false;
             g_bgm.ch[1].inst    = BGM_INST_PIANO;
             g_bgm.reverb_wet    = 122;
+            break;
+        case BGM_VORTEX:
+            g_bgm.ch[0].inst    = BGM_INST_CELESTA;
+            g_bgm.ch[0].vibrato = true;
+            g_bgm.ch[0].chorus  = true;
+            g_bgm.ch[1].inst    = BGM_INST_HARP;
+            g_bgm.reverb_wet    = 160;
             break;
         default:
             break;
@@ -1779,8 +1830,10 @@ static void synth_play_sfx(uint8_t sfx) {
             synth_push_note(WAVE_TRIANGLE, 880, 800, 220, 2600);
             break;
         case SFX_PORTAL:
-            synth_push_note(WAVE_TRIANGLE, 392, 1100, 220, 2500);
-            synth_push_note(WAVE_SQUARE25, 587, 1400, 180, 1900);
+            /* Multi-layer 1.0s Swirling Portal Vortex: rushing swept wind tunnel + dual spinning Doppler LFO tones */
+            synth_push_note(WAVE_VORTEX_WHOOSH, 240,  1800, 960, 3400);
+            synth_push_note(WAVE_VORTEX_SWIRL,  175,   740, 920, 2900);
+            synth_push_note(WAVE_VORTEX_SWIRL,  262,  1120, 840, 2100);
             break;
         default:
             break;
@@ -1964,7 +2017,39 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
             int32_t sample = 0;
             uint32_t top = v->phase_acc >> 24;
 
-            if (v->wave == WAVE_SQUARE50) {
+            if (v->wave == WAVE_VORTEX_SWIRL) {
+                /* Swirling Doppler Vortex Tone: bell-shaped swell + 13.5Hz circular pitch warble! */
+                int32_t total = (v->total_samples > 0) ? v->total_samples : 1;
+                int32_t prog = (int32_t)(((int64_t)elapsed * 256) / total); /* 0..256 */
+                int32_t bell = (prog < 128) ? (prog * 2) : ((256 - prog) * 2);
+                if (bell > 256) bell = 256;
+                uint32_t lfo_idx = (uint32_t)(((uint64_t)elapsed * 14u * 256u) / SYNTH_SAMPLE_RATE) & 255u;
+                int32_t lfo_val = g_bgm_wt[BGM_INST_SINE][lfo_idx]; /* -32767..32767 */
+                int64_t mod_inc = (int64_t)v->phase_inc + (((int64_t)v->phase_inc * lfo_val) >> 17);
+                if (mod_inc < 10000) mod_inc = 10000;
+                v->phase_acc = prev + (uint32_t)mod_inc;
+                uint32_t st = v->phase_acc >> 24;
+                int32_t sw = g_bgm_wt[BGM_INST_SINE][st] + (g_bgm_wt[BGM_INST_SINE][(st * 2u) & 255u] >> 2);
+                int32_t venv = (v->volume * bell) >> 8;
+                sample = (int32_t)(((int64_t)sw * venv) >> 15);
+            } else if (v->wave == WAVE_VORTEX_WHOOSH) {
+                /* Rushing Swept Wind Tunnel: continuous LFSR noise with rising-and-falling cutoff & bell swell! */
+                int32_t total = (v->total_samples > 0) ? v->total_samples : 1;
+                int32_t prog = (int32_t)(((int64_t)elapsed * 256) / total); /* 0..256 */
+                int32_t bell = (prog < 140) ? ((prog * 256) / 140) : (((256 - prog) * 256) / 116);
+                if (bell < 0) bell = 0;
+                if (bell > 256) bell = 256;
+                uint16_t bit = (uint16_t)(((v->lfsr >> 0) ^ (v->lfsr >> 2) ^ (v->lfsr >> 3) ^ (v->lfsr >> 5)) & 1u);
+                v->lfsr = (uint16_t)((v->lfsr >> 1) | (bit << 15));
+                int32_t raw_n = (int32_t)(((int32_t)(v->lfsr & 0x7FFFu) - 16384) * ((v->volume * bell) >> 8)) >> 14;
+                /* Sweep filter cutoff from 14 -> 110 -> 18 across the whoosh for dramatic wind rush */
+                int32_t alpha = 14 + ((bell * 96) >> 8);
+                v->lp_state += ((raw_n - v->lp_state) * alpha) >> 8;
+                /* Subtle 12Hz rushing turbulence tremolo */
+                uint32_t tr_idx = (uint32_t)(((uint64_t)elapsed * 12u * 256u) / SYNTH_SAMPLE_RATE) & 255u;
+                int32_t tr_mul = 216 + (g_bgm_wt[BGM_INST_SINE][tr_idx] >> 10);
+                sample = (v->lp_state * tr_mul) >> 8;
+            } else if (v->wave == WAVE_SQUARE50) {
                 sample = (top < 128u) ? env : -env;
             } else if (v->wave == WAVE_SQUARE25) {
                 sample = (top < 64u) ? env : -env;
@@ -3042,16 +3127,21 @@ static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu
                 }
             }
         } else if (st->intro.scene == (uint8_t)CG_PROLOGUE_STATION) {
-            /* Warm breathing brass station lantern halo over Barnaby's quiet platform */
-            int lx = (w * 88) / 100;
-            int ly = view_y0 + (view_h * 30) / 100;
-            int pulse = 14 + (HEARTH_SIN64[(int)(f >> 2) & 63] >> 5);
-            for (int dy = -pulse; dy <= pulse; dy++) {
-                for (int dx = -pulse; dx <= pulse; dx++) {
-                    int d2 = dx * dx + dy * dy;
-                    if (d2 < pulse * pulse) {
-                        uint8_t al = (uint8_t)(52 - (d2 * 50) / (pulse * pulse));
-                        put_px_blend(lx + dx, ly + dy, 0xFFFFD878u, al);
+            /* Warm breathing halos over Grand Terminal's left street lamp & right wall lantern */
+            static const int LAMP_XP[2] = { 18, 77 };
+            static const int LAMP_YP[2] = { 24, 41 };
+            static const int LAMP_R[2]  = { 15, 11 };
+            for (int li = 0; li < 2; li++) {
+                int lx = (w * LAMP_XP[li]) / 100;
+                int ly = view_y0 + (view_h * LAMP_YP[li]) / 100;
+                int pulse = LAMP_R[li] + (HEARTH_SIN64[((int)(f >> 2) + li * 20) & 63] >> 5);
+                for (int dy = -pulse; dy <= pulse; dy++) {
+                    for (int dx = -pulse; dx <= pulse; dx++) {
+                        int d2 = dx * dx + dy * dy;
+                        if (d2 < pulse * pulse) {
+                            uint8_t al = (uint8_t)(48 - (d2 * 46) / (pulse * pulse));
+                            put_px_blend(lx + dx, ly + dy, 0xFFFFD878u, al);
+                        }
                     }
                 }
             }

@@ -266,7 +266,8 @@ typedef enum {
     BGM_TECH           = 16,
     BGM_HEARTLAND      = 17,
     BGM_PROLOGUE       = 18,
-    BGM_COUNT          = 19
+    BGM_VORTEX         = 19,
+    BGM_COUNT          = 20
 } HearthBgmId;
 
 /* Opening Cinema & Mid-Chapter Story CG Plates, Camera Motions & Atmospheric Moods */

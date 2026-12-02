@@ -44,7 +44,7 @@ type LeadInstrument =
 
 type ArpInstrument = 'PIANO_HARP' | 'HARP' | 'GUITAR' | 'STACCATO_PIANO' | 'EP_HARP';
 type BassInstrument = 'CELLO_BASS' | 'PIZZ_BASS' | 'BOWED_CONTRABASS' | 'ORCH_LOW_BRASS';
-type DrumKit = 'ORCH_SOFT' | 'ORCH_EPIC' | 'WOOD_FOLK' | 'WORLD_HAND' | 'SLEIGH_SOFT' | 'CAVERN' | 'NONE';
+type DrumKit = 'ORCH_SOFT' | 'ORCH_EPIC' | 'WOOD_FOLK' | 'WORLD_HAND' | 'SLEIGH_SOFT' | 'CAVERN' | 'VORTEX_WIND' | 'NONE';
 
 interface TrackOrchestration {
   leadInst: LeadInstrument;
@@ -1040,6 +1040,74 @@ const BGM_TRACKS: Record<BgmTrackId, BgmTrackData> = {
       0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
     ],
   },
+
+  /* ==========================================================================
+   * "ASTRAL RIFT" — First-Person Mode 7 Portal Vortex Theme (D Lydian Spiral)
+   * Fast hypnotic 110ms/step spinning arpeggios, modulating Doppler spiral lead,
+   * deep pulsing warp bass, and stereo-swept rushing astral wind gusts
+   * ========================================================================== */
+  VORTEX: {
+    stepMs: 110,
+    orch: {
+      leadInst: 'LULLABY_CELESTA',
+      arpInst: 'PIANO_HARP',
+      bassInst: 'CELLO_BASS',
+      drumKit: 'VORTEX_WIND',
+      meterSteps: 8,
+      reverbWet: 0.62,
+      autoPad: true,
+    },
+    lead: [
+      N.D5, N.E5, N.Fs5, N.A5, N.B5, N.A5, N.Fs5, N.E5,
+      N.E5, N.Fs5, N.A5, N.B5, N.D6, N.B5, N.A5, N.Fs5,
+      N.E5, N.Fs5, N.Gs5, N.B5, N.D6, N.B5, N.Gs5, N.Fs5,
+      N.Fs5, N.Gs5, N.A5, N.B5, N.C6, N.B5, N.A5, N.Gs5,
+
+      N.G5, N.A5, N.B5, N.D6, N.C6, N.B5, N.A5, N.G5,
+      N.A5, N.B5, N.C6, N.D6, N.C6, N.B5, N.A5, N.Fs5,
+      N.D6, N.B5, N.A5, N.Fs5, N.D6, N.B5, N.A5, N.E5,
+      N.D6, HOLD, N.C6, N.B5, N.A5, N.Fs5, N.E5, N.D5,
+    ],
+    counter: [
+      N.A4, HOLD, N.D5, HOLD, N.E5, HOLD, N.Fs5, HOLD,
+      N.A4, HOLD, N.E5, HOLD, N.Fs5, HOLD, N.A5, HOLD,
+      N.B4, HOLD, N.E5, HOLD, N.Gs5, HOLD, N.B5, HOLD,
+      N.Cs5, HOLD, N.Fs5, HOLD, N.A5, HOLD, N.B5, HOLD,
+
+      N.D5, HOLD, N.G5, HOLD, N.A5, HOLD, N.B5, HOLD,
+      N.E5, HOLD, N.A5, HOLD, N.B5, HOLD, N.C6, HOLD,
+      N.Fs5, HOLD, N.B5, HOLD, N.E5, HOLD, N.A5, HOLD,
+      N.D5, HOLD, N.G5, HOLD, N.A5, HOLD, N.E5, HOLD,
+    ],
+    arp: [
+      N.D4, N.A4, N.E5, N.A4, N.D4, N.A4, N.Fs5, N.A4,
+      N.D4, N.A4, N.E5, N.A4, N.Fs4, N.A4, N.E5, N.A4,
+      N.E4, N.B4, N.Fs5, N.B4, N.E4, N.B4, N.Gs5, N.B4,
+      N.Fs4, N.Cs5, N.Gs5, N.Cs5, N.Fs4, N.C5, N.A5, N.C5,
+
+      N.G4, N.D5, N.A5, N.D5, N.G4, N.D5, N.B5, N.D5,
+      N.A4, N.E5, N.B5, N.E5, N.A4, N.E5, N.C6, N.E5,
+      N.B4, N.Fs5, N.D6, N.Fs5, N.A4, N.E5, N.C6, N.E5,
+      N.G4, N.D5, N.B5, N.D5, N.A4, N.E5, N.A5, N.E5,
+    ],
+    bass: [
+      N.D2, HOLD, N.D3, HOLD, N.D2, HOLD, N.A2, HOLD,
+      N.D2, HOLD, N.D3, HOLD, N.D2, HOLD, N.A2, HOLD,
+      N.E2, HOLD, N.E3, HOLD, N.E2, HOLD, N.B2, HOLD,
+      N.Fs2, HOLD, N.Fs3, HOLD, N.Fs2, HOLD, N.Cs3, HOLD,
+
+      N.G2, HOLD, N.G3, HOLD, N.G2, HOLD, N.D3, HOLD,
+      N.A2, HOLD, N.A3, HOLD, N.A2, HOLD, N.E3, HOLD,
+      N.B2, HOLD, N.Fs3, HOLD, N.A2, HOLD, N.E3, HOLD,
+      N.G2, HOLD, N.D3, HOLD, N.A2, HOLD, N.E3, N.A2,
+    ],
+    drum: [
+      3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+      3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 2, 1,
+      3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+      3, 1, 2, 1, 3, 1, 2, 1,  3, 2, 1, 2, 3, 2, 2, 1,
+    ],
+  },
 };
 
 function midiToHz(midi: number): number {
@@ -1839,6 +1907,47 @@ export class RetroSynthAudio {
     if (!this.ctx || !this.musicBus || kit === 'NONE') return;
     const ctx = this.ctx;
 
+    if (kit === 'VORTEX_WIND') {
+      if (drum === 3) {
+        /* Deep spatial warp pulse + rising sub-whoosh */
+        const baseHz = Math.max(58, Math.min(115, this.lastBassHz));
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseHz * 1.35, t0);
+        osc.frequency.exponentialRampToValueAtTime(baseHz * 0.85, t0 + 0.16);
+        const { input: g } = this.createVoiceOutput(ctx, 0, 0.55);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.085 * vel, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
+        osc.connect(g);
+        osc.start(t0);
+        osc.stop(t0 + 0.22);
+      }
+      if (this.noiseBuf) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = drum === 2 ? 3.2 : 2.2;
+        const fStart = drum === 2 ? 340 : drum === 3 ? 210 : 1400;
+        const fEnd   = drum === 2 ? 2100 : drum === 3 ? 820 : 2800;
+        const dur    = drum === 2 ? 0.24 : drum === 3 ? 0.18 : 0.12;
+        bp.frequency.setValueAtTime(fStart, t0);
+        bp.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur * 0.65);
+        bp.frequency.exponentialRampToValueAtTime(fStart * 1.2, t0 + dur);
+        const pan = drum === 2 ? ((this.bgmStep & 4) ? -0.35 : 0.35) : ((this.bgmStep & 2) ? 0.22 : -0.22);
+        const { input: ng } = this.createVoiceOutput(ctx, pan, 0.7);
+        const peak = (drum === 2 ? 0.048 : drum === 3 ? 0.036 : 0.018) * vel;
+        ng.gain.setValueAtTime(0.0001, t0);
+        ng.gain.linearRampToValueAtTime(peak, t0 + dur * 0.35);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(bp);
+        bp.connect(ng);
+        src.start(t0, (t0 * 2.13) % 0.35, dur + 0.03);
+      }
+      return;
+    }
+
     if (drum === 3) {
       /* Tuned Orchestral Timpani or Warm Acoustic Frame/Hand Drum */
       const isEpic = kit === 'ORCH_EPIC';
@@ -2316,10 +2425,94 @@ export class RetroSynthAudio {
         this.tone(880, 1175, 0.24, 'sine', 0.11, 0.15);
         break;
       case SfxId.PORTAL:
-        this.tone(392, 784, 0.22, 'sine', 0.09);
-        this.tone(587, 1175, 0.22, 'triangle', 0.07, 0.05);
+        this.playPortalVortexSfx();
         break;
     }
+  }
+
+  /* Multi-layered 1.15s Swirling Portal Vortex SFX:
+   *  1) Bandpass-swept rushing astral wind whoosh (180 -> 2600 -> 380 Hz)
+   *  2) Dual spinning Doppler LFO-warbled oscillators (13.5 Hz circular whirl!)
+   *  3) Shimmering harmonic crystal overtone crest */
+  private playPortalVortexSfx(): void {
+    if (!this.ctx || !this.masterBus || this.muted) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const dur = 1.12;
+
+    /* 1. Rushing resonant wind-tunnel whoosh */
+    if (this.noiseBuf) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 3.6;
+      bp.frequency.setValueAtTime(180, t0);
+      bp.frequency.exponentialRampToValueAtTime(2600, t0 + dur * 0.56);
+      bp.frequency.exponentialRampToValueAtTime(380, t0 + dur);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, t0);
+      nGain.gain.linearRampToValueAtTime(0.16, t0 + 0.18);
+      nGain.gain.linearRampToValueAtTime(0.14, t0 + dur * 0.62);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      src.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.masterBus);
+      src.start(t0, (t0 * 1.91) % 0.4);
+      src.stop(t0 + dur + 0.04);
+    }
+
+    /* 2. Dual spinning Doppler vortex tones modulated by a 13.5Hz circular LFO */
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(11.5, t0);
+    lfo.frequency.linearRampToValueAtTime(17.5, t0 + dur * 0.65);
+    lfo.frequency.linearRampToValueAtTime(10.0, t0 + dur);
+
+    const layers: readonly { f0: number; fPeak: number; fEnd: number; type: OscillatorType; vol: number; lfoDepth: number }[] = [
+      { f0: 165, fPeak: 820,  fEnd: 310, type: 'sine',     vol: 0.11, lfoDepth: 58 },
+      { f0: 248, fPeak: 1230, fEnd: 465, type: 'triangle', vol: 0.065, lfoDepth: 88 },
+    ];
+    for (const ly of layers) {
+      const osc = ctx.createOscillator();
+      osc.type = ly.type;
+      osc.frequency.setValueAtTime(ly.f0, t0);
+      osc.frequency.exponentialRampToValueAtTime(ly.fPeak, t0 + dur * 0.58);
+      osc.frequency.exponentialRampToValueAtTime(ly.fEnd, t0 + dur);
+
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.setValueAtTime(ly.lfoDepth * 0.45, t0);
+      lfoGain.gain.linearRampToValueAtTime(ly.lfoDepth, t0 + dur * 0.58);
+      lfoGain.gain.linearRampToValueAtTime(ly.lfoDepth * 0.35, t0 + dur);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(3400, t0);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(ly.vol, t0 + 0.14);
+      g.gain.linearRampToValueAtTime(ly.vol * 0.9, t0 + dur * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.masterBus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.04);
+    }
+    lfo.start(t0);
+    lfo.stop(t0 + dur + 0.04);
+
+    /* 3. Sparkling astral crystal overtone bloom at vortex apex */
+    this.tone(880, 1760, 0.42, 'sine', 0.055, 0.24);
+    this.tone(1319, 1976, 0.38, 'sine', 0.04, 0.36);
   }
 
   private countHold(seq: readonly number[], idx: number): number {

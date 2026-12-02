@@ -84,7 +84,8 @@ export type BgmTrackId =
   | 'VOLCANO'
   | 'TECH'
   | 'HEARTLAND'
-  | 'PROLOGUE';
+  | 'PROLOGUE'
+  | 'VORTEX';
 
 export type BattleBiome =
   | 'MEADOW'

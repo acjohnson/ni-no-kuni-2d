@@ -1,9 +1,9 @@
 /* ============================================================================
  * gen_snes_audio.c — Zero-Dependency Impulse Tracker (.it) Generator for SNES
  *
- * Generates 8 compact, spec-compliant Impulse Tracker 2.14 (.it) modules
+ * Generates 9 compact, spec-compliant Impulse Tracker 2.14 (.it) modules
  * converted directly by PVSnesLib's `smconv` into an SPC700 BRR soundbank:
- *   0. hearth_sfx.it        (6 crisp 16kHz SFX samples — MUST be 1st for smconv!)
+ *   0. hearth_sfx.it        (10 crisp SFX samples: 0..6 gameplay + 7..9 splash chimes!)
  *   1. hearth_alderbrook.it (Alderbrook Overture — "Steam & Pine" 6/8 Waltz)
  *   2. hearth_wonder.it     (Cinema Wonder — "Beyond the Hollow Oak" in D Major)
  *   3. hearth_shadow.it     (Shadow Grandma — "The Hollow Mirror" in C Minor)
@@ -11,6 +11,7 @@
  *   5. hearth_hamlet.it     (Windmill Hamlet — 3/4 Pastoral Waltz in G Major)
  *   6. hearth_battle.it     (Whispering Meadow — 4/4 Heroic JRPG Battle in A Minor)
  *   7. hearth_boss.it       (Briar Warden Boss — 4/4 Urgent Shrine Boss in D Minor)
+ *   8. hearth_vortex.it     (Astral Rift — Mode 7 Portal Vortex Spiral in D Lydian)
  *
  * Pure ANSI C99, zero external libraries (no -lm required).
  * Usage: gen_snes_audio <output_dir>
@@ -455,6 +456,42 @@ static int16_t *make_drum_hat(uint32_t *out_len) {
     return p;
 }
 
+static int16_t *make_wave_vortex(uint32_t *out_len) {
+    /* 32-sample shimmering crystalline astral synth lead for Mode 7 Portal Vortex */
+    const uint32_t N = 32;
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    for (uint32_t i = 0; i < N; i++) {
+        double t = (double)i / (double)N;
+        double s = 0.56 * fast_sin(TWO_PI * t)
+                 + 0.28 * fast_sin(TWO_PI * 2.0 * t)
+                 + 0.14 * fast_sin(TWO_PI * 3.0 * t)
+                 + 0.10 * fast_sin(TWO_PI * 5.0 * t);
+        p[i] = clamp_s16(s * 24000.0);
+    }
+    *out_len = N;
+    return p;
+}
+
+static int16_t *make_drum_whoosh(uint32_t *out_len) {
+    /* 1600-sample (100ms @ 16kHz) sweeping airy wind-whoosh pulse for Portal Vortex percussion */
+    const uint32_t N = 1600;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    double lp = 0.0, bp = 0.0;
+    for (uint32_t i = 0; i < N; i++) {
+        double u = (double)i / (double)N;
+        double env = (u < 0.35) ? (u / 0.35) : ((1.0 - u) / 0.65);
+        double f = 0.08 + 0.34 * env;
+        double n = next_noise();
+        double hp = n - lp - 0.35 * bp;
+        bp += f * hp;
+        lp += f * bp;
+        p[i] = clamp_s16(bp * env * 22000.0);
+    }
+    *out_len = N;
+    return p;
+}
+
 /* 6 Distinct 16kHz Gameplay SFX Samples for hearth_sfx.it */
 static int16_t *make_sfx_cursor(uint32_t *out_len) {
     const uint32_t N = 960; /* 60ms @ 16kHz */
@@ -588,6 +625,50 @@ static int16_t *make_sfx_splash_arp(const double *freqs, int count, uint32_t ste
     return p;
 }
 
+/* Swirling 0.80s Portal Vortex Whoosh SFX @ 8kHz (spcEffect pitch=2):
+ * Combines a resonant bandpass-swept wind tunnel + 13.5Hz Doppler LFO spiral + crystal overtone! */
+static int16_t *make_sfx_vortex(uint32_t *out_len) {
+    const uint32_t N = 6400; /* 800ms @ 8kHz (multiple of 16 for clean BRR!) */
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    double ph1 = 0.0, ph2 = 0.0, ph3 = 0.0;
+    double lp = 0.0, bp = 0.0;
+    for (uint32_t i = 0; i < N; i++) {
+        double u = (double)i / (double)N;
+        double t = (double)i / 8000.0;
+        double bell = (u < 0.52) ? (u / 0.52) : ((1.0 - u) / 0.48);
+        if (bell < 0.0) bell = 0.0;
+        double env = bell * (0.65 + 0.35 * bell);
+
+        /* 1. Resonant sweeping bandpass wind-tunnel whoosh (220 -> 2100 -> 360 Hz) */
+        double fc = 220.0 + 1880.0 * bell;
+        double fcoef = TWO_PI * fc / 8000.0;
+        if (fcoef > 0.85) fcoef = 0.85;
+        double n = next_noise();
+        double hp = n - lp - 0.28 * bp;
+        bp += fcoef * hp;
+        lp += fcoef * bp;
+        double wind = bp * (0.85 + 0.15 * fast_sin(TWO_PI * 11.5 * t));
+
+        /* 2. Spinning Doppler LFO spiral tone (170 -> 880 -> 340 Hz with 13.5Hz whirl!) */
+        double base_hz = (u < 0.56) ? (170.0 + 710.0 * (u / 0.56))
+                                    : (880.0 - 540.0 * ((u - 0.56) / 0.44));
+        double lfo = fast_sin(TWO_PI * (11.5 + 5.0 * bell) * t);
+        double f1 = base_hz * (1.0 + 0.13 * lfo);
+        double f2 = f1 * 1.5;
+        double f3 = 880.0 + 680.0 * u;
+        ph1 += TWO_PI * f1 / 8000.0;
+        ph2 += TWO_PI * f2 / 8000.0;
+        ph3 += TWO_PI * f3 / 8000.0;
+
+        double swirl = 0.42 * fast_sin(ph1) + 0.24 * fast_sin(ph2) + 0.14 * bell * fast_sin(ph3);
+        double mix = (0.58 * wind + 0.62 * swirl) * env;
+        p[i] = clamp_s16(mix * 24000.0);
+    }
+    *out_len = N;
+    return p;
+}
+
 /* ============================================================================
  * 4. IDENTICAL 4-TRACK JRPG SCORES SHARED WITH NATIVE SDL2 & WEB STUDIO
  * ============================================================================ */
@@ -599,7 +680,7 @@ enum {
     N_C3=48, N_Cs3=49, N_D3=50, N_Eb3=51, N_E3=52, N_F3=53, N_Fs3=54, N_G3=55, N_Gs3=56, N_A3=57, N_Bb3=58, N_B3=59,
     N_C4=60, N_Cs4=61, N_D4=62, N_Eb4=63, N_E4=64, N_F4=65, N_Fs4=66, N_G4=67, N_Gs4=68, N_A4=69, N_Bb4=70, N_B4=71,
     N_C5=72, N_Cs5=73, N_D5=74, N_Eb5=75, N_E5=76, N_F5=77, N_Fs5=78, N_G5=79, N_Gs5=80, N_A5=81, N_Bb5=82, N_B5=83,
-    N_C6=84
+    N_C6=84, N_D6=86
 };
 
 /* Alderbrook Overture — "Steam & Pine" (96 rows, 6/8 Waltz, C Major) */
@@ -941,37 +1022,39 @@ int main(int argc, char **argv) {
     const char *outdir = (argc > 1) ? argv[1] : ".";
     char path[512];
 
-    /* 1. Synthesize 9 SFX Samples (hearth_sfx.it: 0..5 gameplay SFX + 6..8 Genesis-matched boot splash chimes!) */
+    /* 1. Synthesize 10 SFX Samples (hearth_sfx.it: 0..6 gameplay incl. Portal Vortex + 7..9 splash chimes!) */
     static const double SP0_NOTES[4] = { 523.25, 659.25, 783.99, 1046.50 }; /* C5-E5-G5-C6 (Super 16-Bit) */
     static const double SP1_NOTES[3] = { 440.00, 554.37, 659.25 };          /* A4-C#5-E5   (Hearthworks) */
     static const double SP2_NOTES[4] = { 392.00, 493.88, 587.33, 783.99 };  /* G4-B4-D5-G5 (Project Hearth) */
-    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm, l_sp0, l_sp1, l_sp2;
+    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm, l_vtx, l_sp0, l_sp1, l_sp2;
     int16_t *p_cur = make_sfx_cursor(&l_cur);
     int16_t *p_cfm = make_sfx_confirm(&l_cfm);
     int16_t *p_stp = make_sfx_step(&l_stp);
     int16_t *p_hit = make_sfx_hit(&l_hit);
     int16_t *p_crt = make_sfx_crit(&l_crt);
     int16_t *p_chm = make_sfx_chime(&l_chm);
+    int16_t *p_vtx = make_sfx_vortex(&l_vtx);                               /* 800ms swirling vortex @ 8kHz */
     int16_t *p_sp0 = make_sfx_splash_arp(SP0_NOTES, 4, 800u, 3840u, &l_sp0); /* 100ms steps, 480ms @ 8kHz */
     int16_t *p_sp1 = make_sfx_splash_arp(SP1_NOTES, 3, 1064u, 3840u, &l_sp1); /* 133ms steps, 480ms @ 8kHz */
     int16_t *p_sp2 = make_sfx_splash_arp(SP2_NOTES, 4, 928u, 4320u, &l_sp2); /* 116ms steps, 540ms @ 8kHz */
 
-    ItSampleSpec sfx_specs[9] = {
+    ItSampleSpec sfx_specs[10] = {
         { "sfx_cursor",  p_cur, l_cur, 16000, 0, 56, 0, 64, 64, 0, 1, 2 },
         { "sfx_confirm", p_cfm, l_cfm, 16000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_step",    p_stp, l_stp, 16000, 0, 44, 0, 64, 64, 0, 1, 2 },
         { "sfx_hit",     p_hit, l_hit, 16000, 0, 62, 0, 64, 64, 0, 1, 2 },
         { "sfx_crit",    p_crt, l_crt, 16000, 0, 64, 0, 64, 64, 0, 1, 2 },
         { "sfx_chime",   p_chm, l_chm, 16000, 0, 60, 0, 64, 64, 0, 1, 2 },
+        { "sfx_vortex",  p_vtx, l_vtx,  8000, 0, 64, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp0",     p_sp0, l_sp0,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp1",     p_sp1, l_sp1,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 0, 1, 2 }
     };
 
-    /* Minimal dummy 12-row pattern referencing all 9 SFX instruments so smconv keeps them */
+    /* Minimal dummy 12-row pattern referencing all 10 SFX instruments so smconv keeps them */
     Buf sfx_pat;
     buf_init(&sfx_pat);
-    for (uint8_t r = 0; r < 9; r++) {
+    for (uint8_t r = 0; r < 10; r++) {
         buf_u8(&sfx_pat, (uint8_t)(1u | 0x80u));
         buf_u8(&sfx_pat, 0x03u);
         buf_u8(&sfx_pat, 60u);
@@ -980,22 +1063,23 @@ int main(int argc, char **argv) {
     }
     buf_u8(&sfx_pat, 0x00u);
     buf_u8(&sfx_pat, 0x00u);
-    buf_u8(&sfx_pat, 0x00u);
 
     snprintf(path, sizeof(path), "%s/hearth_sfx.it", outdir);
-    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 9, sfx_pat.data, (uint16_t)sfx_pat.len, 12);
+    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 10, sfx_pat.data, (uint16_t)sfx_pat.len, 12);
     free(sfx_pat.data);
 
     /* 2. Synthesize shared compact Music Waveforms (32-sample single-cycle @ 8372 Hz = C4!) */
-    uint32_t l_flute, l_harp, l_brass, l_guitar, l_bass, l_kick, l_snare, l_hat;
+    uint32_t l_flute, l_harp, l_brass, l_guitar, l_vortex, l_bass, l_kick, l_snare, l_hat, l_whoosh;
     int16_t *w_flute  = make_wave_flute(&l_flute);
     int16_t *w_harp   = make_wave_harp(&l_harp);
     int16_t *w_brass  = make_wave_lead_brass(&l_brass);
     int16_t *w_guitar = make_wave_rock_guitar(&l_guitar);
+    int16_t *w_vortex = make_wave_vortex(&l_vortex);
     int16_t *w_bass   = make_wave_bass(&l_bass);
     int16_t *w_kick   = make_drum_kick(&l_kick);
     int16_t *w_snare  = make_drum_snare(&l_snare);
     int16_t *w_hat    = make_drum_hat(&l_hat);
+    int16_t *w_whoosh = make_drum_whoosh(&l_whoosh);
 
     /* 2a. Alderbrook Overture ("Steam & Pine", 6/8 Waltz, 245ms/step -> IS=12, IT=122) */
     ItSampleSpec hamlet_specs[6] = {
@@ -1085,11 +1169,63 @@ int main(int argc, char **argv) {
     write_it_module(path, "Briar Warden Boss", 6, 107, 4, battle_specs, 6, pat_boss.data, (uint16_t)pat_boss.len, 64);
     free(pat_boss.data);
 
-    free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm);
-    free(p_sp0); free(p_sp1); free(p_sp2);
-    free(w_flute); free(w_harp); free(w_brass); free(w_guitar); free(w_bass);
-    free(w_kick); free(w_snare); free(w_hat);
+    /* 2h. Astral Rift — Mode 7 Portal Vortex (D Lydian Spiral, 110ms/step -> IS=6, IT=136; T0=147 <= 255!) */
+    static const uint8_t VORTEX_LEAD[64] = {
+        N_D5, N_E5, N_Fs5, N_A5, N_B5, N_A5, N_Fs5, N_E5,
+        N_E5, N_Fs5, N_A5, N_B5, N_D6, N_B5, N_A5, N_Fs5,
+        N_E5, N_Fs5, N_Gs5, N_B5, N_D6, N_B5, N_Gs5, N_Fs5,
+        N_Fs5, N_Gs5, N_A5, N_B5, N_C6, N_B5, N_A5, N_Gs5,
+        N_G5, N_A5, N_B5, N_D6, N_C6, N_B5, N_A5, N_G5,
+        N_A5, N_B5, N_C6, N_D6, N_C6, N_B5, N_A5, N_Fs5,
+        N_D6, N_B5, N_A5, N_Fs5, N_D6, N_B5, N_A5, N_E5,
+        N_D6, HOLD, N_C6, N_B5, N_A5, N_Fs5, N_E5, N_D5
+    };
+    static const uint8_t VORTEX_ARP[64] = {
+        N_D4, N_A4, N_E5, N_A4, N_D4, N_A4, N_Fs5, N_A4,
+        N_D4, N_A4, N_E5, N_A4, N_Fs4, N_A4, N_E5, N_A4,
+        N_E4, N_B4, N_Fs5, N_B4, N_E4, N_B4, N_Gs5, N_B4,
+        N_Fs4, N_Cs5, N_Gs5, N_Cs5, N_Fs4, N_C5, N_A5, N_C5,
+        N_G4, N_D5, N_A5, N_D5, N_G4, N_D5, N_B5, N_D5,
+        N_A4, N_E5, N_B5, N_E5, N_A4, N_E5, N_C6, N_E5,
+        N_B4, N_Fs5, N_D6, N_Fs5, N_A4, N_E5, N_C6, N_E5,
+        N_G4, N_D5, N_B5, N_D5, N_A4, N_E5, N_A5, N_E5
+    };
+    static const uint8_t VORTEX_BASS[64] = {
+        N_D2, HOLD, N_D3, HOLD, N_D2, HOLD, N_A2, HOLD,
+        N_D2, HOLD, N_D3, HOLD, N_D2, HOLD, N_A2, HOLD,
+        N_E2, HOLD, N_E3, HOLD, N_E2, HOLD, N_B2, HOLD,
+        N_Fs2, HOLD, N_Fs3, HOLD, N_Fs2, HOLD, N_Cs3, HOLD,
+        N_G2, HOLD, N_G3, HOLD, N_G2, HOLD, N_D3, HOLD,
+        N_A2, HOLD, N_A3, HOLD, N_A2, HOLD, N_E3, HOLD,
+        N_B2, HOLD, N_Fs3, HOLD, N_A2, HOLD, N_E3, HOLD,
+        N_G2, HOLD, N_D3, HOLD, N_A2, HOLD, N_E3, N_A2
+    };
+    static const uint8_t VORTEX_DRUM[64] = {
+        3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+        3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 2, 1,
+        3, 1, 0, 1, 2, 1, 0, 1,  3, 1, 0, 1, 2, 1, 0, 1,
+        3, 1, 2, 1, 3, 1, 2, 1,  3, 2, 1, 2, 3, 2, 2, 1
+    };
+    ItSampleSpec vortex_specs[6] = {
+        { "vortex_lead",  w_vortex, l_vortex,  8372, 1, 58, 1, 64, 46, 8,  4, 16 },
+        { "vortex_arp",   w_harp,   l_harp,    8372, 1, 42, 1, 62, 18, 0,  2,  8 },
+        { "vortex_bass",  w_bass,   l_bass,    8372, 1, 56, 1, 64, 38, 4,  3, 12 },
+        { "vortex_pulse", w_kick,   l_kick,   16000, 0, 50, 0, 64, 64, 0,  1,  2 },
+        { "vortex_wind",  w_whoosh, l_whoosh, 16000, 0, 54, 0, 64, 64, 0,  1,  2 },
+        { "vortex_air",   w_hat,    l_hat,    16000, 0, 36, 0, 64, 64, 0,  1,  2 }
+    };
+    Buf pat_vortex;
+    buf_init(&pat_vortex);
+    pack_music_pattern(&pat_vortex, 64, VORTEX_LEAD, VORTEX_ARP, VORTEX_BASS, VORTEX_DRUM, 56, 40, 52, 48);
+    snprintf(path, sizeof(path), "%s/hearth_vortex.it", outdir);
+    write_it_module(path, "Astral Rift", 6, 136, 4, vortex_specs, 6, pat_vortex.data, (uint16_t)pat_vortex.len, 64);
+    free(pat_vortex.data);
 
-    printf("Generated 8 SNES SPC700 Impulse Tracker modules in %s/\n", outdir);
+    free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm); free(p_vtx);
+    free(p_sp0); free(p_sp1); free(p_sp2);
+    free(w_flute); free(w_harp); free(w_brass); free(w_guitar); free(w_vortex); free(w_bass);
+    free(w_kick); free(w_snare); free(w_hat); free(w_whoosh);
+
+    printf("Generated 9 SNES SPC700 Impulse Tracker modules in %s/\n", outdir);
     return 0;
 }

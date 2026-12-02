@@ -375,7 +375,7 @@ snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_
 		'export ROMBANKS := 32' \
 		'export SRAMSIZE := 00' \
 		'export COUNTRY := 01' \
-		'AUDIOFILES := res/hearth_sfx.it res/hearth_alderbrook.it res/hearth_wonder.it res/hearth_shadow.it res/hearth_lullaby.it res/hearth_hamlet.it res/hearth_battle.it res/hearth_boss.it' \
+		'AUDIOFILES := res/hearth_sfx.it res/hearth_alderbrook.it res/hearth_wonder.it res/hearth_shadow.it res/hearth_lullaby.it res/hearth_hamlet.it res/hearth_battle.it res/hearth_boss.it res/hearth_vortex.it' \
 		'export SOUNDBANK := res/soundbank' \
 		'SRC := src' \
 		'CFLAGS += -DHEARTH_TARGET_SNES -DHEARTH_DESIGNER_MODE=$(DESIGNER_MODE) $(CFLAGS_VERSION) -Isrc -I.' \

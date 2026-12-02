@@ -1724,27 +1724,30 @@ static void step_intro_cutscene(HearthState *st, uint16_t just_pressed) {
     if (in->scene == (uint8_t)CG_PORTAL_VORTEX) {
         uint16_t v_dur = (in->script_id == 0u) ? 1080u : 330u;
         if (in->script_id == 0u) {
-            if (in->plate_timer == 340u || in->plate_timer == 640u) {
-                HS.flash_level = 7;
-                HS.shake_frames = 10;
-                HS.shake_intensity = 1;
+            if (in->plate_timer == 200u || in->plate_timer == 420u ||
+                in->plate_timer == 640u || in->plate_timer == 840u) {
+                HS.flash_level = (in->plate_timer == 420u || in->plate_timer == 840u) ? 9 : 6;
+                HS.shake_frames = 12;
+                HS.shake_intensity = (in->plate_timer >= 640u) ? 2 : 1;
                 push_sfx(st, SFX_PORTAL);
-            } else if (in->plate_timer == 500u || in->plate_timer == 840u) {
-                HS.flash_level = 9;
-                push_sfx(st, SFX_HEART_GIVE);
             } else if (in->plate_timer == 1040u) {
                 HS.flash_level = 15;
                 HS.shake_frames = 16;
                 HS.shake_intensity = 2;
+                push_sfx(st, SFX_PORTAL);
                 push_sfx(st, SFX_HEART_GIVE);
             }
         } else {
-            if (in->plate_timer == 150u) {
+            if (in->plate_timer == 140u) {
+                HS.flash_level = 7;
+                HS.shake_frames = 10;
+                HS.shake_intensity = 1;
                 push_sfx(st, SFX_PORTAL);
             } else if (in->plate_timer == 295u) {
                 HS.flash_level = 15;
                 HS.shake_frames = 12;
                 HS.shake_intensity = 2;
+                push_sfx(st, SFX_PORTAL);
                 push_sfx(st, SFX_HEART_GIVE);
             }
         }
