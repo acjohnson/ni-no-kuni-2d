@@ -206,6 +206,7 @@ enum {
 /* Sprite VRAM Slots (52 core sprites + 9 host internal slots = 61 x 4 = 244 tiles) */
 #define SPR_TIMED_RING_SLOT    52u
 #define SPR_WINDMILL_TR_SLOT   53u /* Top-Right 16x16 quadrant for full 32x32 spinning windmill blades */
+#define SPR_EMBERFOX_SLOT      54u /* Bespoke Elemental Fire-Fox Familiar (PAL1, unique from Mido) */
 #define SPR_BATTLE_VFX_SLOT    55u
 #define SPR_ATLAS_HERO_SLOT    56u
 #define SPR_ATLAS_RETICLE_SLOT 57u
@@ -1503,6 +1504,26 @@ static void bake_all_sprites(void) {
     p16_rect(1, 3, 2, 10, 11); p16_rect(13, 3, 2, 10, 11);
     p16_rect(6, 6, 4, 4, 15);
     upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_TIMED_RING_SLOT * 4);
+
+    /* 54: SPR_EMBERFOX_SLOT (Bespoke Elemental Fire-Fox Familiar — Blazing Tail, Flame Mane, Soot Paws - PAL1) */
+    p16_art(
+        "..11......11...."
+        ".1bb1....1ba11.."
+        "1b9a11..189ab1.."
+        "1989b1..1899911."
+        "1889a1.1889b991."
+        ".189a1.189991e1."
+        "..189111ab99991."
+        "..18998abb98811."
+        "...1889ab9981..."
+        "...188999881...."
+        "...188888881...."
+        "...181111181...."
+        "..1f81...18f1..."
+        "..1ff1...1ff1..."
+        "..1111...1111..."
+        "................");
+    upload_pix16_sprite_to_vram(VRAM_SPR_BASE + SPR_EMBERFOX_SLOT * 4);
 
     /* 55: SPR_BATTLE_VFX_SLOT (Star / Solar / Slash Choreography Burst - PAL3) */
     p16_clear();
@@ -3230,12 +3251,13 @@ static u8 gen_world_mon_slot(u8 spr_id) {
         case SPR_ENEMY_AETHER_DRONE: return SPR_BOSS_IRONFANG;
         case SPR_ENEMY_SEA_SERPENT:  return SPR_BOBBER;
         case SPR_ENEMY_KRAKEN:       return SPR_LOCOMOTIVE;
+        case SPR_EMBERFOX:           return SPR_EMBERFOX_SLOT;
         default:                     return spr_id;
     }
 }
 
 static u16 sprite_palette(u8 spr_id) {
-    if (spr_id <= SPR_FAMILIAR_LUMINA || spr_id == SPR_PET_MILO ||
+    if (spr_id <= SPR_FAMILIAR_LUMINA || spr_id == SPR_PET_MILO || spr_id == SPR_EMBERFOX ||
         spr_id == SPR_BOBBER || spr_id == SPR_RAFT || spr_id == SPR_FAUNA_FROG ||
         spr_id == SPR_ENEMY_FROST_YETI || spr_id == SPR_ENEMY_AETHER_DRONE ||
         spr_id == SPR_ENEMY_SEA_SERPENT ||

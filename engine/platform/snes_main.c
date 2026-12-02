@@ -166,6 +166,7 @@ static u8  g_last_outdoor_tod  = 255;
 static u8  g_pal_dirty         = 0;
 static u8  g_snes_alder_fauna  = 0u; /* 0 = Globe Fauna (slots 43..45), 1 = Witch/Frog/Deer */
 static u8  g_snes_world_mons   = 0u; /* 0 = Base Town/Dungeon slots, 1 = 7 Continent & Ocean Monsters */
+static u8  g_snes_emberfox_bank = 0u; /* 0 = Fish icon in slot 58 (0xE4), 1 = Bespoke Emberfox familiar in Battle */
 static u8  g_snes_wm_tr_active = 0u; /* 0 = Babana Stall in slot 48 (0xC0), 1 = Windmill 32x32 TR quad */
 static u8  g_last_portrait_id  = 0;
 static u8  g_portrait_dma_dirty = 0;
@@ -228,7 +229,7 @@ static u8 g_anim_windmill[4][8][32];
 
 /* Boot-strip left 8x8 OBJ tile index for tall 16x24 sprites (0 = standard 16x16 sprite).
  * Packed into freed 16x16 slots 50..54 & 61..62 (2 horizontal 16x8 strips per slot, all <= 0xFD). */
-static const u8 SPR_BOOT_TILE_LUT[59] = {
+static const u8 SPR_BOOT_TILE_LUT[60] = {
     0xC4u, 0x00u, 0x00u, 0x00u, /* 0..3: Hero, Pip, Bramble, Lumina */
     0xC6u, 0xD6u, 0xC8u,        /* 4..6: Elder, Clara, Guard */
     0x00u, 0x00u, 0x00u, 0x00u, /* 7..10: Enemies */
@@ -248,7 +249,8 @@ static const u8 SPR_BOOT_TILE_LUT[59] = {
     0x00u, 0x00u, 0x00u, 0x00u, /* 43..46: Fauna */
     0xFCu, 0x00u,               /* 47..48: Shipwright Orin, Babana Stall */
     0x00u, 0x00u, 0x00u,        /* 49..51: Witch Morwen, Swamp Frog, Woodland Deer (bank-swapped slots 43..45) */
-    0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u /* 52..58: Continent & Aquatic World Monsters */
+    0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, /* 52..58: Continent & Aquatic World Monsters */
+    0x00u                       /* 59: Emberfox (16x16 dynamic battle bank slot 58 = 0xE4) */
 };
 
 /* ============================================================================
@@ -2989,6 +2991,49 @@ static void build_battle_bg1(u8 biome) {
     g_bg1_row_dirty = 0u;
 }
 
+/* Zero-collision dynamic bank swap for OBJ slot 58 (0xE4: Fishing Sun Carp <-> Battle Emberfox Familiar) */
+static void snes_sync_emberfox_bank(u8 battle_bank) {
+    if (battle_bank == g_snes_emberfox_bank) return;
+    g_snes_emberfox_bank = battle_bank;
+    if (battle_bank) {
+        /* Bespoke Elemental Fire-Fox Familiar (blazing tail, flame-tipped ears, golden mane, soot paws - PAL1) */
+        p16_art(
+            "..11......11...."
+            ".1bb1....1ba11.."
+            "1b9a11..189ab1.."
+            "1989b1..1899911."
+            "1889a1.1889b991."
+            ".189a1.189991e1."
+            "..189111ab99991."
+            "..18998abb98811."
+            "...1889ab9981..."
+            "...188999881...."
+            "...188888881...."
+            "...181111181...."
+            "..1f81...18f1..."
+            "..1ff1...1ff1..."
+            "..1111...1111..."
+            "................");
+        upload_obj_sprite16(SPR_FISH_ICON_SLOT);
+    } else {
+        /* Restore 16x16 Pixel-Art Sun Carp / Meadow Trout facing RIGHT for Fishing (PAL1) */
+        p16_clear();
+        p16_rect(0, 4, 3, 2, 1);  p16_rect(0, 10, 3, 2, 1); p16_rect(1, 5, 3, 6, 8);
+        p16_rect(1, 5, 2, 2, 10); p16_rect(1, 9, 2, 2, 10);
+        p16_rect(6, 2, 5, 2, 1);  p16_rect(7, 3, 3, 1, 10);
+        p16_rect(7, 12, 3, 2, 1); g_pix16[200] = 10;
+        p16_rect(4, 4, 10, 8, 1);
+        p16_rect(4, 5, 10, 6, 9);
+        p16_rect(5, 4, 8, 2, 8);
+        p16_rect(5, 6, 7, 2, 10);
+        p16_rect(6, 9, 6, 2, 11);
+        p16_rect(14, 6, 2, 4, 1); p16_rect(13, 7, 2, 2, 9);
+        g_pix16[107] = 14; g_pix16[108] = 1;
+        g_pix16[118] = 11; g_pix16[120] = 11;
+        upload_obj_sprite16(SPR_FISH_ICON_SLOT);
+    }
+}
+
 /* Zero-collision dynamic bank swap for OBJ slots 43..45 (Globe Fauna <-> Witch Morwen / Frog / Deer) */
 static void snes_upload_fauna_bank(u8 alder_bank) {
     if (alder_bank == g_snes_alder_fauna) return;
@@ -4510,8 +4555,8 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
 /* ============================================================================
  * 8. SNES HARDWARE OAM SPRITE RENDERER (Direct oamMemory[] Shadow Writes)
  * ============================================================================ */
-/* Pre-combined 16-bit word: ((0x20 | (pal << 1)) << 8) | tile (59 core sprites) */
-static const u16 SPR_TILE_ATTR_LUT[59] = {
+/* Pre-combined 16-bit word: ((0x20 | (pal << 1)) << 8) | tile (60 core sprites) */
+static const u16 SPR_TILE_ATTR_LUT[60] = {
     0x2200u, 0x2202u, 0x2204u, 0x2206u, /* 0..3: Hero, Pip, Bramble, Lumina (PAL1) */
     0x2408u, 0x240Au, 0x240Cu,          /* 4..6: Elder, Clara, Guard (PAL2) */
     0x260Eu, 0x2620u, 0x2622u, 0x2624u, /* 7..10: Gloomcap, Thornling, DuskMoth, Briar (PAL3) */
@@ -4532,7 +4577,8 @@ static const u16 SPR_TILE_ATTR_LUT[59] = {
     0x24AEu, 0x24C0u,                   /* 47..48: Shipwright Orin, Babana Stall (PAL2) */
     0x24A6u, 0x22A8u, 0x24AAu,          /* 49..51: Witch Morwen (PAL2), Swamp Frog (PAL1), Woodland Deer (PAL2) */
     0x2624u, 0x224Cu, 0x2660u, 0x2666u, /* 52..55: Coral Crab (PAL3), Frost Yeti (PAL1), Canopy Maw (PAL3), Magma Golem (PAL3) */
-    0x2268u, 0x226Cu, 0x2688u           /* 56..58: Aether Drone (PAL1), Tidal Serpent (PAL1), Abyssal Kraken (PAL3) */
+    0x2268u, 0x226Cu, 0x2688u,          /* 56..58: Aether Drone (PAL1), Tidal Serpent (PAL1), Abyssal Kraken (PAL3) */
+    0x22E4u                             /* 59: Emberfox Familiar (PAL1, dynamic battle bank slot 58 = 0xE4) */
 };
 
 static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
@@ -6007,6 +6053,7 @@ int main(void) {
                 u8 want_world_mons = (u8)((g_hearth.zone_id == ZONE_EVERTALE_WORLD) ? 1u : 0u);
                 snes_upload_fauna_bank(want_alder_fauna);
                 snes_sync_world_monster_bank(want_world_mons);
+                snes_sync_emberfox_bank(0u);
                 if (g_hearth.has_windmill) {
                     snes_dma_windmill_frame(g_env_frame);
                 } else if (g_hearth.zone_id == ZONE_BABANA_OASIS && g_snes_wm_tr_active) {
@@ -6026,9 +6073,10 @@ int main(void) {
                     if (ps >= SPR_ENEMY_CORAL_CRAB && ps <= SPR_ENEMY_KRAKEN) want_world_mons = 1u;
                 }
                 if (need_local_slot) want_world_mons = 0u;
-                /* Ensure Frostpin (SPR_FAUNA_PENGUIN) always uses the Penguin bank in battle */
+                /* Ensure Frostpin (SPR_FAUNA_PENGUIN) uses Penguin bank and Emberfox uses slot 58 (0xE4) */
                 snes_upload_fauna_bank(0u);
                 snes_sync_world_monster_bank(want_world_mons);
+                snes_sync_emberfox_bank(1u);
             }
             if (g_portrait_dma_dirty) {
                 flush_portrait_vblank_dma();

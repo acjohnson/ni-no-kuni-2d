@@ -108,7 +108,7 @@ typedef int32_t fp16_t;
 #define HEARTH_MAX_FTEXT            16
 #define HEARTH_TRAIL_LEN            48
 #define HEARTH_MAX_NPCS             8
-#define HEARTH_MAX_FIELD_ENEMIES    8
+#define HEARTH_MAX_FIELD_ENEMIES    16
 #define HEARTH_MAX_BATTLE_ENEMIES   2
 #define HEARTH_MAX_PARTY            6
 #define HEARTH_MAX_LOCKS            3
@@ -461,7 +461,8 @@ typedef enum {
     SPR_ENEMY_AETHER_DRONE = 56, /* Aetheris Citadel hovering magitek sentry */
     SPR_ENEMY_SEA_SERPENT  = 57, /* Evertale Ocean coiled azure sea leviathan */
     SPR_ENEMY_KRAKEN       = 58, /* Deep Sea crimson-violet abyssal kraken */
-    SPR_COUNT            = 59
+    SPR_EMBERFOX           = 59, /* Blazing elemental fire-fox familiar (unique from Mido) */
+    SPR_COUNT              = 60
 } HearthSpriteId;
 
 /* Abstract Sound Driver Command IDs (SDL2 Synth / Genesis PSG / SNES SPC700 / Web Audio) */

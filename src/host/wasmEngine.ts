@@ -257,6 +257,7 @@ const SPRITE_MAP: readonly SpriteId[] = [
   'enemy_aether_drone',
   'enemy_sea_serpent',
   'enemy_kraken',
+  'familiar_emberfox',
 ];
 
 const TOD_NAMES: readonly string[] = ['Morning', 'Afternoon', 'Dusk', 'Moonlit Night'];
@@ -919,7 +920,7 @@ export class WasmHearthEngine {
       const hx = fromFp(i32[s + 18]);
       const hy = fromFp(i32[s + 19]);
       debugBoxes.push({ x: hx - 5 - camX, y: hy - 3 - camY, w: 10, h: 6, color: '#5AD2F4' });
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 16; i++) {
         const fb = this.fieldBoxesIdx + i * FIELD_BOX_STRIDE;
         if (i32[fb + 0] !== 0) {
           debugBoxes.push({

@@ -1623,6 +1623,13 @@ export class SoftwarePpuRenderer {
       ctx.ellipse(spr.x, spr.y - 4, 7, 6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (spr.spriteId === 'familiar_emberfox') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 130, 48, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(spr.x - 2, spr.y - 9, 10, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     if (spr.rotationDeg !== 0) {

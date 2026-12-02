@@ -356,7 +356,8 @@ export type SpriteId =
   | 'enemy_magma_golem'
   | 'enemy_aether_drone'
   | 'enemy_sea_serpent'
-  | 'enemy_kraken';
+  | 'enemy_kraken'
+  | 'familiar_emberfox';
 
 export type PortraitId =
   | 'hero'

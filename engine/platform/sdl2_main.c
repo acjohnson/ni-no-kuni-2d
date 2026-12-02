@@ -2880,6 +2880,49 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
             spr_box(ox, oy,  2 - kw, -4,   6,  2, 0xFFFFFFFFu, flip, flash, sx, sy);
             break;
         }
+        case SPR_EMBERFOX: {
+            /* Bespoke Elemental Fire-Fox Familiar: Blazing Flickering Tail, Flame-Tipped Ears, Golden Mane & Soot Paws */
+            static const char *const EMBERFOX_F0[16] = {
+                "..11......11....",
+                ".1bb1....1ba11..",
+                "1b9a11..189ab1..",
+                "1989b1..1899911.",
+                "1889a1.1889b991.",
+                ".189a1.189991e1.",
+                "..189111ab99991.",
+                "..18998abb98811.",
+                "...1889ab9981...",
+                "...188999881....",
+                "...188888881....",
+                "...181111181....",
+                "..1f81...18f1...",
+                "..1ff1...1ff1...",
+                "..1111...1111...",
+                "................"
+            };
+            static const char *const EMBERFOX_F1[16] = {
+                ".11........11...",
+                "1bb11....1ba11..",
+                "1a9b11..189ab1..",
+                "198aa1..1899911.",
+                "1889b1.1889b991.",
+                ".18991.189991e1.",
+                "..189111bb99991.",
+                "..18998aab98811.",
+                "...1889bb9981...",
+                "...188999881....",
+                "...188888881....",
+                "..18111111181...",
+                "..1f81....18f1..",
+                "..1ff1....1ff1..",
+                "..1111....1111..",
+                "................"
+            };
+            const char *const *ef = (((frame >> 3) & 1u) != 0u) ? EMBERFOX_F1 : EMBERFOX_F0;
+            fill_ellipse_alpha(ox - 2, oy - 9, 10, 8, 0xFFFF8230u, 52);
+            draw_pixel_art(ef, 16, ox, oy, 8, 15, 1, flip, flash, sx, sy);
+            break;
+        }
         default:
             break;
     }

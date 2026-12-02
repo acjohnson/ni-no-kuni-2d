@@ -322,8 +322,8 @@ int main(void) {
                 else land_cnt++;
             }
         }
-        CHECK(active_world_enemies == 8 && land_cnt == 5 && sea_cnt == 3,
-              "Bonding first Familiar awakens 5 land + 3 aquatic roaming enemies on Evertale World Map");
+        CHECK(active_world_enemies == 16 && land_cnt == 10 && sea_cnt == 6,
+              "Bonding first Familiar awakens 10 land + 6 aquatic roaming enemies on Evertale World Map");
     }
 
     /* Chapter 2 Raft Story: Heartland Timber Pier -> 3 Sun-Cedar Planks -> Unlock Cedar Raft */
@@ -444,8 +444,8 @@ int main(void) {
                         if (ecol == COL_WALKABLE || ecol == COL_TALL_GRASS) land_ok++;
                     }
                 }
-                CHECK(land_ok == 5 && sea_ok == 3,
-                      "Every continent spawns 5 walkable-land enemies + 3 swimmable-water aquatic monsters");
+                CHECK(land_ok == 10 && sea_ok == 6,
+                      "Every continent spawns 10 walkable-land enemies + 6 swimmable-water aquatic monsters");
             }
         }
         CHECK(bgm_mask != 0u, "All 7 continents stream regional BGM seamlessly");
@@ -464,8 +464,8 @@ int main(void) {
             SPR_ENEMY_KRAKEN
         };
         g_st.active_vehicle = VEH_RAFT;
-        g_st.hero_fx = g_st.field_enemies[5].fx;
-        g_st.hero_fy = g_st.field_enemies[5].fy;
+        g_st.hero_fx = g_st.field_enemies[10].fx;
+        g_st.hero_fy = g_st.field_enemies[10].fy;
         hearth_step_60hz(&g_st, 0);
         CHECK(g_st.mode == MODE_BATTLE && g_st.battle.biome == BIOME_SEA,
               "Touching an aquatic ocean monster while on Cedar Raft launches a BIOME_SEA naval battle");
@@ -1390,6 +1390,53 @@ int main(void) {
 
         printf("[PASS] Battle Overhaul: 6 Familiars, 3 Unique Timed-Hit Moves, Heart Capture & Victory Level-Up\n");
     }
+
+    /* 16. 512x384 Evertale Globe: Windmill Hamlet Dual Stacked Blades & 112 Verified Roaming Monsters */
+#if HEARTH_DESIGNER_MODE
+    {
+        static const uint16_t rx[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
+        static const uint16_t ry[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
+        int blade_cnt = 0;
+        hearth_init(&g_st);
+        hearth_start_sandbox(&g_st);
+
+        /* Verify both stacked windmill blades emit at Windmill Hamlet (156, 176) on the 512x384 globe */
+        hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 156u, 176u);
+        {
+            const HearthPpuPacket *wp = hearth_step_60hz(&g_st, 0);
+            for (int i = 0; i < wp->oam_count; i++) {
+                if (wp->oam[i].sprite_id == SPR_WINDMILL_BLADES) blade_cnt++;
+            }
+        }
+        CHECK(blade_cnt == 2, "Windmill Hamlet on 512x384 Evertale Globe emits both stacked SPR_WINDMILL_BLADES");
+
+        /* Verify all 7 continents spawn 16 alive monsters strictly in their owning region on valid terrain */
+        for (int r = 0; r < REGION_COUNT; r++) {
+            int land_cnt = 0, sea_cnt = 0;
+            hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, rx[r], ry[r]);
+            CHECK(g_st.world_region_id == (uint8_t)r, "Continent spawn resolves to expected world region");
+            for (int i = 0; i < HEARTH_MAX_FIELD_ENEMIES; i++) {
+                const HearthFieldEnemy *e = &g_st.field_enemies[i];
+                uint16_t etx = (uint16_t)(FP_PX(e->fx) >> 4);
+                uint16_t ety = (uint16_t)(FP_PX(e->fy) >> 4);
+                uint8_t bg1 = 0u, bg2 = 0u, col = 0u, creg = 0u;
+                uint8_t ereg = hearth_globe_region_at(etx, ety);
+                hearth_globe_cell(etx, ety, &bg1, &bg2, &col, &creg);
+                CHECK(e->alive, "Every world map continent enemy slot is populated and alive");
+                CHECK(ereg == (uint8_t)r, "Every world map enemy spawns strictly inside its owning region");
+                if (e->is_aquatic) {
+                    CHECK(col == COL_WATER || col == COL_SHALLOW, "Aquatic world map enemy spawns on water/shallows");
+                    sea_cnt++;
+                } else {
+                    CHECK(col == COL_WALKABLE || col == COL_TALL_GRASS, "Land world map enemy spawns on walkable terrain");
+                    land_cnt++;
+                }
+            }
+            CHECK(land_cnt == 10 && sea_cnt == 6, "Each continent hosts 10 roaming land + 6 aquatic sea monsters");
+        }
+        printf("[PASS] 512x384 Globe Integrity: Windmill Hamlet Stacked Blades & 112 Roaming Land/Sea Monsters\n");
+    }
+#endif
 
     printf("ALL PURE C99 CORE TESTS PASSED!\n");
     return 0;

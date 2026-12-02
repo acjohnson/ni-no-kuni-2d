@@ -2424,5 +2424,51 @@ export class PixelAtlas {
       ctx.fillRect(14 - wave, 19, 6, 2);
       register('enemy_kraken', 0, f, c);
     }
+
+    // Emberfox Familiar — Bespoke Elemental Fire-Fox (blazing flickering tail, flame-tipped swept ears, golden flame mane, forehead gem, soot paws) — 16x16
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(16, 16);
+      const ctx = c.getContext('2d')!;
+      const pat =
+        f === 0
+          ? [
+              '..11......11....',
+              '.1bb1....1ba11..',
+              '1b9a11..189ab1..',
+              '1989b1..1899911.',
+              '1889a1.1889b991.',
+              '.189a1.189991e1.',
+              '..189111ab99991.',
+              '..18998abb98811.',
+              '...1889ab9981...',
+              '...188999881....',
+              '...188888881....',
+              '...181111181....',
+              '..1f81...18f1...',
+              '..1ff1...1ff1...',
+              '..1111...1111...',
+              '................',
+            ]
+          : [
+              '.11........11...',
+              '1bb11....1ba11..',
+              '1a9b11..189ab1..',
+              '198aa1..1899911.',
+              '1889b1.1889b991.',
+              '.18991.189991e1.',
+              '..189111bb99991.',
+              '..18998aab98811.',
+              '...1889bb9981...',
+              '...188999881....',
+              '...188888881....',
+              '..18111111181...',
+              '..1f81....18f1..',
+              '..1ff1....1ff1..',
+              '..1111....1111..',
+              '................',
+            ];
+      paintPattern(ctx, pat, 1, 0, 0);
+      register('familiar_emberfox', 0, f, c);
+    }
   }
 }
