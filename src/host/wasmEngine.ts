@@ -176,6 +176,8 @@ const BGM_MAP: readonly BgmTrackId[] = [
   'JUNGLE',
   'VOLCANO',
   'TECH',
+  'HEARTLAND',
+  'PROLOGUE',
 ];
 
 const BVFX_MAP: readonly BattleVfxKind[] = [

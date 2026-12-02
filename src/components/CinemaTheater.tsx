@@ -19,13 +19,21 @@ import cgPortalStep from '../assets/images/cinema_ed_hand_a.jpg';
 import cgPortalReachB from '../assets/images/cinema_ed_oak_b.jpg';
 import cgPortalStepB from '../assets/images/cinema_ed_hand_b.jpg';
 import cgShadowGrandmaB from '../assets/images/cinema_ed_shadow_b_1796166103768.jpg';
+import cgPrologueTown from '../assets/images/cinema_ed_town_life_1796175498792.jpg';
+import cgPrologueBakery from '../assets/images/cinema_ed_bakery_1796175499719.jpg';
+import cgPrologueStream from '../assets/images/cinema_ed_stream_1796175503150.jpg';
+import cgPrologueStation from '../assets/images/cinema_ed_station_1796175503793.jpg';
 
 const CG_PORTAL_REACH = 14;
 const CG_PORTAL_STEP = 15;
 const CG_PORTAL_REACH_B = 16;
 const CG_PORTAL_STEP_B = 17;
 const CG_SHADOW_GRANDMA_B = 18;
-const CG_PORTAL_VORTEX = 19;
+const CG_PROLOGUE_TOWN = 19;
+const CG_PROLOGUE_BAKERY = 20;
+const CG_PROLOGUE_STREAM = 21;
+const CG_PROLOGUE_STATION = 22;
+const CG_PORTAL_VORTEX = 23;
 
 const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
   {
@@ -122,6 +130,26 @@ const CG_PLATES: readonly { src: string; alt: string; fallbackBg: string }[] = [
     src: cgShadowGrandmaB,
     alt: '90s pixel-art anime impact cel: Shadow Grandma lunging forward with violet lightning beneath the eclipse',
     fallbackBg: 'linear-gradient(180deg, #16092a 0%, #4d1768 52%, #140822 100%)',
+  },
+  {
+    src: cgPrologueTown,
+    alt: 'Serene autumn morning along Alderbrook cobblestone main street with townspeople chatting beneath snowy peaks',
+    fallbackBg: 'linear-gradient(180deg, #749cb8 0%, #d8b58a 52%, #4a3b2c 100%)',
+  },
+  {
+    src: cgPrologueBakery,
+    alt: 'Maple smiling at Alderbrook village bakery doorway holding a warm steaming loaf beside the glowing hearth',
+    fallbackBg: 'linear-gradient(180deg, #6e4e34 0%, #c88c4a 52%, #3a2618 100%)',
+  },
+  {
+    src: cgPrologueStream,
+    alt: 'Jasper sitting peacefully on a timber pier fishing in Alderbrook clear turquoise mountain stream',
+    fallbackBg: 'linear-gradient(180deg, #7cb4cc 0%, #4d9cb0 55%, #1d4e5c 100%)',
+  },
+  {
+    src: cgPrologueStation,
+    alt: 'Stationmaster Barnaby checking his brass pocket watch on Alderbrook quiet wooden train platform before dusk',
+    fallbackBg: 'linear-gradient(180deg, #4b3d66 0%, #c98658 52%, #29202e 100%)',
   },
 ];
 
@@ -413,6 +441,96 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
             ctx.stroke();
           }
         }
+      } else if (curScene === CG_PROLOGUE_TOWN) {
+        /* Drifting crimson & golden autumn maple leaves + soft curling chimney smoke over Alderbrook */
+        for (let i = 0; i < 14; i++) {
+          const lx = ((i * 53 + tick * 0.55 + Math.sin(tick * 0.025 + i) * 22) % (w + 24)) - 12;
+          const ly = ((i * 29 + tick * 0.42) % (h + 16)) - 8;
+          const rot = tick * 0.04 + i * 1.1;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(rot);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 82, 48, 0.78)' : 'rgba(246, 186, 66, 0.82)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.5, 2.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        /* Gentle curling white chimney smoke from village rooftops */
+        for (let c = 0; c < 2; c++) {
+          const cx = c === 0 ? w * 0.12 : w * 0.78;
+          const cy = c === 0 ? h * 0.2 : h * 0.34;
+          for (let s = 0; s < 5; s++) {
+            const prog = ((tick * 0.006 + s * 0.2 + c * 0.35) % 1);
+            const sx = cx + prog * 26 + Math.sin(tick * 0.03 + s) * 4;
+            const sy = cy - prog * 54;
+            const rad = 5 + prog * 11;
+            const al = Math.sin(prog * Math.PI) * 0.24;
+            ctx.fillStyle = `rgba(245, 248, 255, ${al.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (curScene === CG_PROLOGUE_BAKERY) {
+        /* Warm rising bread-steam curls above Maple's fresh sourdough loaf & glowing oven */
+        const bx = w * 0.45;
+        const by = h * 0.56;
+        for (let s = 0; s < 8; s++) {
+          const prog = ((tick * 0.008 + s * 0.125) % 1);
+          const sx = bx + ((s % 3) - 1) * 10 + Math.sin(tick * 0.045 + s * 1.3) * 6;
+          const sy = by - prog * 72;
+          const rad = 3.5 + prog * 8.5;
+          const al = Math.sin(prog * Math.PI) * 0.3;
+          ctx.fillStyle = `rgba(255, 246, 224, ${al.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        /* Soft breathing warm hearth glow over the bakery window */
+        const gRad = 68 + Math.sin(tick * 0.05) * 8;
+        const grad = ctx.createRadialGradient(w * 0.18, h * 0.52, 4, w * 0.18, h * 0.52, gRad);
+        grad.addColorStop(0, 'rgba(255, 198, 96, 0.20)');
+        grad.addColorStop(1, 'rgba(255, 160, 64, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      } else if (curScene === CG_PROLOGUE_STREAM) {
+        /* Expanding concentric turquoise ripples around Jasper's floating bobber */
+        const bx = w * 0.36;
+        const by = h * 0.87;
+        for (let ring = 0; ring < 3; ring++) {
+          const prog = ((tick * 0.011 + ring * 0.33) % 1);
+          const rx = 6 + prog * 46;
+          const ry = 2.5 + prog * 14;
+          const al = (1 - prog) * 0.55;
+          ctx.strokeStyle = `rgba(220, 252, 255, ${al.toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        /* Glittering sunlight sparkles dancing across the clear mountain creek */
+        for (let i = 0; i < 18; i++) {
+          const gx = ((i * 41 + tick * 0.25) % w);
+          const gy = h * 0.65 + ((i * 19) % (h * 0.3));
+          const tw = Math.max(0, Math.sin(tick * 0.08 + i * 2.1));
+          if (tw > 0.35) {
+            ctx.fillStyle = `rgba(240, 255, 255, ${(tw * 0.7).toFixed(3)})`;
+            ctx.fillRect(gx - 2, gy, 5, 1.3);
+            ctx.fillRect(gx, gy - 1.5, 1.3, 4);
+          }
+        }
+      } else if (curScene === CG_PROLOGUE_STATION) {
+        /* Warm pulsing brass lantern halo above Barnaby's quiet station platform */
+        const lx = w * 0.88;
+        const ly = h * 0.30;
+        const lRad = 54 + Math.sin(tick * 0.05) * 7;
+        const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, lRad);
+        grad.addColorStop(0, 'rgba(255, 224, 132, 0.34)');
+        grad.addColorStop(0.55, 'rgba(255, 184, 88, 0.12)');
+        grad.addColorStop(1, 'rgba(255, 160, 64, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(lx - lRad, ly - lRad, lRad * 2, lRad * 2);
       }
 
       rafId = window.requestAnimationFrame(draw);
@@ -522,8 +640,8 @@ export const CinemaTheater: React.FC<CinemaTheaterProps> = ({
             {intro.title || (intro.scriptId === 0 ? 'Prologue' : 'Story Scene')}
           </span>
           {intro.scriptId === 0 ? (
-            <div className="hidden items-center gap-1 sm:flex" aria-label={`Scene ${intro.actNum} of 6`}>
-              {[1, 2, 3, 4, 5, 6].map((sceneIdx) => (
+            <div className="hidden items-center gap-1 sm:flex" aria-label={`Scene ${intro.actNum} of 7`}>
+              {[1, 2, 3, 4, 5, 6, 7].map((sceneIdx) => (
                 <span
                   key={sceneIdx}
                   className={

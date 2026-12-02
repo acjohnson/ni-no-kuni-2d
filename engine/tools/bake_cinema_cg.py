@@ -43,6 +43,10 @@ SDL_PLATES = [
     ("PORTAL_REACH_B",       "cinema_ed_oak_b.jpg"),
     ("PORTAL_STEP_B",        "cinema_ed_hand_b.jpg"),
     ("SHADOW_GRANDMA_B",     "cinema_ed_shadow_b_1796166103768.jpg"),
+    ("PROLOGUE_TOWN",        "cinema_ed_town_life_1796175498792.jpg"),
+    ("PROLOGUE_BAKERY",      "cinema_ed_bakery_1796175499719.jpg"),
+    ("PROLOGUE_STREAM",      "cinema_ed_stream_1796175503150.jpg"),
+    ("PROLOGUE_STATION",     "cinema_ed_station_1796175503793.jpg"),
 ]
 
 # Dedicated Pier Solar-style crisp 16-bit pixel-art plates for SNES (60-color) & Genesis (45-color)
@@ -66,6 +70,10 @@ ROM_PLATES = [
     ("PORTAL_REACH_B",       "cinema_ed_oak_b.jpg"),
     ("PORTAL_STEP_B",        "cinema_ed_hand_b.jpg"),
     ("SHADOW_GRANDMA_B",     "cinema_ed_shadow_b_1796166103768.jpg"),
+    ("PROLOGUE_TOWN",        "cinema_ed_town_life_1796175498792.jpg"),
+    ("PROLOGUE_BAKERY",      "cinema_ed_bakery_1796175499719.jpg"),
+    ("PROLOGUE_STREAM",      "cinema_ed_stream_1796175503150.jpg"),
+    ("PROLOGUE_STATION",     "cinema_ed_station_1796175503793.jpg"),
 ]
 
 PORTRAITS = [

@@ -118,7 +118,7 @@ static uint8_t region_to_bgm(uint8_t reg) {
     if (reg == REGION_CANOPY)    return (uint8_t)BGM_JUNGLE;
     if (reg == REGION_VOLCANO)   return (uint8_t)BGM_VOLCANO;
     if (reg == REGION_AETHERIS)  return (uint8_t)BGM_TECH;
-    return (uint8_t)BGM_CINEMA_WONDER;
+    return (uint8_t)BGM_HEARTLAND;
 }
 
 static uint16_t str_len16(const char *s) {

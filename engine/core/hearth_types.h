@@ -264,7 +264,9 @@ typedef enum {
     BGM_JUNGLE         = 14,
     BGM_VOLCANO        = 15,
     BGM_TECH           = 16,
-    BGM_COUNT          = 17
+    BGM_HEARTLAND      = 17,
+    BGM_PROLOGUE       = 18,
+    BGM_COUNT          = 19
 } HearthBgmId;
 
 /* Opening Cinema & Mid-Chapter Story CG Plates, Camera Motions & Atmospheric Moods */
@@ -288,8 +290,12 @@ typedef enum {
     CG_PORTAL_REACH_B       = 16, /* Shot 1B: Cel-swap — Eyes wide in awe, scarf whips, Mido leaps */
     CG_PORTAL_STEP_B        = 17, /* Shot 2B: Impact cel — Hand enters portal, rings & light beams burst */
     CG_SHADOW_GRANDMA_B     = 18, /* Scene 4B: Electric rock guitar impact cel — Shadow Grandma lunging with lightning */
-    CG_PORTAL_VORTEX        = 19, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
-    CG_PLATE_COUNT          = 20
+    CG_PROLOGUE_TOWN        = 19, /* Opening Montage 1: Serene Alderbrook cobblestone main street & townspeople */
+    CG_PROLOGUE_BAKERY      = 20, /* Opening Montage 2: Maple's cozy stone-and-timber village bakery */
+    CG_PROLOGUE_STREAM      = 21, /* Opening Montage 3: Jasper fishing by the tranquil mountain creek */
+    CG_PROLOGUE_STATION     = 22, /* Opening Montage 4: Barnaby waiting at Alderbrook station before the 6:15 */
+    CG_PORTAL_VORTEX        = 23, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
+    CG_PLATE_COUNT          = 24
 } HearthCinemaPlate;
 
 /* Expressive Character Dialogue Portraits (1:1 Painted Busts on Web/PC) */

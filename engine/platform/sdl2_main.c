@@ -1043,24 +1043,108 @@ static const uint8_t TECH_DRUM[32] = {
     3, 1, 1, 2, 3, 1, 1, 2,  3, 1, 2, 1, 3, 1, 2, 1
 };
 
+/* 17: BGM_HEARTLAND — "Meadows of Evertale" Pastoral Overworld Theme (C Major, 64 steps, 225ms) */
+static const uint8_t HEARTLAND_LEAD[64] = {
+    N_E5, BGM_HOLD, N_G5, N_A5, N_G5, BGM_HOLD, N_E5, N_D5,
+    N_D5, BGM_HOLD, N_B4, N_G4, N_A4, BGM_HOLD, N_B4, BGM_HOLD,
+    N_C5, BGM_HOLD, N_E5, N_G5, N_E5, BGM_HOLD, N_C5, N_B4,
+    N_A4, BGM_HOLD, N_C5, N_D5, N_D5, BGM_HOLD, BGM_HOLD, BGM_REST,
+
+    N_F5, BGM_HOLD, N_E5, N_D5, N_C5, BGM_HOLD, N_A4, N_C5,
+    N_B4, BGM_HOLD, N_D5, N_E5, N_C5, BGM_HOLD, N_A4, BGM_HOLD,
+    N_D5, BGM_HOLD, N_E5, N_F5, N_E5, BGM_HOLD, N_D5, N_B4,
+    N_C5, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_G4, BGM_HOLD, BGM_REST, BGM_REST
+};
+static const uint8_t HEARTLAND_ARP[64] = {
+    N_C4, N_E4, N_G4, N_C5, N_G4, N_E4, N_C4, N_G4,
+    N_B3, N_D4, N_G4, N_B4, N_G4, N_D4, N_B3, N_G4,
+    N_A3, N_C4, N_E4, N_A4, N_G4, N_E4, N_C4, N_E4,
+    N_F3, N_A3, N_C4, N_F4, N_G3, N_B3, N_D4, N_G4,
+
+    N_F3, N_A3, N_C4, N_E4, N_C4, N_A3, N_F3, N_C4,
+    N_E3, N_G3, N_B3, N_E4, N_A3, N_C4, N_E4, N_A4,
+    N_D3, N_F3, N_A3, N_D4, N_G3, N_B3, N_D4, N_F4,
+    N_C4, N_E4, N_G4, N_D5, N_C5, N_G4, N_E4, N_C4
+};
+static const uint8_t HEARTLAND_BASS[64] = {
+    N_C3, BGM_HOLD, BGM_HOLD, N_G2, N_C3, BGM_HOLD, N_G2, BGM_REST,
+    N_B2, BGM_HOLD, BGM_HOLD, N_G2, N_B2, BGM_HOLD, N_G2, BGM_REST,
+    N_A2, BGM_HOLD, BGM_HOLD, N_E3, N_A2, BGM_HOLD, N_E2, BGM_REST,
+    N_F2, BGM_HOLD, N_C3, BGM_HOLD, N_G2, BGM_HOLD, N_D3, BGM_REST,
+
+    N_F2, BGM_HOLD, BGM_HOLD, N_C3, N_F2, BGM_HOLD, N_C3, BGM_REST,
+    N_E2, BGM_HOLD, N_B2, BGM_HOLD, N_A2, BGM_HOLD, N_E3, BGM_REST,
+    N_D2, BGM_HOLD, N_A2, BGM_HOLD, N_G2, BGM_HOLD, N_D3, BGM_REST,
+    N_C3, BGM_HOLD, N_G2, BGM_HOLD, N_C2, BGM_HOLD, BGM_REST, BGM_REST
+};
+static const uint8_t HEARTLAND_DRUM[64] = {
+    3, 0, 0, 1, 0, 0, 1, 0,  0, 0, 0, 1, 0, 0, 1, 0,
+    3, 0, 0, 1, 0, 0, 1, 0,  0, 0, 1, 0, 0, 0, 1, 0,
+    3, 0, 0, 1, 0, 0, 1, 0,  0, 0, 0, 1, 0, 0, 1, 0,
+    3, 0, 0, 1, 0, 0, 1, 0,  3, 0, 0, 0, 0, 0, 0, 0
+};
+
+/* 18: BGM_PROLOGUE — "Stillness of Alderbrook" Slow Melodic Opening (D Major, 64 steps, 285ms) */
+static const uint8_t PROLOGUE_LEAD[64] = {
+    N_A4, BGM_HOLD, BGM_HOLD, N_Fs4, N_A4, BGM_HOLD, N_D5, BGM_HOLD,
+    N_Cs5, BGM_HOLD, BGM_HOLD, N_B4, N_A4, BGM_HOLD, N_Fs4, BGM_REST,
+    N_G4, BGM_HOLD, N_B4, N_D5, N_Cs5, BGM_HOLD, N_B4, N_A4,
+    N_E4, BGM_HOLD, BGM_HOLD, N_Fs4, N_E4, BGM_HOLD, BGM_REST, BGM_REST,
+
+    N_Fs5, BGM_HOLD, BGM_HOLD, N_E5, N_D5, BGM_HOLD, N_A4, BGM_HOLD,
+    N_B4, BGM_HOLD, N_D5, N_Fs5, N_E5, BGM_HOLD, N_D5, BGM_REST,
+    N_E5, BGM_HOLD, N_D5, N_B4, N_Cs5, BGM_HOLD, N_A4, N_B4,
+    N_D5, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_A4, BGM_HOLD, BGM_REST, BGM_REST
+};
+static const uint8_t PROLOGUE_ARP[64] = {
+    N_D4, BGM_REST, N_A4, BGM_REST, N_Fs4, BGM_REST, N_A4, BGM_REST,
+    N_B3, BGM_REST, N_Fs4, BGM_REST, N_D4, BGM_REST, N_Fs4, BGM_REST,
+    N_G3, BGM_REST, N_D4, BGM_REST, N_B3, BGM_REST, N_D4, BGM_REST,
+    N_A3, BGM_REST, N_E4, BGM_REST, N_Cs4, BGM_REST, N_E4, BGM_REST,
+
+    N_D4, BGM_REST, N_A4, BGM_REST, N_Fs4, BGM_REST, N_D5, BGM_REST,
+    N_G3, BGM_REST, N_D4, BGM_REST, N_B3, BGM_REST, N_G4, BGM_REST,
+    N_E3, BGM_REST, N_B3, BGM_REST, N_A3, BGM_REST, N_E4, BGM_REST,
+    N_D4, BGM_REST, N_Fs4, BGM_REST, N_A4, BGM_REST, N_Fs4, BGM_REST
+};
+static const uint8_t PROLOGUE_BASS[64] = {
+    N_D2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_A2, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_B2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_Fs2, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_G2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_D2, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_A2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_E2, BGM_HOLD, BGM_HOLD, BGM_REST,
+
+    N_D2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_Fs2, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_G2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_B2, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_E2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_A2, BGM_HOLD, BGM_HOLD, BGM_REST,
+    N_D2, BGM_HOLD, BGM_HOLD, BGM_HOLD, N_A2, BGM_HOLD, BGM_REST, BGM_REST
+};
+static const uint8_t PROLOGUE_DRUM[64] = {
+    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0
+};
+
 static const BgmTrack BGM_TRACKS[BGM_COUNT] = {
-    /* 0: BGM_HAMLET         */ { 48, 240, HAMLET_LEAD,   HAMLET_ARP,   HAMLET_BASS,   HAMLET_DRUM   },
-    /* 1: BGM_ALDERBROOK     */ { 96, 245, ALDER_LEAD,    ALDER_ARP,    ALDER_BASS,    ALDER_DRUM    },
-    /* 2: BGM_WHISKERBURGH   */ { 32, 185, WHISK_LEAD,    WHISK_ARP,    WHISK_BASS,    WHISK_DRUM    },
-    /* 3: BGM_SEWERS         */ { 32, 235, SEWER_LEAD,    SEWER_ARP,    SEWER_BASS,    SEWER_DRUM    },
-    /* 4: BGM_BOARHOLD       */ { 32, 175, BOAR_LEAD,     BOAR_ARP,     BOAR_BASS,     BOAR_DRUM     },
-    /* 5: BGM_SHADOW         */ { 64, 162, SHADOW_LEAD,   SHADOW_ARP,   SHADOW_BASS,   SHADOW_DRUM   },
-    /* 6: BGM_BATTLE         */ { 64, 155, BATTLE_LEAD,   BATTLE_ARP,   BATTLE_BASS,   BATTLE_DRUM   },
-    /* 7: BGM_BOSS           */ { 64, 140, BOSS_LEAD,     BOSS_ARP,     BOSS_BASS,     BOSS_DRUM     },
-    /* 8: BGM_VICTORY        */ { 32, 165, VICTORY_LEAD,  VICTORY_ARP,  VICTORY_BASS,  VICTORY_DRUM  },
-    /* 9: BGM_CINEMA_WONDER  */ { 64, 172, WONDER_LEAD,   WONDER_ARP,   WONDER_BASS,   WONDER_DRUM   },
-    /* 10: BGM_CINEMA_LULLABY*/ { 64, 270, LULLABY_LEAD,  LULLABY_ARP,  LULLABY_BASS,  LULLABY_DRUM  },
-    /* 11: BGM_DESERT        */ { 32, 195, DESERT_LEAD,   DESERT_ARP,   DESERT_BASS,   DESERT_DRUM   },
-    /* 12: BGM_PARADISE      */ { 32, 185, PARADISE_LEAD, PARADISE_ARP, PARADISE_BASS, PARADISE_DRUM },
-    /* 13: BGM_FROST         */ { 32, 225, FROST_LEAD,    FROST_ARP,    FROST_BASS,    FROST_DRUM    },
-    /* 14: BGM_JUNGLE        */ { 32, 170, JUNGLE_LEAD,   JUNGLE_ARP,   JUNGLE_BASS,   JUNGLE_DRUM   },
-    /* 15: BGM_VOLCANO       */ { 32, 180, VOLCANO_LEAD,  VOLCANO_ARP,  VOLCANO_BASS,  VOLCANO_DRUM  },
-    /* 16: BGM_TECH          */ { 32, 160, TECH_LEAD,     TECH_ARP,     TECH_BASS,     TECH_DRUM     }
+    /* 0: BGM_HAMLET         */ { 48, 240, HAMLET_LEAD,    HAMLET_ARP,    HAMLET_BASS,    HAMLET_DRUM    },
+    /* 1: BGM_ALDERBROOK     */ { 96, 245, ALDER_LEAD,     ALDER_ARP,     ALDER_BASS,     ALDER_DRUM     },
+    /* 2: BGM_WHISKERBURGH   */ { 32, 185, WHISK_LEAD,     WHISK_ARP,     WHISK_BASS,     WHISK_DRUM     },
+    /* 3: BGM_SEWERS         */ { 32, 235, SEWER_LEAD,     SEWER_ARP,     SEWER_BASS,     SEWER_DRUM     },
+    /* 4: BGM_BOARHOLD       */ { 32, 175, BOAR_LEAD,      BOAR_ARP,      BOAR_BASS,      BOAR_DRUM      },
+    /* 5: BGM_SHADOW         */ { 64, 162, SHADOW_LEAD,    SHADOW_ARP,    SHADOW_BASS,    SHADOW_DRUM    },
+    /* 6: BGM_BATTLE         */ { 64, 155, BATTLE_LEAD,    BATTLE_ARP,    BATTLE_BASS,    BATTLE_DRUM    },
+    /* 7: BGM_BOSS           */ { 64, 140, BOSS_LEAD,      BOSS_ARP,      BOSS_BASS,      BOSS_DRUM      },
+    /* 8: BGM_VICTORY        */ { 32, 165, VICTORY_LEAD,   VICTORY_ARP,   VICTORY_BASS,   VICTORY_DRUM   },
+    /* 9: BGM_CINEMA_WONDER  */ { 64, 172, WONDER_LEAD,    WONDER_ARP,    WONDER_BASS,    WONDER_DRUM    },
+    /* 10: BGM_CINEMA_LULLABY*/ { 64, 270, LULLABY_LEAD,   LULLABY_ARP,   LULLABY_BASS,   LULLABY_DRUM   },
+    /* 11: BGM_DESERT        */ { 32, 195, DESERT_LEAD,    DESERT_ARP,    DESERT_BASS,    DESERT_DRUM    },
+    /* 12: BGM_PARADISE      */ { 32, 185, PARADISE_LEAD,  PARADISE_ARP,  PARADISE_BASS,  PARADISE_DRUM  },
+    /* 13: BGM_FROST         */ { 32, 225, FROST_LEAD,     FROST_ARP,     FROST_BASS,     FROST_DRUM     },
+    /* 14: BGM_JUNGLE        */ { 32, 170, JUNGLE_LEAD,    JUNGLE_ARP,    JUNGLE_BASS,    JUNGLE_DRUM    },
+    /* 15: BGM_VOLCANO       */ { 32, 180, VOLCANO_LEAD,   VOLCANO_ARP,   VOLCANO_BASS,   VOLCANO_DRUM   },
+    /* 16: BGM_TECH          */ { 32, 160, TECH_LEAD,      TECH_ARP,      TECH_BASS,      TECH_DRUM      },
+    /* 17: BGM_HEARTLAND     */ { 64, 225, HEARTLAND_LEAD, HEARTLAND_ARP, HEARTLAND_BASS, HEARTLAND_DRUM },
+    /* 18: BGM_PROLOGUE      */ { 64, 285, PROLOGUE_LEAD,  PROLOGUE_ARP,  PROLOGUE_BASS,  PROLOGUE_DRUM  }
 };
 
 /* ----------------------------------------------------------------------------
@@ -1340,6 +1424,17 @@ static void bgm_apply_track_ensemble(uint8_t track_id) {
             g_bgm.ch[1].inst   = BGM_INST_CELESTA;
             g_bgm.reverb_wet   = 84;
             break;
+        case BGM_HEARTLAND:
+            g_bgm.ch[0].inst   = BGM_INST_FLUTE;
+            g_bgm.ch[1].inst   = BGM_INST_HARP;
+            g_bgm.reverb_wet   = 108;
+            break;
+        case BGM_PROLOGUE:
+            g_bgm.ch[0].inst    = BGM_INST_CELESTA;
+            g_bgm.ch[0].vibrato = false;
+            g_bgm.ch[1].inst    = BGM_INST_PIANO;
+            g_bgm.reverb_wet    = 122;
+            break;
         default:
             break;
     }
@@ -1382,7 +1477,8 @@ static void bgm_trigger_step(void) {
     uint8_t s = g_bgm.step_idx;
     bool pastoral = (g_bgm.track_id == BGM_HAMLET || g_bgm.track_id == BGM_ALDERBROOK ||
                      g_bgm.track_id == BGM_CINEMA_LULLABY || g_bgm.track_id == BGM_FROST ||
-                     g_bgm.track_id == BGM_PARADISE || g_bgm.track_id == BGM_SEWERS);
+                     g_bgm.track_id == BGM_PARADISE || g_bgm.track_id == BGM_SEWERS ||
+                     g_bgm.track_id == BGM_HEARTLAND || g_bgm.track_id == BGM_PROLOGUE);
     uint8_t bar_len = g_bgm.bar_len ? g_bgm.bar_len : 4u;
     bool downbeat = ((s % bar_len) == 0u);
     int32_t dyn_num = downbeat ? 106 : 96; /* subtle natural phrasing accent */
@@ -2894,6 +2990,68 @@ static void render_intro_scene(const HearthState *st, const HearthPpuPacket *ppu
                             put_px_blend(x, dy - 1, lcol, 65);
                             put_px_blend(x, dy + 1, lcol, 65);
                         }
+                    }
+                }
+            }
+        }
+        if (st->intro.scene == (uint8_t)CG_PROLOGUE_TOWN) {
+            /* Gentle autumn maple leaves tumbling slowly across Alderbrook main street */
+            for (int i = 0; i < 14; i++) {
+                int lx = (i * 29 + (int)(f >> 1) + (HEARTH_SIN64[((int)(f >> 2) + i * 7) & 63] >> 4)) % w;
+                int ly = view_y0 + ((i * 19 + (int)(f >> 2)) % view_h);
+                uint32_t lcol = ((i & 1) == 0) ? 0xFFE85A38u : 0xFFF5B842u;
+                put_px_blend(lx, ly, lcol, 220);
+                put_px_blend(lx + 1, ly, lcol, 190);
+                put_px_blend(lx, ly + 1, 0xFFB83424u, 150);
+            }
+        } else if (st->intro.scene == (uint8_t)CG_PROLOGUE_BAKERY) {
+            /* Soft fragrant bread steam wisps rising from Maple's warm loaf & hearth */
+            int bx = (w * 45) / 100;
+            int by = view_y0 + (view_h * 56) / 100;
+            for (int i = 0; i < 12; i++) {
+                int rise = ((int)(f >> 1) + i * 9) % 42;
+                int sx = bx + ((i % 3) - 1) * 5 + (HEARTH_SIN64[(rise * 2 + i * 11) & 63] >> 5);
+                int sy = by - rise;
+                uint8_t al = (uint8_t)(rise < 32 ? (150 - rise * 4) : 20);
+                if (sy >= view_y0 && sy < view_y0 + view_h) {
+                    put_px_blend(sx, sy, 0xFFFFF4DCu, al);
+                    put_px_blend(sx + 1, sy, 0xFFFFE8B8u, (uint8_t)(al >> 1));
+                }
+            }
+        } else if (st->intro.scene == (uint8_t)CG_PROLOGUE_STREAM) {
+            /* Expanding concentric creek ripples around Jasper's bobber + shimmering water glints */
+            int bx = (w * 36) / 100;
+            int by = view_y0 + (view_h * 84) / 100;
+            for (int ring = 0; ring < 3; ring++) {
+                int r = ((int)(f >> 1) + ring * 10) % 30;
+                uint8_t al = (uint8_t)(r < 24 ? (160 - r * 6) : 16);
+                for (int a = 0; a < 64; a += 4) {
+                    int px = bx + (HEARTH_SIN64[(a + 16) & 63] * r) / 127;
+                    int py = by + (HEARTH_SIN64[a] * (r / 3)) / 127;
+                    if (px >= 0 && px < w && py >= view_y0 && py < view_y0 + view_h) {
+                        put_px_blend(px, py, 0xFFD8FFFFu, al);
+                    }
+                }
+            }
+            for (int i = 0; i < 14; i++) {
+                int gx = ((i * 27 + (int)(f >> 2)) % w);
+                int gy = view_y0 + (view_h * 66) / 100 + ((i * 7) % ((view_h * 30) / 100));
+                if (((f + (uint32_t)(i * 13)) & 31u) < 12u) {
+                    put_px_blend(gx, gy, 0xFFFFFFFFu, 190);
+                    put_px_blend(gx + 1, gy, 0xFFA8F4FFu, 110);
+                }
+            }
+        } else if (st->intro.scene == (uint8_t)CG_PROLOGUE_STATION) {
+            /* Warm breathing brass station lantern halo over Barnaby's quiet platform */
+            int lx = (w * 88) / 100;
+            int ly = view_y0 + (view_h * 30) / 100;
+            int pulse = 14 + (HEARTH_SIN64[(int)(f >> 2) & 63] >> 5);
+            for (int dy = -pulse; dy <= pulse; dy++) {
+                for (int dx = -pulse; dx <= pulse; dx++) {
+                    int d2 = dx * dx + dy * dy;
+                    if (d2 < pulse * pulse) {
+                        uint8_t al = (uint8_t)(52 - (d2 * 50) / (pulse * pulse));
+                        put_px_blend(lx + dx, ly + dy, 0xFFFFD878u, al);
                     }
                 }
             }

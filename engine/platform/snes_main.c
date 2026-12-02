@@ -3132,6 +3132,10 @@ static u8 *snes_cg_tiles_ptr(u8 p) {
         case 16u: return (u8 *)&cg_plate16_tiles;
         case 17u: return (u8 *)&cg_plate17_tiles;
         case 18u: return (u8 *)&cg_plate18_tiles;
+        case 19u: return (u8 *)&cg_plate19_tiles;
+        case 20u: return (u8 *)&cg_plate20_tiles;
+        case 21u: return (u8 *)&cg_plate21_tiles;
+        case 22u: return (u8 *)&cg_plate22_tiles;
         default:  return (u8 *)&cg_plate0_tiles;
     }
 }
@@ -3156,6 +3160,10 @@ static const u16 *snes_cg_map_ptr(u8 p) {
         case 16u: return (const u16 *)&cg_plate16_map;
         case 17u: return (const u16 *)&cg_plate17_map;
         case 18u: return (const u16 *)&cg_plate18_map;
+        case 19u: return (const u16 *)&cg_plate19_map;
+        case 20u: return (const u16 *)&cg_plate20_map;
+        case 21u: return (const u16 *)&cg_plate21_map;
+        case 22u: return (const u16 *)&cg_plate22_map;
         default:  return (const u16 *)&cg_plate0_map;
     }
 }
@@ -3180,6 +3188,10 @@ static u8 *snes_cg_pal_ptr(u8 p) {
         case 16u: return (u8 *)&cg_plate16_pal;
         case 17u: return (u8 *)&cg_plate17_pal;
         case 18u: return (u8 *)&cg_plate18_pal;
+        case 19u: return (u8 *)&cg_plate19_pal;
+        case 20u: return (u8 *)&cg_plate20_pal;
+        case 21u: return (u8 *)&cg_plate21_pal;
+        case 22u: return (u8 *)&cg_plate22_pal;
         default:  return (u8 *)&cg_plate0_pal;
     }
 }
@@ -4534,11 +4546,12 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
 static u16 resolve_snes_bgm_mod(u8 bgm_id) {
     if (bgm_id == BGM_ALDERBROOK || bgm_id == BGM_JUNGLE) return (u16)MOD_HEARTH_ALDERBROOK;
     if (bgm_id == BGM_CINEMA_WONDER || bgm_id == BGM_DESERT || bgm_id == BGM_PARADISE) return (u16)MOD_HEARTH_WONDER;
-    if (bgm_id == BGM_CINEMA_LULLABY || bgm_id == BGM_FROST) return (u16)MOD_HEARTH_LULLABY;
+    if (bgm_id == BGM_CINEMA_LULLABY || bgm_id == BGM_FROST || bgm_id == BGM_PROLOGUE) return (u16)MOD_HEARTH_LULLABY;
     if (bgm_id == BGM_SHADOW || bgm_id == BGM_SEWERS) return (u16)MOD_HEARTH_SHADOW;
     if (bgm_id == BGM_BATTLE)         return (u16)MOD_HEARTH_BATTLE;
     if (bgm_id == BGM_BOSS || bgm_id == BGM_BOARHOLD ||
         bgm_id == BGM_VOLCANO || bgm_id == BGM_TECH) return (u16)MOD_HEARTH_BOSS;
+    /* Pastoral overworld & towns (BGM_HAMLET, BGM_HEARTLAND, BGM_WHISKERBURGH) */
     return (u16)MOD_HEARTH_HAMLET;
 }
 

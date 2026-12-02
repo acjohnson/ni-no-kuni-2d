@@ -904,6 +904,142 @@ const BGM_TRACKS: Record<BgmTrackId, BgmTrackData> = {
       3, 1, 2, 1, 3, 1, 2, 1,  3, 1, 2, 2, 3, 1, 2, 1,
     ],
   },
+
+  /* ==========================================================================
+   * "MEADOWS OF EVERTALE" — Emerald Heartland Overworld Theme (C Major)
+   * Gentle, sunlit 16-bit JRPG pastoral stroll (225ms/step): singing flute &
+   * celesta melody, airy harp arpeggios, warm bowed cello, and whisper-soft brush
+   * ========================================================================== */
+  HEARTLAND: {
+    stepMs: 225,
+    orch: {
+      leadInst: 'CELESTA_FLUTE',
+      arpInst: 'HARP',
+      bassInst: 'CELLO_BASS',
+      drumKit: 'ORCH_SOFT',
+      meterSteps: 8,
+      reverbWet: 0.42,
+      autoPad: true,
+    },
+    lead: [
+      N.E5, HOLD, N.G5, N.A5, N.G5, HOLD, N.E5, N.D5,
+      N.D5, HOLD, N.B4, N.G4, N.A4, HOLD, N.B4, HOLD,
+      N.C5, HOLD, N.E5, N.G5, N.E5, HOLD, N.C5, N.B4,
+      N.A4, HOLD, N.C5, N.D5, N.D5, HOLD, HOLD, REST,
+
+      N.F5, HOLD, N.E5, N.D5, N.C5, HOLD, N.A4, N.C5,
+      N.B4, HOLD, N.D5, N.E5, N.C5, HOLD, N.A4, HOLD,
+      N.D5, HOLD, N.E5, N.F5, N.E5, HOLD, N.D5, N.B4,
+      N.C5, HOLD, HOLD, HOLD, N.G4, HOLD, REST, REST,
+    ],
+    counter: [
+      N.C5, HOLD, N.E5, N.F5, N.E5, HOLD, N.C5, N.B4,
+      N.B4, HOLD, N.G4, N.D4, N.E4, HOLD, N.G4, HOLD,
+      N.A4, HOLD, N.C5, N.E5, N.C5, HOLD, N.A4, N.G4,
+      N.F4, HOLD, N.A4, N.B4, N.B4, HOLD, HOLD, REST,
+
+      N.A4, HOLD, N.C5, N.B4, N.A4, HOLD, N.F4, N.A4,
+      N.G4, HOLD, N.B4, N.C5, N.A4, HOLD, N.E4, HOLD,
+      N.F4, HOLD, N.A4, N.C5, N.B4, HOLD, N.G4, N.F4,
+      N.E4, HOLD, HOLD, HOLD, N.E4, HOLD, REST, REST,
+    ],
+    arp: [
+      N.C4, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4, N.G4,
+      N.B3, N.D4, N.G4, N.B4, N.G4, N.D4, N.B3, N.G4,
+      N.A3, N.C4, N.E4, N.A4, N.G4, N.E4, N.C4, N.E4,
+      N.F3, N.A3, N.C4, N.F4, N.G3, N.B3, N.D4, N.G4,
+
+      N.F3, N.A3, N.C4, N.E4, N.C4, N.A3, N.F3, N.C4,
+      N.E3, N.G3, N.B3, N.E4, N.A3, N.C4, N.E4, N.A4,
+      N.D3, N.F3, N.A3, N.D4, N.G3, N.B3, N.D4, N.F4,
+      N.C4, N.E4, N.G4, N.D5, N.C5, N.G4, N.E4, N.C4,
+    ],
+    bass: [
+      N.C3, HOLD, HOLD, N.G2, N.C3, HOLD, N.G2, REST,
+      N.B2, HOLD, HOLD, N.G2, N.B2, HOLD, N.G2, REST,
+      N.A2, HOLD, HOLD, N.E3, N.A2, HOLD, N.E2, REST,
+      N.F2, HOLD, N.C3, HOLD, N.G2, HOLD, N.D3, REST,
+
+      N.F2, HOLD, HOLD, N.C3, N.F2, HOLD, N.C3, REST,
+      N.E2, HOLD, N.B2, HOLD, N.A2, HOLD, N.E3, REST,
+      N.D2, HOLD, N.A2, HOLD, N.G2, HOLD, N.D3, REST,
+      N.C3, HOLD, N.G2, HOLD, N.C2, HOLD, REST, REST,
+    ],
+    drum: [
+      3, 0, 0, 1, 0, 0, 1, 0,  0, 0, 0, 1, 0, 0, 1, 0,
+      3, 0, 0, 1, 0, 0, 1, 0,  0, 0, 1, 0, 0, 0, 1, 0,
+      3, 0, 0, 1, 0, 0, 1, 0,  0, 0, 0, 1, 0, 0, 1, 0,
+      3, 0, 0, 1, 0, 0, 1, 0,  3, 0, 0, 0, 0, 0, 0, 0,
+    ],
+  },
+
+  /* ==========================================================================
+   * "STILLNESS OF ALDERBROOK" — Serene Slow Melodic Opening Prologue (D Major)
+   * Unhurried, heartfelt small-town morning (285ms/step, zero drums): delicate
+   * celesta-piano notes, warm flute counter-melody, soft harp & bowed cello
+   * ========================================================================== */
+  PROLOGUE: {
+    stepMs: 285,
+    orch: {
+      leadInst: 'LULLABY_CELESTA',
+      arpInst: 'PIANO_HARP',
+      bassInst: 'CELLO_BASS',
+      drumKit: 'NONE',
+      meterSteps: 8,
+      reverbWet: 0.48,
+      autoPad: true,
+    },
+    lead: [
+      N.A4, HOLD, HOLD, N.Fs4, N.A4, HOLD, N.D5, HOLD,
+      N.Cs5, HOLD, HOLD, N.B4, N.A4, HOLD, N.Fs4, REST,
+      N.G4, HOLD, N.B4, N.D5, N.Cs5, HOLD, N.B4, N.A4,
+      N.E4, HOLD, HOLD, N.Fs4, N.E4, HOLD, REST, REST,
+
+      N.Fs5, HOLD, HOLD, N.E5, N.D5, HOLD, N.A4, HOLD,
+      N.B4, HOLD, N.D5, N.Fs5, N.E5, HOLD, N.D5, REST,
+      N.E5, HOLD, N.D5, N.B4, N.Cs5, HOLD, N.A4, N.B4,
+      N.D5, HOLD, HOLD, HOLD, N.A4, HOLD, REST, REST,
+    ],
+    counter: [
+      N.Fs4, HOLD, HOLD, N.D4, N.Fs4, HOLD, N.A4, HOLD,
+      N.A4, HOLD, HOLD, N.Fs4, N.Fs4, HOLD, N.D4, REST,
+      N.D4, HOLD, N.G4, N.B4, N.A4, HOLD, N.G4, N.Fs4,
+      N.Cs4, HOLD, HOLD, N.D4, N.Cs4, HOLD, REST, REST,
+
+      N.A4, HOLD, HOLD, N.Cs5, N.A4, HOLD, N.Fs4, HOLD,
+      N.G4, HOLD, N.B4, N.D5, N.Cs5, HOLD, N.B4, REST,
+      N.G4, HOLD, N.B4, N.G4, N.A4, HOLD, N.E4, N.G4,
+      N.Fs4, HOLD, HOLD, HOLD, N.Fs4, HOLD, REST, REST,
+    ],
+    arp: [
+      N.D4, REST, N.A4, REST, N.Fs4, REST, N.A4, REST,
+      N.B3, REST, N.Fs4, REST, N.D4, REST, N.Fs4, REST,
+      N.G3, REST, N.D4, REST, N.B3, REST, N.D4, REST,
+      N.A3, REST, N.E4, REST, N.Cs4, REST, N.E4, REST,
+
+      N.D4, REST, N.A4, REST, N.Fs4, REST, N.D5, REST,
+      N.G3, REST, N.D4, REST, N.B3, REST, N.G4, REST,
+      N.E3, REST, N.B3, REST, N.A3, REST, N.E4, REST,
+      N.D4, REST, N.Fs4, REST, N.A4, REST, N.Fs4, REST,
+    ],
+    bass: [
+      N.D2, HOLD, HOLD, HOLD, N.A2, HOLD, HOLD, REST,
+      N.B2, HOLD, HOLD, HOLD, N.Fs2, HOLD, HOLD, REST,
+      N.G2, HOLD, HOLD, HOLD, N.D2, HOLD, HOLD, REST,
+      N.A2, HOLD, HOLD, HOLD, N.E2, HOLD, HOLD, REST,
+
+      N.D2, HOLD, HOLD, HOLD, N.Fs2, HOLD, HOLD, REST,
+      N.G2, HOLD, HOLD, HOLD, N.B2, HOLD, HOLD, REST,
+      N.E2, HOLD, HOLD, HOLD, N.A2, HOLD, HOLD, REST,
+      N.D2, HOLD, HOLD, HOLD, N.A2, HOLD, REST, REST,
+    ],
+    drum: [
+      0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,
+    ],
+  },
 };
 
 function midiToHz(midi: number): number {

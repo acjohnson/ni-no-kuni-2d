@@ -199,7 +199,7 @@ void hearth_build_zone_map(uint8_t zone_id, uint8_t *bg1, uint8_t *bg2, uint8_t 
 void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col);
 
 /* Illustrated Opening Cinema & Mid-Chapter Story CG Scripts */
-#define HEARTH_CINEMA_BEAT_COUNT   24u
+#define HEARTH_CINEMA_BEAT_COUNT   27u
 #define HEARTH_CG_ATTIC_COUNT       4u
 #define HEARTH_CG_DREAM_COUNT       4u
 #define HEARTH_CG_OAK_COUNT         6u

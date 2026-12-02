@@ -48,21 +48,27 @@ int main(void) {
           "NEW STORY launches 7-Act Opening Cinema at beat 0");
     CHECK(g_st.ppu.oam_count == 0u, "Opening cinema emits clean OAM over painted CG plates");
 
+    bool saw_prologue_bgm = false;
     bool saw_wonder_bgm = false;
     bool saw_shadow_bgm = false;
     bool saw_lullaby_bgm = false;
+    bool saw_prologue_montage = false;
     bool saw_portal_reach = false;
     bool saw_portal_step = false;
     bool saw_portal_vortex = false;
     bool saw_shadow_a = false;
     bool saw_shadow_b = false;
     uint8_t last_plate_seen = 0u;
-    for (int f = 0; f < 4000 && g_st.mode == MODE_INTRO; f++) {
+    CHECK(g_st.intro.scene == CG_PROLOGUE_TOWN && g_st.ppu.bgm_id == BGM_PROLOGUE,
+          "Opening cinema starts gently on Alderbrook Town Life with slow melodic BGM_PROLOGUE");
+    for (int f = 0; f < 5500 && g_st.mode == MODE_INTRO; f++) {
         uint16_t pad = ((f % 6) == 0) ? PAD_A : 0;
         const HearthPpuPacket *p = hearth_step_60hz(&g_st, pad);
+        if (p->bgm_id == BGM_PROLOGUE) saw_prologue_bgm = true;
         if (p->bgm_id == BGM_CINEMA_WONDER) saw_wonder_bgm = true;
         if (p->bgm_id == BGM_SHADOW) saw_shadow_bgm = true;
         if (p->bgm_id == BGM_CINEMA_LULLABY) saw_lullaby_bgm = true;
+        if (g_st.intro.scene == CG_PROLOGUE_STATION) saw_prologue_montage = true;
         if (g_st.intro.scene == CG_PORTAL_REACH) saw_portal_reach = true;
         if (g_st.intro.scene == CG_PORTAL_STEP) saw_portal_step = true;
         if (g_st.intro.scene == CG_PORTAL_VORTEX) saw_portal_vortex = true;
@@ -70,15 +76,17 @@ int main(void) {
         if (g_st.intro.scene == CG_SHADOW_GRANDMA_B) saw_shadow_b = true;
         last_plate_seen = g_st.intro.scene;
     }
-    CHECK(saw_wonder_bgm && saw_shadow_bgm && saw_lullaby_bgm, "Opening cinema transitions through Wonder, Shadow, and Lullaby suites");
+    CHECK(saw_prologue_bgm && saw_wonder_bgm && saw_shadow_bgm && saw_lullaby_bgm,
+          "Opening cinema transitions through Prologue, Wonder, Shadow, and Lullaby suites");
+    CHECK(saw_prologue_montage, "Opening cinema plays the serene 4-shot Alderbrook montage before the 6:15 train");
     CHECK(saw_portal_reach && saw_portal_step && saw_portal_vortex,
           "Opening cinema plays animated Portal Reach -> Portal Step -> Mode 7 Portal Vortex");
     CHECK(saw_shadow_a && saw_shadow_b,
           "Opening cinema plays 2-cel Shadow Grandma reveal (CG_SHADOW_GRANDMA -> CG_SHADOW_GRANDMA_B)");
     CHECK(HEARTH_CG_OAK_SCRIPT[HEARTH_CG_OAK_COUNT - 1u].plate_id == CG_PORTAL_VORTEX,
           "Chapter 1 Hollow Oak Awakening gameplay cutscene replays Mode 7 Portal Vortex");
-    CHECK(last_plate_seen == CG_PIP_WINDOW && HEARTH_CINEMA_BEAT_COUNT == 24u,
-          "Opening cinema ends on Pip's window promise (24 beats)");
+    CHECK(last_plate_seen == CG_PIP_WINDOW && HEARTH_CINEMA_BEAT_COUNT == 27u,
+          "Opening cinema ends on Pip's window promise (27 beats)");
     CHECK(g_st.mode == MODE_EXPLORE && g_st.zone_id == ZONE_ROWAN_HOME, "Opening cinema spawns Rowan inside Cedar Home");
     CHECK(g_st.time_of_day == TOD_MORNING && g_st.ch1_step == 0u && !g_st.flag_has_wand,
           "Chapter 1 begins on Autumn Morning inside Rowan's Home");
@@ -190,6 +198,8 @@ int main(void) {
     CHECK(saw_world_vista, "Hollow Oak CG chains seamlessly into Plate 9 (Continent of Evertale Vista CG)");
     CHECK(g_st.zone_id == ZONE_EVERTALE_WORLD && g_st.is_world_map && g_st.ppu.globe_w == HEARTH_GLOBE_W && g_st.ppu.globe_h == HEARTH_GLOBE_H,
           "Evertale arrival places Rowan on expansive 256x192 Toroidal Globe");
+    CHECK(g_st.ppu.bgm_id == BGM_HEARTLAND,
+          "Emerald Heartland plays its dedicated pastoral overworld theme (BGM_HEARTLAND)");
     CHECK(!g_st.flag_has_familiar && !g_st.flag_has_heart_vessel && !g_st.pip_visible,
           "Initial Evertale arrival has no Familiar, no Heart Vessel, and Pip not yet reunited");
     CHECK(g_st.active_vehicle == VEH_FOOT && g_st.vehicle_unlocked_mask == 0u,
