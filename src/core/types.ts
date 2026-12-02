@@ -287,6 +287,7 @@ export enum SfxId {
   FISH_REEL = 29,
   FISH_CATCH = 30,
   PORTAL = 31,
+  VORTEX = 32,
 }
 
 export type SpriteId =

@@ -1830,6 +1830,10 @@ static void synth_play_sfx(uint8_t sfx) {
             synth_push_note(WAVE_TRIANGLE, 880, 800, 220, 2600);
             break;
         case SFX_PORTAL:
+            synth_push_note(WAVE_TRIANGLE,  440, 1400, 130, 2200);
+            synth_push_note(WAVE_SINE_SOFT, 660, 1200, 150, 1800);
+            break;
+        case SFX_VORTEX:
             /* Multi-layer 1.0s Swirling Portal Vortex: rushing swept wind tunnel + dual spinning Doppler LFO tones */
             synth_push_note(WAVE_VORTEX_WHOOSH, 240,  1800, 960, 3400);
             synth_push_note(WAVE_VORTEX_SWIRL,  175,   740, 920, 2900);

@@ -3361,7 +3361,7 @@ const HearthCutsceneOp CUTSCENE_SHADOW_GRANDMA[] = {
     { OP_EMOTE, ACTOR_HERO, SPR_EMOTE_BANG, 36, NULL, NULL },
     { OP_SAY, SFX_TEXT_HERO, 0, 0, "Young Rowan",
       "You're not her! Stay away from me!" },
-    { OP_SFX, SFX_PORTAL, 0, 0, NULL, NULL },
+    { OP_SFX, SFX_VORTEX, 0, 0, NULL, NULL },
     { OP_SAY, SFX_TEXT_ELDER, 0, 0, "Memory",
       "Rowan scrambled back through the oak and ran all the way home." },
     { OP_SAY, SFX_TEXT_PIP, 0, 0, "Pip",

@@ -1469,12 +1469,12 @@ static void apply_cinema_beat(HearthState *st, uint8_t beat_idx, bool plate_chan
             push_sfx(st, SFX_HEART_GIVE);
         } else if (b->plate_id == CG_PORTAL_STEP) {
             st->flash_level = 7;
-            push_sfx(st, SFX_PORTAL);
+            push_sfx(st, SFX_VORTEX);
         } else if (b->plate_id == CG_PORTAL_VORTEX) {
             st->flash_level = 10;
             st->shake_frames = 18;
             st->shake_intensity = 2;
-            push_sfx(st, SFX_PORTAL);
+            push_sfx(st, SFX_VORTEX);
         }
     }
 }
@@ -1729,12 +1729,12 @@ static void step_intro_cutscene(HearthState *st, uint16_t just_pressed) {
                 HS.flash_level = (in->plate_timer == 420u || in->plate_timer == 840u) ? 9 : 6;
                 HS.shake_frames = 12;
                 HS.shake_intensity = (in->plate_timer >= 640u) ? 2 : 1;
-                push_sfx(st, SFX_PORTAL);
+                push_sfx(st, SFX_VORTEX);
             } else if (in->plate_timer == 1040u) {
                 HS.flash_level = 15;
                 HS.shake_frames = 16;
                 HS.shake_intensity = 2;
-                push_sfx(st, SFX_PORTAL);
+                push_sfx(st, SFX_VORTEX);
                 push_sfx(st, SFX_HEART_GIVE);
             }
         } else {
@@ -1742,12 +1742,12 @@ static void step_intro_cutscene(HearthState *st, uint16_t just_pressed) {
                 HS.flash_level = 7;
                 HS.shake_frames = 10;
                 HS.shake_intensity = 1;
-                push_sfx(st, SFX_PORTAL);
+                push_sfx(st, SFX_VORTEX);
             } else if (in->plate_timer == 295u) {
                 HS.flash_level = 15;
                 HS.shake_frames = 12;
                 HS.shake_intensity = 2;
-                push_sfx(st, SFX_PORTAL);
+                push_sfx(st, SFX_VORTEX);
                 push_sfx(st, SFX_HEART_GIVE);
             }
         }
@@ -1806,10 +1806,10 @@ static void step_intro_cutscene(HearthState *st, uint16_t just_pressed) {
             HS.flash_level = 8;
             HS.shake_frames = 10;
             HS.shake_intensity = 1;
-            push_sfx(st, SFX_PORTAL);
+            push_sfx(st, SFX_VORTEX);
         } else if (in->plate_timer == (uint16_t)(end_f - 35u)) {
             HS.flash_level = 15;
-            push_sfx(st, SFX_PORTAL);
+            push_sfx(st, SFX_VORTEX);
         }
         if (((just_pressed & (PAD_A | PAD_B)) && in->plate_timer >= 36u) || in->plate_timer >= end_f) {
             request_cinema_advance(st);

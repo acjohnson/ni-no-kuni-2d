@@ -4632,9 +4632,10 @@ static void play_snes_sfx(uint8_t sfx) {
         case SFX_VICTORY_FANFARE:
         case SFX_BATTLE_SWOOP:
         case SFX_FISH_CATCH:
+        case SFX_PORTAL:
             spcEffect(4u, 5u, 0xE8u);
             break;
-        case SFX_PORTAL:
+        case SFX_VORTEX:
             /* Dedicated 0.80s swirling bandpass wind-whoosh + Doppler LFO vortex SFX @ 8kHz (slot 6) */
             spcEffect(2u, 6u, 0xF8u);
             break;

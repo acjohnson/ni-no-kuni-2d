@@ -2425,6 +2425,10 @@ export class RetroSynthAudio {
         this.tone(880, 1175, 0.24, 'sine', 0.11, 0.15);
         break;
       case SfxId.PORTAL:
+        this.tone(440, 660, 0.14, 'triangle', 0.08);
+        this.tone(660, 880, 0.16, 'sine', 0.06, 0.06);
+        break;
+      case SfxId.VORTEX:
         this.playPortalVortexSfx();
         break;
     }

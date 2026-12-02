@@ -1268,6 +1268,8 @@ static void play_genesis_sfx(uint8_t sfx) {
             psg_trigger_tone(2, 523, 8, 1);
             break;
         case SFX_PORTAL:
+            break;
+        case SFX_VORTEX:
             /* Launch 54-frame (~0.90s) spinning Doppler PSG tone + sweeping white-noise wind whoosh */
             SYS_disableInts();
             g_psg_vortex_left = 54u;

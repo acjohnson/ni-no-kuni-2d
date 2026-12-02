@@ -482,7 +482,8 @@ typedef enum {
     SFX_FISH_BITE       = 28,
     SFX_FISH_REEL       = 29,
     SFX_FISH_CATCH      = 30,
-    SFX_PORTAL          = 31
+    SFX_PORTAL          = 31,
+    SFX_VORTEX          = 32
 } HearthSfxId;
 
 #define HEARTH_MAX_SFX_QUEUE 16
