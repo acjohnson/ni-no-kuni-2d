@@ -660,7 +660,8 @@ int main(void) {
     for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_RIGHT); hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_RIGHT); hearth_step_60hz(&g_st, 0);
-    hearth_step_60hz(&g_st, PAD_A); /* GUARD */
+    hearth_step_60hz(&g_st, PAD_RIGHT); hearth_step_60hz(&g_st, 0);
+    hearth_step_60hz(&g_st, PAD_A); /* GUARD (cmd 3) */
     bool pressed_parry = false;
     for (int f = 0; f < 240; f++) {
         uint16_t pad = 0;
@@ -1275,6 +1276,119 @@ int main(void) {
               "Walking east past Briar Shrine is cleanly blocked at eastern perimeter");
 
         printf("[PASS] Windmill Hamlet Cleanup: Open West Exit, Sealed East Perimeter & Verified Hitboxes\n");
+    }
+
+    /* 15. Battle Overhaul: 6 Explore Familiars, 3 Unique Timed-Hit Attacks, Level-Gated Capture & Victory Rewards */
+    {
+        hearth_start_sandbox(&g_st);
+#if HEARTH_DESIGNER_MODE
+        CHECK(g_st.party_count == 6u && g_st.hero_level == 8u,
+              "Explore Evertale Mode unlocks all 6 familiars and starts at Lv.8");
+        for (uint8_t i = 0u; i < g_st.party_count; i++) {
+            const HearthPartyMember *pm = &g_st.party[i];
+            CHECK(pm->basic_name[0] != '\0' && pm->skill_name[0] != '\0' && pm->skill2_name[0] != '\0',
+                  "Every familiar has 3 unique attacks (Basic, Skill 1, Skill 2)");
+            CHECK(pm->basic_anim <= MANIM_HEAL_BLOOM &&
+                  pm->skill_anim <= MANIM_HEAL_BLOOM &&
+                  pm->skill2_anim <= MANIM_HEAL_BLOOM,
+                  "Every familiar attack uses a valid MANIM_* choreography");
+        }
+#endif
+
+        /* 15a. Timed-Hit Skill 2 + Exact Return-Home Verification (Emberfox Flame Wheel / Lumina Heal Bloom) */
+        hearth_start_battle(&g_st, ENCOUNTER_CORAL_REEF, BIOME_SEA, -1);
+        for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+#if HEARTH_DESIGNER_MODE
+        /* Swap to Emberfox (slot 3) and execute Skill 2 (Foxfire Burst) with a timed hit */
+        g_st.battle.active_slot = 3u;
+        g_st.battle.selected_cmd = 2u; /* Skill 2 */
+        hearth_step_60hz(&g_st, PAD_A);
+        bool hit_skill2 = false;
+        for (int f = 0; f < 220; f++) {
+            uint16_t pad = 0;
+            if (!hit_skill2 && g_st.battle.ring.active &&
+                g_st.battle.ring.progress_fp >= g_st.battle.ring.sweet_start_fp) {
+                pad = PAD_A;
+                hit_skill2 = true;
+            }
+            hearth_step_60hz(&g_st, pad);
+            if (g_st.battle.phase == BPHASE_ENEMY_SELECT || g_st.battle.phase == BPHASE_VICTORY_POSE) break;
+        }
+        CHECK(hit_skill2 && g_st.battle.combos >= 1u, "Familiar Skill 2 triggers unique timed-hit follow-up");
+        CHECK(g_st.battle.hero_x == g_st.battle.hero_home_x && g_st.battle.hero_y == g_st.battle.hero_home_y,
+              "Active familiar returns cleanly to exact home anchor after aftermath");
+#endif
+
+        /* 15b. Level-Gated Capture Check: Lv.1 Hero CANNOT charm a Lv.9 Abyssal Kraken */
+        hearth_init(&g_st);
+        g_st.mode = MODE_EXPLORE;
+        CHECK(g_st.hero_level == 1u && g_st.party_count == 3u, "Story Mode starts at Lv.1 with 3 core party members");
+        hearth_start_battle(&g_st, ENCOUNTER_KRAKEN_PACK, BIOME_SEA, -1);
+        for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+        g_st.battle.enemies[0].hp = 5;
+        g_st.battle.selected_cmd = 0u;
+        hearth_step_60hz(&g_st, PAD_A);
+        for (int f = 0; f < 160 && g_st.battle.enemies[0].alive; f++) hearth_step_60hz(&g_st, 0);
+        CHECK(!g_st.battle.enemies[0].charmed && !g_st.battle.enemies[0].alive,
+              "Under-leveled Lv.1 hero cannot charm a Lv.9 Abyssal Kraken");
+
+        /* 15c. Ni no Kuni Heart Capture (Smitten -> SPR_EMOTE_HEART OAM -> Serenade! -> Joins Party + Victory EXP/Level Up) */
+        g_st.hero_level = 8u;
+        g_st.hero_exp = (uint16_t)(g_st.exp_to_next - 10u); /* Guarantee level-up on victory! */
+        uint16_t gold_before = g_st.guilders;
+        uint8_t pcnt_before = g_st.party_count;
+        hearth_start_battle(&g_st, ENCOUNTER_CORAL_REEF, BIOME_SEA, -1);
+        for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+        /* Defeat second enemy and weaken first Coral Crab so it becomes SMITTEN */
+        g_st.battle.enemies[1].hp = 0;
+        g_st.battle.enemies[1].alive = false;
+        g_st.battle.enemies[0].hp = 12;
+        g_st.battle.selected_enemy = 0u;
+        g_st.battle.selected_cmd = 0u;
+        hearth_step_60hz(&g_st, PAD_A);
+        for (int f = 0; f < 220 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+        CHECK(g_st.battle.enemies[0].alive && g_st.battle.enemies[0].charmed && g_st.battle.enemies[0].hp == 1,
+              "High-enough level attack charms wild foe with pulsing hearts at 1 HP");
+        {
+            const HearthPpuPacket *hpkt = hearth_step_60hz(&g_st, 0);
+            bool saw_heart_oam = false;
+            for (int i = 0; i < hpkt->oam_count; i++) {
+                if (hpkt->oam[i].sprite_id == SPR_EMOTE_HEART) saw_heart_oam = true;
+            }
+            CHECK(saw_heart_oam, "Charmed battle enemy emits floating SPR_EMOTE_HEART OAM across all platforms");
+        }
+        /* Trigger Serenade! (command 5) and nail Heart-Sync timed ring */
+        g_st.battle.selected_cmd = 5u;
+        hearth_step_60hz(&g_st, PAD_A);
+        hearth_step_60hz(&g_st, 0);
+        CHECK(g_st.battle.phase == BPHASE_SERENADE && g_st.battle.ring.is_serenade,
+              "Serenade command enters BPHASE_SERENADE with Heart-Sync timed ring");
+        bool pressed_sync = false;
+        for (int f = 0; f < 240 && g_st.mode == MODE_BATTLE; f++) {
+            uint16_t pad = 0;
+            if (!pressed_sync && g_st.battle.ring.active &&
+                g_st.battle.ring.progress_fp >= g_st.battle.ring.sweet_start_fp) {
+                pad = PAD_A;
+                pressed_sync = true;
+            }
+            hearth_step_60hz(&g_st, pad);
+        }
+        CHECK(pressed_sync && g_st.mode == MODE_BATTLE_VICTORY,
+              "Heart-Sync Serenade tames last foe and transitions cleanly to MODE_BATTLE_VICTORY");
+        CHECK(g_st.party_count == pcnt_before + 1u &&
+              g_st.party[pcnt_before].sprite_id == SPR_ENEMY_CORAL_CRAB &&
+              g_st.battle.tamed_name != NULL &&
+              g_st.tamed_count >= 1u,
+              "Tamed Coral Crab joins party with its unique species sprite and 3-move kit");
+        CHECK(g_st.battle.exp_earned > 0u &&
+              g_st.battle.guilders_earned > 0u &&
+              g_st.guilders == gold_before + g_st.battle.guilders_earned &&
+              g_st.battle.leveled_up &&
+              g_st.hero_level == 9u &&
+              g_st.battle.new_level == 9u,
+              "Battle Victory awards EXP & Guilders and triggers Level Up with stat growth");
+
+        printf("[PASS] Battle Overhaul: 6 Familiars, 3 Unique Timed-Hit Moves, Heart Capture & Victory Level-Up\n");
     }
 
     printf("ALL PURE C99 CORE TESTS PASSED!\n");

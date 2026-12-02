@@ -117,8 +117,13 @@ typedef struct {
     uint8_t  flash_level;
 
     /* Party, Economy, Inventory & Heart Locket Flags */
-    HearthPartyMember party[3];
+    HearthPartyMember party[HEARTH_MAX_PARTY];
+    uint8_t  party_count;
     uint8_t  active_slot;
+    uint8_t  hero_level;
+    uint16_t hero_exp;
+    uint16_t exp_to_next;
+    uint8_t  tamed_count;
     uint16_t guilders;
     uint8_t  potions;
     uint8_t  star_drops;

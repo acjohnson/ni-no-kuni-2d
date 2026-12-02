@@ -2947,14 +2947,56 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         }
     } else if (want_layout == 3) {
         const HearthBattleState *b = &g_hearth.battle;
-        const HearthPartyMember *pm = &g_hearth.party[b->active_slot];
+        u8 pcnt = g_hearth.party_count;
+        if (pcnt == 0u) pcnt = 1u;
+        if (pcnt > HEARTH_MAX_PARTY) pcnt = HEARTH_MAX_PARTY;
+        u8 aslot = (b->active_slot < pcnt) ? b->active_slot : 0u;
+        const HearthPartyMember *pm = &g_hearth.party[aslot];
         char line[40];
         u16 pos;
 
         VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
         if (g_hearth.mode == MODE_BATTLE_VICTORY) {
-            win_text(10, 22, PAL3, "Victory! Heart Steady!");
-            win_text(7,  24, PAL2, "Press A or Start to return");
+            pos = 0;
+            if (b->leveled_up) {
+                append_str(line, &pos, sizeof(line), "VICTORY! LEVEL UP -> Hero Lv.");
+                append_int(line, &pos, sizeof(line), (s16)b->new_level);
+                append_str(line, &pos, sizeof(line), "!");
+            } else {
+                append_str(line, &pos, sizeof(line), "VICTORY!   Hero Lv.");
+                append_int(line, &pos, sizeof(line), (s16)g_hearth.hero_level);
+            }
+            win_text_n(3, 21, PAL3, line, 35u);
+
+            pos = 0;
+            append_str(line, &pos, sizeof(line), "EXP +");
+            append_int(line, &pos, sizeof(line), (s16)b->exp_earned);
+            append_str(line, &pos, sizeof(line), "   GOLD +");
+            append_int(line, &pos, sizeof(line), (s16)b->guilders_earned);
+            append_str(line, &pos, sizeof(line), "G  (");
+            append_int(line, &pos, sizeof(line), (s16)g_hearth.hero_exp);
+            append_str(line, &pos, sizeof(line), "/");
+            append_int(line, &pos, sizeof(line), (s16)g_hearth.exp_to_next);
+            append_str(line, &pos, sizeof(line), ")");
+            win_text_n(3, 22, PAL2, line, 35u);
+
+            pos = 0;
+            append_str(line, &pos, sizeof(line), "Hits:");
+            append_int(line, &pos, sizeof(line), (s16)b->combos);
+            append_str(line, &pos, sizeof(line), "  Parries:");
+            append_int(line, &pos, sizeof(line), (s16)b->parries);
+            append_str(line, &pos, sizeof(line), "  Locks:");
+            append_int(line, &pos, sizeof(line), (s16)b->locks_broken);
+            win_text_n(3, 23, PAL2, line, 35u);
+
+            if (b->tamed_name != NULL) {
+                pos = 0;
+                append_str(line, &pos, sizeof(line), "Tamed ");
+                append_str(line, &pos, sizeof(line), b->tamed_name);
+                append_str(line, &pos, sizeof(line), "! Joined party!");
+                win_text_n(3, 24, PAL3, line, 35u);
+            }
+            win_text(6, 26, PAL3, "Press A or Start to return");
             return;
         }
         if (g_hearth.mode == MODE_BATTLE_DEFEAT) {
@@ -2963,63 +3005,77 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             return;
         }
 
-        /* Row 21: Active Fighter, Slot Index, HP/MP, & Familiar Swap Cue */
+        /* Row 21: Active Fighter, Slot Index (1/N), HP/MP & Hero Level */
         pos = 0;
         append_str(line, &pos, sizeof(line), pm->name);
         append_str(line, &pos, sizeof(line), " ");
-        append_int(line, &pos, sizeof(line), (s16)(b->active_slot + 1u));
-        append_str(line, &pos, sizeof(line), "/3 HP:");
+        append_int(line, &pos, sizeof(line), (s16)(aslot + 1u));
+        append_str(line, &pos, sizeof(line), "/");
+        append_int(line, &pos, sizeof(line), (s16)pcnt);
+        append_str(line, &pos, sizeof(line), " HP:");
         append_int(line, &pos, sizeof(line), pm->hp);
         append_str(line, &pos, sizeof(line), "/");
         append_int(line, &pos, sizeof(line), pm->max_hp);
-        append_str(line, &pos, sizeof(line), " MP:");
+        append_str(line, &pos, sizeof(line), " M:");
         append_int(line, &pos, sizeof(line), pm->mp);
+        append_str(line, &pos, sizeof(line), " Lv");
+        append_int(line, &pos, sizeof(line), (s16)g_hearth.hero_level);
         win_text_n(2, 21, PAL2, line, 36u);
 
-        /* Row 22: Selected Enemy HP & True 4bpp Pixel-Art Spell Lock Badges */
+        /* Row 22: Selected Enemy HP, Charmed Status & Spell Lock Badges */
+        u8 can_ser = 0u;
         if (b->selected_enemy < b->enemy_count) {
             const HearthBattleEnemy *e = &b->enemies[b->selected_enemy];
+            if (e->alive && e->charmed) can_ser = 1u;
             pos = 0;
             append_str(line, &pos, sizeof(line), "Tgt:");
             append_str(line, &pos, sizeof(line), e->name);
             append_str(line, &pos, sizeof(line), " HP:");
             append_int(line, &pos, sizeof(line), e->hp);
-            win_text_n(2, 22, PAL3, line, 28u);
-            if (e->lock_count > 0) {
-                u16 lx = (u16)(3u + pos);
-                if (lx > 33u) lx = 33u;
-                for (u8 l = 0; l < e->lock_count && (u16)(lx + l) < 38u; l++) {
-                    u16 ltile, lpal;
-                    if (e->broken_locks[l]) {
-                        ltile = GUI_LOCK_BROKEN; lpal = PAL2;
-                    } else if (e->locks[l] == LOCK_SWORD) {
-                        ltile = GUI_LOCK_SWORD;  lpal = PAL2;
-                    } else if (e->locks[l] == LOCK_SUN) {
-                        ltile = GUI_LOCK_SUN;    lpal = PAL3;
-                    } else {
-                        ltile = GUI_LOCK_STAR;   lpal = PAL3;
+            if (can_ser) {
+                append_str(line, &pos, sizeof(line), " SMITTEN!");
+                win_text_n(2, 22, PAL3, line, 36u);
+            } else {
+                win_text_n(2, 22, PAL3, line, 28u);
+                if (e->lock_count > 0) {
+                    u16 lx = (u16)(3u + pos);
+                    if (lx > 33u) lx = 33u;
+                    for (u8 l = 0; l < e->lock_count && (u16)(lx + l) < 38u; l++) {
+                        u16 ltile, lpal;
+                        if (e->broken_locks[l]) {
+                            ltile = GUI_LOCK_BROKEN; lpal = PAL2;
+                        } else if (e->locks[l] == LOCK_SWORD) {
+                            ltile = GUI_LOCK_SWORD;  lpal = PAL2;
+                        } else if (e->locks[l] == LOCK_SUN) {
+                            ltile = GUI_LOCK_SUN;    lpal = PAL3;
+                        } else {
+                            ltile = GUI_LOCK_STAR;   lpal = PAL3;
+                        }
+                        VDP_setTileMapXY(WINDOW,
+                            TILE_ATTR_FULL(lpal, 1, 0, 0, (u16)(VRAM_UI_BASE + ltile)),
+                            (u16)(lx + l), 22u);
                     }
-                    VDP_setTileMapXY(WINDOW,
-                        TILE_ATTR_FULL(lpal, 1, 0, 0, (u16)(VRAM_UI_BASE + ltile)),
-                        (u16)(lx + l), 22u);
                 }
             }
         }
 
-        /* Rows 24-25: Timed-Hit/Parry Callout, Choreography Banner, or Real Move Menu */
+        /* Rows 23-25: Timed-Hit/Parry/Serenade Callout, Banner, or 5/6-Move Menu */
         if (b->ring.active) {
             u16 rpal = ((g_hearth.frame_count & 4u) != 0u) ? PAL3 : PAL2;
-            win_text(6, 24, rpal, b->ring.is_parry
-                ? ">>> Press A now to parry! <<<"
-                : ">>> Press A for timed hit! <<<");
+            win_text(5, 24, rpal, b->ring.is_serenade
+                ? ">>> Press A for HEART SYNC! <<<"
+                : (b->ring.is_parry
+                    ? ">>> Press A now to parry! <<<"
+                    : ">>> Press A for timed hit! <<<"));
         } else if (b->banner_frames > 0 && b->banner[0] != '\0') {
             win_text_n(3, 24, PAL3, b->banner, 34u);
         } else {
             char opt[20];
-            for (u8 c = 0; c < 4u; c++) {
+            u8 cmd_cnt = can_ser ? 6u : 5u;
+            for (u8 c = 0; c < cmd_cnt; c++) {
                 u16 cx = (u16)(2u + (c & 1u) * 19u);
-                u16 cy = (u16)(24u + (c >> 1));
-                u16 cpal = (c == b->selected_cmd) ? PAL3 : PAL2;
+                u16 cy = (u16)(23u + (c >> 1));
+                u16 cpal = (c == b->selected_cmd || c == 5u) ? PAL3 : PAL2;
                 pos = 0;
                 if (c == 0u) {
                     append_str(opt, &pos, sizeof(opt), pm->basic_name);
@@ -3029,10 +3085,17 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                     append_int(opt, &pos, sizeof(opt), (s16)pm->skill_cost);
                     append_str(opt, &pos, sizeof(opt), "M");
                 } else if (c == 2u) {
+                    append_str(opt, &pos, sizeof(opt), pm->skill2_name);
+                    append_str(opt, &pos, sizeof(opt), " ");
+                    append_int(opt, &pos, sizeof(opt), (s16)pm->skill2_cost);
+                    append_str(opt, &pos, sizeof(opt), "M");
+                } else if (c == 3u) {
                     append_str(opt, &pos, sizeof(opt), "Guard +6MP");
-                } else {
-                    append_str(opt, &pos, sizeof(opt), "TONIC x");
+                } else if (c == 4u) {
+                    append_str(opt, &pos, sizeof(opt), "Tonic x");
                     append_int(opt, &pos, sizeof(opt), (s16)g_hearth.potions);
+                } else {
+                    append_str(opt, &pos, sizeof(opt), "Serenade!");
                 }
                 win_text(cx, cy, cpal, (c == b->selected_cmd) ? ">" : " ");
                 win_text_n((u16)(cx + 1u), cy, cpal, opt, 17u);
@@ -3360,31 +3423,87 @@ static void render_sprites(const HearthPpuPacket *ppu) {
         }
     }
 
-    /* Battle Choreography VFX Burst Sprite (Solar Meteor / Star Bolt / Staff Arc / Guard) */
-    if (g_hearth.mode == MODE_BATTLE && g_hearth.battle.vfx_kind != BVFX_NONE && count < 60u) {
+    /* Battle Choreography VFX Burst Sprites (all 12 BVFX_* including Flame Wheel / Frost / Beam / Heart Serenade) */
+    if (g_hearth.mode == MODE_BATTLE && g_hearth.battle.vfx_kind != BVFX_NONE && count < 58u) {
         const HearthBattleState *b = &g_hearth.battle;
+        u8 vk = b->vfx_kind;
         u16 dur = (b->vfx_dur > 0u) ? b->vfx_dur : 1u;
         s32 t256 = ((s32)b->vfx_timer * 256) / (s32)dur;
+        if (t256 > 256) t256 = 256;
+        s16 arc_y = 0;
+        if (vk == BVFX_SOLAR_METEOR || vk == BVFX_FLAME_WHEEL ||
+            vk == BVFX_STAR_BOLT || vk == BVFX_HEART_SERENADE) {
+            s16 amp = (vk == BVFX_SOLAR_METEOR) ? 40 : 22;
+            arc_y = (s16)(((s32)HEARTH_SIN64[(t256 >> 3) & 31] * amp) >> 7);
+        } else if (vk == BVFX_HEAL_BLOOM) {
+            arc_y = (s16)(t256 >> 4);
+        }
         s16 vx = (s16)(b->vfx_x + (((s32)(b->vfx_tx - b->vfx_x) * t256) >> 8) - 8);
-        s16 vy = (s16)(b->vfx_y + (((s32)(b->vfx_ty - b->vfx_y) * t256) >> 8) - 16);
+        s16 vy = (s16)(b->vfx_y + (((s32)(b->vfx_ty - b->vfx_y) * t256) >> 8) - 16 - arc_y);
         u8 vflip = (u8)((g_hearth.frame_count >> 1) & 1u);
         u8 hflip = (u8)((g_hearth.frame_count >> 2) & 1u);
-        if (vx >= -16 && vx < 320 && vy >= -16 && vy < 148) {
+        u16 vtile = (vk == BVFX_HEART_SERENADE)
+                  ? (u16)(VRAM_SPR_BASE + SPR_EMOTE_HEART * 4u)
+                  : (u16)(VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u);
+        u16 vpal = (vk == BVFX_HEART_SERENADE) ? PAL1
+                 : ((vk == BVFX_STAR_BOLT || vk == BVFX_PRISM_NOVA ||
+                     vk == BVFX_FROST_SHARD || vk == BVFX_LASER_BEAM ||
+                     vk == BVFX_GUARD_SHIELD) ? PAL2 : PAL3);
+        if (vx >= -16 && vx < 320 && vy >= -16 && vy < 152) {
             VDP_setSpriteFull(count, vx, vy, SPRITE_SIZE(2, 2),
-                TILE_ATTR_FULL(PAL3, 1, vflip, hflip, VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u),
+                TILE_ATTR_FULL(vpal, 1, vflip, hflip, vtile),
                 (u8)(count + 1u));
             count++;
         }
+        if ((vk == BVFX_LASER_BEAM || vk == BVFX_FROST_SHARD ||
+             vk == BVFX_HEART_SERENADE || vk == BVFX_PRISM_NOVA ||
+             vk == BVFX_FLAME_WHEEL) && t256 >= 48 && count < 59u) {
+            s32 t2 = t256 - 48;
+            s16 vx2 = (s16)(b->vfx_x + (((s32)(b->vfx_tx - b->vfx_x) * t2) >> 8) - 8);
+            s16 vy2 = (s16)(b->vfx_y + (((s32)(b->vfx_ty - b->vfx_y) * t2) >> 8) - 16 - (arc_y >> 1));
+            if (vk == BVFX_PRISM_NOVA) {
+                vx2 = (s16)(b->vfx_tx - 8 + (s16)(t256 >> 4));
+                vy2 = (s16)(b->vfx_ty - 16 - (s16)(t256 >> 5));
+            }
+            if (vx2 >= -16 && vx2 < 320 && vy2 >= -16 && vy2 < 152) {
+                VDP_setSpriteFull(count, vx2, vy2, SPRITE_SIZE(2, 2),
+                    TILE_ATTR_FULL(vpal, 1, (u8)(vflip ^ 1u), hflip, vtile),
+                    (u8)(count + 1u));
+                count++;
+            }
+        }
     }
 
-    /* Battle Timed-Hit / Parry indicator sprite */
-    if (g_hearth.mode == MODE_BATTLE && g_hearth.battle.ring.active && count < 62u) {
+    /* Battle Converging Timed-Hit / Parry / Heart-Sync Indicator Sprites */
+    if (g_hearth.mode == MODE_BATTLE && g_hearth.battle.ring.active && count < 60u) {
+        u16 prog = g_hearth.battle.ring.progress_fp;
+        u16 rem = (prog < 256u) ? (u16)(256u - prog) : 0u;
+        s16 spread = (s16)(rem >> 3);
         s16 rx = (s16)(g_hearth.battle.ring.x - 8);
-        s16 ry = (s16)(g_hearth.battle.ring.y - 24);
+        s16 ry = (s16)(g_hearth.battle.ring.y - 16);
+        u8 in_sweet = (prog >= g_hearth.battle.ring.sweet_start_fp) ? 1u : 0u;
+        u16 rpal = g_hearth.battle.ring.is_serenade ? PAL1
+                 : (in_sweet ? (((g_hearth.frame_count & 2u) != 0u) ? PAL3 : PAL1)
+                             : (g_hearth.battle.ring.is_parry ? PAL2 : PAL3));
+        u16 rtile = g_hearth.battle.ring.is_serenade
+                  ? (u16)(VRAM_SPR_BASE + SPR_EMOTE_HEART * 4u)
+                  : (u16)(VRAM_SPR_BASE + SPR_TIMED_RING_SLOT * 4u);
         VDP_setSpriteFull(count, rx, ry, SPRITE_SIZE(2, 2),
-            TILE_ATTR_FULL(PAL3, 1, 0, 0, VRAM_SPR_BASE + SPR_TIMED_RING_SLOT * 4u),
+            TILE_ATTR_FULL(rpal, 1, 0, 0, rtile),
             (u8)(count + 1u));
         count++;
+        if (spread > 2 && count < 61u) {
+            VDP_setSpriteFull(count, (s16)(rx - spread), ry, SPRITE_SIZE(2, 2),
+                TILE_ATTR_FULL(rpal, 1, 0, 0, VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u),
+                (u8)(count + 1u));
+            count++;
+            if (count < 62u) {
+                VDP_setSpriteFull(count, (s16)(rx + spread), ry, SPRITE_SIZE(2, 2),
+                    TILE_ATTR_FULL(rpal, 1, 0, 1, VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u),
+                    (u8)(count + 1u));
+                count++;
+            }
+        }
     }
 
     /* 60fps Pixel-Art Swimming / Trophy Fish Hardware Sprite over WINDOW Fishing Gauge */
@@ -4415,6 +4534,20 @@ int main(bool hard_reset) {
             }
             if (!same_zone_edit && scene_mode == 0u) {
                 gen_sync_world_monster_bank((u8)(g_hearth.zone_id == ZONE_EVERTALE_WORLD ? 1u : 0u));
+            } else if (scene_mode == 1u) {
+                u8 bi, want_world_mons = 0u, need_local_slot = 0u;
+                for (bi = 0u; bi < g_hearth.battle.enemy_count; bi++) {
+                    u8 es = g_hearth.battle.enemies[bi].sprite_id;
+                    if (es >= SPR_ENEMY_CORAL_CRAB && es <= SPR_ENEMY_KRAKEN) want_world_mons = 1u;
+                    if (es == SPR_BOSS_BRIAR || es == SPR_NPC_SHADOW_GRAN || es == SPR_ENEMY_RAT ||
+                        es == SPR_BOSS_MUCKMAW || es == SPR_BOSS_IRONFANG) need_local_slot = 1u;
+                }
+                for (bi = 0u; bi < g_hearth.party_count && bi < HEARTH_MAX_PARTY; bi++) {
+                    u8 ps = g_hearth.party[bi].sprite_id;
+                    if (ps >= SPR_ENEMY_CORAL_CRAB && ps <= SPR_ENEMY_KRAKEN) want_world_mons = 1u;
+                }
+                if (need_local_slot) want_world_mons = 0u;
+                gen_sync_world_monster_bank(want_world_mons);
             }
             if ((prev_scene != 0u && scene_mode != prev_scene) ||
                 (scene_mode != 2u && g_terrain_vram_dirty)) {

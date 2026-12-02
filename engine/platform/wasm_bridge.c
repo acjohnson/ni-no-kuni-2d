@@ -10,10 +10,10 @@
 
 #define WASM_EXPORT(name) __attribute__((export_name(#name)))
 
-#define SCALAR_LEN       184
+#define SCALAR_LEN       196
 #define OAM_STRIDE       12
-#define PARTY_STRIDE     16
-#define ENEMY_STRIDE     28
+#define PARTY_STRIDE     22
+#define ENEMY_STRIDE     31
 #define PARTICLE_STRIDE  10
 #define FTEXT_STRIDE     6
 #define FIELD_BOX_STRIDE 3
@@ -24,7 +24,7 @@
 static HearthState g_state;
 static int32_t     g_scalars[SCALAR_LEN];
 static int32_t     g_oam_buf[HEARTH_MAX_OAM * OAM_STRIDE];
-static int32_t     g_party_buf[3 * PARTY_STRIDE];
+static int32_t     g_party_buf[HEARTH_MAX_PARTY * PARTY_STRIDE];
 static int32_t     g_enemies_buf[HEARTH_MAX_BATTLE_ENEMIES * ENEMY_STRIDE];
 static int32_t     g_particles_buf[HEARTH_MAX_PARTICLES * PARTICLE_STRIDE];
 static int32_t     g_ftexts_buf[HEARTH_MAX_FTEXT * FTEXT_STRIDE];
@@ -97,8 +97,8 @@ static void sync_snapshot(void) {
         out[11] = o->rot_deg;
     }
 
-    /* Pack Party Members */
-    for (i = 0; i < 3; i++) {
+    /* Pack Party Members (up to HEARTH_MAX_PARTY = 6) */
+    for (i = 0; i < g_state.party_count && i < HEARTH_MAX_PARTY; i++) {
         const HearthPartyMember *m = &g_state.party[i];
         int32_t *out = &g_party_buf[i * PARTY_STRIDE];
         out[0]  = m->slot;
@@ -117,6 +117,12 @@ static void sync_snapshot(void) {
         out[13] = m->skill_cost;
         out[14] = m->skill_is_heal ? 1 : 0;
         out[15] = m->skill_is_aoe ? 1 : 0;
+        out[16] = (int32_t)(uintptr_t)m->skill2_name;
+        out[17] = m->skill2_kind;
+        out[18] = m->skill2_cost;
+        out[19] = m->skill2_is_heal ? 1 : 0;
+        out[20] = m->skill2_is_aoe ? 1 : 0;
+        out[21] = m->basic_anim;
     }
 
     /* Pack Battle Enemies */
@@ -151,6 +157,9 @@ static void sync_snapshot(void) {
         out[25] = e->broken_locks[1] ? 1 : 0;
         out[26] = e->broken_locks[2] ? 1 : 0;
         out[27] = e->anim_frame;
+        out[28] = e->tame_level;
+        out[29] = e->charmed ? 1 : 0;
+        out[30] = e->charm_turns;
     }
 
     /* Pack Active Particles */
@@ -397,6 +406,15 @@ static void sync_snapshot(void) {
     g_scalars[173] = p->globe_h;
     g_scalars[174] = p->tod_phase;
     g_scalars[175] = p->has_outdoor_tod ? 1 : 0;
+    g_scalars[176] = g_state.party_count;
+    g_scalars[177] = g_state.hero_level;
+    g_scalars[178] = g_state.hero_exp;
+    g_scalars[179] = g_state.exp_to_next;
+    g_scalars[180] = g_state.tamed_count;
+    g_scalars[181] = b->ring.is_serenade ? 1 : 0;
+    g_scalars[182] = b->leveled_up ? 1 : 0;
+    g_scalars[183] = b->new_level;
+    g_scalars[184] = (int32_t)(uintptr_t)b->tamed_name;
 }
 
 static void inject_ui_pad(uint16_t mask) {
@@ -629,7 +647,7 @@ void wasm_set_tuning(
 WASM_EXPORT(wasm_ui_battle_command)
 void wasm_ui_battle_command(uint32_t cmd_idx) {
     if (g_state.mode != MODE_BATTLE || g_state.battle.phase != BPHASE_COMMAND) return;
-    if (cmd_idx >= 4u) return;
+    if (cmd_idx >= 6u) return;
     g_state.battle.selected_cmd = (uint8_t)cmd_idx;
     inject_ui_pad(PAD_A);
     sync_snapshot();
@@ -638,12 +656,16 @@ void wasm_ui_battle_command(uint32_t cmd_idx) {
 WASM_EXPORT(wasm_ui_battle_swap)
 void wasm_ui_battle_swap(uint32_t slot) {
     if (g_state.mode != MODE_BATTLE || g_state.battle.phase != BPHASE_COMMAND) return;
-    if (slot >= 3u || slot == g_state.battle.active_slot || g_state.party[slot].hp <= 0) return;
-    if (slot == (uint32_t)((g_state.battle.active_slot + 1u) % 3u)) {
-        inject_ui_pad(PAD_R);
-    } else {
-        inject_ui_pad(PAD_L);
-    }
+    if (slot >= g_state.party_count || slot >= HEARTH_MAX_PARTY) return;
+    if (slot == g_state.battle.active_slot || g_state.party[slot].hp <= 0) return;
+    g_state.battle.prev_slot = g_state.battle.active_slot;
+    g_state.battle.active_slot = (uint8_t)slot;
+    g_state.active_slot = (uint8_t)slot;
+    g_state.battle.phase = BPHASE_SWAP_ARC;
+    g_state.battle.phase_timer = 0;
+    g_state.battle.swap_arc_fp = 0;
+    g_state.battle.hero_guarding = false;
+    push_bridge_sfx(SFX_SUMMON_ARC);
     sync_snapshot();
 }
 

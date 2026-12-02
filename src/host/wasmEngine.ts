@@ -191,6 +191,10 @@ const BVFX_MAP: readonly BattleVfxKind[] = [
   'GUARD_SHIELD',
   'ENEMY_CLAW',
   'HEAL_BLOOM',
+  'FLAME_WHEEL',
+  'FROST_SHARD',
+  'LASER_BEAM',
+  'HEART_SERENADE',
 ];
 
 const SPRITE_MAP: readonly SpriteId[] = [
@@ -280,6 +284,7 @@ const BPHASE_MAP: readonly BattlePhase[] = [
   'ENEMY_RETURN',
   'VICTORY_POSE',
   'DEFEAT_POSE',
+  'SERENADE',
 ];
 
 const PARTICLE_MAP: readonly ParticleKind[] = [
@@ -299,14 +304,17 @@ const PARTY_META: readonly {
   sign: 'HEART' | 'SUN' | 'STAR';
   skillDesc: string;
 }[] = [
-  { id: 'rowan', role: 'Young Wizard', sign: 'HEART', skillDesc: 'Restore +38 HP to party' },
-  { id: 'bramblekit', role: 'Acorn Knight', sign: 'SUN', skillDesc: 'Heavy SUN smash · breaks Sun locks' },
-  { id: 'lumina', role: 'Starlight Wisp', sign: 'STAR', skillDesc: 'Hits ALL foes · breaks Star locks' },
+  { id: 'rowan', role: 'Young Wizard', sign: 'HEART', skillDesc: 'Ember Lance & Mending Dew' },
+  { id: 'bramblekit', role: 'Acorn Knight', sign: 'SUN', skillDesc: 'Solar Slam & Briar Spin' },
+  { id: 'lumina', role: 'Starlight Wisp', sign: 'STAR', skillDesc: 'Prism Nova & Lumen Ray' },
+  { id: 'emberfox', role: 'Cinder Fox', sign: 'SUN', skillDesc: 'Pyro Wheel & Foxfire' },
+  { id: 'cogling', role: 'Aether Automaton', sign: 'STAR', skillDesc: 'Arc Cannon & Gyro Barrage' },
+  { id: 'frostpin', role: 'Glacier Penguin', sign: 'HEART', skillDesc: 'Glacier Drop & Frost Mist' },
 ];
 
 const OAM_STRIDE = 12;
-const PARTY_STRIDE = 16;
-const ENEMY_STRIDE = 28;
+const PARTY_STRIDE = 22;
+const ENEMY_STRIDE = 31;
 const PARTICLE_STRIDE = 10;
 const FTEXT_STRIDE = 6;
 const FIELD_BOX_STRIDE = 3;
@@ -724,22 +732,36 @@ export class WasmHearthEngine {
 
   private readParty(): PartyMemberState[] {
     const i32 = new Int32Array(this.wasm.memory.buffer);
+    const count = Math.min(6, Math.max(1, i32[this.scalarsIdx + 176] || 3));
     const party: PartyMemberState[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < count; i++) {
       const p = this.partyIdx + i * PARTY_STRIDE;
       const slot = (i32[p + 0] as FamiliarSlot) ?? (i as FamiliarSlot);
-      const meta = PARTY_META[slot] ?? PARTY_META[0];
+      const meta = PARTY_META[slot] ?? {
+        id: `familiar_${slot}`,
+        role: 'Tamed Familiar',
+        sign: 'HEART' as const,
+        skillDesc: 'Tamed Evertale Familiar',
+      };
       const skillKindRaw = i32[p + 12];
       const skillIsHeal = i32[p + 14] !== 0;
+      const skillIsAoe = i32[p + 15] !== 0;
+      const skill2KindRaw = i32[p + 17];
+      const skill2IsHeal = i32[p + 19] !== 0;
+      const skill2IsAoe = i32[p + 20] !== 0;
       const basicKind = LOCK_MAP[i32[p + 11]] ?? 'SWORD';
       const skillKind: LockKind | 'HEAL' = skillIsHeal
         ? 'HEAL'
         : (LOCK_MAP[skillKindRaw] ?? 'SUN');
+      const skill2Kind: LockKind | 'HEAL' = skill2IsHeal
+        ? 'HEAL'
+        : (LOCK_MAP[skill2KindRaw] ?? 'STAR');
+      const name = this.readCString(i32[p + 1]);
 
       party.push({
         slot,
-        id: meta.id,
-        name: this.readCString(i32[p + 1]),
+        id: `${meta.id}_${slot}_${name}`,
+        name,
         role: meta.role,
         sign: meta.sign,
         spriteId: SPRITE_MAP[i32[p + 4]] ?? 'hero',
@@ -755,6 +777,11 @@ export class WasmHearthEngine {
         skillDesc: meta.skillDesc,
         skillCost: i32[p + 13],
         skillKind,
+        skillIsAoe,
+        skill2Name: this.readCString(i32[p + 16]) || 'Focus Strike',
+        skill2Cost: i32[p + 18],
+        skill2Kind,
+        skill2IsAoe,
       });
     }
     return party;
@@ -785,6 +812,9 @@ export class WasmHearthEngine {
         isBoss: i32[e + 3] !== 0,
         alive: i32[e + 4] !== 0,
         staggered: i32[e + 5] !== 0,
+        tameLevel: i32[e + 28],
+        charmed: i32[e + 29] !== 0,
+        charmTurns: i32[e + 30],
         hp: i32[e + 6],
         maxHp: i32[e + 7],
         atk: i32[e + 8],
@@ -1021,7 +1051,7 @@ export class WasmHearthEngine {
         enemies,
         timedRing: {
           active: i32[s + 66] !== 0,
-          kind: i32[s + 67] !== 0 ? 'PARRY' : 'OFFENSE',
+          kind: i32[s + 181] !== 0 ? 'SERENADE' : i32[s + 67] !== 0 ? 'PARRY' : 'OFFENSE',
           x: i32[s + 68],
           y: i32[s + 69],
           progress: i32[s + 70] / FP_ONE,
@@ -1205,6 +1235,10 @@ export class WasmHearthEngine {
       },
       party: this.readParty(),
       activeSlot: (i32[s + 16] as FamiliarSlot) ?? 1,
+      heroLevel: i32[s + 177] || 1,
+      heroExp: i32[s + 178],
+      expToNext: i32[s + 179] || 60,
+      tamedCount: i32[s + 180],
       potions: i32[s + 17],
       guilders: i32[s + 103],
       starDrops: i32[s + 104],
@@ -1244,6 +1278,9 @@ export class WasmHearthEngine {
         alive: e.alive,
         isBoss: e.isBoss,
         staggered: e.staggered,
+        tameLevel: e.tameLevel,
+        charmed: e.charmed,
+        charmTurns: e.charmTurns,
         locks: e.locks,
         brokenLocks: e.brokenLocks,
       })),
@@ -1253,9 +1290,12 @@ export class WasmHearthEngine {
         locksBroken: i32[s + 77],
         expEarned: i32[s + 78],
         guildersEarned: i32[s + 132],
+        leveledUp: i32[s + 182] !== 0,
+        newLevel: i32[s + 183] || (i32[s + 177] || 1),
+        tamedName: this.readCString(i32[s + 184]),
       },
       timedRingActive: i32[s + 66] !== 0,
-      timedRingKind: i32[s + 67] !== 0 ? 'PARRY' : 'OFFENSE',
+      timedRingKind: i32[s + 181] !== 0 ? 'SERENADE' : i32[s + 67] !== 0 ? 'PARRY' : 'OFFENSE',
       oamCount: i32[s + 10],
       oamLimit: i32[s + 11],
       activeEnemyCount: i32[s + 21],

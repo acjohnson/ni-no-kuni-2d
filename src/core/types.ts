@@ -121,7 +121,7 @@ export type EncounterPreset =
 
 export type LockKind = 'SWORD' | 'SUN' | 'STAR';
 
-export type FamiliarSlot = 0 | 1 | 2; // 0=Rowan (Wizard), 1=Bramblekit, 2=Lumina
+export type FamiliarSlot = 0 | 1 | 2 | 3 | 4 | 5; // 0=Rowan, 1=Bramblekit, 2=Lumina, 3..5=Explore/Tamed Familiars
 
 export const TILE_SIZE = 16;
 export const MAP_W = 44;
@@ -489,6 +489,11 @@ export interface PartyMemberState {
   skillDesc: string;
   skillCost: number;
   skillKind: LockKind | 'HEAL';
+  skillIsAoe: boolean;
+  skill2Name: string;
+  skill2Cost: number;
+  skill2Kind: LockKind | 'HEAL';
+  skill2IsAoe: boolean;
   basicKind: LockKind;
   basicName: string;
 }
@@ -512,6 +517,9 @@ export interface BattleEnemyState {
   flashFrames: number;
   hurtFrames: number;
   staggered: boolean;
+  tameLevel: number;
+  charmed: boolean;
+  charmTurns: number;
   chargeTurns: number; // 0 = normal attack, >0 = charging special with locks!
   maxChargeTurns: number;
   specialName: string;
@@ -536,13 +544,14 @@ export type BattlePhase =
   | 'ENEMY_IMPACT'
   | 'ENEMY_RETURN'
   | 'VICTORY_POSE'
-  | 'DEFEAT_POSE';
+  | 'DEFEAT_POSE'
+  | 'SERENADE';
 
-export type BattleCommand = 'STRIKE' | 'SKILL' | 'GUARD' | 'ITEM';
+export type BattleCommand = 'STRIKE' | 'SKILL' | 'SKILL2' | 'GUARD' | 'ITEM' | 'SERENADE';
 
 export interface TimedRingVisual {
   active: boolean;
-  kind: 'OFFENSE' | 'PARRY';
+  kind: 'OFFENSE' | 'PARRY' | 'SERENADE';
   x: number;
   y: number;
   progress: number; // 0..1 (1.0 = exact peak, sweet spot near 0.80..1.05)
@@ -560,7 +569,11 @@ export type BattleVfxKind =
   | 'PRISM_NOVA'
   | 'ENEMY_CLAW'
   | 'GUARD_SHIELD'
-  | 'HEAL_BLOOM';
+  | 'HEAL_BLOOM'
+  | 'FLAME_WHEEL'
+  | 'FROST_SHARD'
+  | 'LASER_BEAM'
+  | 'HEART_SERENADE';
 
 export interface BattleVfxState {
   kind: BattleVfxKind;
@@ -768,6 +781,10 @@ export interface UiSnapshot {
   dialogue: DialogueState;
   party: PartyMemberState[];
   activeSlot: FamiliarSlot;
+  heroLevel: number;
+  heroExp: number;
+  expToNext: number;
+  tamedCount: number;
   potions: number;
   guilders: number;
   starDrops: number;
@@ -794,6 +811,9 @@ export interface UiSnapshot {
     alive: boolean;
     isBoss: boolean;
     staggered: boolean;
+    tameLevel: number;
+    charmed: boolean;
+    charmTurns: number;
     locks: LockKind[];
     brokenLocks: boolean[];
   }[];
@@ -803,9 +823,12 @@ export interface UiSnapshot {
     locksBroken: number;
     expEarned: number;
     guildersEarned: number;
+    leveledUp: boolean;
+    newLevel: number;
+    tamedName: string;
   };
   timedRingActive: boolean;
-  timedRingKind: 'OFFENSE' | 'PARRY';
+  timedRingKind: 'OFFENSE' | 'PARRY' | 'SERENADE';
   oamCount: number;
   oamLimit: number;
   activeEnemyCount: number;

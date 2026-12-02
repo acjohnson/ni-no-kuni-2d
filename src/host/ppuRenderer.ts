@@ -1004,7 +1004,7 @@ export class SoftwarePpuRenderer {
     }
 
     // 5. Active Frontline Party Combatant (Hero or Familiar)
-    const activeMember = party[battle.activeSlot];
+    const activeMember = party[battle.activeSlot] ?? party[0];
     if (battle.phase !== 'SWAP_ARC' || battle.swapArcProgress > 0.72) {
       const sprImg = atlas.getSprite(
         activeMember.spriteId,
@@ -1052,40 +1052,42 @@ export class SoftwarePpuRenderer {
     // 7. Battle Screen-Space Particles
     this.renderParticles(ctx, packet, true);
 
-    // 8. Diegetic Sea of Stars-Style Timed Hit / Parry Convergence Ring!
+    // 8. Diegetic Sea of Stars-Style Timed Hit / Parry / Heart Sync Ring!
     if (battle.timedRing.active) {
       const tr = battle.timedRing;
       const isParry = tr.kind === 'PARRY';
+      const isSerenade = tr.kind === 'SERENADE';
       const inSweet = tr.progress >= tr.sweetStart && tr.progress <= tr.sweetEnd;
       const baseR = 10;
       const shrinkR = Math.max(baseR - 2, Math.round(baseR + (1 - Math.min(1.06, tr.progress)) * 26));
+      const accentColor = isSerenade ? '#FF6B9D' : isParry ? '#5AD2F4' : '#F5B841';
+      const sweetColor = isSerenade ? '#FFC2D8' : isParry ? '#5AD2F4' : '#FFF1A8';
+      const dimColor = isSerenade ? '#B8426E' : isParry ? '#3B82B8' : '#D4942A';
 
       ctx.save();
-      if (inSweet) {
-        ctx.fillStyle = isParry ? 'rgba(90, 210, 244, 0.25)' : 'rgba(245, 184, 65, 0.28)';
+      if (inSweet || tr.result === 'PERFECT') {
+        ctx.fillStyle =
+          tr.result === 'PERFECT'
+            ? 'rgba(255, 255, 255, 0.42)'
+            : isSerenade
+              ? 'rgba(255, 107, 157, 0.28)'
+              : isParry
+                ? 'rgba(90, 210, 244, 0.25)'
+                : 'rgba(245, 184, 65, 0.28)';
         ctx.beginPath();
-        ctx.arc(tr.x, tr.y, baseR + 2, 0, Math.PI * 2);
+        ctx.arc(tr.x, tr.y, baseR + (tr.result === 'PERFECT' ? 5 : 2), 0, Math.PI * 2);
         ctx.fill();
       }
       // Target inner anchor circle
-      ctx.strokeStyle = isParry ? 'rgba(90, 210, 244, 0.9)' : 'rgba(245, 184, 65, 0.9)';
+      ctx.strokeStyle = accentColor;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(tr.x, tr.y, baseR, 0, Math.PI * 2);
       ctx.stroke();
 
       // Contracting timing ring (blazes bright inside sweet spot!)
-      ctx.strokeStyle =
-        tr.result === 'PERFECT'
-          ? '#FFFFFF'
-          : inSweet
-            ? isParry
-              ? '#5AD2F4'
-              : '#FFF1A8'
-            : isParry
-              ? '#3B82B8'
-              : '#D4942A';
-      ctx.lineWidth = inSweet ? 2.5 : 1.5;
+      ctx.strokeStyle = tr.result === 'PERFECT' ? '#FFFFFF' : inSweet ? sweetColor : dimColor;
+      ctx.lineWidth = inSweet || tr.result === 'PERFECT' ? 2.5 : 1.5;
       ctx.beginPath();
       ctx.arc(tr.x, tr.y, shrinkR, 0, Math.PI * 2);
       ctx.stroke();
@@ -1093,14 +1095,14 @@ export class SoftwarePpuRenderer {
       // Micro cue prompt when inside sweet spot
       if (inSweet && tr.result === 'NONE') {
         ctx.font = 'bold 8px monospace';
-        const cue = isParry ? 'PARRY!' : 'STRIKE!';
+        const cue = isSerenade ? 'HEART SYNC!' : isParry ? 'PARRY!' : 'STRIKE!';
         const cw = ctx.measureText(cue).width;
         ctx.fillStyle = '#141824';
         ctx.fillRect(Math.round(tr.x - cw / 2 - 4), Math.round(tr.y - 24), Math.ceil(cw + 8), 11);
-        ctx.strokeStyle = isParry ? '#5AD2F4' : '#FFF1A8';
+        ctx.strokeStyle = sweetColor;
         ctx.lineWidth = 1;
         ctx.strokeRect(Math.round(tr.x - cw / 2 - 4) + 0.5, Math.round(tr.y - 24) + 0.5, Math.ceil(cw + 7), 10);
-        ctx.fillStyle = isParry ? '#5AD2F4' : '#FFF1A8';
+        ctx.fillStyle = sweetColor;
         ctx.textBaseline = 'top';
         ctx.fillText(cue, Math.round(tr.x - cw / 2), Math.round(tr.y - 22));
       }
@@ -1129,7 +1131,8 @@ export class SoftwarePpuRenderer {
   private renderBattleVfx(ctx: CanvasRenderingContext2D, packet: PpuFramePacket): void {
     const v = packet.battle.vfx;
     if (v.kind === 'NONE' || v.dur <= 0) return;
-    const p = Math.max(0, Math.min(1, (v.dur - v.timer) / v.dur));
+    // v.timer counts UP from 0 -> v.dur in engine/core/hearth_core.c
+    const p = Math.max(0, Math.min(1, v.timer / v.dur));
     const cx = v.x + (v.tx - v.x) * p;
     const cy = v.y + (v.ty - v.y) * p;
 
@@ -1183,8 +1186,8 @@ export class SoftwarePpuRenderer {
         ctx.beginPath();
         ctx.arc(cx, my, 17 + (packet.frameCount & 3), 0, Math.PI * 2);
         ctx.stroke();
-        if (p > 0.8) {
-          const shock = (p - 0.8) * 140;
+        if (p > 0.78) {
+          const shock = (p - 0.78) * 140;
           ctx.strokeStyle = '#FFE066';
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -1275,10 +1278,115 @@ export class SoftwarePpuRenderer {
         ctx.stroke();
         break;
       }
+      case 'FLAME_WHEEL': {
+        const fy = cy - Math.sin(p * Math.PI) * 20;
+        const rot = p * Math.PI * 8;
+        ctx.fillStyle = 'rgba(242, 92, 42, 0.38)';
+        ctx.beginPath();
+        ctx.arc(cx, fy, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.translate(cx, fy);
+        ctx.rotate(rot);
+        ctx.strokeStyle = '#FF9F38';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 1.6);
+        ctx.stroke();
+        ctx.strokeStyle = '#FFF4B8';
+        ctx.lineWidth = 1.5;
+        for (let s = 0; s < 4; s++) {
+          const a = (s * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
+          ctx.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
+          ctx.stroke();
+        }
+        ctx.restore();
+        break;
+      }
+      case 'FROST_SHARD': {
+        for (let s = -1; s <= 1; s++) {
+          const sp = Math.max(0, Math.min(1, p * 1.15 - (s + 1) * 0.08));
+          const sx = v.x + (v.tx - v.x) * sp;
+          const sy = v.y + (v.ty - v.y) * sp + s * 7 - Math.sin(sp * Math.PI) * 10;
+          ctx.fillStyle = '#8CF2FF';
+          ctx.beginPath();
+          ctx.moveTo(sx + 7, sy);
+          ctx.lineTo(sx, sy - 3);
+          ctx.lineTo(sx - 6, sy);
+          ctx.lineTo(sx, sy + 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(Math.round(sx - 1), Math.round(sy - 1), 3, 2);
+        }
+        if (p > 0.72) {
+          const burst = (p - 0.72) * 72;
+          ctx.strokeStyle = '#B8FAFF';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(v.tx, v.ty, 6 + burst, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'LASER_BEAM': {
+        const beamW = p < 0.25 ? 2 : p < 0.8 ? 7 : 3;
+        ctx.strokeStyle = 'rgba(90, 210, 244, 0.55)';
+        ctx.lineWidth = beamW + 4;
+        ctx.beginPath();
+        ctx.moveTo(v.x, v.y);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.strokeStyle = '#FFF6CC';
+        ctx.lineWidth = beamW;
+        ctx.beginPath();
+        ctx.moveTo(v.x, v.y);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4 + beamW * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'HEART_SERENADE': {
+        for (let k = 0; k < 3; k++) {
+          const kp = Math.max(0, Math.min(1, p * 1.2 - k * 0.12));
+          const hx = v.x + (v.tx - v.x) * kp;
+          const hy =
+            v.y + (v.ty - v.y) * kp - Math.sin(kp * Math.PI) * 26 + Math.sin(kp * Math.PI * 4 + k * 2) * 6;
+          this.drawPixelHeart(ctx, Math.round(hx), Math.round(hy), k === 1 ? '#FFF1A8' : '#FF6B9D');
+        }
+        if (p > 0.55) {
+          const r = 8 + (p - 0.55) * 44;
+          ctx.strokeStyle = `rgba(255, 107, 157, ${(1 - (p - 0.55) * 1.8).toFixed(2)})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(v.tx, v.ty - 6, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        break;
+      }
       default:
         break;
     }
     ctx.restore();
+  }
+
+  private drawPixelHeart(ctx: CanvasRenderingContext2D, cx: number, cy: number, color: string): void {
+    ctx.fillStyle = '#18101C';
+    ctx.fillRect(cx - 5, cy - 3, 10, 5);
+    ctx.fillRect(cx - 3, cy + 2, 6, 2);
+    ctx.fillStyle = color;
+    ctx.fillRect(cx - 4, cy - 3, 3, 3);
+    ctx.fillRect(cx + 1, cy - 3, 3, 3);
+    ctx.fillRect(cx - 3, cy - 1, 6, 3);
+    ctx.fillRect(cx - 2, cy + 2, 4, 1);
+    ctx.fillRect(cx - 1, cy + 3, 2, 1);
+    ctx.fillStyle = '#FFE4EE';
+    ctx.fillRect(cx - 3, cy - 2, 1, 1);
   }
 
   private drawBattleEnemy(
@@ -1291,6 +1399,18 @@ export class SoftwarePpuRenderer {
     const sprImg = atlas.getSprite(enemy.spriteId, 0, (enemy.animFrame >> 4) & 1);
     const shadowW = enemy.isBoss ? 30 : 18;
     this.drawShadow(ctx, enemy.x, enemy.y, shadowW);
+
+    // Charmed (Tameable!) pink heart aura
+    if (enemy.charmed) {
+      const pulse = 1 + Math.sin(frameCount * 0.16) * 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 107, 157, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(enemy.x, enemy.y - 10, 14 + pulse, 15 + pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     const recoilX = enemy.hurtFrames > 0 ? ((enemy.hurtFrames & 2) ? 2 : -2) : 0;
     this.drawScaledSprite(
@@ -1312,23 +1432,37 @@ export class SoftwarePpuRenderer {
     const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
     ctx.fillStyle = '#181C28';
     ctx.fillRect(barX - 1, enemy.y + 4, barW + 2, 5);
-    ctx.fillStyle = enemy.staggered ? '#F5B841' : '#E04E4E';
+    ctx.fillStyle = enemy.charmed ? '#FF6B9D' : enemy.staggered ? '#F5B841' : '#E04E4E';
     ctx.fillRect(barX, enemy.y + 5, Math.round(barW * hpRatio), 3);
+
+    // Floating Ni no Kuni Heart & "SMITTEN!" tag above charmed foes
+    if (enemy.charmed) {
+      const hBob = Math.round(Math.sin(frameCount * 0.18) * 2);
+      this.drawPixelHeart(ctx, Math.round(enemy.x), Math.round(topY - 7 + hBob), '#FF6B9D');
+      ctx.font = 'bold 7px monospace';
+      const tag = 'SMITTEN!';
+      const tw = ctx.measureText(tag).width;
+      ctx.fillStyle = '#241222';
+      ctx.fillRect(Math.round(enemy.x - tw / 2 - 2), Math.round(enemy.y + 10), Math.ceil(tw + 4), 9);
+      ctx.fillStyle = '#FF9EC2';
+      ctx.textBaseline = 'top';
+      ctx.fillText(tag, Math.round(enemy.x - tw / 2), Math.round(enemy.y + 11));
+    }
 
     // Crisp Target Selector Pointer
     if (isTargeted) {
       const bob = Math.round(Math.sin(frameCount * 0.2) * 2);
-      const py = topY - (enemy.locks.length > 0 ? 15 : 4) + bob;
+      const py = topY - (enemy.locks.length > 0 || enemy.charmed ? 16 : 4) + bob;
       ctx.fillStyle = '#181C28';
       ctx.fillRect(enemy.x - 4, py - 4, 8, 6);
-      ctx.fillStyle = '#F5B841';
+      ctx.fillStyle = enemy.charmed ? '#FF6B9D' : '#F5B841';
       ctx.fillRect(enemy.x - 3, py - 3, 6, 2);
       ctx.fillRect(enemy.x - 2, py - 1, 4, 2);
       ctx.fillRect(enemy.x - 1, py + 1, 2, 1);
     }
 
     // Sea of Stars-Style Spell Lock Icons above charging enemies!
-    if (enemy.chargeTurns > 0 && enemy.locks.length > 0) {
+    if (enemy.chargeTurns > 0 && enemy.locks.length > 0 && !enemy.charmed) {
       const lockSpacing = 12;
       const totalW = enemy.locks.length * lockSpacing;
       const startX = Math.round(enemy.x - totalW / 2 + 1);

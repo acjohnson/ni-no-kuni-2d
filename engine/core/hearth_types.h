@@ -110,6 +110,7 @@ typedef int32_t fp16_t;
 #define HEARTH_MAX_NPCS             8
 #define HEARTH_MAX_FIELD_ENEMIES    8
 #define HEARTH_MAX_BATTLE_ENEMIES   2
+#define HEARTH_MAX_PARTY            6
 #define HEARTH_MAX_LOCKS            3
 #define HEARTH_MAX_PORTALS          8
 #define HEARTH_FISH_SPECIES         6
@@ -593,24 +594,47 @@ typedef struct {
     bool     show_hitboxes;
 } HearthTuning;
 
-/* Party & Familiar Combatant */
+/* Unique Timed-Hit Attack Choreography IDs (Shared Across Web, SDL2, Genesis, SNES) */
+typedef enum {
+    MANIM_WAND_SLASH    = 0, /* Dash + arc slash -> timed backflip reverse crescent */
+    MANIM_SPIN_DASH     = 1, /* Low spin-roll dash -> timed high ricochet slam */
+    MANIM_METEOR_LEAP   = 2, /* High soaring vault + dive -> timed double-bounce shockwave */
+    MANIM_CYCLONE_SWEEP = 3, /* Sweeping whirlwind dash -> timed rising cyclone finisher */
+    MANIM_STAR_VOLLEY   = 4, /* Step-back levitation + arcing bolt -> timed twin-bolt volley */
+    MANIM_BEAM_NOVA     = 5, /* Hovering charge + focused beam/nova -> timed shatter burst */
+    MANIM_POUNCE_FLURRY = 6, /* Zig-zag sprint + uppercut lunge -> timed somersault blaze */
+    MANIM_HEAL_BLOOM    = 7  /* Levitating cast with converging ring -> timed Radiant Bloom */
+} HearthMoveAnim;
+
+/* Party & Familiar Combatant (3 Distinct Attacks with Unique Timed-Hit Animations) */
 typedef struct {
     uint8_t  slot;
     const char *name;
     const char *basic_name;
     const char *skill_name;
+    const char *skill2_name;
     uint8_t  sprite_id;
     int16_t  hp, max_hp;
     int16_t  mp, max_mp;
     int16_t  atk, def;
     uint8_t  basic_kind;
+    uint8_t  basic_anim;
+    uint8_t  basic_vfx;
     uint8_t  skill_kind;
     uint8_t  skill_cost;
     bool     skill_is_heal;
     bool     skill_is_aoe;
+    uint8_t  skill_anim;
+    uint8_t  skill_vfx;
+    uint8_t  skill2_kind;
+    uint8_t  skill2_cost;
+    bool     skill2_is_heal;
+    bool     skill2_is_aoe;
+    uint8_t  skill2_anim;
+    uint8_t  skill2_vfx;
 } HearthPartyMember;
 
-/* Battle Enemy with Spell Locks */
+/* Battle Enemy with Spell Locks & Ni no Kuni Heart-Capture State */
 typedef struct {
     const char *name;
     const char *special_name;
@@ -619,6 +643,9 @@ typedef struct {
     bool     is_boss;
     bool     alive;
     bool     staggered;
+    uint8_t  tame_level;
+    bool     charmed;
+    uint8_t  charm_turns;
     int16_t  hp, max_hp;
     int16_t  atk, def;
     int16_t  home_x, home_y;
@@ -649,12 +676,14 @@ typedef enum {
     BPHASE_ENEMY_IMPACT    = 11,
     BPHASE_ENEMY_RETURN    = 12,
     BPHASE_VICTORY_POSE    = 13,
-    BPHASE_DEFEAT_POSE     = 14
+    BPHASE_DEFEAT_POSE     = 14,
+    BPHASE_SERENADE        = 15
 } HearthBattlePhase;
 
 typedef struct {
     bool     active;
     bool     is_parry;
+    bool     is_serenade;
     int16_t  x, y;
     uint16_t progress_fp;
     uint16_t sweet_start_fp;
@@ -662,15 +691,19 @@ typedef struct {
 } HearthTimedRing;
 
 typedef enum {
-    BVFX_NONE         = 0,
-    BVFX_STAFF_ARC    = 1,
-    BVFX_ACORN_SPIN   = 2,
-    BVFX_SOLAR_METEOR = 3,
-    BVFX_STAR_BOLT    = 4,
-    BVFX_PRISM_NOVA   = 5,
-    BVFX_GUARD_SHIELD = 6,
-    BVFX_ENEMY_CLAW   = 7,
-    BVFX_HEAL_BLOOM   = 8
+    BVFX_NONE           = 0,
+    BVFX_STAFF_ARC      = 1,
+    BVFX_ACORN_SPIN     = 2,
+    BVFX_SOLAR_METEOR   = 3,
+    BVFX_STAR_BOLT      = 4,
+    BVFX_PRISM_NOVA     = 5,
+    BVFX_GUARD_SHIELD   = 6,
+    BVFX_ENEMY_CLAW     = 7,
+    BVFX_HEAL_BLOOM     = 8,
+    BVFX_FLAME_WHEEL    = 9,
+    BVFX_FROST_SHARD    = 10,
+    BVFX_LASER_BEAM     = 11,
+    BVFX_HEART_SERENADE = 12
 } HearthBattleVfxKind;
 
 typedef struct {
@@ -683,6 +716,7 @@ typedef struct {
     uint16_t swap_arc_fp;
     int16_t  hero_home_x, hero_home_y;
     int16_t  hero_x, hero_y;
+    int16_t  return_start_x, return_start_y;
     int16_t  hero_scale_x_fp, hero_scale_y_fp;
     uint8_t  hero_flash_frames;
     bool     hero_guarding;
@@ -690,6 +724,8 @@ typedef struct {
     uint8_t  selected_cmd;
     uint8_t  selected_enemy;
     uint8_t  active_action;
+    uint8_t  active_anim;
+    uint8_t  active_vfx;
     uint8_t  timed_buffer;
     uint8_t  timed_result;
     uint8_t  enemy_turn_idx;
@@ -711,6 +747,9 @@ typedef struct {
     uint16_t locks_broken;
     uint16_t exp_earned;
     uint16_t guilders_earned;
+    bool     leveled_up;
+    uint8_t  new_level;
+    const char *tamed_name;
 } HearthBattleState;
 
 /* 7-Act Illustrated Opening Cinema State (Emerald Dragon / Ni no Kuni Style) */

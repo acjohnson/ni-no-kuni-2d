@@ -2415,9 +2415,12 @@ def audit_globe(globe_info, cells, meta_names, meta_tiles, pal_rgb, water_flows)
             fams = [ground_family(cells[ny * w + nx][0]) for nx, ny in ((x, yn), (x, ys), (xw, y), (xe, y)) if cells[ny * w + nx][4] == reg]
             fams = [f for f in fams if f is not None]
             if len(fams) >= 2:
-                top_f = max(set(fams), key=fams.count)
-                if fams.count(top_f) >= 2:
-                    prop_meta_fams.setdefault(meta_names[meta], {}).setdefault(top_f, (x, y, reg))
+                fcounts = {}
+                for f in fams:
+                    fcounts[f] = fcounts.get(f, 0) + 1
+                ordered = sorted(fcounts.items(), key=lambda kv: (-kv[1], kv[0]))
+                if ordered[0][1] >= 2 and (len(ordered) == 1 or ordered[0][1] > ordered[1][1]):
+                    prop_meta_fams.setdefault(meta_names[meta], {}).setdefault(ordered[0][0], (x, y, reg))
     for pm_name, fam_map in sorted(prop_meta_fams.items()):
         if len(fam_map) > 1:
             sample = next(iter(fam_map.values()))

@@ -928,33 +928,61 @@ export default function App() {
                     <h2 className="font-pixel-title text-base text-[#FFF5D4]">
                       {ui.mode === 'BATTLE_VICTORY' ? 'Victory!' : 'Recovered'}
                     </h2>
-                    <p className="mt-2 font-pixel text-xs text-[#B8B0A0]">
-                      {ui.mode === 'BATTLE_VICTORY'
-                        ? `Smooth work! +${ui.battleStats.guildersEarned} Guilders`
-                        : 'Restored at the Waystone.'}
-                    </p>
 
-                    {ui.mode === 'BATTLE_VICTORY' && (
-                      <div className="rpg-slot mt-3.5 grid grid-cols-3 gap-2 p-2.5 font-pixel text-[11px] tabular-nums">
-                        <div>
-                          <div className="text-[#9E9584]">Timed Hits</div>
-                          <div className="mt-1 text-sm font-bold text-[#F5C45A]">
-                            {ui.battleStats.combos}
+                    {ui.mode === 'BATTLE_VICTORY' ? (
+                      <>
+                        {ui.battleStats.leveledUp && (
+                          <div className="mt-2 border border-[#F5D07A] bg-[#3A2B12] px-2.5 py-1 font-pixel text-xs font-bold text-[#FFF1A8]">
+                            LEVEL UP! Hero reached Lv.{ui.battleStats.newLevel}!
+                          </div>
+                        )}
+                        {ui.battleStats.tamedName && (
+                          <div className="mt-2 border border-[#FF6B9D] bg-[#341628] px-2.5 py-1 font-pixel text-xs font-bold text-[#FFB8D2]">
+                            Tamed {ui.battleStats.tamedName}! Joined your party!
+                          </div>
+                        )}
+                        <div className="rpg-slot mt-3 grid grid-cols-2 gap-2 p-2.5 font-pixel text-xs tabular-nums">
+                          <div>
+                            <div className="text-[10px] text-[#9E9584]">EXP Earned</div>
+                            <div className="mt-0.5 text-sm font-bold text-[#7BC472]">
+                              +{ui.battleStats.expEarned} EXP
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-[#9E9584]">Guilders</div>
+                            <div className="mt-0.5 text-sm font-bold text-[#F5C45A]">
+                              +{ui.battleStats.guildersEarned}G
+                            </div>
                           </div>
                         </div>
-                        <div>
-                          <div className="text-[#9E9584]">Parries</div>
-                          <div className="mt-1 text-sm font-bold text-[#6CC8E8]">
-                            {ui.battleStats.parries}
+                        <p className="mt-1.5 font-pixel text-[10px] text-[#A89E8A] tabular-nums">
+                          Lv.{ui.heroLevel} · {ui.heroExp}/{ui.expToNext} EXP · Party {ui.party.length}/6
+                        </p>
+                        <div className="rpg-slot mt-2.5 grid grid-cols-3 gap-2 p-2 font-pixel text-[11px] tabular-nums">
+                          <div>
+                            <div className="text-[#9E9584]">Timed Hits</div>
+                            <div className="mt-0.5 text-sm font-bold text-[#F5C45A]">
+                              {ui.battleStats.combos}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[#9E9584]">Parries</div>
+                            <div className="mt-0.5 text-sm font-bold text-[#6CC8E8]">
+                              {ui.battleStats.parries}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[#9E9584]">Locks</div>
+                            <div className="mt-0.5 text-sm font-bold text-[#7BC472]">
+                              {ui.battleStats.locksBroken}
+                            </div>
                           </div>
                         </div>
-                        <div>
-                          <div className="text-[#9E9584]">Locks</div>
-                          <div className="mt-1 text-sm font-bold text-[#7BC472]">
-                            {ui.battleStats.locksBroken}
-                          </div>
-                        </div>
-                      </div>
+                      </>
+                    ) : (
+                      <p className="mt-2 font-pixel text-xs text-[#B8B0A0]">
+                        Restored at the Waystone.
+                      </p>
                     )}
 
                     <div className="mt-4 flex items-center justify-center gap-2.5">
@@ -1012,6 +1040,7 @@ export default function App() {
             <BattleHudOverlay
               party={ui.party}
               activeSlot={ui.activeSlot}
+              heroLevel={ui.heroLevel}
               potions={ui.potions}
               phase={ui.battlePhase}
               selectedCommand={ui.battleSelectedCommand}
@@ -1076,6 +1105,12 @@ export default function App() {
 
               {ui && activeMember && (
                 <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] tabular-nums">
+                  <span className="font-semibold text-[#7BC472] whitespace-nowrap">
+                    Lv.{ui.heroLevel}
+                  </span>
+                  <span aria-hidden="true" className="text-[#4B546B]">
+                    /
+                  </span>
                   <span className="flex items-center gap-1 font-semibold text-[#F5C45A] whitespace-nowrap">
                     <Coins className="h-3.5 w-3.5" />
                     {ui.guilders}G
