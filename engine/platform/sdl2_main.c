@@ -3346,54 +3346,82 @@ static void render_battle_vfx(const HearthState *st, const HearthPpuPacket *ppu)
     int p = (dur > 0) ? (elap * 256) / dur : 256;
     if (p > 256) p = 256;
 
+    int hx = st->battle.hero_x + ppu->shake_x;
+    int hy = st->battle.hero_y - 12 + ppu->shake_y;
+
     switch (st->battle.vfx_kind) {
         case BVFX_STAFF_ARC: {
-            int cx = sx + (((tx - sx) * p) >> 8);
-            int cy = sy + (((ty - sy) * p) >> 8) - ((HEARTH_SIN64[(p >> 3) & 31] * 14) >> 7);
-            draw_line_px(cx - 10, cy - 8, cx + 8, cy + 8, 0xFFFFF6CCu);
-            draw_line_px(cx - 8, cy - 10, cx + 10, cy + 6, 0xFFF5B841u);
-            draw_circle_outline(cx, cy, 8 + (p >> 5), 0xFFFFE082u);
+            if (p >= 96) {
+                int sp = p - 96;
+                int cx = tx - 8 + (sp >> 4);
+                int cy = ty - 14 + (sp >> 3);
+                draw_line_px(cx - 14, cy - 12, cx + 10, cy + 12, 0xFFFFF6CCu);
+                draw_line_px(cx - 11, cy - 14, cx + 13, cy + 10, 0xFFF5B841u);
+                draw_line_px(cx - 16, cy - 8, cx + 6, cy + 14, 0xFFFFE082u);
+                draw_circle_outline(tx, ty - 6, 8 + (sp >> 4), 0xFFFFE082u);
+            }
             break;
         }
         case BVFX_ACORN_SPIN: {
-            int cx = sx + (((tx - sx) * p) >> 8);
-            int cy = sy + (((ty - sy) * p) >> 8);
-            draw_circle_outline(cx, cy, 12, 0xFF8CD674u);
-            draw_circle_outline(cx, cy, 8, 0xFFFFF1A8u);
-            draw_line_px(cx - 11, cy, cx + 11, cy, 0xFFF5B841u);
-            draw_line_px(cx, cy - 11, cx, cy + 11, 0xFFF5B841u);
+            draw_circle_outline(hx, hy, 16, 0xFF8CD674u);
+            draw_circle_outline(hx, hy, 11, 0xFFFFF1A8u);
+            for (int k = 0; k < 4; k++) {
+                int ang = (int)(((st->frame_count << 2) + (uint32_t)(k << 4)) & 63u);
+                int ox = (HEARTH_SIN64[(ang + 16) & 63] * 18) >> 7;
+                int oy = (HEARTH_SIN64[ang] * 13) >> 7;
+                fill_rect_px(hx + ox - 3, hy + oy - 2, 6, 4, (k & 1) ? 0xFFFFF1A8u : 0xFF8CD674u);
+                draw_line_px(hx + ox - 4, hy + oy, hx + ox + 4, hy + oy, 0xFFF5B841u);
+            }
             break;
         }
         case BVFX_SOLAR_METEOR: {
-            int cx = sx + (((tx - sx) * p) >> 8);
-            int cy = sy + (((ty - sy) * p) >> 8) - ((HEARTH_SIN64[(p >> 3) & 31] * 48) >> 7);
-            fill_ellipse_alpha(cx, cy, 14, 14, 0xFFE86A4Au, 115);
-            fill_ellipse_alpha(cx, cy, 8, 8, 0xFFFFE066u, 190);
-            draw_circle_outline(cx, cy, 16 + ((elap >> 1) & 3), 0xFFFFF6CCu);
-            if (p > 200) {
-                draw_circle_outline(tx, ty, (p - 200) * 1, 0xFFFFE066u);
-                draw_circle_outline(tx, ty, (p - 200) / 2 + 4, 0xFFE86A4Au);
+            /* Blazing meteor plummeting straight down from the top of the sky onto target! */
+            int mx = tx;
+            int my = 6 + (((ty - 6) * p) >> 8);
+            for (int t = 1; t <= 4; t++) {
+                int ty_off = my - t * 9;
+                int rad = 12 - t * 2;
+                if (rad > 1) fill_ellipse_alpha(mx + ((t & 1) ? -2 : 2), ty_off, rad, rad + 3, 0xFFE86A4Au, (uint8_t)(120 - t * 22));
+            }
+            fill_ellipse_alpha(mx, my, 15, 15, 0xFFE86A4Au, 130);
+            fill_ellipse_alpha(mx, my, 9, 9, 0xFFFFE066u, 210);
+            draw_circle_outline(mx, my, 17 + ((elap >> 1) & 3), 0xFFFFF6CCu);
+            if (p > 185) {
+                int shock = (p - 185) >> 1;
+                draw_circle_outline(tx, ty, shock + 6, 0xFFFFE066u);
+                draw_circle_outline(tx, ty, shock + 12, 0xFFE86A4Au);
             }
             break;
         }
         case BVFX_STAR_BOLT: {
-            int cx = sx + (((tx - sx) * p) >> 8);
-            int cy = sy + (((ty - sy) * p) >> 8) - ((HEARTH_SIN64[(p >> 3) & 31] * 26) >> 7);
-            draw_line_px(sx, sy, cx, cy, 0xFF5AD2F4u);
-            fill_ellipse_alpha(cx, cy, 9, 9, 0xFF5AD2F4u, 140);
-            fill_rect_px(cx - 3, cy - 3, 6, 6, 0xFFFFFFFFu);
-            draw_line_px(cx - 8, cy, cx + 8, cy, 0xFFFFF6CCu);
-            draw_line_px(cx, cy - 8, cx, cy + 8, 0xFFFFF6CCu);
+            /* 3 staggered homing star bolts weaving in a sine-wave ribbon! */
+            for (int k = 0; k < 3; k++) {
+                int kp = p - k * 34;
+                if (kp < 0) continue;
+                int cx = sx + (((tx - sx) * kp) >> 8);
+                int cy = sy + (((ty - sy) * kp) >> 8) - ((HEARTH_SIN64[(kp >> 2) & 63] * 18) >> 7);
+                int r = (k == 0) ? 9 : 6;
+                fill_ellipse_alpha(cx, cy, r, r, 0xFF5AD2F4u, (uint8_t)(150 - k * 30));
+                fill_rect_px(cx - 2, cy - 2, 5, 5, 0xFFFFFFFFu);
+                draw_line_px(cx - r, cy, cx + r, cy, 0xFFFFF6CCu);
+                draw_line_px(cx, cy - r, cx, cy + r, 0xFFFFF6CCu);
+            }
             break;
         }
         case BVFX_PRISM_NOVA: {
-            int r1 = 8 + ((p * 32) >> 8);
+            /* 4-way expanding diamond shockwave + crystal crossburst from target! */
+            int r1 = 6 + ((p * 34) >> 8);
             int r2 = 4 + ((p * 20) >> 8);
-            fill_ellipse_alpha(tx, ty, r2, r2, 0xFF5AD2F4u, 85);
+            fill_ellipse_alpha(tx, ty, r2, r2, 0xFF5AD2F4u, 90);
             draw_circle_outline(tx, ty, r1, 0xFFFFF1A8u);
-            draw_circle_outline(tx, ty, r2, 0xFF5AD2F4u);
-            draw_line_px(tx - r1, ty, tx + r1, ty, 0xFFFFF6CCu);
-            draw_line_px(tx, ty - r1, tx, ty + r1, 0xFF9AD8F4u);
+            draw_line_px(tx, ty - r1, tx + r1, ty, 0xFF9AD8F4u);
+            draw_line_px(tx + r1, ty, tx, ty + r1, 0xFF9AD8F4u);
+            draw_line_px(tx, ty + r1, tx - r1, ty, 0xFF9AD8F4u);
+            draw_line_px(tx - r1, ty, tx, ty - r1, 0xFF9AD8F4u);
+            fill_rect_px(tx - 3, ty - r1 - 3, 6, 6, 0xFFFFF6CCu);
+            fill_rect_px(tx - 3, ty + r1 - 3, 6, 6, 0xFFFFF6CCu);
+            fill_rect_px(tx - r1 - 3, ty - 3, 6, 6, 0xFFFFF6CCu);
+            fill_rect_px(tx + r1 - 3, ty - 3, 6, 6, 0xFFFFF6CCu);
             break;
         }
         case BVFX_ENEMY_CLAW: {
@@ -3415,63 +3443,67 @@ static void render_battle_vfx(const HearthState *st, const HearthPpuPacket *ppu)
             int r = 10 + ((p * 18) >> 8);
             fill_ellipse_alpha(sx, sy, r, r / 2 + 4, 0xFF74D680u, 75);
             draw_circle_outline(sx, sy - (elap >> 1), r / 2 + 4, 0xFFFFF1A8u);
+            for (int k = 0; k < 4; k++) {
+                int ang = (int)(((st->frame_count << 1) + (uint32_t)(k << 4)) & 63u);
+                int ox = (HEARTH_SIN64[ang] * 16) >> 7;
+                int oy = sy + 6 - (p >> 3) - k * 4;
+                fill_rect_px(sx + ox - 2, oy - 2, 4, 4, (k & 1) ? 0xFFFFF1A8u : 0xFF74D680u);
+            }
             break;
         }
         case BVFX_FLAME_WHEEL: {
-            int cx = sx + (((tx - sx) * p) >> 8);
-            int cy = sy + (((ty - sy) * p) >> 8) - ((HEARTH_SIN64[(p >> 3) & 31] * 20) >> 7);
-            fill_ellipse_alpha(cx, cy, 14, 14, 0xFFF25C2Au, 105);
-            draw_circle_outline(cx, cy, 12, 0xFFFF9F38u);
-            draw_circle_outline(cx, cy, 7, 0xFFFFF4B8u);
-            if ((elap & 2) == 0) {
-                draw_line_px(cx - 12, cy, cx + 12, cy, 0xFFFFF4B8u);
-                draw_line_px(cx, cy - 12, cx, cy + 12, 0xFFFFF4B8u);
-            } else {
-                draw_line_px(cx - 9, cy - 9, cx + 9, cy + 9, 0xFFFFF4B8u);
-                draw_line_px(cx - 9, cy + 9, cx + 9, cy - 9, 0xFFFFF4B8u);
+            /* 4 blazing fireballs orbiting rapidly around the dashing attacker! */
+            draw_circle_outline(hx, hy, 18, 0xFFFF9F38u);
+            for (int k = 0; k < 4; k++) {
+                int ang = (int)(((st->frame_count << 2) + (uint32_t)(k << 4)) & 63u);
+                int ox = (HEARTH_SIN64[(ang + 16) & 63] * 19) >> 7;
+                int oy = (HEARTH_SIN64[ang] * 14) >> 7;
+                fill_ellipse_alpha(hx + ox, hy + oy, 7, 7, 0xFFF25C2Au, 150);
+                fill_rect_px(hx + ox - 2, hy + oy - 2, 5, 5, 0xFFFFF4B8u);
             }
             break;
         }
         case BVFX_FROST_SHARD: {
-            for (int s = -1; s <= 1; s++) {
-                int sp = p + (s == -1 ? 18 : (s == 1 ? -18 : 0));
-                if (sp < 0) sp = 0;
-                if (sp > 256) sp = 256;
-                int cx = sx + (((tx - sx) * sp) >> 8);
-                int cy = sy + (((ty - sy) * sp) >> 8) + s * 6 - ((HEARTH_SIN64[(sp >> 3) & 31] * 10) >> 7);
-                draw_line_px(cx - 6, cy, cx + 6, cy, 0xFF8CF2FFu);
-                draw_line_px(cx, cy - 3, cx, cy + 3, 0xFFFFFFFFu);
-                fill_rect_px(cx - 2, cy - 1, 5, 3, 0xFFB8FAFFu);
+            /* 3 diagonal icicle spears raining from the upper sky onto target! */
+            for (int k = 0; k < 3; k++) {
+                int kp = p - k * 28;
+                if (kp < 0) kp = 0;
+                int fx = tx - 44 + ((kp * 44) >> 8) + (k - 1) * 11;
+                int fy = ty - 62 + ((kp * 62) >> 8) - k * 6;
+                draw_line_px(fx - 5, fy - 7, fx + 5, fy + 7, 0xFF8CF2FFu);
+                draw_line_px(fx - 4, fy - 7, fx + 6, fy + 7, 0xFFFFFFFFu);
+                fill_rect_px(fx - 2, fy - 2, 5, 5, 0xFFB8FAFFu);
             }
-            if (p > 185) {
-                draw_circle_outline(tx, ty, 6 + ((p - 185) >> 1), 0xFFB8FAFFu);
+            if (p > 180) {
+                draw_circle_outline(tx, ty, 6 + ((p - 180) >> 1), 0xFFB8FAFFu);
             }
             break;
         }
         case BVFX_LASER_BEAM: {
             int cx = sx + (((tx - sx) * p) >> 8);
             int cy = sy + (((ty - sy) * p) >> 8);
-            draw_line_px(sx, sy - 2, cx, cy - 2, 0xFF5AD2F4u);
-            draw_line_px(sx, sy + 2, cx, cy + 2, 0xFF5AD2F4u);
+            draw_circle_outline(sx, sy, 8 + ((elap >> 1) & 3), 0xFF5AD2F4u);
+            draw_line_px(sx, sy - 3, cx, cy - 3, 0xFF5AD2F4u);
+            draw_line_px(sx, sy + 3, cx, cy + 3, 0xFF5AD2F4u);
             draw_line_px(sx, sy - 1, cx, cy - 1, 0xFFFFF6CCu);
             draw_line_px(sx, sy,     cx, cy,     0xFFFFFFFFu);
             draw_line_px(sx, sy + 1, cx, cy + 1, 0xFFFFF6CCu);
-            fill_ellipse_alpha(cx, cy, 8, 8, 0xFF5AD2F4u, 150);
+            fill_ellipse_alpha(cx, cy, 9, 9, 0xFF5AD2F4u, 165);
             fill_rect_px(cx - 3, cy - 3, 6, 6, 0xFFFFFFFFu);
             break;
         }
         case BVFX_HEART_SERENADE: {
             for (int k = 0; k < 3; k++) {
-                int kp = p - k * 24;
-                if (kp < 0) kp = 0;
+                int kp = p - k * 28;
+                if (kp < 0) continue;
                 if (kp > 256) kp = 256;
-                int hx = sx + (((tx - sx) * kp) >> 8);
-                int hy = sy + (((ty - sy) * kp) >> 8) - ((HEARTH_SIN64[(kp >> 3) & 31] * 24) >> 7) + ((k - 1) * 5);
+                int hx2 = sx + (((tx - sx) * kp) >> 8);
+                int hy2 = sy + (((ty - sy) * kp) >> 8) - ((HEARTH_SIN64[(kp >> 3) & 31] * 24) >> 7) + ((k - 1) * 5);
                 uint32_t hc = (k == 1) ? 0xFFFFF1A8u : 0xFFFF6B9Du;
-                fill_rect_px(hx - 3, hy - 2, 3, 3, hc);
-                fill_rect_px(hx + 1, hy - 2, 3, 3, hc);
-                fill_rect_px(hx - 2, hy, 5, 2, hc);
-                fill_rect_px(hx - 1, hy + 2, 3, 1, hc);
+                fill_rect_px(hx2 - 3, hy2 - 2, 3, 3, hc);
+                fill_rect_px(hx2 + 1, hy2 - 2, 3, 3, hc);
+                fill_rect_px(hx2 - 2, hy2, 5, 2, hc);
+                fill_rect_px(hx2 - 1, hy2 + 2, 3, 1, hc);
             }
             if (p > 140) {
                 draw_circle_outline(tx, ty - 6, 8 + ((p - 140) >> 2), 0xFFFF6B9Du);

@@ -4128,9 +4128,9 @@ static void draw_battle_ui(void) {
         }
     }
 
-    /* Rows 22..24: Flashing Timed-Hit Prompt, Action Banner, or 5/6-Move Menu */
+    /* Rows 22..24: Sweet-Spot Timed-Hit Prompt (zero 4-frame HUD redraw thrash!), Action Banner, or 5/6-Move Menu */
     if (b->ring.active) {
-        pal = ((((u16)g_hearth.frame_count) & 4u) != 0u) ? PAL_UI_GOLD : PAL_UI_CYAN;
+        pal = (b->ring.progress_fp >= b->ring.sweet_start_fp) ? PAL_UI_GOLD : PAL_UI_CYAN;
         if (b->ring.is_serenade) {
             bg0_text(3u, 23u, pal, ">> Press A HEART SYNC! <<");
         } else if (b->ring.is_parry) {
@@ -4399,7 +4399,7 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
         if (b->ring.active) {
             sig ^= 0x4000u;
             if (b->ring.is_serenade) sig ^= 0x0100u;
-            if ((((u16)g_hearth.frame_count) & 4u) != 0u) sig ^= 0x2000u;
+            if (b->ring.progress_fp >= b->ring.sweet_start_fp) sig ^= 0x2000u;
         }
         if (b->banner_frames > 0u) sig ^= 0x8000u;
         if (b->selected_enemy < b->enemy_count) {
@@ -4555,31 +4555,62 @@ static const u8 HI_TAIL_MASK[4] = { 0x00u, 0x54u, 0x50u, 0x40u };
 } while (0)
 
 static u8  g_bfx_n;
-static s16 g_bfx_x[5];
-static s16 g_bfx_y[5];
-static u8  g_bfx_t[5];
-static u8  g_bfx_a[5];
+static s16 g_bfx_x[10];
+static s16 g_bfx_y[10];
+static u8  g_bfx_t[10];
+static u8  g_bfx_a[10];
+static u8  g_bfx_sz[10];
 
-static void push_snes_bfx(s16 x, s16 y, u8 tile, u8 attr) {
-    if (g_bfx_n < 5u && x >= 0 && x < 248 && y >= 0 && y < 140) {
+static void push_snes_bfx(s16 x, s16 y, u8 tile, u8 attr, u8 sz) {
+    if (g_bfx_n < 10u && x >= -8 && x < 252 && y >= -8 && y < 144) {
         g_bfx_x[g_bfx_n] = x;
         g_bfx_y[g_bfx_n] = y;
         g_bfx_t[g_bfx_n] = tile;
         g_bfx_a[g_bfx_n] = attr;
+        g_bfx_sz[g_bfx_n] = sz;
         g_bfx_n++;
     }
 }
 
 static void prepare_snes_battle_fx(void) {
-    u16 prog, rem;
-    s16 sx, sy, arc_y, spread;
-    u8 vk, vtile, base_pal, rpal, rtile;
+    u16 prog, rem, fc16;
+    s16 sx, sy, dx, dy, ox, oy;
+    u8 vk, base_pal, rpal, rtile, k;
     g_bfx_n = 0u;
     if (g_hearth.mode != MODE_BATTLE) return;
+    fc16 = (u16)g_hearth.frame_count;
+
+    /* Emit Converging Timed-Hit Ring FIRST so it renders at highest OAM priority (in front of VFX & actors) */
+    if (g_hearth.battle.ring.active) {
+        s16 spread;
+        rtile = g_hearth.battle.ring.is_serenade ? 0x2Eu : 0xC2u;
+        prog = g_hearth.battle.ring.progress_fp;
+        rem = (prog < 256u) ? (u16)(256u - prog) : 0u;
+        spread = (s16)(rem >> 3);
+        rpal = 0x36u;
+        if (prog >= g_hearth.battle.ring.sweet_start_fp) {
+            rpal = ((fc16 & 2u) != 0u) ? 0x32u : 0x34u;
+        } else if (g_hearth.battle.ring.is_parry) {
+            rpal = 0x32u;
+        }
+        sx = (s16)(g_hearth.battle.ring.x - 8);
+        sy = (s16)(g_hearth.battle.ring.y - 16);
+        push_snes_bfx(sx, sy, rtile, rpal, 1u);
+        if (spread > 2) {
+            push_snes_bfx((s16)(sx - spread), sy, 0xCEu, rpal, 1u);
+            push_snes_bfx((s16)(sx + spread), sy, 0xCEu, (u8)(rpal | 0x40u), 1u);
+        }
+    }
 
     if (g_hearth.battle.vfx_kind != BVFX_NONE) {
         vk = g_hearth.battle.vfx_kind;
-        vtile = (vk == BVFX_HEART_SERENADE) ? 0x2Eu : 0xCEu;
+        rem = g_hearth.battle.vfx_dur;
+        /* Power-of-2 zero-division progress [0..16] */
+        if (rem >= 32u) prog = (u16)(g_hearth.battle.vfx_timer >> 1);
+        else if (rem >= 16u) prog = g_hearth.battle.vfx_timer;
+        else prog = (u16)(g_hearth.battle.vfx_timer << 1);
+        if (prog > 16u) prog = 16u;
+
         base_pal = 0x36u;
         if (vk == BVFX_STAR_BOLT || vk == BVFX_PRISM_NOVA ||
             vk == BVFX_FROST_SHARD || vk == BVFX_LASER_BEAM ||
@@ -4588,56 +4619,114 @@ static void prepare_snes_battle_fx(void) {
         } else if (vk == BVFX_HEAL_BLOOM || vk == BVFX_ACORN_SPIN) {
             base_pal = 0x34u;
         }
-        rem = g_hearth.battle.vfx_dur;
-        if (rem == 0u) rem = 1u;
-        prog = (u16)(((u16)g_hearth.battle.vfx_timer << 4) / rem);
-        if (prog > 16u) prog = 16u;
-        arc_y = 0;
-        if (vk == BVFX_SOLAR_METEOR || vk == BVFX_FLAME_WHEEL ||
-            vk == BVFX_STAR_BOLT || vk == BVFX_HEART_SERENADE) {
-            s16 amp = (vk == BVFX_SOLAR_METEOR) ? 36 : 20;
-            arc_y = (s16)((((s16)HEARTH_SIN64[(prog << 1) & 31u]) * amp) >> 7);
-        } else if (vk == BVFX_HEAL_BLOOM) {
-            arc_y = (s16)prog;
-        }
-        sx = (s16)(g_hearth.battle.vfx_x + (((g_hearth.battle.vfx_tx - g_hearth.battle.vfx_x) * (s16)prog) >> 4) - 8);
-        sy = (s16)(g_hearth.battle.vfx_y + (((g_hearth.battle.vfx_ty - g_hearth.battle.vfx_y) * (s16)prog) >> 4) - 16 - arc_y);
         rpal = base_pal;
-        if ((((u16)g_hearth.frame_count) & 2u) != 0u) rpal |= 0x40u;
-        if ((((u16)g_hearth.frame_count) & 4u) != 0u) rpal |= 0x80u;
-        push_snes_bfx(sx, sy, vtile, rpal);
+        if ((fc16 & 2u) != 0u) rpal |= 0x40u;
+        if ((fc16 & 4u) != 0u) rpal |= 0x80u;
 
-        if ((vk == BVFX_LASER_BEAM || vk == BVFX_FROST_SHARD ||
-             vk == BVFX_HEART_SERENADE || vk == BVFX_PRISM_NOVA ||
-             vk == BVFX_FLAME_WHEEL) && prog >= 3u) {
-            u16 p2 = (u16)(prog - 3u);
-            sx = (s16)(g_hearth.battle.vfx_x + (((g_hearth.battle.vfx_tx - g_hearth.battle.vfx_x) * (s16)p2) >> 4) - 8);
-            sy = (s16)(g_hearth.battle.vfx_y + (((g_hearth.battle.vfx_ty - g_hearth.battle.vfx_y) * (s16)p2) >> 4) - 16 - (arc_y >> 1));
-            if (vk == BVFX_PRISM_NOVA) {
-                sx = (s16)(g_hearth.battle.vfx_tx - 8 + (s16)prog);
-                sy = (s16)(g_hearth.battle.vfx_ty - 16 - (s16)(prog >> 1));
+        dx = (s16)(g_hearth.battle.vfx_tx - g_hearth.battle.vfx_x);
+        dy = (s16)(g_hearth.battle.vfx_ty - g_hearth.battle.vfx_y);
+
+        if (vk == BVFX_SOLAR_METEOR) {
+            /* Blazing meteor plummeting straight down from the top of the sky onto target! */
+            sx = (s16)(g_hearth.battle.vfx_tx - 8);
+            sy = (s16)(4 + (((g_hearth.battle.vfx_ty - 14) * (s16)prog) >> 4) - 8);
+            push_snes_bfx(sx, sy, 0x44u, rpal, 1u);
+            push_snes_bfx(sx, (s16)(sy - 6), 0xCEu, (u8)(rpal ^ 0x40u), 1u);
+            push_snes_bfx((s16)(sx + 2), (s16)(sy - 16), OBJ_TILE_AMBIENT_EMBER, 0x36u, 0u);
+            push_snes_bfx((s16)(sx + 8), (s16)(sy - 22), OBJ_TILE_AMBIENT_EMBER, 0x36u, 0u);
+        } else if (vk == BVFX_LASER_BEAM) {
+            /* Full 5-segment horizontal energy beam stretching from caster to target! */
+            push_snes_bfx((s16)(g_hearth.battle.vfx_x - 8), (s16)(g_hearth.battle.vfx_y - 12), 0xC2u, base_pal, 1u);
+            for (k = 1u; k <= 4u; k++) {
+                u16 seg = (u16)(k << 2);
+                if (seg <= (u16)(prog + 4u)) {
+                    sx = (s16)(g_hearth.battle.vfx_x + ((dx * (s16)seg) >> 4) - 8);
+                    sy = (s16)(g_hearth.battle.vfx_y + ((dy * (s16)seg) >> 4) - 12);
+                    push_snes_bfx(sx, sy, 0xCEu, (k & 1u) ? rpal : (u8)(rpal ^ 0xC0u), 1u);
+                }
             }
-            push_snes_bfx(sx, sy, vtile, (u8)(base_pal | 0x40u));
-        }
-    }
-
-    if (g_hearth.battle.ring.active) {
-        rtile = g_hearth.battle.ring.is_serenade ? 0x2Eu : 0xC2u;
-        prog = g_hearth.battle.ring.progress_fp;
-        rem = (prog < 256u) ? (u16)(256u - prog) : 0u;
-        spread = (s16)(rem >> 3);
-        rpal = 0x36u;
-        if (prog >= g_hearth.battle.ring.sweet_start_fp) {
-            rpal = ((((u16)g_hearth.frame_count) & 2u) != 0u) ? 0x32u : 0x34u;
-        } else if (g_hearth.battle.ring.is_parry) {
-            rpal = 0x32u;
-        }
-        sx = (s16)(g_hearth.battle.ring.x - 8);
-        sy = (s16)(g_hearth.battle.ring.y - 16);
-        push_snes_bfx(sx, sy, rtile, rpal);
-        if (spread > 2) {
-            push_snes_bfx((s16)(sx - spread), sy, 0xCEu, rpal);
-            push_snes_bfx((s16)(sx + spread), sy, 0xCEu, (u8)(rpal | 0x40u));
+        } else if (vk == BVFX_PRISM_NOVA) {
+            /* 4-way expanding diamond shockwave exploding outward from target center! */
+            s16 dist = (s16)(prog << 1);
+            sx = (s16)(g_hearth.battle.vfx_tx - 8);
+            sy = (s16)(g_hearth.battle.vfx_ty - 14);
+            push_snes_bfx(sx, (s16)(sy - dist), 0xCEu, rpal, 1u);
+            push_snes_bfx(sx, (s16)(sy + dist), 0xCEu, (u8)(rpal ^ 0x80u), 1u);
+            push_snes_bfx((s16)(sx - dist), sy, 0xCEu, (u8)(rpal ^ 0x40u), 1u);
+            push_snes_bfx((s16)(sx + dist), sy, 0xCEu, (u8)(rpal ^ 0xC0u), 1u);
+            if (prog < 10u) push_snes_bfx(sx, sy, 0xC2u, base_pal, 1u);
+        } else if (vk == BVFX_FLAME_WHEEL || vk == BVFX_ACORN_SPIN) {
+            /* 4 orbiting fireballs / whirling leaves revolving around the dashing attacker! */
+            u8 orb_t = (vk == BVFX_FLAME_WHEEL) ? 0x44u : 0xCEu;
+            u8 sat_t = (vk == BVFX_FLAME_WHEEL) ? (u8)OBJ_TILE_AMBIENT_EMBER : (u8)OBJ_TILE_AMBIENT_LEAF;
+            s16 cx = (s16)(g_hearth.battle.hero_x - 8);
+            s16 cy = (s16)(g_hearth.battle.hero_y - 16);
+            for (k = 0u; k < 4u; k++) {
+                u16 ang = (u16)(((fc16 << 2) + ((u16)k << 4)) & 63u);
+                ox = (s16)((((s16)HEARTH_SIN64[(ang + 16u) & 63u]) * 18) >> 7);
+                oy = (s16)((((s16)HEARTH_SIN64[ang]) * 14) >> 7);
+                push_snes_bfx((s16)(cx + ox), (s16)(cy + oy), (k & 1u) ? sat_t : orb_t,
+                    (k & 1u) ? base_pal : rpal, (k & 1u) ? 0u : 1u);
+            }
+        } else if (vk == BVFX_FROST_SHARD) {
+            /* 3 diagonal icicle spears raining from the upper sky onto the target! */
+            for (k = 0u; k < 3u; k++) {
+                s16 p = (s16)prog - (s16)(k << 1);
+                if (p < 0) p = 0;
+                sx = (s16)(g_hearth.battle.vfx_tx - 38 + (p << 1) + (s16)(k * 10));
+                sy = (s16)(g_hearth.battle.vfx_ty - 58 + (p * 3) - (s16)(k * 6));
+                push_snes_bfx(sx, sy, (k == 0u) ? 0xCEu : (u8)OBJ_TILE_AMBIENT_SNOW,
+                    (k == 0u) ? rpal : base_pal, (k == 0u) ? 1u : 0u);
+            }
+        } else if (vk == BVFX_STAR_BOLT) {
+            /* 3 staggered homing star bolts weaving in a sine-wave ribbon! */
+            for (k = 0u; k < 3u; k++) {
+                s16 p = (s16)prog - (s16)(k * 3);
+                if (p < 0) continue;
+                oy = (s16)((((s16)HEARTH_SIN64[((u16)p << 2) & 63u]) * 18) >> 7);
+                sx = (s16)(g_hearth.battle.vfx_x + ((dx * p) >> 4) - 8);
+                sy = (s16)(g_hearth.battle.vfx_y + ((dy * p) >> 4) - 16 - oy);
+                push_snes_bfx(sx, sy, (k == 0u) ? 0xCEu : (u8)OBJ_TILE_AMBIENT_MOTE,
+                    (k == 0u) ? rpal : base_pal, (k == 0u) ? 1u : 0u);
+            }
+        } else if (vk == BVFX_HEAL_BLOOM) {
+            /* Rising golden/emerald blossom spiral + central blessing halo around caster! */
+            s16 cx = (s16)(g_hearth.battle.vfx_x - 8);
+            s16 cy = (s16)(g_hearth.battle.vfx_y - 14);
+            push_snes_bfx(cx, (s16)(cy - (s16)(prog >> 1)), 0xC2u, base_pal, 1u);
+            for (k = 0u; k < 3u; k++) {
+                u16 ang = (u16)(((fc16 << 1) + (u16)(k * 21u)) & 63u);
+                ox = (s16)((((s16)HEARTH_SIN64[ang]) * 16) >> 7);
+                push_snes_bfx((s16)(cx + 4 + ox), (s16)(cy + 6 - (s16)(prog << 1) - (s16)(k << 2)),
+                    (k & 1u) ? (u8)OBJ_TILE_AMBIENT_MOTE : (u8)OBJ_TILE_AMBIENT_LEAF, base_pal, 0u);
+            }
+        } else if (vk == BVFX_HEART_SERENADE) {
+            /* 3 floating hearts drifting in a musical wave from hero to enemy! */
+            for (k = 0u; k < 3u; k++) {
+                s16 p = (s16)prog - (s16)(k * 3);
+                if (p < 0) continue;
+                oy = (s16)((((s16)HEARTH_SIN64[((u16)p << 1) & 31u]) * 24) >> 7);
+                sx = (s16)(g_hearth.battle.vfx_x + ((dx * p) >> 4) - 8);
+                sy = (s16)(g_hearth.battle.vfx_y + ((dy * p) >> 4) - 16 - oy);
+                push_snes_bfx(sx, sy, 0x2Eu, 0x36u, 1u);
+            }
+        } else if (vk == BVFX_GUARD_SHIELD) {
+            /* Expanding cyan barrier ring in front of hero */
+            sx = (s16)(g_hearth.battle.vfx_x - 4);
+            sy = (s16)(g_hearth.battle.vfx_y - 16);
+            push_snes_bfx(sx, sy, 0xC2u, 0x32u, 1u);
+            push_snes_bfx((s16)(sx + 6), (s16)(sy - (s16)(prog >> 1)), 0xCEu, rpal, 1u);
+            push_snes_bfx((s16)(sx + 6), (s16)(sy + (s16)(prog >> 1)), 0xCEu, (u8)(rpal ^ 0x80u), 1u);
+        } else {
+            /* BVFX_STAFF_ARC / BVFX_ENEMY_CLAW: crisp 3-point curved impact slash right at target! */
+            if (prog >= 6u) {
+                s16 p = (s16)(prog - 6u);
+                sx = (s16)(g_hearth.battle.vfx_tx - 10 + (p >> 1));
+                sy = (s16)(g_hearth.battle.vfx_ty - 26 + (p << 1));
+                push_snes_bfx(sx, sy, 0xCEu, rpal, 1u);
+                push_snes_bfx((s16)(sx - 8), (s16)(sy + 6), 0xCEu, (u8)(rpal ^ 0x40u), 1u);
+                push_snes_bfx((s16)(sx + 6), (s16)(sy - 6), OBJ_TILE_AMBIENT_MOTE, base_pal, 0u);
+            }
         }
     }
 }
@@ -4667,11 +4756,19 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
         min_y_tall = (g_ui_layout == 0u) ? 0  : -23;
         max_y_tall = (g_ui_layout >= 2u) ? 132 : 224;
 
-        /* Hardware OAM Spark Burst Particles (Lamp Ignition, Chests, Heart Mending) — crisp 8x8 embers! */
+        /* Emit Battle Choreography VFX & Timed-Hit Ring FIRST so they render IN FRONT of characters on SNES OAM! */
+        if (g_hearth.mode == MODE_BATTLE) {
+            prepare_snes_battle_fx();
+            for (i = 0u; i < (u16)g_bfx_n && count < 110u; i++) {
+                EMIT_SNES_OAM(g_bfx_x[i], g_bfx_y[i], g_bfx_t[i], g_bfx_a[i], g_bfx_sz[i]);
+            }
+        }
+
+        /* Hardware OAM Spark Burst Particles (capped to 8 slots on SNES for 60fps headroom!) */
         if (g_hearth.active_particles > 0u) {
             u8 p_rem = g_hearth.active_particles;
             burst_drawn = 0u;
-            for (pi = 0u; pi < HEARTH_MAX_PARTICLES && p_rem > 0u && burst_drawn < 8u && count < 110u; pi++) {
+            for (pi = 0u; pi < 8u && p_rem > 0u && burst_drawn < 8u && count < 110u; pi++) {
                 u8 etile, eattr;
                 pt = &g_hearth.particles[pi];
                 if (!pt->active) continue;
@@ -4717,7 +4814,8 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                         g_rowan_dma_dirty = 1u;
                     }
                     ta = 0x2200u;
-                    hflip = 0u;
+                    hflip = (u8)((g_hearth.mode == MODE_BATTLE && (flg & OAM_FLAG_FLIP_X)) ? 1u : 0u);
+                    if (hflip) ta |= 0x4000u;
                 } else {
                     ta = SPR_TILE_ATTR_LUT[sid];
                     hflip = (u8)((flg & OAM_FLAG_FLIP_X) ? 1u : 0u);
@@ -4776,14 +4874,6 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                 if (flg & OAM_FLAG_LAYER2) ta |= 0x1000u;
 
                 EMIT_SNES_OAM(sx, sy, (u8)ta, (u8)(ta >> 8), 1u);
-            }
-        }
-
-        /* Battle Choreography VFX burst & Converging Timed-Hit Ring sprites (16x16 OBJ_LARGE) */
-        if (g_hearth.mode == MODE_BATTLE) {
-            prepare_snes_battle_fx();
-            for (i = 0u; i < (u16)g_bfx_n && count < 124u; i++) {
-                EMIT_SNES_OAM(g_bfx_x[i], g_bfx_y[i], g_bfx_t[i], g_bfx_a[i], 1u);
             }
         }
 

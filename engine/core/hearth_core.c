@@ -131,14 +131,20 @@ static uint16_t str_len16(const char *s) {
 static int16_t sin_arc(uint16_t num, uint16_t den, int16_t peak) {
     uint16_t idx;
     if (den == 0u || num == 0u || num >= den) return 0;
-    idx = (num < 2048u)
-        ? (uint16_t)((uint16_t)(num << 5) / den)
-        : (uint16_t)(((uint32_t)num * 32u) / (uint32_t)den);
+    if (den == 32u) {
+        idx = num;
+    } else if (den == 16u) {
+        idx = (uint16_t)(num << 1);
+    } else if (num < 2048u) {
+        idx = (uint16_t)((uint16_t)(num << 5) / den);
+    } else {
+        idx = (uint16_t)(((uint32_t)num * 32u) / (uint32_t)den);
+    }
     if (idx >= 32u) return 0;
     if (peak >= -255 && peak <= 255) {
-        return (int16_t)(((int16_t)HEARTH_SIN64[idx] * peak) / 127);
+        return (int16_t)(((int16_t)HEARTH_SIN64[idx] * peak) >> 7);
     }
-    return (int16_t)(((int32_t)HEARTH_SIN64[idx] * (int32_t)peak) / 127);
+    return (int16_t)(((int32_t)HEARTH_SIN64[idx] * (int32_t)peak) >> 7);
 }
 
 static void push_sfx(HearthState *st, uint8_t sfx) {
@@ -215,10 +221,31 @@ static void spawn_particle(
 ) {
     int i;
 #if defined(HEARTH_TARGET_SNES)
-    /* SNES hardware OAM only renders spark/ember bursts (kind 3/4, size >= 3);
-     * skipping unrendered dust/splash motes avoids scanning 64 particle slots every frame! */
+    /* SNES hardware OAM only renders spark/ember bursts (kind 3/4, size >= 3) capped at 8 active
+     * so 65816 particle physics never steals VBlank headroom during 60fps battles! */
     if ((kind != 3u && kind != 4u) || size < 3u) return;
-#endif
+    if (HS.active_particles >= 8u) return;
+    ST_UNUSED(st);
+    for (i = 0; i < 8; i++) {
+        HearthParticle *p = &HS.particles[i];
+        if (!p->active) {
+            p->active = true;
+            p->kind = kind;
+            p->fx = TO_FP(x);
+            p->fy = TO_FP(y);
+            p->vx = vx;
+            p->vy = vy;
+            p->life = life;
+            p->max_life = life;
+            p->size = size;
+            p->pal_idx = pal_idx;
+            p->col_idx = col_idx;
+            p->screen_space = screen_space;
+            HS.active_particles++;
+            return;
+        }
+    }
+#else
     for (i = 0; i < HEARTH_MAX_PARTICLES; i++) {
         HearthParticle *p = &st->particles[i];
         if (!p->active) {
@@ -238,6 +265,7 @@ static void spawn_particle(
             return;
         }
     }
+#endif
 }
 
 static void spawn_burst(
@@ -247,16 +275,16 @@ static void spawn_burst(
     int i;
     int max_cnt = count;
 #if defined(HEARTH_TARGET_SNES)
-    /* SNES hardware OAM only renders spark/ember bursts (kind 3/4); skip PRNG loop for dust/grass/splash! */
+    /* SNES hardware OAM only renders spark/ember bursts (kind 3/4), capped to 5 per burst for 60fps! */
     if (kind != 3u && kind != 4u) return;
-    if (max_cnt > 12) max_cnt = 12;
+    if (max_cnt > 5) max_cnt = 5;
 #endif
     for (i = 0; i < max_cnt; i++) {
         fp16_t vx = hearth_prng_range(&st->prng, -340, 340);
         fp16_t vy = (kind == 5)
             ? hearth_prng_range(&st->prng, -240, -60)
             : hearth_prng_range(&st->prng, -360, 140);
-        uint8_t life = (uint8_t)hearth_prng_range(&st->prng, 16, 30);
+        uint8_t life = (uint8_t)hearth_prng_range(&st->prng, 14, 24);
         uint8_t size = (kind == 3 || kind == 4) ? 3 : 2;
         spawn_particle(st, kind,
             (int16_t)(x + hearth_prng_range(&st->prng, -4, 4)),
@@ -296,15 +324,37 @@ static void spawn_ftext(
 static void step_fx_pools(HearthState *st) {
     int i;
     uint8_t rem;
-    if (st->active_particles > 0) {
-        HearthParticle *p = st->particles;
-        rem = st->active_particles;
+    ST_UNUSED(st);
+    if (HS.active_particles > 0) {
+#if defined(HEARTH_TARGET_SNES)
+        rem = HS.active_particles;
+        for (i = 0; i < 8 && rem > 0; i++) {
+            if (!HS.particles[i].active) continue;
+            rem--;
+            if (HS.particles[i].life <= 1u) {
+                HS.particles[i].active = false;
+                if (HS.active_particles > 0u) HS.active_particles--;
+                continue;
+            }
+            HS.particles[i].life--;
+            HS.particles[i].fx += HS.particles[i].vx;
+            HS.particles[i].fy += HS.particles[i].vy;
+            if (HS.particles[i].kind == 4u) {
+                HS.particles[i].vy += 24;
+            } else {
+                HS.particles[i].vx -= (HS.particles[i].vx >> 4);
+                HS.particles[i].vy -= (HS.particles[i].vy >> 4);
+            }
+        }
+#else
+        HearthParticle *p = HS.particles;
+        rem = HS.active_particles;
         for (i = 0; i < HEARTH_MAX_PARTICLES && rem > 0; i++, p++) {
             if (!p->active) continue;
             rem--;
             if (p->life <= 1) {
                 p->active = false;
-                if (st->active_particles > 0) st->active_particles--;
+                if (HS.active_particles > 0) HS.active_particles--;
                 continue;
             }
             p->life--;
@@ -317,6 +367,7 @@ static void step_fx_pools(HearthState *st) {
                 p->vy -= (p->vy >> 4) + (p->vy >> 6);
             }
         }
+#endif
     }
 #if !defined(HEARTH_TARGET_SNES)
     if (st->active_ftexts > 0) {
@@ -3273,10 +3324,10 @@ static void step_battle_command(HearthState *st, uint16_t just_pressed) {
     uint8_t cmd_count;
 
     if (b->phase == BPHASE_SWAP_ARC) {
-        const uint16_t dur = 16;
-        b->swap_arc_fp = (uint16_t)((b->phase_timer * FP_ONE) / dur);
+        const uint16_t dur = 16u;
+        b->swap_arc_fp = (uint16_t)(b->phase_timer << 4);
         if ((b->phase_timer & 1u) == 0u) {
-            int16_t ax = (int16_t)(b->wizard_back_x + ((b->hero_home_x - b->wizard_back_x) * (int16_t)b->phase_timer) / (int16_t)dur);
+            int16_t ax = (int16_t)(b->wizard_back_x + (((b->hero_home_x - b->wizard_back_x) * (int16_t)b->phase_timer) >> 4));
             int16_t ay = (int16_t)(b->hero_home_y - sin_arc(b->phase_timer, dur, 32));
             spawn_particle(st, 3, ax, (int16_t)(ay - 10), 0, -40, 14, 2, 3, 15, true);
         }
@@ -3395,35 +3446,23 @@ static void step_battle_command(HearthState *st, uint16_t just_pressed) {
             b->timed_buffer = 0;
             b->hero_guarding = false;
             push_sfx(st, SFX_HEART_GIVE);
-            set_battle_vfx(b, BVFX_HEART_SERENADE, 44u,
+            set_battle_vfx(b, BVFX_HEART_SERENADE, 32u,
                 b->hero_home_x, (int16_t)(b->hero_home_y - 14),
                 e->home_x, (int16_t)(e->home_y - 16));
             copy_str_safe(b->banner, sizeof(b->banner), "Serenade! Tap A on Heart Sync!");
-            b->banner_frames = 56;
+            b->banner_frames = 44;
         }
     }
 }
 
-static uint16_t move_lunge_dur(uint8_t anim) {
-    switch (anim) {
-        case MANIM_METEOR_LEAP:   return 42u;
-        case MANIM_CYCLONE_SWEEP: return 40u;
-        case MANIM_BEAM_NOVA:     return 38u;
-        case MANIM_HEAL_BLOOM:    return 36u;
-        case MANIM_POUNCE_FLURRY: return 36u;
-        case MANIM_SPIN_DASH:     return 34u;
-        case MANIM_STAR_VOLLEY:   return 36u;
-        default:                  return 34u;
-    }
-}
-
 static void step_battle_player_windup(HearthState *st) {
-    HearthBattleState *b = &st->battle;
-    HearthPartyMember *actor = &st->party[b->active_slot];
+    HearthBattleState *b = &HS.battle;
+    HearthPartyMember *actor = &HS.party[b->active_slot];
     HearthBattleEnemy *e = &b->enemies[b->selected_enemy];
     uint8_t anim, vfx, kind;
     bool is_heal, is_aoe;
-    const uint16_t dur = 24u;
+    const uint16_t dur = 16u;
+    uint16_t t = b->phase_timer;
 
     active_move_props(actor, b->active_action, &anim, &vfx, &kind, &is_heal, &is_aoe);
     b->active_anim = anim;
@@ -3432,72 +3471,85 @@ static void step_battle_player_windup(HearthState *st) {
     (void)is_aoe;
 
     if (anim == MANIM_STAR_VOLLEY || anim == MANIM_BEAM_NOVA || anim == MANIM_HEAL_BLOOM) {
-        int16_t ox = (int16_t)((HEARTH_SIN64[(b->phase_timer * 3u) & 63u] * 6) >> 7);
-        b->hero_x = (int16_t)(b->hero_home_x - 4 + ox);
-        b->hero_y = (int16_t)(b->hero_home_y - sin_arc(b->phase_timer, dur, 16));
-        b->hero_scale_x_fp = 238;
-        b->hero_scale_y_fp = 282;
-        if ((b->phase_timer % 5u) == 0u) {
+        /* Levitate smoothly upward into spellcasting stance! */
+        int16_t lift = (int16_t)((t * ((anim == MANIM_BEAM_NOVA) ? 24 : 18)) >> 4);
+        int16_t sway = (int16_t)((HEARTH_SIN64[(t << 2) & 63u] * 5) >> 7);
+        b->hero_x = (int16_t)(b->hero_home_x - 4 + sway);
+        b->hero_y = (int16_t)(b->hero_home_y - lift);
+        b->hero_scale_x_fp = 232;
+        b->hero_scale_y_fp = 288;
+        if ((t & 3u) == 0u) {
             spawn_particle(st, is_heal ? 5 : 3,
-                (int16_t)(b->hero_x + hearth_prng_range(&st->prng, -8, 8)),
-                (int16_t)(b->hero_y - 12), 0, -68, 14, 2,
+                (int16_t)(b->hero_x + hearth_prng_range(&HS.prng, -8, 8)),
+                (int16_t)(b->hero_y - 12), 0, -68, 12, 2,
                 is_heal ? 0 : 3, is_heal ? 4 : 15, true);
         }
-    } else if (anim == MANIM_SPIN_DASH || anim == MANIM_METEOR_LEAP) {
-        b->hero_x = (int16_t)(b->hero_home_x - sin_arc(b->phase_timer, dur, 14));
-        b->hero_y = (int16_t)(b->hero_home_y + ((b->phase_timer < 14u) ? 2 : -4));
-        b->hero_scale_x_fp = 320;
-        b->hero_scale_y_fp = 190;
-        if ((b->phase_timer % 4u) == 0u) {
-            spawn_particle(st, 3, b->hero_x, (int16_t)(b->hero_y - 5),
-                hearth_prng_range(&st->prng, -90, 50), -100, 12, 2, 3, 11, true);
+    } else if (anim == MANIM_METEOR_LEAP) {
+        /* Deep spring crouch pulling back before a 84px sky-high meteor launch! */
+        b->hero_x = (int16_t)(b->hero_home_x - (int16_t)(t >> 1));
+        b->hero_y = (int16_t)(b->hero_home_y + ((t < 11u) ? 5 : -8));
+        b->hero_scale_x_fp = 335;
+        b->hero_scale_y_fp = 175;
+        if ((t & 3u) == 0u) {
+            spawn_particle(st, 3, b->hero_x, (int16_t)(b->hero_y - 4),
+                hearth_prng_range(&HS.prng, -90, 50), -110, 10, 2, 3, 11, true);
         }
-    } else if (anim == MANIM_CYCLONE_SWEEP || anim == MANIM_POUNCE_FLURRY) {
-        int16_t crouch = (int16_t)((HEARTH_SIN64[(b->phase_timer * 4u) & 63u] * 5) >> 7);
-        b->hero_x = (int16_t)(b->hero_home_x - sin_arc(b->phase_timer, dur, 12));
-        b->hero_y = (int16_t)(b->hero_home_y + crouch);
+    } else if (anim == MANIM_SPIN_DASH) {
+        /* Low ground-revving windup pulling back like a coiled spring! */
+        b->hero_x = (int16_t)(b->hero_home_x - (int16_t)t);
+        b->hero_y = (int16_t)(b->hero_home_y + 2);
+        b->hero_scale_x_fp = 325;
+        b->hero_scale_y_fp = 185;
+        if ((t & 3u) == 0u) {
+            spawn_particle(st, 3, (int16_t)(b->hero_x - 4), (int16_t)(b->hero_y - 4),
+                -110, -40, 10, 2, 3, 12, true);
+        }
+    } else if (anim == MANIM_CYCLONE_SWEEP) {
+        /* Wild left-right rev-up vortex! */
+        int16_t whip = (int16_t)((HEARTH_SIN64[(t << 3) & 63u] * 10) >> 7);
+        b->hero_x = (int16_t)(b->hero_home_x + whip);
+        b->hero_y = (int16_t)(b->hero_home_y - sin_arc(t, dur, 10));
+        b->hero_scale_x_fp = ((t & 2u) != 0u) ? 315 : 210;
+        b->hero_scale_y_fp = 240;
+    } else if (anim == MANIM_POUNCE_FLURRY) {
+        /* Sharp springy hop backward onto haunches! */
+        b->hero_x = (int16_t)(b->hero_home_x - sin_arc(t, dur, 16));
+        b->hero_y = (int16_t)(b->hero_home_y - sin_arc(t, dur, 14));
         b->hero_scale_x_fp = 305;
         b->hero_scale_y_fp = 205;
-        if ((b->phase_timer % 5u) == 0u) {
-            spawn_particle(st, 3, (int16_t)(b->hero_x - 4), (int16_t)(b->hero_y - 8),
-                -70, -80, 12, 2, 3, (vfx == BVFX_FLAME_WHEEL) ? 10 : 11, true);
-        }
     } else {
-        b->hero_x = (int16_t)(b->hero_home_x - sin_arc(b->phase_timer, dur, 10));
-        b->hero_y = (int16_t)(b->hero_home_y - sin_arc(b->phase_timer, dur, 6));
+        /* MANIM_WAND_SLASH: crisp step-back & wand raise */
+        b->hero_x = (int16_t)(b->hero_home_x - sin_arc(t, dur, 10));
+        b->hero_y = (int16_t)(b->hero_home_y - sin_arc(t, dur, 6));
         b->hero_scale_x_fp = 285;
         b->hero_scale_y_fp = 225;
-        if ((b->phase_timer % 6u) == 0u) {
-            spawn_particle(st, 5, b->hero_x, (int16_t)(b->hero_y - 14), 0, -90, 14, 2, 3, 11, true);
-        }
     }
 
-    if (b->phase_timer == 12u) {
+    if (t == 8u) {
         b->hero_flash_frames = 3;
-        spawn_burst(st, 3, b->hero_x, (int16_t)(b->hero_y - 10), 6,
+        spawn_burst(st, 3, b->hero_x, (int16_t)(b->hero_y - 10), 5,
             is_heal ? 0 : 3, is_heal ? 4 : ((anim == MANIM_BEAM_NOVA) ? 15 : 11), true);
     }
 
-    if (b->phase_timer >= dur) {
-        uint16_t ldur = move_lunge_dur(anim);
+    if (t >= dur) {
         b->phase = BPHASE_PLAYER_LUNGE;
         b->phase_timer = 0;
         b->timed_result = 0;
         b->timed_buffer = 0;
         if (is_heal) {
-            set_battle_vfx(b, BVFX_HEAL_BLOOM, ldur,
+            set_battle_vfx(b, BVFX_HEAL_BLOOM, 32u,
                 b->hero_home_x, (int16_t)(b->hero_home_y - 12),
                 b->hero_home_x, (int16_t)(b->hero_home_y - 12));
         } else {
-            set_battle_vfx(b, vfx, ldur,
-                (int16_t)(b->hero_home_x + 10), (int16_t)(b->hero_home_y - 12),
+            set_battle_vfx(b, vfx, 32u,
+                (int16_t)(b->hero_home_x + 12), (int16_t)(b->hero_home_y - 14),
                 e->home_x, (int16_t)(e->home_y - 12));
         }
     }
 }
 
-static void position_battle_lunge(HearthState *st, uint8_t anim, uint8_t vfx, uint16_t dur) {
-    HearthBattleState *b = &st->battle;
+static void position_battle_lunge(HearthState *st, uint8_t anim, uint8_t vfx) {
+    HearthBattleState *b = &HS.battle;
     HearthBattleEnemy *e = &b->enemies[b->selected_enemy];
     int16_t dest_x, dest_y, arc_h = 0, extra_y = 0;
     uint16_t t = b->phase_timer;
@@ -3507,76 +3559,95 @@ static void position_battle_lunge(HearthState *st, uint8_t anim, uint8_t vfx, ui
     else if (vfx == BVFX_FLAME_WHEEL) pcol = 10u;
 
     if (anim == MANIM_HEAL_BLOOM) {
-        b->hero_x = b->hero_home_x;
-        b->hero_y = (int16_t)(b->hero_home_y - sin_arc(t, dur, 18));
+        /* Serene levitating figure-8 halo while healing petals rise */
+        int16_t fx = (int16_t)((HEARTH_SIN64[(t << 1) & 63u] * 8) >> 7);
+        int16_t fy = (int16_t)((HEARTH_SIN64[(t << 2) & 63u] * 6) >> 7);
+        b->hero_x = (int16_t)(b->hero_home_x + fx);
+        b->hero_y = (int16_t)(b->hero_home_y - 20 + fy);
         b->hero_scale_x_fp = 244;
         b->hero_scale_y_fp = 276;
-        if ((t & 3u) == 0u) {
-            spawn_particle(st, 5,
-                (int16_t)(b->hero_x + hearth_prng_range(&st->prng, -14, 14)),
-                (int16_t)(b->hero_y - 8), 0, -70, 14, 2, 0, 4, true);
-        }
         return;
     }
 
-    if (anim == MANIM_STAR_VOLLEY || anim == MANIM_BEAM_NOVA) {
-        int16_t dx = (anim == MANIM_BEAM_NOVA) ? 18 : 10;
-        int16_t dy = (anim == MANIM_BEAM_NOVA) ? -14 : -8;
-        arc_h = (anim == MANIM_BEAM_NOVA) ? 14 : 10;
-        b->hero_x = (int16_t)(b->hero_home_x + (dx * (int16_t)t) / (int16_t)dur);
-        b->hero_y = (int16_t)(b->hero_home_y + (dy * (int16_t)t) / (int16_t)dur - sin_arc(t, dur, arc_h));
+    if (anim == MANIM_STAR_VOLLEY) {
+        /* Hovering spellcaster pulsing gently while 3 homing starlight bolts streak across! */
+        int16_t pulse = (int16_t)((HEARTH_SIN64[(t << 2) & 63u] * 6) >> 7);
+        b->hero_x = (int16_t)(b->hero_home_x + 8 - (pulse >> 1));
+        b->hero_y = (int16_t)(b->hero_home_y - 20 - (int16_t)(HEARTH_SIN64[(t << 1) & 63u] >> 4));
         b->hero_scale_x_fp = 236;
         b->hero_scale_y_fp = 284;
-        if ((t & 3u) == 0u) {
-            int16_t px = (int16_t)(b->vfx_x + ((b->vfx_tx - b->vfx_x) * (int16_t)t) / (int16_t)dur);
-            int16_t py = (int16_t)(b->vfx_y + ((b->vfx_ty - b->vfx_y) * (int16_t)t) / (int16_t)dur);
-            spawn_particle(st, 3, px, py, -30, -25, 11, 2, 3, pcol, true);
-        }
+        return;
+    }
+
+    if (anim == MANIM_BEAM_NOVA) {
+        /* High-altitude energy lock -> sharp recoil kickback during blast! */
+        int16_t recoil = (t < 10u) ? (int16_t)(t >> 1) : (int16_t)(5 - (int16_t)((t - 10u) >> 1));
+        b->hero_x = (int16_t)(b->hero_home_x + recoil - 6);
+        b->hero_y = (int16_t)(b->hero_home_y - 26 + ((t & 2u) ? 1 : -1));
+        b->hero_scale_x_fp = (t < 16u) ? 225 : 300;
+        b->hero_scale_y_fp = (t < 16u) ? 295 : 220;
         return;
     }
 
     dest_x = (int16_t)(e->home_x - 24);
     dest_y = e->home_y;
     if (anim == MANIM_METEOR_LEAP) {
-        dest_x = (int16_t)(e->home_x - 22);
-        arc_h = 62;
-        if (t < (dur >> 1)) { b->hero_scale_x_fp = 225; b->hero_scale_y_fp = 295; }
-        else                { b->hero_scale_x_fp = 305; b->hero_scale_y_fp = 210; }
-    } else if (anim == MANIM_SPIN_DASH) {
-        dest_x = (int16_t)(e->home_x - 22);
-        arc_h = 12;
-        if ((t & 2u) != 0u) { b->hero_scale_x_fp = 310; b->hero_scale_y_fp = 205; }
-        else                { b->hero_scale_x_fp = 205; b->hero_scale_y_fp = 310; }
-        if (vfx != BVFX_FROST_SHARD) pcol = 12u;
-    } else if (anim == MANIM_CYCLONE_SWEEP) {
+        /* Dramatic 84px sky-high meteor leap -> dive-bomb straight down onto foe! */
         dest_x = (int16_t)(e->home_x - 16);
-        dest_y = (int16_t)(e->home_y + ((HEARTH_SIN64[(t * 4u) & 63u] * 16) >> 7));
-        arc_h = 22;
-        b->hero_scale_x_fp = ((t & 4u) != 0u) ? 315 : 215;
+        arc_h = 84;
+        if (t < 16u) { b->hero_scale_x_fp = 215; b->hero_scale_y_fp = 310; }
+        else         { b->hero_scale_x_fp = 315; b->hero_scale_y_fp = 195; }
+    } else if (anim == MANIM_SPIN_DASH) {
+        /* Ground-hugging high-speed torpedo slide straight across the arena floor (zero vertical arc!) */
+        uint16_t u = (t < 24u) ? (uint16_t)(t + (t >> 2)) : 30u;
+        if (u > 32u) u = 32u;
+        dest_x = (int16_t)(e->home_x - 18);
+        b->hero_x = (int16_t)(b->hero_home_x + (((dest_x - b->hero_home_x) * (int16_t)u) >> 5));
+        b->hero_y = (int16_t)(b->hero_home_y + (((dest_y - b->hero_home_y) * (int16_t)u) >> 5) + 2);
+        if ((t & 2u) != 0u) { b->hero_scale_x_fp = 320; b->hero_scale_y_fp = 195; }
+        else                { b->hero_scale_x_fp = 195; b->hero_scale_y_fp = 320; }
+        if ((t & 3u) == 0u) {
+            spawn_particle(st, 3, b->hero_x, (int16_t)(b->hero_y - 4), -60, -15, 10, 3, 3,
+                (vfx == BVFX_FROST_SHARD) ? 15u : 12u, true);
+        }
+        return;
+    } else if (anim == MANIM_CYCLONE_SWEEP) {
+        /* Wild full-arena figure-8 tornado whipping +/-28px vertically across both enemies! */
+        int16_t cyc_y = (int16_t)((HEARTH_SIN64[(t << 2) & 63u] * 28) >> 7);
+        int16_t cyc_x = (int16_t)((HEARTH_SIN64[(t << 3) & 63u] * 14) >> 7);
+        dest_x = (int16_t)(e->home_x - 10 + cyc_x);
+        dest_y = (int16_t)(e->home_y + cyc_y);
+        arc_h = 18;
+        b->hero_scale_x_fp = ((t & 2u) != 0u) ? 320 : 210;
         b->hero_scale_y_fp = 250;
     } else if (anim == MANIM_POUNCE_FLURRY) {
-        arc_h = 28;
-        extra_y = (int16_t)((HEARTH_SIN64[(t * 5u) & 63u] * 10) >> 7);
+        /* Triple-hop predator zig-zag -> dashes PAST the enemy for a cross-up strike! */
+        int16_t hop = HEARTH_SIN64[(t * 3u) & 63u];
+        if (hop < 0) hop = (int16_t)(-hop);
+        dest_x = (int16_t)(e->home_x + 22);
+        arc_h = 0;
+        extra_y = (int16_t)(-((hop * 28) >> 7));
         b->hero_scale_x_fp = 295;
         b->hero_scale_y_fp = 225;
         pcol = 10u;
     } else {
+        /* MANIM_WAND_SLASH: brisk approach then crisp overhead hop-slash! */
         dest_x = (int16_t)(e->home_x - 26);
-        arc_h = 20;
+        arc_h = (t >= 18u) ? 24 : 8;
         b->hero_scale_x_fp = 240;
         b->hero_scale_y_fp = 276;
     }
 
-    b->hero_x = (int16_t)(b->hero_home_x + ((dest_x - b->hero_home_x) * (int16_t)t) / (int16_t)dur);
-    b->hero_y = (int16_t)(b->hero_home_y + ((dest_y - b->hero_home_y) * (int16_t)t) / (int16_t)dur
-        - sin_arc(t, dur, arc_h) + extra_y);
-    if ((t & 2u) == 0u) {
-        spawn_particle(st, 3, b->hero_x, (int16_t)(b->hero_y - 8), -45, -10, 11, 2, 3, pcol, true);
+    b->hero_x = (int16_t)(b->hero_home_x + (((dest_x - b->hero_home_x) * (int16_t)t) >> 5));
+    b->hero_y = (int16_t)(b->hero_home_y + (((dest_y - b->hero_home_y) * (int16_t)t) >> 5)
+        - sin_arc(t, 32u, arc_h) + extra_y);
+    if ((t & 3u) == 0u) {
+        spawn_particle(st, 3, b->hero_x, (int16_t)(b->hero_y - 8), -45, -10, 10, 3, 3, pcol, true);
     }
 }
 
 static void finish_battle_heal_bloom(HearthState *st) {
-    HearthBattleState *b = &st->battle;
+    HearthBattleState *b = &HS.battle;
     int16_t heal_amt = 38;
     uint8_t p_idx, pcnt, fpal = 0u, fcol = 4u, burst = 12u;
     const char *suffix = " HP!";
@@ -3593,20 +3664,20 @@ static void finish_battle_heal_bloom(HearthState *st) {
         heal_amt = 46;
     }
 
-    pcnt = st->party_count;
+    pcnt = HS.party_count;
     if (pcnt == 0u || pcnt > HEARTH_MAX_PARTY) pcnt = 3u;
     for (p_idx = 0u; p_idx < pcnt; p_idx++) {
-        int16_t nhp = (int16_t)(st->party[p_idx].hp + heal_amt);
-        if (nhp > st->party[p_idx].max_hp) nhp = st->party[p_idx].max_hp;
-        st->party[p_idx].hp = nhp;
+        int16_t nhp = (int16_t)(HS.party[p_idx].hp + heal_amt);
+        if (nhp > HS.party[p_idx].max_hp) nhp = HS.party[p_idx].max_hp;
+        HS.party[p_idx].hp = nhp;
         if (b->timed_result == 1u) {
-            int16_t nmp = (int16_t)(st->party[p_idx].mp + 4);
-            if (nmp > st->party[p_idx].max_mp) nmp = st->party[p_idx].max_mp;
-            st->party[p_idx].mp = nmp;
+            int16_t nmp = (int16_t)(HS.party[p_idx].mp + 4);
+            if (nmp > HS.party[p_idx].max_mp) nmp = HS.party[p_idx].max_mp;
+            HS.party[p_idx].mp = nmp;
         }
     }
     push_sfx(st, SFX_HEAL);
-    set_battle_vfx(b, BVFX_HEAL_BLOOM, 24u,
+    set_battle_vfx(b, BVFX_HEAL_BLOOM, 16u,
         b->hero_home_x, (int16_t)(b->hero_home_y - 12),
         b->hero_home_x, (int16_t)(b->hero_home_y - 12));
     spawn_burst(st, 5, b->hero_home_x, (int16_t)(b->hero_home_y - 12), burst, 0, 4, true);
@@ -3620,22 +3691,21 @@ static void finish_battle_heal_bloom(HearthState *st) {
 }
 
 static void step_battle_player_lunge(HearthState *st) {
-    HearthBattleState *b = &st->battle;
-    HearthPartyMember *actor = &st->party[b->active_slot];
+    HearthBattleState *b = &HS.battle;
+    HearthPartyMember *actor = &HS.party[b->active_slot];
     HearthBattleEnemy *e = &b->enemies[b->selected_enemy];
     uint8_t anim, vfx, kind_unused;
     bool is_heal, is_aoe;
-    uint16_t dur, win, sweet_start;
+    uint16_t win, sweet_start;
 
     active_move_props(actor, b->active_action, &anim, &vfx, &kind_unused, &is_heal, &is_aoe);
     (void)kind_unused;
     (void)is_aoe;
 
-    dur = move_lunge_dur(anim);
-    win = (st->tuning.timed_hit_window_f < 7) ? 7u : (uint16_t)st->tuning.timed_hit_window_f;
-    sweet_start = (dur > win) ? (uint16_t)(dur - win) : 1u;
+    win = (HS.tuning.timed_hit_window_f < 7) ? 7u : (uint16_t)HS.tuning.timed_hit_window_f;
+    sweet_start = (32u > win) ? (uint16_t)(32u - win) : 1u;
 
-    position_battle_lunge(st, anim, vfx, dur);
+    position_battle_lunge(st, anim, vfx);
 
     b->ring.active = true;
     b->ring.is_parry = false;
@@ -3647,8 +3717,9 @@ static void step_battle_player_lunge(HearthState *st) {
         b->ring.x = e->home_x;
         b->ring.y = (int16_t)(e->home_y - 14);
     }
-    b->ring.progress_fp = (uint16_t)((b->phase_timer * FP_ONE) / dur);
-    b->ring.sweet_start_fp = (uint16_t)((sweet_start * FP_ONE) / dur);
+    /* Power-of-2 dur=32 -> exact zero-division bitshifts! */
+    b->ring.progress_fp = (uint16_t)(b->phase_timer << 3);
+    b->ring.sweet_start_fp = (uint16_t)(sweet_start << 3);
     b->ring.result = b->timed_result;
 
     if (b->timed_result == 0u && b->timed_buffer > 0u) {
@@ -3658,7 +3729,7 @@ static void step_battle_player_lunge(HearthState *st) {
             b->timed_buffer = 0u;
             b->hero_flash_frames = 4u;
             push_sfx(st, SFX_CURSOR);
-            spawn_burst(st, 3, b->ring.x, b->ring.y, 7, 3, 11, true);
+            spawn_burst(st, 3, b->ring.x, b->ring.y, 5, 3, 11, true);
         } else if (b->phase_timer + 6u >= sweet_start) {
             b->timed_result = 2u;
             b->ring.result = 2u;
@@ -3667,7 +3738,7 @@ static void step_battle_player_lunge(HearthState *st) {
         }
     }
 
-    if (b->phase_timer >= dur) {
+    if (b->phase_timer >= 32u) {
         if (is_heal || anim == MANIM_HEAL_BLOOM) {
             finish_battle_heal_bloom(st);
         } else {
@@ -3679,11 +3750,11 @@ static void step_battle_player_lunge(HearthState *st) {
 }
 
 static void step_battle_player_aftermath(HearthState *st) {
-    HearthBattleState *b = &st->battle;
+    HearthBattleState *b = &HS.battle;
     uint8_t i;
 
     if (b->phase == BPHASE_PLAYER_IMPACT) {
-        uint16_t late = (uint16_t)((st->tuning.timed_hit_window_f >> 1) + 2u);
+        uint16_t late = (uint16_t)((HS.tuning.timed_hit_window_f >> 1) + 2u);
         bool any_un_charmed_alive;
         if (b->phase_timer <= late && b->timed_result == 0u && b->timed_buffer > 0u) {
             b->timed_result = 1u;
@@ -3693,7 +3764,7 @@ static void step_battle_player_aftermath(HearthState *st) {
             push_sfx(st, SFX_HIT_CRITICAL);
             spawn_ftext(st, b->hero_x, (int16_t)(b->hero_y - 32), "Perfect!", 3, 11, false);
         }
-        if (b->phase_timer >= 14u) {
+        if (b->phase_timer >= 10u) {
             b->ring.active = false;
             any_un_charmed_alive = false;
             for (i = 0u; i < b->enemy_count; i++) {
@@ -3715,54 +3786,54 @@ static void step_battle_player_aftermath(HearthState *st) {
         uint8_t ti = (b->enemies[b->selected_enemy].alive && !b->enemies[b->selected_enemy].charmed)
             ? b->selected_enemy : first_alive_enemy(b);
         HearthBattleEnemy *e = &b->enemies[ti];
-        const uint16_t dur = 28u;
+        const uint16_t dur = 16u;
         uint8_t anim = b->active_anim;
         int16_t sx = b->return_start_x;
         int16_t sy = b->return_start_y;
 
         if (anim == MANIM_STAR_VOLLEY || anim == MANIM_BEAM_NOVA) {
             /* Hovering twin-bolt or shattering nova follow-up */
-            b->hero_x = (int16_t)(sx - sin_arc(b->phase_timer, dur, 10));
+            b->hero_x = (int16_t)(sx - sin_arc(b->phase_timer, dur, 12));
             b->hero_y = (int16_t)(sy - sin_arc(b->phase_timer, dur, 22));
-            b->hero_scale_x_fp = (b->phase_timer < 14u) ? 230 : 285;
-            b->hero_scale_y_fp = (b->phase_timer < 14u) ? 295 : 230;
+            b->hero_scale_x_fp = (b->phase_timer < 8u) ? 230 : 285;
+            b->hero_scale_y_fp = (b->phase_timer < 8u) ? 295 : 230;
         } else if (anim == MANIM_METEOR_LEAP || anim == MANIM_SPIN_DASH) {
             /* Elastic high ricochet bounce + slam! */
-            int16_t bounce = sin_arc(b->phase_timer, dur, 48);
+            int16_t bounce = sin_arc(b->phase_timer, dur, 52);
             b->hero_x = (int16_t)(sx - sin_arc(b->phase_timer, dur, 18));
             b->hero_y = (int16_t)(sy - bounce);
             b->hero_scale_x_fp = ((b->phase_timer & 2u) != 0u) ? 315 : 210;
             b->hero_scale_y_fp = ((b->phase_timer & 2u) != 0u) ? 210 : 315;
         } else if (anim == MANIM_CYCLONE_SWEEP) {
             /* Rising tornado figure-8 sweep! */
-            int16_t spin_x = (int16_t)((HEARTH_SIN64[(b->phase_timer * 6u) & 63u] * 18) >> 7);
+            int16_t spin_x = (int16_t)((HEARTH_SIN64[(b->phase_timer << 3) & 63u] * 22) >> 7);
             b->hero_x = (int16_t)(sx + spin_x);
-            b->hero_y = (int16_t)(sy - sin_arc(b->phase_timer, dur, 34));
+            b->hero_y = (int16_t)(sy - sin_arc(b->phase_timer, dur, 36));
             b->hero_scale_x_fp = ((b->phase_timer & 2u) != 0u) ? 320 : 220;
             b->hero_scale_y_fp = 260;
         } else if (anim == MANIM_POUNCE_FLURRY) {
             /* Blazing aerial somersault! */
-            b->hero_x = (int16_t)(sx - sin_arc(b->phase_timer, dur, 14) + ((b->phase_timer > 14u) ? 10 : 0));
-            b->hero_y = (int16_t)(sy - sin_arc(b->phase_timer, dur, 38));
-            b->hero_scale_x_fp = (b->phase_timer < 14u) ? 225 : 330;
-            b->hero_scale_y_fp = (b->phase_timer < 14u) ? 295 : 195;
+            b->hero_x = (int16_t)(sx - sin_arc(b->phase_timer, dur, 16) + ((b->phase_timer > 8u) ? 10 : 0));
+            b->hero_y = (int16_t)(sy - sin_arc(b->phase_timer, dur, 40));
+            b->hero_scale_x_fp = (b->phase_timer < 8u) ? 225 : 330;
+            b->hero_scale_y_fp = (b->phase_timer < 8u) ? 295 : 195;
         } else {
             /* MANIM_WAND_SLASH: crisp backflip + reverse crescent */
             b->hero_x = (int16_t)(sx - sin_arc(b->phase_timer, dur, 24));
-            b->hero_y = (int16_t)(sy - sin_arc(b->phase_timer, dur, 32));
-            b->hero_scale_x_fp = (b->phase_timer < 14u) ? 235 : 320;
-            b->hero_scale_y_fp = (b->phase_timer < 14u) ? 295 : 205;
+            b->hero_y = (int16_t)(sy - sin_arc(b->phase_timer, dur, 34));
+            b->hero_scale_x_fp = (b->phase_timer < 8u) ? 235 : 320;
+            b->hero_scale_y_fp = (b->phase_timer < 8u) ? 295 : 205;
         }
 
-        if (b->phase_timer == 10u) {
+        if (b->phase_timer == 4u) {
             uint8_t fvfx = (b->active_vfx != BVFX_NONE) ? b->active_vfx : (uint8_t)BVFX_SOLAR_METEOR;
             b->hero_flash_frames = 4u;
-            spawn_burst(st, 3, b->hero_x, (int16_t)(b->hero_y - 10), 8, 3, 11, true);
+            spawn_burst(st, 3, b->hero_x, (int16_t)(b->hero_y - 10), 6, 3, 11, true);
             set_battle_vfx(b, fvfx, 16u,
                 b->hero_x, (int16_t)(b->hero_y - 10),
                 e->home_x, (int16_t)(e->home_y - 12));
         }
-        if (b->phase_timer == 19u) {
+        if (b->phase_timer == 10u) {
             b->selected_enemy = ti;
             resolve_player_strike(st, true);
         }
@@ -3773,11 +3844,12 @@ static void step_battle_player_aftermath(HearthState *st) {
             b->phase_timer = 0;
         }
     } else {
-        /* Smooth exact linear interpolation + parabolic hop back home! */
+        /* Smooth exact linear interpolation + parabolic hop back home (dur=16 -> zero divisions!) */
         const uint16_t dur = 16u;
         bool all_dead;
-        b->hero_x = (int16_t)(b->return_start_x + ((b->hero_home_x - b->return_start_x) * (int16_t)b->phase_timer) / (int16_t)dur);
-        b->hero_y = (int16_t)(b->return_start_y + ((b->hero_home_y - b->return_start_y) * (int16_t)b->phase_timer) / (int16_t)dur
+        int16_t t = (int16_t)b->phase_timer;
+        b->hero_x = (int16_t)(b->return_start_x + (((int16_t)(b->hero_home_x - b->return_start_x) * t) >> 4));
+        b->hero_y = (int16_t)(b->return_start_y + (((int16_t)(b->hero_home_y - b->return_start_y) * t) >> 4)
             - sin_arc(b->phase_timer, dur, 14));
         if (b->phase_timer >= dur) {
             b->hero_x = b->hero_home_x;
@@ -3796,23 +3868,23 @@ static void step_battle_player_aftermath(HearthState *st) {
 }
 
 static void step_battle_serenade(HearthState *st) {
-    HearthBattleState *b = &st->battle;
+    HearthBattleState *b = &HS.battle;
     HearthBattleEnemy *e = &b->enemies[b->selected_enemy];
-    const uint16_t dur = 44u;
-    uint16_t win = (st->tuning.timed_hit_window_f < 8) ? 8u : (uint16_t)st->tuning.timed_hit_window_f;
+    const uint16_t dur = 32u;
+    uint16_t win = (HS.tuning.timed_hit_window_f < 8) ? 8u : (uint16_t)HS.tuning.timed_hit_window_f;
     uint16_t sweet_start = (dur > win) ? (uint16_t)(dur - win) : 1u;
     uint8_t i;
     bool all_dead;
 
     b->hero_x = b->hero_home_x;
-    b->hero_y = (int16_t)(b->hero_home_y - sin_arc(b->phase_timer, dur, 12));
+    b->hero_y = (int16_t)(b->hero_home_y - sin_arc(b->phase_timer, dur, 14));
     b->hero_scale_x_fp = 248;
     b->hero_scale_y_fp = 268;
     e->scale_x_fp = ((b->phase_timer & 4u) != 0u) ? 276 : 240;
     e->scale_y_fp = ((b->phase_timer & 4u) != 0u) ? 240 : 276;
 
-    if ((b->phase_timer % 5u) == 0u) {
-        int16_t hx = (int16_t)(b->hero_home_x + ((e->home_x - b->hero_home_x) * (int16_t)b->phase_timer) / (int16_t)dur);
+    if ((b->phase_timer & 3u) == 0u) {
+        int16_t hx = (int16_t)(b->hero_home_x + (((int16_t)(e->home_x - b->hero_home_x) * (int16_t)b->phase_timer) >> 5));
         int16_t hy = (int16_t)(b->hero_home_y - 12 - sin_arc(b->phase_timer, dur, 28));
         spawn_particle(st, 5, hx, hy, 0, -50, 16, 2, 3, 10, true);
     }
@@ -3822,8 +3894,8 @@ static void step_battle_serenade(HearthState *st) {
     b->ring.is_serenade = true;
     b->ring.x = e->home_x;
     b->ring.y = (int16_t)(e->home_y - 16);
-    b->ring.progress_fp = (uint16_t)((b->phase_timer * FP_ONE) / dur);
-    b->ring.sweet_start_fp = (uint16_t)((sweet_start * FP_ONE) / dur);
+    b->ring.progress_fp = (uint16_t)(b->phase_timer << 3);
+    b->ring.sweet_start_fp = (uint16_t)(sweet_start << 3);
     b->ring.result = b->timed_result;
 
     if (b->timed_result == 0u && b->timed_buffer > 0u && b->phase_timer >= sweet_start) {
@@ -3831,7 +3903,7 @@ static void step_battle_serenade(HearthState *st) {
         b->ring.result = 1u;
         b->timed_buffer = 0u;
         push_sfx(st, SFX_HEART_GIVE);
-        spawn_burst(st, 5, e->home_x, (int16_t)(e->home_y - 16), 14, 3, 10, true);
+        spawn_burst(st, 5, e->home_x, (int16_t)(e->home_y - 16), 8, 3, 10, true);
         spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 42), "Heart Sync!", 3, 11, false);
     }
 
@@ -3846,8 +3918,8 @@ static void step_battle_serenade(HearthState *st) {
         e->alive = false;
         e->charmed = false;
         push_sfx(st, SFX_CHEST_OPEN);
-        st->flash_level = 6;
-        spawn_burst(st, 5, e->home_x, (int16_t)(e->home_y - 16), 18, 3, 10, true);
+        HS.flash_level = 6;
+        spawn_burst(st, 5, e->home_x, (int16_t)(e->home_y - 16), 10, 3, 10, true);
         spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 36), "Tamed!", 3, 11, false);
         copy_str_safe(b->banner, sizeof(b->banner), "Familiar joined your party!");
         b->banner_frames = 80;
@@ -3865,8 +3937,8 @@ static void step_battle_serenade(HearthState *st) {
 }
 
 static void step_battle_enemy(HearthState *st) {
-    HearthBattleState *b = &st->battle;
-    HearthPartyMember *actor = &st->party[b->active_slot];
+    HearthBattleState *b = &HS.battle;
+    HearthPartyMember *actor = &HS.party[b->active_slot];
     HearthBattleEnemy *e;
     uint8_t i;
 
@@ -3886,7 +3958,7 @@ static void step_battle_enemy(HearthState *st) {
                 }
                 if (e->staggered) {
                     e->staggered = false;
-                } else if (e->charge_turns == 0 && hearth_prng_range(&st->prng, 0, 2) == 0) {
+                } else if (e->charge_turns == 0 && hearth_prng_range(&HS.prng, 0, 2) == 0) {
                     e->charge_turns = e->max_charge_turns;
                     if (e->is_boss) {
                         e->lock_count = 3;
@@ -3918,7 +3990,7 @@ static void step_battle_enemy(HearthState *st) {
                 e->staggered = false;
                 spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 26), "Calmed down", 3, 12, false);
             } else {
-                spawn_burst(st, 5, e->home_x, (int16_t)(e->home_y - 22), 6, 3, 10, true);
+                spawn_burst(st, 5, e->home_x, (int16_t)(e->home_y - 22), 5, 3, 10, true);
                 spawn_ftext(st, e->home_x, (int16_t)(e->home_y - 30), "Lovestruck!", 3, 10, false);
             }
             b->enemy_turn_idx++;
@@ -3945,23 +4017,25 @@ static void step_battle_enemy(HearthState *st) {
         b->timed_buffer = 0;
         if (e->charge_turns == 1) {
             copy_str_safe(b->banner, sizeof(b->banner), e->special_name);
-            b->banner_frames = 60;
+            b->banner_frames = 54;
         } else {
             copy_str_safe(b->banner, sizeof(b->banner), "Incoming! Ready Parry!");
-            b->banner_frames = 36;
+            b->banner_frames = 32;
         }
     } else if (b->phase == BPHASE_ENEMY_TELEGRAPH) {
-        const uint16_t dur = 36u;
-        int16_t jitter = ((b->phase_timer > 18u) && ((b->phase_timer & 2u) != 0u)) ? 2 : 0;
+        uint16_t dur;
+        int16_t jitter;
         e = &b->enemies[b->enemy_turn_idx];
+        dur = (e->charge_turns == 1) ? 32u : 16u;
+        jitter = ((b->phase_timer > (dur >> 1)) && ((b->phase_timer & 2u) != 0u)) ? 2 : 0;
         e->x = (int16_t)(e->home_x + sin_arc(b->phase_timer, dur, 14) + jitter);
         e->y = (int16_t)(e->home_y - ((e->charge_turns == 1) ? sin_arc(b->phase_timer, dur, 10) : 0));
         e->scale_x_fp = 310;
         e->scale_y_fp = 200;
-        if (b->phase_timer == 10u || b->phase_timer == 24u) {
+        if (b->phase_timer == 6u || (dur == 32u && b->phase_timer == 18u)) {
             e->flash_frames = 3;
-            spawn_burst(st, 3, (int16_t)(e->x - 6), (int16_t)(e->y - 14), 6, 3, (e->charge_turns == 1) ? 4 : 10, true);
-            if (b->phase_timer == 10u) push_sfx(st, SFX_ENEMY_ALERT);
+            spawn_burst(st, 3, (int16_t)(e->x - 6), (int16_t)(e->y - 14), 5, 3, (e->charge_turns == 1) ? 4 : 10, true);
+            if (b->phase_timer == 6u) push_sfx(st, SFX_ENEMY_ALERT);
         }
         if (b->phase_timer >= dur) {
             b->phase = BPHASE_ENEMY_LUNGE;
@@ -3974,21 +4048,22 @@ static void step_battle_enemy(HearthState *st) {
         const uint16_t dur = 32u;
         int16_t dest_x = (int16_t)(b->hero_home_x + 24);
         int16_t arc_h;
-        uint16_t win = (st->tuning.parry_window_f < 6) ? 6u : (uint16_t)st->tuning.parry_window_f;
+        int16_t t = (int16_t)b->phase_timer;
+        uint16_t win = (HS.tuning.parry_window_f < 6) ? 6u : (uint16_t)HS.tuning.parry_window_f;
         uint16_t sweet_start = (dur > win) ? (uint16_t)(dur - win) : 1u;
         e = &b->enemies[b->enemy_turn_idx];
         arc_h = (e->charge_turns == 1 || e->is_boss) ? 30 : 18;
 
-        e->x = (int16_t)(e->home_x + ((dest_x - e->home_x) * (int16_t)b->phase_timer) / (int16_t)dur);
-        e->y = (int16_t)(e->home_y + ((b->hero_home_y - e->home_y) * (int16_t)b->phase_timer) / (int16_t)dur - sin_arc(b->phase_timer, dur, arc_h));
+        e->x = (int16_t)(e->home_x + (((int16_t)(dest_x - e->home_x) * t) >> 5));
+        e->y = (int16_t)(e->home_y + (((int16_t)(b->hero_home_y - e->home_y) * t) >> 5) - sin_arc(b->phase_timer, dur, arc_h));
 
         b->ring.active = true;
         b->ring.is_parry = true;
         b->ring.is_serenade = false;
         b->ring.x = b->hero_home_x;
         b->ring.y = (int16_t)(b->hero_home_y - 14);
-        b->ring.progress_fp = (uint16_t)((b->phase_timer * FP_ONE) / dur);
-        b->ring.sweet_start_fp = (uint16_t)((sweet_start * FP_ONE) / dur);
+        b->ring.progress_fp = (uint16_t)(b->phase_timer << 3);
+        b->ring.sweet_start_fp = (uint16_t)(sweet_start << 3);
         b->ring.result = b->timed_result;
 
         if (b->timed_result == 0u && b->timed_buffer > 0u && b->phase_timer >= sweet_start) {
@@ -4003,12 +4078,12 @@ static void step_battle_enemy(HearthState *st) {
             b->phase_timer = 0;
             resolve_enemy_hit(st, e);
             if (b->timed_result == 1u) {
-                set_battle_vfx(b, BVFX_GUARD_SHIELD, 20u, b->hero_home_x, (int16_t)(b->hero_home_y - 12), e->x, e->y);
+                set_battle_vfx(b, BVFX_GUARD_SHIELD, 16u, b->hero_home_x, (int16_t)(b->hero_home_y - 12), e->x, e->y);
                 e->x = (int16_t)(e->x + 14);
             }
         }
     } else if (b->phase == BPHASE_ENEMY_IMPACT) {
-        if (b->phase_timer >= 18u) {
+        if (b->phase_timer >= 12u) {
             e = &b->enemies[b->enemy_turn_idx];
             b->ring.active = false;
             b->return_start_x = e->x;
@@ -4018,12 +4093,13 @@ static void step_battle_enemy(HearthState *st) {
         }
     } else {
         const uint16_t dur = 16u;
+        int16_t t = (int16_t)b->phase_timer;
         int healthy;
         uint8_t p_idx;
-        uint8_t pcnt = (st->party_count > 0u && st->party_count <= HEARTH_MAX_PARTY) ? st->party_count : 3u;
+        uint8_t pcnt = (HS.party_count > 0u && HS.party_count <= HEARTH_MAX_PARTY) ? HS.party_count : 3u;
         e = &b->enemies[b->enemy_turn_idx];
-        e->x = (int16_t)(b->return_start_x + ((e->home_x - b->return_start_x) * (int16_t)b->phase_timer) / (int16_t)dur);
-        e->y = (int16_t)(b->return_start_y + ((e->home_y - b->return_start_y) * (int16_t)b->phase_timer) / (int16_t)dur - sin_arc(b->phase_timer, dur, 10));
+        e->x = (int16_t)(b->return_start_x + (((int16_t)(e->home_x - b->return_start_x) * t) >> 4));
+        e->y = (int16_t)(b->return_start_y + (((int16_t)(e->home_y - b->return_start_y) * t) >> 4) - sin_arc(b->phase_timer, dur, 10));
         if (b->phase_timer >= dur) {
             e->x = e->home_x;
             e->y = e->home_y;
@@ -4032,11 +4108,11 @@ static void step_battle_enemy(HearthState *st) {
             if (actor->hp <= 0) {
                 healthy = -1;
                 for (p_idx = 0u; p_idx < pcnt; p_idx++) {
-                    if (st->party[p_idx].hp > 0) { healthy = (int)p_idx; break; }
+                    if (HS.party[p_idx].hp > 0) { healthy = (int)p_idx; break; }
                 }
                 if (healthy >= 0) {
                     b->active_slot = (uint8_t)healthy;
-                    st->active_slot = (uint8_t)healthy;
+                    HS.active_slot = (uint8_t)healthy;
                     push_sfx(st, SFX_SUMMON_ARC);
                 } else {
                     b->phase = BPHASE_DEFEAT_POSE;
@@ -4052,7 +4128,7 @@ static void step_battle_enemy(HearthState *st) {
 }
 
 static void step_battle(HearthState *st, uint16_t just_pressed) {
-    HearthBattleState *b = &st->battle;
+    HearthBattleState *b = &HS.battle;
     uint8_t i;
 
     if (!b->active) return;
@@ -4077,8 +4153,8 @@ static void step_battle(HearthState *st, uint16_t just_pressed) {
         e->scale_y_fp = (int16_t)(e->scale_y_fp + ((FP_ONE - e->scale_y_fp) >> 2));
         if (e->alive) {
             e->anim_frame++;
-            if (e->charmed && ((st->frame_count % 22u) == 0u)) {
-                spawn_particle(st, 5, (int16_t)(e->x + hearth_prng_range(&st->prng, -8, 8)),
+            if (e->charmed && ((((uint16_t)HS.frame_count) & 15u) == 0u)) {
+                spawn_particle(st, 5, (int16_t)(e->x + hearth_prng_range(&HS.prng, -8, 8)),
                     (int16_t)(e->y - 22), 0, -40, 18, 2, 3, 10, true);
             }
         }
@@ -4091,13 +4167,13 @@ static void step_battle(HearthState *st, uint16_t just_pressed) {
 
     switch (b->phase) {
         case BPHASE_INTRO: {
-            const uint16_t dur = 24;
+            const uint16_t dur = 16u;
             uint16_t t = (b->phase_timer > dur) ? dur : b->phase_timer;
             int16_t rem = (int16_t)(dur - t);
-            b->hero_x = (int16_t)(b->hero_home_x - (54 * rem) / (int16_t)dur);
+            b->hero_x = (int16_t)(b->hero_home_x - ((54 * rem) >> 4));
             b->hero_y = (int16_t)(b->hero_home_y - sin_arc(t, dur, 16));
             for (i = 0; i < b->enemy_count; i++) {
-                b->enemies[i].x = (int16_t)(b->enemies[i].home_x + (56 * rem) / (int16_t)dur);
+                b->enemies[i].x = (int16_t)(b->enemies[i].home_x + ((56 * rem) >> 4));
                 b->enemies[i].y = (int16_t)(b->enemies[i].home_y - sin_arc(t, dur, 12));
             }
             if (b->phase_timer >= dur) {
@@ -4148,35 +4224,35 @@ static void step_battle(HearthState *st, uint16_t just_pressed) {
             break;
 
         case BPHASE_VICTORY_POSE: {
-            if ((b->phase_timer % 18u) == 0u) {
+            if ((b->phase_timer & 15u) == 0u) {
                 b->hero_scale_x_fp = 225;
                 b->hero_scale_y_fp = 295;
             }
-            if (b->phase_timer >= 48) {
+            if (b->phase_timer >= 36u) {
                 if (b->field_enemy_idx >= 0 && b->field_enemy_idx < HEARTH_MAX_FIELD_ENEMIES) {
-                    st->field_enemies[(int)b->field_enemy_idx].alive = false;
+                    HS.field_enemies[(int)b->field_enemy_idx].alive = false;
                 }
                 if (b->encounter_preset == ENCOUNTER_SHRINE_BOSS) {
-                    st->flag_boss_defeated = true;
+                    HS.flag_boss_defeated = true;
                 } else if (b->encounter_preset == ENCOUNTER_SEWER_BOSS) {
-                    st->flag_muckmaw_defeated = true;
-                    if (st->story_stage < STORY_MUCKMAW_DEFEATED) st->story_stage = STORY_MUCKMAW_DEFEATED;
+                    HS.flag_muckmaw_defeated = true;
+                    if (HS.story_stage < STORY_MUCKMAW_DEFEATED) HS.story_stage = STORY_MUCKMAW_DEFEATED;
                 } else if (b->encounter_preset == ENCOUNTER_IRONFANG_BOSS) {
-                    st->flag_ironfang_defeated = true;
-                    st->story_stage = STORY_IRONFANG_DEFEATED;
+                    HS.flag_ironfang_defeated = true;
+                    HS.story_stage = STORY_IRONFANG_DEFEATED;
                 }
-                st->mode = MODE_BATTLE_VICTORY;
+                HS.mode = MODE_BATTLE_VICTORY;
             }
             break;
         }
 
         case BPHASE_DEFEAT_POSE: {
             uint8_t p_idx;
-            uint8_t pcnt = (st->party_count > 0u && st->party_count <= HEARTH_MAX_PARTY) ? st->party_count : 3u;
-            if (b->phase_timer >= 44) {
+            uint8_t pcnt = (HS.party_count > 0u && HS.party_count <= HEARTH_MAX_PARTY) ? HS.party_count : 3u;
+            if (b->phase_timer >= 40u) {
                 for (p_idx = 0u; p_idx < pcnt; p_idx++) {
-                    st->party[p_idx].hp = st->party[p_idx].max_hp;
-                    st->party[p_idx].mp = st->party[p_idx].max_mp;
+                    HS.party[p_idx].hp = HS.party[p_idx].max_hp;
+                    HS.party[p_idx].mp = HS.party[p_idx].max_mp;
                 }
                 if (st->has_waystone) {
                     st->hero_fx = TO_FP((int16_t)st->waystone_tx * 16 + 8);
@@ -7265,7 +7341,38 @@ static void build_battle_ppu_oam(HearthState *st, HearthPpuPacket *p) {
     if (b->phase != BPHASE_SWAP_ARC) {
         const HearthPartyMember *actor = &HS.party[b->active_slot];
         uint8_t hflags = (uint8_t)(OAM_FLAG_SHADOW | ((b->hero_flash_frames > 0) ? OAM_FLAG_FLASH_WHITE : 0));
-        uint8_t aframe = (actor->sprite_id == SPR_HERO) ? hpose : (uint8_t)((fc16 >> 4) & 1u);
+        uint8_t aframe;
+        if (actor->sprite_id == SPR_HERO) {
+            aframe = hpose;
+        } else if (b->phase >= BPHASE_PLAYER_WINDUP && b->phase <= BPHASE_PLAYER_RETURN) {
+            aframe = (uint8_t)((fc16 >> 2) & 1u);
+        } else {
+            aframe = (uint8_t)((fc16 >> 4) & 1u);
+        }
+        /* Dynamic hardware H-flip for spinning dashes, tornado sweeps, sky flips, and cross-up strikes */
+        if (b->phase == BPHASE_PLAYER_LUNGE) {
+            if ((b->active_anim == MANIM_SPIN_DASH || b->active_anim == MANIM_CYCLONE_SWEEP) &&
+                ((b->phase_timer & 2u) != 0u)) {
+                hflags = (uint8_t)(hflags | OAM_FLAG_FLIP_X);
+            } else if (b->active_anim == MANIM_METEOR_LEAP && b->phase_timer < 18u &&
+                       ((b->phase_timer & 4u) != 0u)) {
+                hflags = (uint8_t)(hflags | OAM_FLAG_FLIP_X);
+            } else if (b->active_anim == MANIM_POUNCE_FLURRY &&
+                       b->selected_enemy < b->enemy_count &&
+                       b->hero_x > b->enemies[b->selected_enemy].home_x) {
+                hflags = (uint8_t)(hflags | OAM_FLAG_FLIP_X);
+            }
+        } else if (b->phase == BPHASE_PLAYER_IMPACT) {
+            if (b->active_anim == MANIM_POUNCE_FLURRY &&
+                b->selected_enemy < b->enemy_count &&
+                b->hero_x > b->enemies[b->selected_enemy].home_x) {
+                hflags = (uint8_t)(hflags | OAM_FLAG_FLIP_X);
+            }
+        } else if (b->phase == BPHASE_PLAYER_FOLLOWUP) {
+            if (b->phase_timer < 10u && ((b->phase_timer & 2u) != 0u)) {
+                hflags = (uint8_t)(hflags | OAM_FLAG_FLIP_X);
+            }
+        }
         emit_oam(p, b->hero_x, b->hero_y, actor->sprite_id,
             aframe, DIR_RIGHT, hflags,
             b->hero_scale_x_fp, b->hero_scale_y_fp,
@@ -7487,8 +7594,16 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                 if (HS.mode == MODE_EXPLORE) check_explore_triggers(st);
                 if (HS.mode == MODE_EXPLORE && !HS.warp_pending && !HS.dialogue.active) {
                     if (just_pressed & PAD_A) try_interact(st);
-                    if (just_pressed & PAD_L) { HS.active_slot = (uint8_t)((HS.active_slot + 2) % 3); push_sfx(st, SFX_CURSOR); }
-                    if (just_pressed & PAD_R) { HS.active_slot = (uint8_t)((HS.active_slot + 1) % 3); push_sfx(st, SFX_CURSOR); }
+                    if (just_pressed & (PAD_L | PAD_R)) {
+                        uint8_t pcnt = (HS.party_count > 0u && HS.party_count <= HEARTH_MAX_PARTY) ? HS.party_count : 3u;
+                        if (just_pressed & PAD_L) {
+                            HS.active_slot = (HS.active_slot == 0u) ? (uint8_t)(pcnt - 1u) : (uint8_t)(HS.active_slot - 1u);
+                        } else {
+                            HS.active_slot = (uint8_t)(HS.active_slot + 1u);
+                            if (HS.active_slot >= pcnt) HS.active_slot = 0u;
+                        }
+                        push_sfx(st, SFX_CURSOR);
+                    }
                     /* Shared 1024-step outdoor day/night cycle across World Map & all outdoor towns/villages
                      * (56 frames/step = ~16m full cycle). Paused indoors or when HS.tod_locked is true. */
                     if (HS.has_outdoor_tod && !HS.tod_locked) {

@@ -1135,59 +1135,79 @@ export class SoftwarePpuRenderer {
     const p = Math.max(0, Math.min(1, v.timer / v.dur));
     const cx = v.x + (v.tx - v.x) * p;
     const cy = v.y + (v.ty - v.y) * p;
+    const actorOam = packet.sprites.find(
+      (o) => o.dir === 3 && (packet.battle.activeSlot === 0 || o.spriteId !== 'hero'),
+    );
+    const hx = actorOam ? actorOam.x : cx;
+    const hy = actorOam ? actorOam.y - 12 : cy;
 
     ctx.save();
     switch (v.kind) {
       case 'STAFF_ARC': {
-        const arcY = cy - Math.sin(p * Math.PI) * 16;
-        ctx.strokeStyle = '#FFF6CC';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, arcY, 10 + p * 8, -Math.PI * 0.75, Math.PI * 0.25);
-        ctx.stroke();
-        ctx.strokeStyle = '#F5B841';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(cx, arcY, 7 + p * 6, -Math.PI * 0.65, Math.PI * 0.35);
-        ctx.stroke();
+        if (p >= 0.35) {
+          const sp = (p - 0.35) / 0.65;
+          ctx.strokeStyle = '#FFF6CC';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(v.tx - 4, v.ty - 4, 12 + sp * 10, -Math.PI * 0.8 + sp * 0.5, Math.PI * 0.25 + sp * 0.5);
+          ctx.stroke();
+          ctx.strokeStyle = '#F5B841';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(v.tx - 4, v.ty - 4, 8 + sp * 7, -Math.PI * 0.65 + sp * 0.5, Math.PI * 0.35 + sp * 0.5);
+          ctx.stroke();
+        }
         break;
       }
       case 'ACORN_SPIN': {
-        const ang = p * Math.PI * 6;
-        ctx.translate(cx, cy);
-        ctx.rotate(ang);
+        const ang = packet.frameCount * 0.38;
         ctx.strokeStyle = '#8CD674';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 1.5);
+        ctx.arc(hx, hy, 16, ang, ang + Math.PI * 1.5);
         ctx.stroke();
-        ctx.strokeStyle = '#FFF1A8';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-11, 0);
-        ctx.lineTo(11, 0);
-        ctx.moveTo(0, -11);
-        ctx.lineTo(0, 11);
-        ctx.stroke();
+        for (let k = 0; k < 4; k++) {
+          const a = ang + (k * Math.PI) / 2;
+          const ox = hx + Math.cos(a) * 18;
+          const oy = hy + Math.sin(a) * 13;
+          ctx.fillStyle = k % 2 === 0 ? '#8CD674' : '#FFF1A8';
+          ctx.fillRect(Math.round(ox - 3), Math.round(oy - 2), 6, 4);
+        }
         break;
       }
       case 'SOLAR_METEOR': {
-        const my = cy - Math.sin(p * Math.PI) * 52;
-        ctx.fillStyle = 'rgba(232, 106, 74, 0.45)';
+        // Blazing meteor plummeting straight down from the top of the sky onto target!
+        const mx = v.tx;
+        const my = 6 + (v.ty - 6) * p;
+        for (let t = 1; t <= 4; t++) {
+          ctx.fillStyle = `rgba(232, 106, 74, ${(0.45 - t * 0.08).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(
+            mx + (t % 2 === 0 ? 2 : -2),
+            my - t * 9,
+            Math.max(2, 13 - t * 2),
+            Math.max(3, 15 - t * 2),
+            0,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(232, 106, 74, 0.55)';
         ctx.beginPath();
-        ctx.arc(cx, my, 15, 0, Math.PI * 2);
+        ctx.arc(mx, my, 15, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#FFE066';
         ctx.beginPath();
-        ctx.arc(cx, my, 8, 0, Math.PI * 2);
+        ctx.arc(mx, my, 9, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#FFF6CC';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(cx, my, 17 + (packet.frameCount & 3), 0, Math.PI * 2);
+        ctx.arc(mx, my, 17 + (packet.frameCount & 3), 0, Math.PI * 2);
         ctx.stroke();
-        if (p > 0.78) {
-          const shock = (p - 0.78) * 140;
+        if (p > 0.72) {
+          const shock = (p - 0.72) * 135;
           ctx.strokeStyle = '#FFE066';
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -1197,48 +1217,52 @@ export class SoftwarePpuRenderer {
         break;
       }
       case 'STAR_BOLT': {
-        const by = cy - Math.sin(p * Math.PI) * 28;
-        ctx.strokeStyle = 'rgba(90, 210, 244, 0.7)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(v.x, v.y);
-        ctx.quadraticCurveTo((v.x + v.tx) * 0.5, Math.min(v.y, v.ty) - 34, cx, by);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(90, 210, 244, 0.45)';
-        ctx.beginPath();
-        ctx.arc(cx, by, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(Math.round(cx - 3), Math.round(by - 3), 6, 6);
-        ctx.strokeStyle = '#FFF6CC';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(cx - 9, by);
-        ctx.lineTo(cx + 9, by);
-        ctx.moveTo(cx, by - 9);
-        ctx.lineTo(cx, by + 9);
-        ctx.stroke();
+        // 3 staggered homing star bolts weaving in a sine-wave ribbon!
+        for (let k = 0; k < 3; k++) {
+          const kp = p - k * 0.14;
+          if (kp < 0) continue;
+          const bx = v.x + (v.tx - v.x) * kp;
+          const by = v.y + (v.ty - v.y) * kp - Math.sin(kp * Math.PI * 2) * 18;
+          const r = k === 0 ? 9 : 6;
+          ctx.fillStyle = `rgba(90, 210, 244, ${(0.5 - k * 0.1).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(bx, by, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(Math.round(bx - 2), Math.round(by - 2), 5, 5);
+          ctx.strokeStyle = '#FFF6CC';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(bx - r, by);
+          ctx.lineTo(bx + r, by);
+          ctx.moveTo(bx, by - r);
+          ctx.lineTo(bx, by + r);
+          ctx.stroke();
+        }
         break;
       }
       case 'PRISM_NOVA': {
-        const r1 = 8 + p * 34;
-        const r2 = 4 + p * 22;
-        ctx.fillStyle = `rgba(90, 210, 244, ${(0.35 * (1 - p)).toFixed(2)})`;
+        // 4-way expanding diamond shockwave + crystal nodes!
+        const r1 = 6 + p * 34;
+        const r2 = 4 + p * 20;
+        ctx.fillStyle = `rgba(90, 210, 244, ${(0.38 * (1 - p)).toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(v.tx, v.ty, r2, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#FFF1A8';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(v.tx, v.ty, r1, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = '#5AD2F4';
-        ctx.beginPath();
-        ctx.moveTo(v.tx - r1, v.ty);
-        ctx.lineTo(v.tx + r1, v.ty);
         ctx.moveTo(v.tx, v.ty - r1);
+        ctx.lineTo(v.tx + r1, v.ty);
         ctx.lineTo(v.tx, v.ty + r1);
+        ctx.lineTo(v.tx - r1, v.ty);
+        ctx.closePath();
         ctx.stroke();
+        ctx.fillStyle = '#FFF6CC';
+        ctx.fillRect(Math.round(v.tx - 3), Math.round(v.ty - r1 - 3), 6, 6);
+        ctx.fillRect(Math.round(v.tx - 3), Math.round(v.ty + r1 - 3), 6, 6);
+        ctx.fillRect(Math.round(v.tx - r1 - 3), Math.round(v.ty - 3), 6, 6);
+        ctx.fillRect(Math.round(v.tx + r1 - 3), Math.round(v.ty - 3), 6, 6);
         break;
       }
       case 'ENEMY_CLAW': {
@@ -1276,53 +1300,55 @@ export class SoftwarePpuRenderer {
         ctx.beginPath();
         ctx.ellipse(v.x, v.y - p * 18, r * 0.7, r * 0.35, 0, 0, Math.PI * 2);
         ctx.stroke();
+        for (let k = 0; k < 4; k++) {
+          const a = packet.frameCount * 0.2 + (k * Math.PI) / 2;
+          const ox = v.x + Math.sin(a) * 16;
+          const oy = v.y + 6 - p * 32 - k * 4;
+          ctx.fillStyle = k % 2 === 0 ? '#74D680' : '#FFF1A8';
+          ctx.fillRect(Math.round(ox - 2), Math.round(oy - 2), 4, 4);
+        }
         break;
       }
       case 'FLAME_WHEEL': {
-        const fy = cy - Math.sin(p * Math.PI) * 20;
-        const rot = p * Math.PI * 8;
-        ctx.fillStyle = 'rgba(242, 92, 42, 0.38)';
-        ctx.beginPath();
-        ctx.arc(cx, fy, 15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.translate(cx, fy);
-        ctx.rotate(rot);
+        // 4 blazing fireballs orbiting rapidly around the dashing attacker!
+        const rot = packet.frameCount * 0.42;
         ctx.strokeStyle = '#FF9F38';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 1.6);
+        ctx.ellipse(hx, hy, 19, 14, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = '#FFF4B8';
-        ctx.lineWidth = 1.5;
-        for (let s = 0; s < 4; s++) {
-          const a = (s * Math.PI) / 2;
+        for (let k = 0; k < 4; k++) {
+          const a = rot + (k * Math.PI) / 2;
+          const ox = hx + Math.cos(a) * 19;
+          const oy = hy + Math.sin(a) * 14;
+          ctx.fillStyle = 'rgba(242, 92, 42, 0.65)';
           ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
-          ctx.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
-          ctx.stroke();
+          ctx.arc(ox, oy, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFF4B8';
+          ctx.fillRect(Math.round(ox - 2), Math.round(oy - 2), 5, 5);
         }
-        ctx.restore();
         break;
       }
       case 'FROST_SHARD': {
-        for (let s = -1; s <= 1; s++) {
-          const sp = Math.max(0, Math.min(1, p * 1.15 - (s + 1) * 0.08));
-          const sx = v.x + (v.tx - v.x) * sp;
-          const sy = v.y + (v.ty - v.y) * sp + s * 7 - Math.sin(sp * Math.PI) * 10;
+        // 3 diagonal icicle spears raining from the upper sky onto target!
+        for (let k = 0; k < 3; k++) {
+          const kp = Math.max(0, Math.min(1, p * 1.15 - k * 0.11));
+          const sx = v.tx - 44 + kp * 44 + (k - 1) * 11;
+          const sy = v.ty - 62 + kp * 62 - k * 6;
           ctx.fillStyle = '#8CF2FF';
           ctx.beginPath();
-          ctx.moveTo(sx + 7, sy);
-          ctx.lineTo(sx, sy - 3);
-          ctx.lineTo(sx - 6, sy);
-          ctx.lineTo(sx, sy + 3);
+          ctx.moveTo(sx + 5, sy + 7);
+          ctx.lineTo(sx + 1, sy - 3);
+          ctx.lineTo(sx - 5, sy - 7);
+          ctx.lineTo(sx - 2, sy + 2);
           ctx.closePath();
           ctx.fill();
           ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(Math.round(sx - 1), Math.round(sy - 1), 3, 2);
+          ctx.fillRect(Math.round(sx - 1), Math.round(sy - 1), 3, 3);
         }
-        if (p > 0.72) {
-          const burst = (p - 0.72) * 72;
+        if (p > 0.7) {
+          const burst = (p - 0.7) * 72;
           ctx.strokeStyle = '#B8FAFF';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -1332,7 +1358,12 @@ export class SoftwarePpuRenderer {
         break;
       }
       case 'LASER_BEAM': {
-        const beamW = p < 0.25 ? 2 : p < 0.8 ? 7 : 3;
+        const beamW = p < 0.2 ? 3 : p < 0.8 ? 8 : 4;
+        ctx.strokeStyle = '#5AD2F4';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, 8 + (packet.frameCount & 3), 0, Math.PI * 2);
+        ctx.stroke();
         ctx.strokeStyle = 'rgba(90, 210, 244, 0.55)';
         ctx.lineWidth = beamW + 4;
         ctx.beginPath();
@@ -1353,11 +1384,13 @@ export class SoftwarePpuRenderer {
       }
       case 'HEART_SERENADE': {
         for (let k = 0; k < 3; k++) {
-          const kp = Math.max(0, Math.min(1, p * 1.2 - k * 0.12));
-          const hx = v.x + (v.tx - v.x) * kp;
-          const hy =
-            v.y + (v.ty - v.y) * kp - Math.sin(kp * Math.PI) * 26 + Math.sin(kp * Math.PI * 4 + k * 2) * 6;
-          this.drawPixelHeart(ctx, Math.round(hx), Math.round(hy), k === 1 ? '#FFF1A8' : '#FF6B9D');
+          const kp = p * 1.2 - k * 0.14;
+          if (kp < 0) continue;
+          const ck = Math.min(1, kp);
+          const hx2 = v.x + (v.tx - v.x) * ck;
+          const hy2 =
+            v.y + (v.ty - v.y) * ck - Math.sin(ck * Math.PI) * 26 + Math.sin(ck * Math.PI * 4 + k * 2) * 6;
+          this.drawPixelHeart(ctx, Math.round(hx2), Math.round(hy2), k === 1 ? '#FFF1A8' : '#FF6B9D');
         }
         if (p > 0.55) {
           const r = 8 + (p - 0.55) * 44;

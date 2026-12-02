@@ -3377,7 +3377,7 @@ static void render_sprites(const HearthPpuPacket *ppu) {
                     g_last_rowan_key = rkey;
                     gen_queue_rom_tiles_dma(ROWAN_GEN_TILES[pidx], VRAM_TALL_SPR_BASE, 6u);
                 }
-                flip_x = 0u;
+                flip_x = (g_hearth.mode == MODE_BATTLE && (o->flags & OAM_FLAG_FLIP_X)) ? 1u : 0u;
             }
             tile = (u16)(VRAM_TALL_SPR_BASE + (u16)tslot * 6u);
             VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(2, 3),
@@ -3423,55 +3423,147 @@ static void render_sprites(const HearthPpuPacket *ppu) {
         }
     }
 
-    /* Battle Choreography VFX Burst Sprites (all 12 BVFX_* including Flame Wheel / Frost / Beam / Heart Serenade) */
-    if (g_hearth.mode == MODE_BATTLE && g_hearth.battle.vfx_kind != BVFX_NONE && count < 58u) {
+    /* Battle Choreography VFX Multi-Sprite Formations (100% parity across all 12 BVFX_*) */
+    if (g_hearth.mode == MODE_BATTLE && g_hearth.battle.vfx_kind != BVFX_NONE && count < 54u) {
         const HearthBattleState *b = &g_hearth.battle;
         u8 vk = b->vfx_kind;
-        u16 dur = (b->vfx_dur > 0u) ? b->vfx_dur : 1u;
-        s32 t256 = ((s32)b->vfx_timer * 256) / (s32)dur;
-        if (t256 > 256) t256 = 256;
-        s16 arc_y = 0;
-        if (vk == BVFX_SOLAR_METEOR || vk == BVFX_FLAME_WHEEL ||
-            vk == BVFX_STAR_BOLT || vk == BVFX_HEART_SERENADE) {
-            s16 amp = (vk == BVFX_SOLAR_METEOR) ? 40 : 22;
-            arc_y = (s16)(((s32)HEARTH_SIN64[(t256 >> 3) & 31] * amp) >> 7);
-        } else if (vk == BVFX_HEAL_BLOOM) {
-            arc_y = (s16)(t256 >> 4);
-        }
-        s16 vx = (s16)(b->vfx_x + (((s32)(b->vfx_tx - b->vfx_x) * t256) >> 8) - 8);
-        s16 vy = (s16)(b->vfx_y + (((s32)(b->vfx_ty - b->vfx_y) * t256) >> 8) - 16 - arc_y);
-        u8 vflip = (u8)((g_hearth.frame_count >> 1) & 1u);
-        u8 hflip = (u8)((g_hearth.frame_count >> 2) & 1u);
-        u16 vtile = (vk == BVFX_HEART_SERENADE)
-                  ? (u16)(VRAM_SPR_BASE + SPR_EMOTE_HEART * 4u)
-                  : (u16)(VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u);
+        u16 dur = b->vfx_dur;
+        u16 prog;
+        u16 fc16 = (u16)g_hearth.frame_count;
+        u8 vflip = (u8)((fc16 >> 1) & 1u);
+        u8 hflip = (u8)((fc16 >> 2) & 1u);
+        s16 dx = (s16)(b->vfx_tx - b->vfx_x);
+        s16 dy = (s16)(b->vfx_ty - b->vfx_y);
+        u16 t_burst = (u16)(VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u);
+        u16 t_ring  = (u16)(VRAM_SPR_BASE + SPR_TIMED_RING_SLOT * 4u);
+        u16 t_orb   = (u16)(VRAM_SPR_BASE + SPR_HEART_ORB * 4u);
+        u16 t_heart = (u16)(VRAM_SPR_BASE + SPR_EMOTE_HEART * 4u);
+        u16 t_spark = (u16)(VRAM_SPR_BASE + SPR_EMOTE_SPARK * 4u);
         u16 vpal = (vk == BVFX_HEART_SERENADE) ? PAL1
                  : ((vk == BVFX_STAR_BOLT || vk == BVFX_PRISM_NOVA ||
                      vk == BVFX_FROST_SHARD || vk == BVFX_LASER_BEAM ||
                      vk == BVFX_GUARD_SHIELD) ? PAL2 : PAL3);
-        if (vx >= -16 && vx < 320 && vy >= -16 && vy < 152) {
-            VDP_setSpriteFull(count, vx, vy, SPRITE_SIZE(2, 2),
-                TILE_ATTR_FULL(vpal, 1, vflip, hflip, vtile),
-                (u8)(count + 1u));
-            count++;
-        }
-        if ((vk == BVFX_LASER_BEAM || vk == BVFX_FROST_SHARD ||
-             vk == BVFX_HEART_SERENADE || vk == BVFX_PRISM_NOVA ||
-             vk == BVFX_FLAME_WHEEL) && t256 >= 48 && count < 59u) {
-            s32 t2 = t256 - 48;
-            s16 vx2 = (s16)(b->vfx_x + (((s32)(b->vfx_tx - b->vfx_x) * t2) >> 8) - 8);
-            s16 vy2 = (s16)(b->vfx_y + (((s32)(b->vfx_ty - b->vfx_y) * t2) >> 8) - 16 - (arc_y >> 1));
-            if (vk == BVFX_PRISM_NOVA) {
-                vx2 = (s16)(b->vfx_tx - 8 + (s16)(t256 >> 4));
-                vy2 = (s16)(b->vfx_ty - 16 - (s16)(t256 >> 5));
+
+        if (dur >= 32u) prog = (u16)(b->vfx_timer >> 1);
+        else if (dur >= 16u) prog = b->vfx_timer;
+        else prog = (u16)(b->vfx_timer << 1);
+        if (prog > 16u) prog = 16u;
+
+        #define PUSH_GEN_BFX(bx_, by_, bsz_, bpal_, bvf_, bhf_, btile_) do { \
+            if (count < 58u && (bx_) >= -16 && (bx_) < 320 && (by_) >= -16 && (by_) < 152) { \
+                VDP_setSpriteFull(count, (bx_), (by_), (bsz_), \
+                    TILE_ATTR_FULL((bpal_), 1, (bvf_), (bhf_), (btile_)), (u8)(count + 1u)); \
+                count++; \
+            } \
+        } while (0)
+
+        if (vk == BVFX_SOLAR_METEOR) {
+            /* Blazing meteor plummeting straight down from top of sky onto target! */
+            s16 mx = (s16)(b->vfx_tx - 8);
+            s16 my = (s16)(4 + (((b->vfx_ty - 14) * (s16)prog) >> 4) - 8);
+            PUSH_GEN_BFX(mx, my, SPRITE_SIZE(2, 2), PAL3, vflip, hflip, t_orb);
+            PUSH_GEN_BFX(mx, (s16)(my - 6), SPRITE_SIZE(2, 2), PAL3, (u8)(vflip ^ 1u), hflip, t_burst);
+            PUSH_GEN_BFX((s16)(mx + 2), (s16)(my - 18), SPRITE_SIZE(1, 1), PAL3, 0, 0, VRAM_BG_MOTE_TILE);
+            PUSH_GEN_BFX((s16)(mx + 9), (s16)(my - 26), SPRITE_SIZE(1, 1), PAL3, 1, 1, VRAM_BG_MOTE_TILE);
+        } else if (vk == BVFX_LASER_BEAM) {
+            /* Full 5-segment horizontal energy beam stretching across the arena! */
+            PUSH_GEN_BFX((s16)(b->vfx_x - 8), (s16)(b->vfx_y - 12), SPRITE_SIZE(2, 2), PAL2, 0, 0, t_ring);
+            for (u8 k = 1u; k <= 4u; k++) {
+                u16 seg = (u16)(k << 2);
+                if (seg <= (u16)(prog + 4u)) {
+                    s16 lx = (s16)(b->vfx_x + ((dx * (s16)seg) >> 4) - 8);
+                    s16 ly = (s16)(b->vfx_y + ((dy * (s16)seg) >> 4) - 12);
+                    PUSH_GEN_BFX(lx, ly, SPRITE_SIZE(2, 2), PAL2, (u8)(vflip ^ (k & 1u)), hflip, t_burst);
+                }
             }
-            if (vx2 >= -16 && vx2 < 320 && vy2 >= -16 && vy2 < 152) {
-                VDP_setSpriteFull(count, vx2, vy2, SPRITE_SIZE(2, 2),
-                    TILE_ATTR_FULL(vpal, 1, (u8)(vflip ^ 1u), hflip, vtile),
-                    (u8)(count + 1u));
-                count++;
+        } else if (vk == BVFX_PRISM_NOVA) {
+            /* 4-way expanding diamond shockwave exploding outward from target! */
+            s16 dist = (s16)(prog << 1);
+            s16 cx = (s16)(b->vfx_tx - 8);
+            s16 cy = (s16)(b->vfx_ty - 14);
+            PUSH_GEN_BFX(cx, (s16)(cy - dist), SPRITE_SIZE(2, 2), PAL2, vflip, hflip, t_burst);
+            PUSH_GEN_BFX(cx, (s16)(cy + dist), SPRITE_SIZE(2, 2), PAL2, (u8)(vflip ^ 1u), hflip, t_burst);
+            PUSH_GEN_BFX((s16)(cx - dist), cy, SPRITE_SIZE(2, 2), PAL2, vflip, (u8)(hflip ^ 1u), t_burst);
+            PUSH_GEN_BFX((s16)(cx + dist), cy, SPRITE_SIZE(2, 2), PAL2, (u8)(vflip ^ 1u), (u8)(hflip ^ 1u), t_burst);
+            if (prog < 10u) PUSH_GEN_BFX(cx, cy, SPRITE_SIZE(2, 2), PAL2, 0, 0, t_ring);
+        } else if (vk == BVFX_FLAME_WHEEL || vk == BVFX_ACORN_SPIN) {
+            /* 4 orbiting fireballs / whirling leaves revolving around dashing attacker! */
+            u16 ot = (vk == BVFX_FLAME_WHEEL) ? t_orb : t_burst;
+            u16 op = (vk == BVFX_FLAME_WHEEL) ? PAL3 : PAL1;
+            s16 cx = (s16)(b->hero_x - 8);
+            s16 cy = (s16)(b->hero_y - 16);
+            for (u8 k = 0u; k < 4u; k++) {
+                u16 ang = (u16)(((fc16 << 2) + ((u16)k << 4)) & 63u);
+                s16 ox = (s16)((((s16)HEARTH_SIN64[(ang + 16u) & 63u]) * 18) >> 7);
+                s16 oy = (s16)((((s16)HEARTH_SIN64[ang]) * 14) >> 7);
+                if ((k & 1u) == 0u) {
+                    PUSH_GEN_BFX((s16)(cx + ox), (s16)(cy + oy), SPRITE_SIZE(2, 2), op, vflip, hflip, ot);
+                } else {
+                    PUSH_GEN_BFX((s16)(cx + 4 + ox), (s16)(cy + 4 + oy), SPRITE_SIZE(1, 1), op, 0, 0, VRAM_BG_MOTE_TILE);
+                }
+            }
+        } else if (vk == BVFX_FROST_SHARD) {
+            /* 3 diagonal icicle spears raining from the upper sky onto the target! */
+            for (u8 k = 0u; k < 3u; k++) {
+                s16 p = (s16)prog - (s16)(k << 1);
+                if (p < 0) p = 0;
+                s16 fx = (s16)(b->vfx_tx - 38 + (p << 1) + (s16)(k * 10));
+                s16 fy = (s16)(b->vfx_ty - 58 + (p * 3) - (s16)(k * 6));
+                PUSH_GEN_BFX(fx, fy, (k == 0u) ? SPRITE_SIZE(2, 2) : SPRITE_SIZE(1, 1),
+                    PAL2, vflip, hflip, (k == 0u) ? t_burst : VRAM_BG_MOTE_TILE);
+            }
+        } else if (vk == BVFX_STAR_BOLT) {
+            /* 3 staggered homing star bolts weaving in a sine-wave ribbon! */
+            for (u8 k = 0u; k < 3u; k++) {
+                s16 p = (s16)prog - (s16)(k * 3);
+                if (p < 0) continue;
+                s16 oy = (s16)((((s16)HEARTH_SIN64[((u16)p << 2) & 63u]) * 18) >> 7);
+                s16 sx = (s16)(b->vfx_x + ((dx * p) >> 4) - 8);
+                s16 sy = (s16)(b->vfx_y + ((dy * p) >> 4) - 16 - oy);
+                PUSH_GEN_BFX(sx, sy, (k == 0u) ? SPRITE_SIZE(2, 2) : SPRITE_SIZE(1, 1),
+                    PAL2, vflip, hflip, (k == 0u) ? t_burst : VRAM_BG_MOTE_TILE);
+            }
+        } else if (vk == BVFX_HEAL_BLOOM) {
+            /* Rising golden/emerald blossom spiral + blessing halo around caster! */
+            s16 cx = (s16)(b->vfx_x - 8);
+            s16 cy = (s16)(b->vfx_y - 14);
+            PUSH_GEN_BFX(cx, (s16)(cy - (s16)(prog >> 1)), SPRITE_SIZE(2, 2), PAL1, 0, 0, t_ring);
+            for (u8 k = 0u; k < 3u; k++) {
+                u16 ang = (u16)(((fc16 << 1) + (u16)(k * 21u)) & 63u);
+                s16 ox = (s16)((((s16)HEARTH_SIN64[ang]) * 16) >> 7);
+                PUSH_GEN_BFX((s16)(cx + 4 + ox), (s16)(cy + 6 - (s16)(prog << 1) - (s16)(k << 2)),
+                    SPRITE_SIZE(1, 1), PAL1, 0, 0, VRAM_BG_MOTE_TILE);
+            }
+        } else if (vk == BVFX_HEART_SERENADE) {
+            /* 3 floating hearts drifting in a musical wave from hero to enemy! */
+            for (u8 k = 0u; k < 3u; k++) {
+                s16 p = (s16)prog - (s16)(k * 3);
+                if (p < 0) continue;
+                s16 oy = (s16)((((s16)HEARTH_SIN64[((u16)p << 1) & 31u]) * 24) >> 7);
+                s16 sx = (s16)(b->vfx_x + ((dx * p) >> 4) - 8);
+                s16 sy = (s16)(b->vfx_y + ((dy * p) >> 4) - 16 - oy);
+                PUSH_GEN_BFX(sx, sy, SPRITE_SIZE(2, 2), PAL1, 0, 0, t_heart);
+            }
+        } else if (vk == BVFX_GUARD_SHIELD) {
+            /* Expanding cyan barrier ring in front of hero */
+            s16 gx = (s16)(b->vfx_x - 4);
+            s16 gy = (s16)(b->vfx_y - 16);
+            PUSH_GEN_BFX(gx, gy, SPRITE_SIZE(2, 2), PAL2, 0, 0, t_ring);
+            PUSH_GEN_BFX((s16)(gx + 6), (s16)(gy - (s16)(prog >> 1)), SPRITE_SIZE(2, 2), PAL2, vflip, hflip, t_burst);
+            PUSH_GEN_BFX((s16)(gx + 6), (s16)(gy + (s16)(prog >> 1)), SPRITE_SIZE(2, 2), PAL2, (u8)(vflip ^ 1u), hflip, t_burst);
+        } else {
+            /* BVFX_STAFF_ARC / BVFX_ENEMY_CLAW: 3-point curved impact slash right at target! */
+            if (prog >= 6u) {
+                s16 p = (s16)(prog - 6u);
+                s16 sx = (s16)(b->vfx_tx - 10 + (p >> 1));
+                s16 sy = (s16)(b->vfx_ty - 26 + (p << 1));
+                PUSH_GEN_BFX(sx, sy, SPRITE_SIZE(2, 2), vpal, vflip, hflip, t_burst);
+                PUSH_GEN_BFX((s16)(sx - 8), (s16)(sy + 6), SPRITE_SIZE(2, 2), vpal, (u8)(vflip ^ 1u), hflip, t_burst);
+                PUSH_GEN_BFX((s16)(sx + 6), (s16)(sy - 6), SPRITE_SIZE(2, 2), vpal, 0, 0, t_spark);
             }
         }
+
+        #undef PUSH_GEN_BFX
     }
 
     /* Battle Converging Timed-Hit / Parry / Heart-Sync Indicator Sprites */
