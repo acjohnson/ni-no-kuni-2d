@@ -132,10 +132,21 @@ static u8 g_port_hint_pid = 0u;
 static u16 g_port_pal_out[16];
 static void gen_set_portrait_hint(u8 enable, u8 pid);
 
+static volatile u8 g_title_hint_active = 0u;
+static volatile u8 g_title_hint_px = 0u;
+static volatile u8 g_title_hint_cur = 0u;
+static volatile u8 g_title_hint_stage = 0u;
+static u16 g_title_r1_on  = 0x8174u;
+static u16 g_title_r1_off = 0x8134u;
+static void gen_set_title_curtain_hint(u8 px);
+
 static void gen_vdp_begin_bulk(void) {
     if (g_vdp_bulk_depth == 0u) {
         if (g_port_hint_active) {
             gen_set_portrait_hint(0u, 0u);
+        }
+        if (g_title_hint_active) {
+            gen_set_title_curtain_hint(0u);
         }
         VDP_waitDMACompletion();
         VDP_setEnable(FALSE);
@@ -255,6 +266,31 @@ HINTERRUPT_CALLBACK gen_portrait_hint_cb(void) {
     }
 }
 
+/* 3-H-Int-per-frame pixel-exact Title Screen letterbox curtain (1..32 px top & bottom):
+ *   VBlank : Display OFF (PAL0[0] pure black), Reg 10 = c - 1
+ *   HInt #1 (end of line c - 1)   : Display ON, preload Reg 10 = 223 - 3*c
+ *   HInt #2 (end of line 2*c - 1) : VDP reloaded 223 - 3*c; preload Reg 10 = 255
+ *   HInt #3 (end of line 223 - c) : Display OFF for symmetric bottom black bar! */
+HINTERRUPT_CALLBACK gen_title_curtain_hint_cb(void) {
+    if (!g_title_hint_active || g_vdp_bulk_depth != 0u) return;
+    {
+        u8 st = g_title_hint_stage;
+        if (st == 0u) {
+            u8 c = g_title_hint_cur;
+            u8 n1 = (u8)(223u - (u8)(c + c + c));
+            *(vu16 *)VDP_CTRL_PORT = g_title_r1_on;
+            *(vu16 *)VDP_CTRL_PORT = (u16)(0x8A00u | (u16)n1);
+            g_title_hint_stage = 1u;
+        } else if (st == 1u) {
+            *(vu16 *)VDP_CTRL_PORT = 0x8AFFu;
+            g_title_hint_stage = 2u;
+        } else if (st == 2u) {
+            *(vu16 *)VDP_CTRL_PORT = g_title_r1_off;
+            g_title_hint_stage = 3u;
+        }
+    }
+}
+
 static void gen_vint_main_cb(void) {
     if (g_port_hint_active && g_vdp_bulk_depth == 0u) {
         vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
@@ -265,8 +301,54 @@ static void gen_vint_main_cb(void) {
         for (u16 i = 0u; i < 15u; i++) {
             *pdata = src[i];
         }
+    } else if (g_title_hint_active && g_title_hint_px > 0u && g_vdp_bulk_depth == 0u) {
+        u8 c = g_title_hint_px;
+        g_title_hint_cur = c;
+        g_title_hint_stage = 0u;
+        *(vu16 *)VDP_CTRL_PORT = g_title_r1_off;
+        *(vu16 *)VDP_CTRL_PORT = (u16)(0x8A00u | (u16)(c - 1u));
     }
     gen_vint_psg_cb();
+}
+
+static void gen_set_title_curtain_hint(u8 px) {
+    if (px > 32u) px = 32u;
+    if (px > 0u && g_vdp_bulk_depth == 0u) {
+        if (g_port_hint_active) {
+            gen_set_portrait_hint(0u, 0u);
+        }
+        if (!g_title_hint_active) {
+            u8 r1 = VDP_getReg(1);
+            SYS_disableInts();
+            g_title_r1_on  = (u16)(0x8100u | (u16)(r1 | 0x40u));
+            g_title_r1_off = (u16)(0x8100u | (u16)(r1 & (u8)~0x40u));
+            g_title_hint_px = px;
+            g_title_hint_cur = px;
+            g_title_hint_stage = 3u;
+            VDP_setHIntCounter((u8)(px - 1u));
+            SYS_setHIntCallback(gen_title_curtain_hint_cb);
+            g_title_hint_active = 1u;
+            VDP_setHInterrupt(TRUE);
+            SYS_enableInts();
+        } else {
+            g_title_hint_px = px;
+        }
+    } else {
+        if (g_title_hint_active) {
+            SYS_disableInts();
+            g_title_hint_active = 0u;
+            g_title_hint_px = 0u;
+            g_title_hint_stage = 3u;
+            VDP_setHInterrupt(FALSE);
+            SYS_setHIntCallback(NULL);
+            VDP_setHIntCounter(255u);
+            *(vu16 *)VDP_CTRL_PORT = g_title_r1_on;
+            VDP_setAutoInc(2);
+            SYS_enableInts();
+        } else {
+            g_title_hint_px = 0u;
+        }
+    }
 }
 
 static void gen_set_portrait_hint(u8 enable, u8 pid) {
@@ -2725,21 +2807,31 @@ static void draw_intro_backdrop(u8 scene) {
     gen_set_cram_target(48, CINEMA_ROM_PALS[p][2], 16, CPU);
     g_cinema_pals_active = 1u;
 
-    /* Stamp full-bleed 40x20 (320x160 px) 16-bit pixel-art CG (rows 4..23 centered on Title, 0..19 in Cinema) */
+    /* Stamp full-bleed 40x28 (320x224 px) on Title Screen for dynamic un-crop, or 40x20 in Cinema */
     {
-        u16 y_off = (g_hearth.mode != MODE_INTRO && p == (u8)CG_TITLE_ROM_PLATE) ? 4u : 0u;
-        for (u16 ty = 0; ty < CINEMA_ROM_TH; ty++) {
-            for (u16 tx = 0; tx < CINEMA_ROM_TW; tx++) {
-                u16 w = mp[(u16)(ty * CINEMA_ROM_TW + tx)];
+        u8 is_title_art = (u8)((g_hearth.mode != MODE_INTRO && p == (u8)CG_TITLE_ROM_PLATE) ? 1u : 0u);
+        u16 map_tw = is_title_art ? (u16)TITLE_ROM_TW : (u16)CINEMA_ROM_TW;
+        u16 map_th = is_title_art ? (u16)TITLE_ROM_TH : (u16)CINEMA_ROM_TH;
+        for (u16 ty = 0u; ty < map_th; ty++) {
+            for (u16 tx = 0u; tx < map_tw; tx++) {
+                u16 w = mp[(u16)(ty * map_tw + tx)];
                 u16 pal_slot = (u16)((w >> 13) & 3u);
                 u16 vf = (u16)((w >> 12) & 1u);
                 u16 hf = (u16)((w >> 11) & 1u);
                 u16 tid = (u16)(w & 0x07FFu);
                 u16 vram_tid = (tid < VRAM_BG_CAPACITY) ? (u16)(VRAM_BG_BASE + tid)
                                                         : (u16)(VRAM_CG_BASE + (u16)(tid - VRAM_BG_CAPACITY));
-                VDP_setTileMapXY(BG_A,
-                                 TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid),
-                                 tx, (u16)(ty + y_off));
+                u16 attr = (u16)TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid);
+                VDP_setTileMapXY(BG_A, attr, tx, ty);
+                if (is_title_art) {
+                    if (ty == 0u) {
+                        VDP_setTileMapXY(BG_A, attr, tx, 30u);
+                        VDP_setTileMapXY(BG_A, attr, tx, 31u);
+                    } else if (ty == (u16)(map_th - 1u)) {
+                        VDP_setTileMapXY(BG_A, attr, tx, 28u);
+                        VDP_setTileMapXY(BG_A, attr, tx, 29u);
+                    }
+                }
             }
         }
     }
@@ -2814,7 +2906,14 @@ static u16 g_last_atlas_sig = 0xFFFFu;
 static char g_last_hud_line[40];
 
 static u8  g_gen_title_phase = 255u;
-static u8  g_gen_title_glyphs_baked = 0u; /* 0=none, 1=Stage0 Press Start, 2=Stage1 arrow+version */
+static u8  g_gen_title_glyphs_baked = 0u; /* 0=none, 1=Stage0 Press Start+particles, 2=Stage1 cursor+stars+ver */
+static u8  g_gen_title_curtain_px = 32u;
+static u8  g_gen_title_reveal_bloom = 0u;
+static u8  g_gen_title_bloom_active = 0u;
+static s16 g_gen_title_bga_vofs = 0;
+static s16 g_gen_title_cur_y = 160;
+static u8  g_gen_title_menu_drawn = 0u;
+static u8  g_gen_title_ps_drawn = 0u;
 
 static void bgb_fill_box(u16 x, u16 y, u16 w, u16 h) {
     VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), x, y, w, h);
@@ -2846,16 +2945,32 @@ static void bgb_text(u16 x, u16 y, u16 pal, const char *s) {
     bgb_text_n(x, y, pal, s, 40u);
 }
 
+static void gen_clear_title_bgb_rect(u16 x, u16 y, u16 w, u16 h) {
+    u8 lock = (u8)((g_title_hint_active && g_vdp_bulk_depth == 0u) ? 1u : 0u);
+    if (lock) SYS_disableInts();
+    for (u16 ty = 0u; ty < h; ty++) {
+        for (u16 tx = 0u; tx < w; tx++) {
+            VDP_setTileMapXY(BG_B, 0u, (u16)(x + tx), (u16)(y + ty));
+        }
+    }
+    if (lock) SYS_enableInts();
+}
+
 static void upload_genesis_title_pal2(u8 is_menu) {
     static u16 cram2[16];
     for (u16 c = 0u; c < 16u; c++) {
         cram2[c] = hearth_rgb_to_genesis_bgr333(HEARTH_PALETTES_RGB[2][c]);
     }
+    cram2[6]  = 0x0020u; /* Deep forest-ink outline for gliding gilded cursor */
+    cram2[8]  = 0x026Eu; /* Warm autumn amber-orange leaf fill */
+    cram2[9]  = 0x002Cu; /* Deep crimson-rust autumn leaf shade */
+    cram2[10] = 0x06E8u; /* Radiant emerald-gold Hollow Oak spirit mote */
+    cram2[11] = 0x0EC8u; /* Cool cerulean-silver twilight sky starlight */
     if (is_menu) {
         cram2[1]  = 0x0242u; /* Grandia mossy pine fill (matches Pause Menu) */
         cram2[5]  = 0x0AA8u; /* Subtle muted slate-cream for corner version string */
-        cram2[7]  = 0x04CEu; /* Antique gilded brass trim & active cursor arrow */
-        cram2[15] = 0x0CEEu; /* Warm storybook cream text */
+        cram2[7]  = 0x04CEu; /* Antique gilded brass trim & gliding cursor arrow */
+        cram2[15] = 0x0CEEu; /* Warm storybook cream text & sparkle core */
     } else {
         cram2[1]  = 0x0202u; /* Deep ink drop-shadow for floating Press Start */
         cram2[7]  = 0x04CEu; /* Radiant gold bright pulse beat */
@@ -2902,7 +3017,27 @@ static void pack_gen_glyph_tile(u32 out_tile[8], u8 ch, u8 fg, u8 bg, u8 shadow_
 
 static void bake_genesis_title_glyphs(u8 stage) {
     static const u8 PS_GLYPHS[7] = { 'P', 'r', 'e', 's', 'S', 't', 'a' };
-    static u32 tiles[14][8];
+    /* Crisp 8x8 antique gilded pointer arrow (6=dark outline, 7=gold, F=cream bevel) */
+    static const u32 CURSOR_TILE[8] = {
+        0x06600000u, 0x06F60000u, 0x06F76000u, 0x06777600u,
+        0x06777600u, 0x06776000u, 0x06760000u, 0x06600000u
+    };
+    /* Delicate 3x3 twilight sky star (B=cerulean-silver cross, F=bright cream core) */
+    static const u32 SKY_STAR_TILE[8] = {
+        0x00000000u, 0x00000000u, 0x000B0000u, 0x00BFB000u,
+        0x000B0000u, 0x00000000u, 0x00000000u, 0x00000000u
+    };
+    /* Fluttering 6x5 Alderbrook autumn leaf (7=gold tip, 8=amber, 9=crimson-rust) */
+    static const u32 LEAF_TILE[8] = {
+        0x00000000u, 0x00007700u, 0x00078800u, 0x00889000u,
+        0x00990000u, 0x09000000u, 0x00000000u, 0x00000000u
+    };
+    /* Radiant 5x5 Hollow Oak spirit mote (A=emerald-gold aura, F=cream core) */
+    static const u32 SPARK_TILE[8] = {
+        0x00000000u, 0x000A0000u, 0x00AFA000u, 0x0AFFFA00u,
+        0x00AFA000u, 0x000A0000u, 0x00000000u, 0x00000000u
+    };
+    static u32 tiles[16][8];
     if (g_gen_title_glyphs_baked == stage) return;
     g_last_portrait_id = 0u; /* Invalidate dialogue portrait tile cache at VRAM_PORTRAIT_BASE */
     if (g_vdp_bulk_depth == 0u) VDP_waitDMACompletion();
@@ -2911,20 +3046,110 @@ static void bake_genesis_title_glyphs(u8 stage) {
             pack_gen_glyph_tile(tiles[gi],      PS_GLYPHS[gi],  7u, 0u, 1u); /* Gold + ink shadow */
             pack_gen_glyph_tile(tiles[gi + 7u], PS_GLYPHS[gi], 15u, 0u, 1u); /* Cream + ink shadow */
         }
-        VDP_loadTileData(&tiles[0][0], VRAM_PORTRAIT_BASE, 14u, CPU);
     } else {
-        /* Tiles 0..7: transparent-bg version string; Tile 8: gilded brass '>' pointer on mossy pine */
+        /* Tiles 0..7: transparent-bg version string; Tile 8: gliding gilded cursor; Tile 9: sky star */
         const char *ver = HEARTH_VERSION_STR;
         u8 ended = 0u;
         for (u8 i = 0u; i < 8u; i++) {
             if (!ended && ver[i] == '\0') ended = 1u;
             pack_gen_glyph_tile(tiles[i], ended ? (u8)' ' : (u8)ver[i], 5u, 0u, 0u);
         }
-        pack_gen_glyph_tile(tiles[8], (u8)'>', 7u, 1u, 0u);
-        VDP_loadTileData(&tiles[0][0], VRAM_PORTRAIT_BASE, 9u, CPU);
+        for (u8 r = 0u; r < 8u; r++) {
+            tiles[8][r] = CURSOR_TILE[r];
+            tiles[9][r] = SKY_STAR_TILE[r];
+            tiles[10][r] = 0u;
+            tiles[11][r] = 0u;
+            tiles[12][r] = 0u;
+            tiles[13][r] = 0u;
+        }
     }
+    for (u8 r = 0u; r < 8u; r++) {
+        tiles[14][r] = LEAF_TILE[r];
+        tiles[15][r] = SPARK_TILE[r];
+    }
+    VDP_loadTileData(&tiles[0][0], VRAM_PORTRAIT_BASE, 16u, CPU);
     if (g_vdp_bulk_depth == 0u) VDP_setAutoInc(2);
     g_gen_title_glyphs_baked = stage;
+}
+
+static void gen_apply_title_bloom(u8 bloom) {
+    static u16 pal_tmp[16];
+    u8 p;
+    u16 add_r = (u16)((bloom >= 8u) ? 2u : (bloom >= 3u ? 1u : 0u));
+    u16 add_g = (u16)((bloom >= 9u) ? 2u : (bloom >= 4u ? 1u : 0u));
+    u16 add_b = (u16)((bloom >= 10u) ? 1u : 0u);
+    static const u16 PAL_OFF[3] = { 0u, 16u, 48u };
+    for (p = 0u; p < 3u; p++) {
+        const uint16_t *src = CINEMA_ROM_PALS[CG_TITLE_ROM_PLATE][p];
+        for (u16 i = 0u; i < 16u; i++) {
+            u16 c = src[i];
+            if (p == 0u && i == 0u) {
+                pal_tmp[i] = 0x0000u; /* Pure black curtain backdrop */
+            } else if (bloom == 0u) {
+                pal_tmp[i] = c;
+            } else {
+                u16 r = (u16)(((c >> 1) & 7u) + add_r);
+                u16 g = (u16)(((c >> 5) & 7u) + add_g);
+                u16 b = (u16)(((c >> 9) & 7u) + add_b);
+                if (r > 7u) r = 7u;
+                if (g > 7u) g = 7u;
+                if (b > 7u) b = 7u;
+                pal_tmp[i] = (u16)((b << 9) | (g << 5) | (r << 1));
+            }
+        }
+        gen_set_cram_target(PAL_OFF[p], pal_tmp, 16u, DMA_QUEUE);
+    }
+    g_gen_title_bloom_active = (bloom > 0u) ? 1u : 0u;
+}
+
+static void gen_step_title_anim(void) {
+    u8 want_curtain = (u8)((g_hearth.mode == MODE_TITLE &&
+                            g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u);
+    if (g_gen_title_curtain_px > want_curtain) {
+        u8 step = (g_gen_title_curtain_px > 16u) ? 3u : (g_gen_title_curtain_px > 4u ? 2u : 1u);
+        g_gen_title_curtain_px = (g_gen_title_curtain_px > step)
+                                 ? (u8)(g_gen_title_curtain_px - step) : 0u;
+    } else if (g_gen_title_curtain_px < want_curtain) {
+        u8 step = (g_gen_title_curtain_px < 16u) ? 3u : (g_gen_title_curtain_px < 28u ? 2u : 1u);
+        u8 next_c = (u8)(g_gen_title_curtain_px + step);
+        g_gen_title_curtain_px = (next_c > want_curtain) ? want_curtain : next_c;
+    }
+
+    gen_set_title_curtain_hint(g_gen_title_curtain_px);
+
+    if (g_gen_title_reveal_bloom > 0u) {
+        gen_apply_title_bloom(g_gen_title_reveal_bloom);
+        g_gen_title_reveal_bloom--;
+    } else if (g_gen_title_bloom_active) {
+        gen_apply_title_bloom(0u);
+    }
+
+    /* Subtle upward reveal lift as black bars open + dreamy 1px vertical breathing on Stage 1 */
+    if (want_curtain == 0u) {
+        if (g_gen_title_curtain_px > 0u) {
+            g_gen_title_bga_vofs = (s16)(-((s16)(g_gen_title_curtain_px + 4u) >> 3));
+        } else if (g_hearth.mode == MODE_TITLE) {
+            g_gen_title_bga_vofs = (s16)(HEARTH_SIN64[(g_hearth.frame_count >> 2) & 63u] >> 6);
+        } else {
+            g_gen_title_bga_vofs = 0;
+        }
+    } else {
+        g_gen_title_bga_vofs = 0;
+    }
+
+    /* Smoothly glide Stage 1 gilded SAT cursor between options at 60fps */
+    {
+        s16 target_y = (s16)(160 + (s16)g_hearth.title_cursor * 8);
+        s16 dy = (s16)(target_y - g_gen_title_cur_y);
+        if (dy > 0) {
+            s16 st = (dy > 6) ? 3 : ((dy > 2) ? 2 : 1);
+            g_gen_title_cur_y = (s16)(g_gen_title_cur_y + st);
+        } else if (dy < 0) {
+            s16 ady = (s16)(-dy);
+            s16 st = (ady > 6) ? 3 : ((ady > 2) ? 2 : 1);
+            g_gen_title_cur_y = (s16)(g_gen_title_cur_y - st);
+        }
+    }
 }
 
 static void draw_genesis_title_cursor(void) {
@@ -2948,15 +3173,57 @@ static void draw_genesis_title_cursor(void) {
     u8 phase = g_hearth.title_phase;
 
     if (phase != g_gen_title_phase) {
-        gen_clear_plane(BG_B);
         g_gen_title_phase = phase;
         if (phase == (u8)TITLE_PHASE_PRESS_START) {
+            if (g_gen_title_menu_drawn) {
+                gen_clear_title_bgb_rect(9u, 19u, 22u, (u16)(cnt + 2u));
+                gen_clear_title_bgb_rect(31u, 26u, 9u, 1u);
+                g_gen_title_menu_drawn = 0u;
+            }
+            g_gen_title_ps_drawn = 0u;
             upload_genesis_title_pal2(0u);
-            bake_genesis_title_glyphs(1u);
+            if (!g_title_hint_active) {
+                bake_genesis_title_glyphs(1u);
+            }
         } else {
+            if (g_gen_title_ps_drawn) {
+                gen_clear_title_bgb_rect(14u, 14u, 11u, 1u);
+                g_gen_title_ps_drawn = 0u;
+            }
+            g_gen_title_menu_drawn = 0u;
             upload_genesis_title_pal2(1u);
+            if (g_gen_title_curtain_px > 0u) {
+                g_gen_title_reveal_bloom = 12u;
+            }
+            g_gen_title_cur_y = (s16)(160 + (s16)g_hearth.title_cursor * 8);
+        }
+    }
+
+    if (phase == (u8)TITLE_PHASE_PRESS_START) {
+        if (g_gen_title_curtain_px >= 24u) {
+            u8 pulse = (u8)((g_hearth.frame_count >> 4) & 1u);
+            u16 base_t = (u16)(VRAM_PORTRAIT_BASE + (pulse ? 7u : 0u));
+            u8 lock = (u8)((g_title_hint_active && g_vdp_bulk_depth == 0u) ? 1u : 0u);
+            if (g_gen_title_glyphs_baked != 1u && !g_title_hint_active) {
+                bake_genesis_title_glyphs(1u);
+            }
+            if (lock) SYS_disableInts();
+            for (u16 i = 0u; i < 11u; i++) {
+                u8 gi = PS_SEQ[i];
+                u16 attr = (gi == 255u) ? (u16)0u : (u16)TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(base_t + gi));
+                VDP_setTileMapXY(BG_B, attr, (u16)(14u + i), 14u);
+            }
+            if (lock) SYS_enableInts();
+            g_gen_title_ps_drawn = 1u;
+        }
+    } else if (g_gen_title_curtain_px == 0u) {
+        if (!g_gen_title_menu_drawn) {
             bake_genesis_title_glyphs(2u);
             bgb_fill_box(9u, 19u, 22u, (u16)(cnt + 2u));
+            for (u8 i = 0u; i < cnt; i++) {
+                u16 y = (u16)(20u + i);
+                bgb_text(13u, y, PAL2, opts[i]);
+            }
 #if HEARTH_SHOW_VERSION
             {
                 const char *ver = HEARTH_VERSION_STR;
@@ -2969,30 +3236,13 @@ static void draw_genesis_title_cursor(void) {
                 }
             }
 #endif
-        }
-    }
-
-    if (phase == (u8)TITLE_PHASE_PRESS_START) {
-        u8 pulse = (u8)((g_hearth.frame_count >> 4) & 1u);
-        u16 base_t = (u16)(VRAM_PORTRAIT_BASE + (pulse ? 7u : 0u));
-        for (u16 i = 0u; i < 11u; i++) {
-            u8 gi = PS_SEQ[i];
-            u16 attr = (gi == 255u) ? (u16)0u : (u16)TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(base_t + gi));
-            VDP_setTileMapXY(BG_B, attr, (u16)(14u + i), 14u);
-        }
-    } else {
-        for (u8 i = 0u; i < cnt; i++) {
-            u16 y = (u16)(20u + i);
-            u8 sel = (i == g_hearth.title_cursor) ? 1u : 0u;
-            VDP_setTileMapXY(BG_B,
-                             TILE_ATTR_FULL(PAL2, 1, 0, 0,
-                                            sel ? (u16)(VRAM_PORTRAIT_BASE + 8u) : (u16)(VRAM_UI_BASE + GUI_FILL)),
-                             11u, y);
-            bgb_text(13u, y, PAL2, opts[i]);
+            g_gen_title_menu_drawn = 1u;
         }
     }
     g_last_title_sig = (u16)(((u16)phase << 8) |
                              ((u16)g_hearth.title_cursor << 4) |
+                             ((g_gen_title_curtain_px == 0u) ? 4u : 0u) |
+                             ((g_gen_title_curtain_px >= 24u) ? 2u : 0u) |
                              ((phase == (u8)TITLE_PHASE_PRESS_START) ? ((g_hearth.frame_count >> 4) & 1u) : 0u));
 }
 
@@ -3627,8 +3877,13 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         } else if (masked) {
             VDP_waitDMACompletion();
         }
+        if (want_layout != 1u && g_title_hint_active) {
+            gen_set_title_curtain_hint(0u);
+        }
         if (prev_layout == 1u) {
             gen_clear_plane(BG_B);
+            g_gen_title_menu_drawn = 0u;
+            g_gen_title_ps_drawn = 0u;
             if (want_layout != 9u && want_layout != 10u) {
                 upload_genesis_menu_pals(0u);
             }
@@ -3639,6 +3894,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             /* Disable bottom WINDOW completely; floating Press Start & Grandia menu draw cleanly on BG_B! */
             VDP_setWindowVPos(FALSE, 0);
             g_gen_title_phase = 255u;
+            g_gen_title_menu_drawn = 0u;
+            g_gen_title_ps_drawn = 0u;
             draw_genesis_title_cursor();
         } else if (want_layout == 9) {
             if (g_hearth.save_menu_return_mode == (u8)MODE_TITLE) {
@@ -3682,6 +3939,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
     if (want_layout == 1) {
         u16 tsig = (u16)(((u16)g_hearth.title_phase << 8) |
                          ((u16)g_hearth.title_cursor << 4) |
+                         ((g_gen_title_curtain_px == 0u) ? 4u : 0u) |
+                         ((g_gen_title_curtain_px >= 24u) ? 2u : 0u) |
                          ((g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? ((g_hearth.frame_count >> 4) & 1u) : 0u));
         if (tsig != g_last_title_sig) {
             draw_genesis_title_cursor();
@@ -4197,22 +4456,101 @@ static void render_sprites(const HearthPpuPacket *ppu) {
 
     if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_CREDITS ||
         (g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE)) {
-        /* Twinkling golden-cream SAT sparkles (PAL1 = Plate 23 gold/cream/white!) drifting over the Title Art! */
-        static const u16 TS_X[6] = { 24u, 82u, 148u, 194u, 252u, 294u };
-        static const u16 TS_Y[6] = { 22u, 78u, 40u,  102u, 30u,  86u };
+        /* 60fps Split-World Title Screen Hardware SAT Layer:
+         *   - Smoothly gliding, horizontally bobbing gilded brass cursor on Stage 1
+         *   - 5 fluttering autumn leaves (Alderbrook left)
+         *   - 5 rising golden-emerald Hollow Oak fissure sparks (center rift)
+         *   - 5 floating Evertale sun-motes (right harbor & castle)
+         *   - 3 twinkling twilight & sky stars in the newly un-cropped upper sky!
+         * All ambient sprites clip strictly inside [curtain+4 .. 212-curtain] -> 0 stray sprites in black bars! */
+        static const u16 LEAF_X[5]  = { 18u, 46u, 76u, 102u, 126u };
+        static const u16 LEAF_Y[5]  = { 14u, 62u, 36u, 98u,  132u };
+        static const u16 RIFT_X[5]  = { 144u, 152u, 160u, 168u, 174u };
+        static const u16 RIFT_Y[5]  = { 18u,  54u,  92u,  126u, 158u };
+        static const u16 MOTE_X[5]  = { 196u, 224u, 252u, 278u, 302u };
+        static const u16 MOTE_Y[5]  = { 44u,  86u,  60u,  118u, 146u };
+        static const u16 STAR_X[3]  = { 28u,  92u,  244u };
+        static const u16 STAR_Y[3]  = { 8u,   15u,  10u };
         u16 fc = (u16)g_hearth.frame_count;
-        for (u8 k = 0u; k < 6u; k++) {
-            if (((fc + (u16)(k * 17u)) & 31u) >= 22u) continue;
-            s16 sx = (s16)((TS_X[k] + ((k < 3u) ? (fc >> 1) : (fc >> 2))) % 312u);
-            s16 sy = (s16)(12u + ((TS_Y[k] + ((k & 1u) ? (fc >> 2) : (fc >> 1))) % 132u));
-            u16 stid = ((k & 1u) == 0u) ? (VRAM_SPR_BASE + SPR_EMOTE_SPARK * 4u)
-                                        : (VRAM_SPR_BASE + SPR_HEART_ORB * 4u);
-            VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(2, 2),
-                TILE_ATTR_FULL(PAL1, 1, 0, 0, stid), (u8)(count + 1u));
+        s16 min_y = (s16)(g_gen_title_curtain_px + 4u);
+        s16 max_y = (s16)(212u - g_gen_title_curtain_px);
+        u8 show_menu = (u8)((g_hearth.mode == MODE_TITLE &&
+                             g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START &&
+                             g_gen_title_menu_drawn) ? 1u : 0u);
+
+        if (show_menu) {
+            s16 bob = (s16)((HEARTH_SIN64[(fc * 3u) & 63u] * 2) >> 7);
+            s16 target_y = (s16)(160 + (s16)g_hearth.title_cursor * 8);
+            VDP_setSpriteFull(count, (s16)(88 + bob), g_gen_title_cur_y, SPRITE_SIZE(1, 1),
+                              TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + 8u)),
+                              (u8)(count + 1u));
+            count++;
+            if (g_gen_title_cur_y != target_y) {
+                VDP_setSpriteFull(count, (s16)(81 + bob), g_gen_title_cur_y, SPRITE_SIZE(1, 1),
+                                  TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + 15u)),
+                                  (u8)(count + 1u));
+                count++;
+            }
+        }
+
+        /* 1. Alderbrook Left: 5 fluttering autumn leaves */
+        for (u8 k = 0u; k < 5u; k++) {
+            s16 sway = (s16)((HEARTH_SIN64[((fc >> 1) + (u16)(k * 13u)) & 63u] * 10) >> 7);
+            s16 sx = (s16)((LEAF_X[k] + (fc >> 3) + (u16)(sway + 12)) % 136u);
+            s16 sy = (s16)((LEAF_Y[k] + (fc >> 2) + (u16)(k * 11u)) % 196u);
+            u16 hf = (u16)(((fc >> 4) + k) & 1u);
+            if (sy < min_y || sy > max_y) continue;
+            if (show_menu && sx >= 66 && sx <= 250 && sy >= 146 && sy <= 204) continue;
+            VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(1, 1),
+                              TILE_ATTR_FULL(PAL2, 1, 0, hf, (u16)(VRAM_PORTRAIT_BASE + 14u)),
+                              (u8)(count + 1u));
             count++;
         }
+
+        /* 2. Center Hollow Oak Fissure: 5 rising emerald-gold spirit sparks */
+        for (u8 k = 0u; k < 5u; k++) {
+            u16 tw = (u16)((fc + (u16)(k * 19u)) & 31u);
+            s16 spiral = (s16)((HEARTH_SIN64[((fc >> 1) + (u16)(k * 11u)) & 63u] * 6) >> 7);
+            s16 sx = (s16)((s16)RIFT_X[k] + spiral);
+            s16 sy = (s16)(184 - (s16)((RIFT_Y[k] + (fc >> 1) + (u16)(k * 7u)) % 156u));
+            if (tw >= 24u || sy < min_y || sy > max_y) continue;
+            if (show_menu && sx >= 66 && sx <= 250 && sy >= 146 && sy <= 204) continue;
+            VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(1, 1),
+                              TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + 15u)),
+                              (u8)(count + 1u));
+            count++;
+        }
+
+        /* 3. Evertale Right: 5 drifting sunlit magic motes */
+        for (u8 k = 0u; k < 5u; k++) {
+            u16 tw = (u16)((fc + (u16)(k * 23u)) & 31u);
+            s16 bob_y = (s16)((HEARTH_SIN64[((fc >> 2) + (u16)(k * 15u)) & 63u] * 8) >> 7);
+            s16 sx = (s16)(186 + (s16)((MOTE_X[k] - 186u + (fc >> 2)) % 124u));
+            s16 sy = (s16)((s16)MOTE_Y[k] + bob_y);
+            if (tw >= 23u || sy < min_y || sy > max_y) continue;
+            if (show_menu && sx >= 66 && sx <= 250 && sy >= 146 && sy <= 204) continue;
+            VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(1, 1),
+                              TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + 15u)),
+                              (u8)(count + 1u));
+            count++;
+        }
+
+        /* 4. Un-cropped Upper Twilight & Cloud Sky: 3 twinkling stars (Stage 1 reveal!) */
+        if (g_gen_title_glyphs_baked == 2u && g_gen_title_curtain_px <= 14u) {
+            for (u8 k = 0u; k < 3u; k++) {
+                u16 tw = (u16)((fc + (u16)(k * 21u)) & 31u);
+                s16 sx = (s16)STAR_X[k];
+                s16 sy = (s16)STAR_Y[k];
+                if (tw >= 20u || sy < min_y || sy > max_y) continue;
+                VDP_setSpriteFull(count, sx, sy, SPRITE_SIZE(1, 1),
+                                  TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + 9u)),
+                                  (u8)(count + 1u));
+                count++;
+            }
+        }
+
         if (count == 0u) {
-            VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(2, 2), 0, 0);
+            VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
             VDP_updateSprites(1, DMA_QUEUE);
         } else {
             VDP_setSpriteLink((u16)(count - 1u), 0);
@@ -5540,17 +5878,25 @@ int main(bool hard_reset) {
             update_window_ui(boot_ppu);
             gen_vdp_end_bulk();
         } else if (g_hearth.mode == MODE_TITLE) {
-            /* Centered 320x160 45-color Split-World Title Key Art (Plate 23) + floating BG_B Press Start! */
+            /* Full-screen 320x224 45-color Split-World Title Key Art (Plate 23) framed by 32px H-Int curtains! */
             g_last_scene_mode = 3u;
             g_last_intro_scene = 255u;
+            g_gen_title_curtain_px = 32u;
+            g_gen_title_reveal_bloom = 0u;
+            g_gen_title_bloom_active = 0u;
+            g_gen_title_bga_vofs = 0;
+            g_gen_title_cur_y = 160;
+            g_gen_title_menu_drawn = 0u;
+            g_gen_title_ps_drawn = 0u;
             gen_vdp_begin_bulk();
             upload_palettes_to_cram();
-            VDP_setBackgroundColor(0); /* PAL0[0] matte dark slate letterbox (independent of PAL2!) */
+            VDP_setBackgroundColor(0); /* PAL0[0] pure black letterbox backdrop */
             gen_vdp_end_bulk();
             draw_intro_backdrop((u8)CG_TITLE_ROM_PLATE);
             gen_vdp_begin_bulk();
             update_window_ui(boot_ppu);
             gen_vdp_end_bulk();
+            gen_set_title_curtain_hint(g_gen_title_curtain_px);
         } else {
             /* Atomic boot-to-title VDP setup: CRAM target, vista, viewport, scroll & WINDOW UI */
             gen_vdp_begin_bulk();
@@ -5707,13 +6053,22 @@ int main(bool hard_reset) {
                 g_last_pal_id = 255u;
                 g_last_pal3_mode = 255u;
                 g_prev_cram_valid = 0u;
+                g_gen_title_curtain_px = (u8)((g_hearth.mode == MODE_TITLE &&
+                                               g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u);
+                g_gen_title_reveal_bloom = 0u;
+                g_gen_title_bloom_active = 0u;
+                g_gen_title_bga_vofs = 0;
+                g_gen_title_cur_y = (s16)(160 + (s16)g_hearth.title_cursor * 8);
+                g_gen_title_menu_drawn = 0u;
+                g_gen_title_ps_drawn = 0u;
                 draw_intro_backdrop((u8)CG_TITLE_ROM_PLATE);
                 gen_vdp_begin_bulk();
-                VDP_setBackgroundColor(0); /* PAL0[0] matte dark slate letterbox (independent of PAL2!) */
+                VDP_setBackgroundColor(0); /* PAL0[0] pure black letterbox backdrop */
                 VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
                 VDP_updateSprites(1, CPU);
                 update_window_ui(ppu);
                 gen_vdp_end_bulk();
+                gen_set_title_curtain_hint(g_gen_title_curtain_px);
             } else if (scene_mode == 1u) {
                 g_last_battle_biome = g_hearth.battle.biome;
                 g_last_battle_tod   = g_hearth.time_of_day;
@@ -5844,14 +6199,31 @@ int main(bool hard_reset) {
                 VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
                 VDP_setVerticalScrollVSync(BG_A,   (s16)ppu->shake_y);
             }
+        } else if (scene_mode == 3u) {
+            if (!did_scene_transition) {
+                update_window_ui(ppu);
+                gen_step_title_anim();
+                if (g_gen_title_curtain_px == 0u && !g_gen_title_menu_drawn &&
+                    g_hearth.mode == MODE_TITLE &&
+                    g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START) {
+                    update_window_ui(ppu);
+                }
+            }
+            VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
+            VDP_setVerticalScrollVSync(BG_A,   (s16)(ppu->shake_y + g_gen_title_bga_vofs));
+            VDP_setHorizontalScrollVSync(BG_B, 0);
+            VDP_setVerticalScrollVSync(BG_B,   0);
         } else {
+            if (g_title_hint_active) {
+                gen_set_title_curtain_hint(0u);
+            }
             VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
             VDP_setVerticalScrollVSync(BG_A,   (s16)ppu->shake_y);
             VDP_setHorizontalScrollVSync(BG_B, 0);
             VDP_setVerticalScrollVSync(BG_B,   0);
         }
 
-        if (!did_scene_transition) {
+        if (!did_scene_transition && scene_mode != 3u) {
             update_window_ui(ppu);
         }
         render_sprites(ppu);

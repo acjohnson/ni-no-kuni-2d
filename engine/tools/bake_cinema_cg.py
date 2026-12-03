@@ -11,6 +11,8 @@ Generates:
 Uses ImageMagick `convert` only at bake time; generated C/ASM outputs have zero runtime dependencies.
 """
 
+import heapq
+import math
 import os
 import struct
 import subprocess
@@ -116,14 +118,19 @@ PORTRAITS = [
 SDL_W, SDL_H = 340, 156
 TITLE_SDL_W, TITLE_SDL_H = 340, 224
 PORT_W, PORT_H = 40, 40
-ROM_W, ROM_H = 256, 120   # SNES: 32 x 15 tiles of 8x8 = 480 map entries
+ROM_W, ROM_H = 256, 120   # SNES cinema: 32 x 15 tiles of 8x8 = 480 map entries
 ROM_TW, ROM_TH = ROM_W // 8, ROM_H // 8
-GEN_W, GEN_H = 320, 160   # Genesis: full-bleed 40 x 20 tiles of 8x8 = 800 map entries (above WINDOW box!)
+GEN_W, GEN_H = 320, 160   # Genesis cinema: full-bleed 40 x 20 tiles of 8x8 = 800 map entries (above WINDOW box!)
 GEN_TW, GEN_TH = GEN_W // 8, GEN_H // 8
+TITLE_SNES_W, TITLE_SNES_H = 256, 224  # SNES Title: full-screen 32 x 28 = 896 map entries (unsquished 4:3!)
+TITLE_SNES_TW, TITLE_SNES_TH = TITLE_SNES_W // 8, TITLE_SNES_H // 8
+TITLE_GEN_W, TITLE_GEN_H = 320, 224    # Genesis Title: full-screen 40 x 28 = 1120 map entries (dynamic un-crop!)
+TITLE_GEN_TW, TITLE_GEN_TH = TITLE_GEN_W // 8, TITLE_GEN_H // 8
 ROM_PORT_W, ROM_PORT_H = 32, 32  # 4 x 4 tiles of 8x8 = 16 tiles per character portrait!
-MAX_SNES_TILES = 480      # Zero lossy tile merging! Fits cleanly in SNES BG1 (512 slots)
-MAX_GEN_TILES = 880       # Zero lossy tile merging! Fits in Genesis VRAM_BG_BASE(400) + VRAM_CG_BASE(480)
-SNES_CG_TILE_BASE = 0     # Loaded at VRAM_BG1_GFX + 0 during MODE_INTRO (terrain re-baked on exit)
+MAX_SNES_TILES = 480      # Zero lossy tile merging for cinema plates! Fits cleanly in SNES BG1 (512 slots)
+MAX_SNES_TITLE_TILES = 510  # SNES full-screen 256x224 Title Art (tiles 0..509, tile 511 = empty)
+MAX_GEN_TILES = 880       # Fits in Genesis VRAM_BG_BASE(536) + VRAM_CG_BASE(360) = 896 slots
+SNES_CG_TILE_BASE = 0     # Loaded at VRAM_BG1_GFX + 0 during MODE_INTRO / MODE_TITLE (terrain re-baked on exit)
 
 # Exact HEARTH_PALETTES_RGB[1] (Hero/Warm palette — permanently in GEN PAL1)
 ROM_PORTRAIT_PAL1 = [
@@ -359,14 +366,14 @@ def tile_mse(t1, t2, pal):
     return err
 
 
-def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles):
+def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=None, black_backdrop=False):
     """
     Pier Solar-style multi-palette quantizer:
       1. K-means++ clusters tiles into `num_pals` color groups.
       2. Weighted median cut generates a hardware-snapped 15-color palette per group.
       3. Iterative refinement passes assign each tile to its lowest-MSE palette and rebuild palettes.
       4. Clean ordered-Bayer quantization encodes each tile with zero muddy Floyd-Steinberg grain.
-      5. Lossless H/V-flip-aware deduplication packs into <= max_tiles with zero lossy merging.
+      5. Lossless H/V-flip-aware deduplication (+ importance-weighted perceptual merge ONLY if > max_tiles).
     """
     rgb_tiles = extract_rgb_tiles(raw, w, h)
     snapped_tiles = [
@@ -443,7 +450,9 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles):
                                 int(round(s[2] / s[3])),
                                 bits,
                             )
-                pal = [(11, 13, 20)] + centers_rgb
+                pal = [(0, 0, 0) if black_backdrop else (11, 13, 20)] + centers_rgb
+            elif black_backdrop:
+                pal[0] = (0, 0, 0)
             pals.append(pal)
 
         # Build fast lookup cache per palette: snapped_rgb -> (pal_idx, dist2)
@@ -512,20 +521,26 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles):
                 total_mse += color_dist2((r, g, b), pal[bi])
         encoded_tiles.append(bytes(buf))
 
-    # Lossless exact + H/V-flip deduplication ONLY (zero lossy tile merging -> zero blocky artifacts!)
+    # Exact + H/V-flip deduplication, followed by importance-weighted perceptual tile merging ONLY if > max_tiles
     unique_tiles = []
+    unique_pals = []
+    unique_weights = []
     tile_lookup = {}  # (bytes, pal_id) -> (tid, hflip, vflip)
     tilemap = []      # [(tid, pal_id, hflip, vflip), ...]
 
     for ti, raw_t in enumerate(encoded_tiles):
         p = assign[ti]
+        wt = tile_weights[ti] if tile_weights is not None else 1.0
         hit = tile_lookup.get((raw_t, p))
         if hit is not None:
             tid, hf, vf = hit
+            unique_weights[tid] += wt
             tilemap.append((tid, p, hf, vf))
         else:
             tid = len(unique_tiles)
             unique_tiles.append(raw_t)
+            unique_pals.append(p)
+            unique_weights.append(wt)
             th = flip_tile_h(raw_t)
             tv = flip_tile_v(raw_t)
             thv = flip_tile_v(th)
@@ -534,6 +549,147 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles):
             tile_lookup.setdefault((tv, p), (tid, 0, 1))
             tile_lookup.setdefault((thv, p), (tid, 1, 1))
             tilemap.append((tid, p, 0, 0))
+
+    if len(unique_tiles) > max_tiles:
+        # Perceptual importance-weighted tile merger (same palette, all 4 H/V flip orientations)
+        # Merges smooth sky/grass/extension tiles first while preserving logo, Rowan, Pip, village & castle!
+        n_orig = len(unique_tiles)
+        # Precompute RGB pixels for each tile (64 tuples) and a fast 2x2 quadrant average descriptor
+        rgb_cache = []
+        quad_cache = []
+        for tid in range(n_orig):
+            pal = pals[unique_pals[tid]]
+            t = unique_tiles[tid]
+            pxs = [pal[c] for c in t]
+            rgb_cache.append(pxs)
+            q = []
+            for qy in (0, 4):
+                for qx in (0, 4):
+                    sr = sg = sb = 0
+                    for py in range(qy, qy + 4):
+                        ro = py * 8 + qx
+                        for px in range(4):
+                            r, g, b = pxs[ro + px]
+                            sr += r; sg += g; sb += b
+                    q.extend((sr >> 4, sg >> 4, sb >> 4))
+            quad_cache.append(tuple(q))
+
+        def tile_pair_best_err(i, j):
+            """Minimum RGB perceptual MSE between tile i and tile j across 4 flip orientations (hf, vf)."""
+            pi = rgb_cache[i]
+            pj = rgb_cache[j]
+            best_e = 1 << 60
+            best_f = (0, 0)
+            for vf in (0, 1):
+                for hf in (0, 1):
+                    e = 0
+                    for y in range(8):
+                        sy = (7 - y) if vf else y
+                        ro_i = y * 8
+                        ro_j = sy * 8
+                        for x in range(8):
+                            sx = (7 - x) if hf else x
+                            r1, g1, b1 = pi[ro_i + x]
+                            r2, g2, b2 = pj[ro_j + sx]
+                            dr = r1 - r2
+                            dg = g1 - g2
+                            db = b1 - b2
+                            e += dr * dr * 3 + dg * dg * 6 + db * db * 2
+                        if e >= best_e:
+                            break
+                    if e < best_e:
+                        best_e = e
+                        best_f = (hf, vf)
+            return best_e, best_f[0], best_f[1]
+
+        def quad_dist(qa, qb):
+            # Minimum 2x2 quadrant distance across 4 flips for fast candidate pruning
+            best = 1 << 60
+            for perm in ((0, 1, 2, 3), (1, 0, 3, 2), (2, 3, 0, 1), (3, 2, 1, 0)):
+                s = 0
+                for k in range(4):
+                    a0 = k * 3
+                    b0 = perm[k] * 3
+                    dr = qa[a0] - qb[b0]
+                    dg = qa[a0 + 1] - qb[b0 + 1]
+                    db = qa[a0 + 2] - qb[b0 + 2]
+                    s += dr * dr * 3 + dg * dg * 6 + db * db * 2
+                if s < best:
+                    best = s
+            return best
+
+        # Group tile indices by palette
+        by_pal = [[] for _ in range(num_pals)]
+        for tid in range(n_orig):
+            by_pal[unique_pals[tid]].append(tid)
+
+        # Build min-heap of top candidate merge pairs per tile
+        heap = []
+        for p_list in by_pal:
+            m = len(p_list)
+            for a_idx in range(m):
+                i = p_list[a_idx]
+                qi = quad_cache[i]
+                wi = unique_weights[i]
+                # Find 18 nearest candidates by fast 2x2 quadrant distance
+                cands = []
+                for b_idx in range(a_idx + 1, m):
+                    j = p_list[b_idx]
+                    qd = quad_dist(qi, quad_cache[j])
+                    cands.append((qd, j))
+                cands.sort()
+                for _qd, j in cands[:18]:
+                    err, hf, vf = tile_pair_best_err(i, j)
+                    # Weight by the smaller tile's importance so high-priority tiles stay untouched!
+                    cost = err * min(wi, unique_weights[j])
+                    heapq.heappush(heap, (cost, i, j, hf, vf))
+
+        # Union-find / redirect mapping: alive[tid] = True until merged into a keeper
+        alive = [True] * n_orig
+        # parent[tid] = (target_tid, xor_hf, xor_vf)
+        redirect = [(tid, 0, 0) for tid in range(n_orig)]
+        alive_count = n_orig
+
+        def resolve(tid):
+            hf = vf = 0
+            cur = tid
+            while redirect[cur][0] != cur:
+                nxt, dh, dv = redirect[cur]
+                hf ^= dh
+                vf ^= dv
+                cur = nxt
+            return cur, hf, vf
+
+        while alive_count > max_tiles and heap:
+            cost, i, j, hf, vf = heapq.heappop(heap)
+            if not alive[i] or not alive[j]:
+                continue
+            # Keep the higher-importance tile (drop the lower-importance one into it)
+            if unique_weights[i] >= unique_weights[j]:
+                keep, drop = i, j
+                # tile_pair_best_err(i, j) matched pi[x,y] ~= pj[flip(x,y)], so drop ~= flip(keep)
+                dh, dv = hf, vf
+            else:
+                keep, drop = j, i
+                dh, dv = hf, vf
+            alive[drop] = False
+            redirect[drop] = (keep, dh, dv)
+            unique_weights[keep] += unique_weights[drop]
+            alive_count -= 1
+
+        # Compact surviving tiles and remap tilemap
+        old_to_new = {}
+        new_unique = []
+        for tid in range(n_orig):
+            if alive[tid]:
+                old_to_new[tid] = len(new_unique)
+                new_unique.append(unique_tiles[tid])
+        new_tilemap = []
+        for tid, p, hf, vf in tilemap:
+            rtid, dh, dv = resolve(tid)
+            new_tilemap.append((old_to_new[rtid], p, hf ^ dh, vf ^ dv))
+        unique_tiles = new_unique
+        tilemap = new_tilemap
 
     assert len(unique_tiles) <= max_tiles, f"Unexpected tile count {len(unique_tiles)} > {max_tiles}"
     avg_err = (total_mse / (w * h * 11.0)) ** 0.5
@@ -611,34 +767,276 @@ def build_sdl2_header():
         f.write("};\n\n#endif /* HEARTH_CINEMA_CG_SDL2_H */\n")
 
 
+def compose_fullscreen_title_rgb(img_path, out_w, out_h=224):
+    """
+    Compose an unsquished full-screen 224px-tall Title Key Art canvas for SNES (256x224) & Genesis (320x224):
+      - Both SNES (256x224 @ 8:7 PAR) and Genesis (320x224 @ 32:35 PAR) display at exact 4:3!
+      - Framing title_key_art.jpg (1376x768 = 1.79:1) at out_w x 168 (centered y=28..195) preserves its exact
+        natural proportions (~1.78:1 on 4:3 CRT — ZERO squish on SNES or Genesis!) while keeping 100% of
+        Alderbrook village, Castle Aurelia, Rowan & Pip, and the gilded PROJECT HEARTH crest visible.
+      - Top 28px (y=0..27) seamlessly extends the starry twilight sky, portal aura, and billowing cumulus clouds.
+      - Bottom 28px (y=196..223) seamlessly extends the lush shadowed grassy hillside beneath Rowan & Pip so
+        dynamically un-cropping the 32px letterbox curtains on Stage 0 -> Stage 1 reveals full painted art!
+    """
+    art_h = 168
+    top_pad = (out_h - art_h) // 2  # 28
+    bot_pad = out_h - art_h - top_pad  # 28
+
+    art_raw = subprocess.check_output([
+        "convert", img_path,
+        "-filter", "Lanczos", "-resize", f"{out_w}x{art_h}!",
+        "-modulate", "102,114,100", "-unsharp", "0x0.65+0.55+0.02",
+        "-depth", "8", "rgb:-",
+    ])
+    # Convert to 2D float RGB grid for seamless painterly vertical extension
+    art = []
+    for y in range(art_h):
+        row = []
+        base = y * out_w * 3
+        for x in range(out_w):
+            o = base + x * 3
+            row.append((float(art_raw[o]), float(art_raw[o + 1]), float(art_raw[o + 2])))
+        art.append(row)
+
+    def hblur(row, rad):
+        if rad <= 0:
+            return list(row)
+        n = len(row)
+        out = [None] * n
+        for x in range(n):
+            x0 = max(0, x - rad)
+            x1 = min(n - 1, x + rad)
+            cnt = float(x1 - x0 + 1)
+            sr = sg = sb = 0.0
+            for xi in range(x0, x1 + 1):
+                r, g, b = row[xi]
+                sr += r; sg += g; sb += b
+            out[x] = (sr / cnt, sg / cnt, sb / cnt)
+        return out
+
+    # Prepare clean top-edge seed (average rows 0..3) and clean bottom-edge seed (rows art_h-5..art_h-1)
+    top_seed = []
+    for x in range(out_w):
+        sr = sg = sb = 0.0
+        for sy in range(4):
+            r, g, b = art[sy][x]
+            sr += r; sg += g; sb += b
+        top_seed.append((sr * 0.25, sg * 0.25, sb * 0.25))
+
+    # For bottom seed, bridge across Rowan's boots (nx in 0.31..0.41) with smooth neighboring grass/path + soft cast shadow
+    bot_seed = []
+    bx0 = int(round(out_w * 0.30))
+    bx1 = int(round(out_w * 0.42))
+    for x in range(out_w):
+        sr = sg = sb = 0.0
+        for sy in range(art_h - 4, art_h):
+            r, g, b = art[sy][x]
+            sr += r; sg += g; sb += b
+        bot_seed.append((sr * 0.25, sg * 0.25, sb * 0.25))
+    left_g = bot_seed[max(0, bx0 - 2)]
+    right_g = bot_seed[min(out_w - 1, bx1 + 2)]
+    for x in range(bx0, bx1 + 1):
+        t = (x - bx0) / float(max(1, bx1 - bx0))
+        # Blend original seam lightly with clean grass bridge so boot edge softly becomes a cast shadow
+        br = left_g[0] * (1.0 - t) + right_g[0] * t
+        bg = left_g[1] * (1.0 - t) + right_g[1] * t
+        bb = left_g[2] * (1.0 - t) + right_g[2] * t
+        or_, og_, ob_ = bot_seed[x]
+        bot_seed[x] = (or_ * 0.30 + br * 0.62, og_ * 0.30 + bg * 0.62, ob_ * 0.30 + bb * 0.62)
+
+    canvas = [[(0.0, 0.0, 0.0)] * out_w for _ in range(out_h)]
+    # Copy core artwork into y = top_pad .. top_pad + art_h - 1
+    for y in range(art_h):
+        canvas[top_pad + y] = list(art[y])
+
+    # Paint seamless Top 28px extension (y = top_pad - 1 down to 0)
+    # Rapidly crossfade from seam colors into a clean painterly twilight-to-day split sky
+    # so swirling portal smoke and right-side cumulus clouds taper naturally instead of streaking vertically!
+    for d in range(1, top_pad + 1):
+        y = top_pad - d
+        t = d / float(top_pad)  # 0..1 going upward
+        sm = t * t * (3.0 - 2.0 * t)  # smoothstep
+        rad = int(2 + t * 18)
+        bl = hblur(top_seed, rad)
+        for x in range(out_w):
+            nx = x / float(out_w)
+            r, g, b = bl[x]
+            # Target painterly sky color along the split-world horizon (Alderbrook twilight -> Mystic teal -> Evertale sky)
+            if nx < 0.40:
+                # Deep Alderbrook twilight indigo-violet sky
+                u = nx / 0.40
+                tr = 30.0 + 10.0 * u - 12.0 * t
+                tg = 26.0 + 10.0 * u - 10.0 * t
+                tb = 84.0 + 12.0 * u - 26.0 * t
+            elif nx < 0.66:
+                # Smooth twilight-indigo to mystic emerald-teal bridge above the Hollow Oak crest
+                u = (nx - 0.40) / 0.26
+                us = u * u * (3.0 - 2.0 * u)
+                tr = (40.0 - 12.0 * t) * (1.0 - us) + (42.0 - 8.0 * t) * us
+                tg = (36.0 - 10.0 * t) * (1.0 - us) + (116.0 - 14.0 * t) * us
+                tb = (96.0 - 26.0 * t) * (1.0 - us) + (148.0 - 18.0 * t) * us
+            else:
+                # Vivid Evertale cerulean sky; cumulus peak at nx=0.88 domes off cleanly into blue sky
+                u = (nx - 0.66) / 0.34
+                us = u * u * (3.0 - 2.0 * u)
+                sky_r = (42.0 - 8.0 * t) * (1.0 - us) + (68.0 - 18.0 * t) * us
+                sky_g = (116.0 - 14.0 * t) * (1.0 - us) + (168.0 - 22.0 * t) * us
+                sky_b = (148.0 - 18.0 * t) * (1.0 - us) + (236.0 - 14.0 * t) * us
+                # Soft rounded cumulus cloud cap near nx=0.88..0.96 fading gently into blue sky by t=0.65
+                cdx = (nx - 0.89) / 0.09
+                cdy = t / 0.58
+                cd2 = cdx * cdx + cdy * cdy
+                if cd2 < 1.0:
+                    cw = (1.0 - cd2) * (1.0 - cd2) * 0.85
+                    tr = sky_r * (1.0 - cw) + 246.0 * cw
+                    tg = sky_g * (1.0 - cw) + 242.0 * cw
+                    tb = sky_b * (1.0 - cw) + 230.0 * cw
+                else:
+                    tr, tg, tb = sky_r, sky_g, sky_b
+            # Blend rapidly away from raw seam edge (sm^0.75) to kill vertical chimneys while keeping seam 100% smooth
+            mix = min(1.0, (sm ** 0.72) * 0.96 + 0.08 * t)
+            r = r * (1.0 - mix) + tr * mix
+            g = g * (1.0 - mix) + tg * mix
+            b = b * (1.0 - mix) + tb * mix
+            canvas[y][x] = (
+                max(0.0, min(255.0, r)),
+                max(0.0, min(255.0, g)),
+                max(0.0, min(255.0, b)),
+            )
+
+    # Add 5 subtle twilight stars in the upper-left Alderbrook dusk sky (revealed when curtains open!)
+    stars = [(0.06, 6), (0.14, 13), (0.21, 5), (0.27, 15), (0.10, 19)]
+    for sx_n, sy in stars:
+        sx = int(round(sx_n * out_w))
+        if 1 <= sx < out_w - 1 and 1 <= sy < top_pad - 3:
+            canvas[sy][sx] = (248.0, 240.0, 210.0)
+            for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                cr, cg, cb = canvas[sy + oy][sx + ox]
+                canvas[sy + oy][sx + ox] = (min(255.0, cr + 34.0), min(255.0, cg + 34.0), min(255.0, cb + 40.0))
+
+    # Paint seamless Bottom 28px extension (y = top_pad + art_h .. out_h - 1)
+    for d in range(1, bot_pad + 1):
+        y = top_pad + art_h - 1 + d
+        t = d / float(bot_pad)  # 0..1 going downward
+        sm = t * t * (3.0 - 2.0 * t)
+        rad = int(2 + t * 16)
+        bl = hblur(bot_seed, rad)
+        for x in range(out_w):
+            nx = x / float(out_w)
+            r, g, b = bl[x]
+            # Lush deep shadowed emerald/autumn hillside framing the bottom Grandia menu cleanly
+            if nx < 0.28:
+                u = nx / 0.28
+                tr = 38.0 - 12.0 * t - 8.0 * u
+                tg = 46.0 - 14.0 * t + 10.0 * u
+                tb = 28.0 - 8.0 * t + 4.0 * u
+            elif nx < 0.65:
+                tr = 28.0 - 10.0 * t
+                tg = 58.0 - 20.0 * t
+                tb = 34.0 - 10.0 * t
+            else:
+                tr = 20.0 - 6.0 * t
+                tg = 54.0 - 18.0 * t
+                tb = 38.0 - 12.0 * t
+            mix = min(1.0, (sm ** 0.80) * 0.88 + 0.06 * t)
+            r = r * (1.0 - mix) + tr * mix
+            g = g * (1.0 - mix) + tg * mix
+            b = b * (1.0 - mix) + tb * mix
+            contour = math.sin(nx * 9.0 - t * 1.8) * 3.5 * (0.25 + 0.75 * t)
+            canvas[y][x] = (
+                max(0.0, min(255.0, r + contour * 0.6)),
+                max(0.0, min(255.0, g + contour)),
+                max(0.0, min(255.0, b + contour * 0.5)),
+            )
+
+    # Smooth 3px seam feather right at y=top_pad and y=top_pad+art_h-1 so the join is completely invisible
+    for seam_y in (top_pad - 1, top_pad, top_pad + art_h - 1, top_pad + art_h):
+        for x in range(out_w):
+            r0, g0, b0 = canvas[seam_y - 1][x]
+            r1, g1, b1 = canvas[seam_y][x]
+            r2, g2, b2 = canvas[seam_y + 1][x]
+            canvas[seam_y][x] = (r0 * 0.25 + r1 * 0.50 + r2 * 0.25,
+                                 g0 * 0.25 + g1 * 0.50 + g2 * 0.25,
+                                 b0 * 0.25 + b1 * 0.50 + b2 * 0.25)
+
+    out = bytearray(out_w * out_h * 3)
+    idx = 0
+    for y in range(out_h):
+        row = canvas[y]
+        for x in range(out_w):
+            r, g, b = row[x]
+            out[idx] = int(round(r))
+            out[idx + 1] = int(round(g))
+            out[idx + 2] = int(round(b))
+            idx += 3
+    return bytes(out)
+
+
+def build_title_tile_weights(tw, th):
+    """Importance weights per 8x8 tile for full-screen 224px Title Art:
+    keeps PROJECT HEARTH logo, Rowan & Pip, oak portal, village & castle razor-sharp while merging smooth sky/grass."""
+    weights = []
+    for ty in range(th):
+        ny = (ty + 0.5) / float(th)
+        for tx in range(tw):
+            nx = (tx + 0.5) / float(tw)
+            w = 1.4
+            if ty < 3 or ty >= th - 3:
+                w = 0.55  # Extended twilight sky & shadowed meadow merge first
+            if 0.25 <= nx <= 0.75 and 0.12 <= ny <= 0.44:
+                w = max(w, 9.5)  # Gilded PROJECT HEARTH crest & letters
+            if 0.24 <= nx <= 0.54 and 0.46 <= ny <= 0.88:
+                w = max(w, 8.5)  # Rowan & Pip
+            if 0.42 <= nx <= 0.58 and 0.36 <= ny <= 0.78:
+                w = max(w, 6.0)  # Glowing Hollow Oak fissure
+            if nx <= 0.28 and 0.40 <= ny <= 0.85:
+                w = max(w, 5.0)  # Alderbrook village cottages & bridge
+            if nx >= 0.72 and 0.26 <= ny <= 0.78:
+                w = max(w, 5.0)  # Castle Aurelia, bay & hot-air balloon
+            weights.append(w)
+    return weights
+
+
 def build_rom_headers():
-    print(f"Baking {len(ROM_PLATES)} Pier Solar-style multi-palette ROM plates (SNES {ROM_W}x{ROM_H} / GEN {GEN_W}x{GEN_H})")
+    print(f"Baking {len(ROM_PLATES)} Pier Solar-style multi-palette ROM plates (SNES {ROM_W}x{ROM_H} / GEN {GEN_W}x{GEN_H}; Title full 224px!)")
     snes_baked = []
     gen_baked = []
 
     for idx, (name, fname) in enumerate(ROM_PLATES):
         img_path = os.path.join(IMG_DIR, fname)
         if name == "TITLE_KEY_ART":
-            # Frame SNES 256x120 (8:7 PAR) so the full gilded PROJECT HEARTH crest AND Rowan/Pip fit cleanly!
-            raw_snes = subprocess.check_output([
-                "convert", img_path,
-                "-filter", "Lanczos", "-resize", f"{ROM_W}x{ROM_H + 6}!",
-                "-gravity", "north", "-crop", f"{ROM_W}x{ROM_H}+0+1", "+repage",
-                "-modulate", "102,112,100", "-unsharp", "0x0.7+0.6+0.02",
-                "-depth", "8", "rgb:-",
-            ])
+            # Full-screen 224px unsquished Title Key Art on BOTH SNES (256x224) & Genesis (320x224)!
+            raw_snes = compose_fullscreen_title_rgb(img_path, TITLE_SNES_W, TITLE_SNES_H)
+            s_weights = build_title_tile_weights(TITLE_SNES_TW, TITLE_SNES_TH)
+            s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(
+                raw_snes, TITLE_SNES_W, TITLE_SNES_H,
+                num_pals=4, bits=5, max_tiles=MAX_SNES_TITLE_TILES,
+                tile_weights=s_weights, black_backdrop=True,
+            )
+            s_pals_bgr = [[rgb888_to_bgr555(*c) for c in pal] for pal in s_pals]
+            snes_baked.append((idx, name, s_tiles, s_map, s_pals_bgr))
+
+            raw_gen = compose_fullscreen_title_rgb(img_path, TITLE_GEN_W, TITLE_GEN_H)
+            g_weights = build_title_tile_weights(TITLE_GEN_TW, TITLE_GEN_TH)
+            g_pals, g_tiles, g_map, g_err = quantize_plate_multipal(
+                raw_gen, TITLE_GEN_W, TITLE_GEN_H,
+                num_pals=3, bits=3, max_tiles=MAX_GEN_TILES,
+                tile_weights=g_weights, black_backdrop=True,
+            )
+            g_pals_bgr = [[rgb888_to_bgr333(*c) for c in pal] for pal in g_pals]
+            gen_baked.append((idx, name, g_tiles, g_map, g_pals_bgr))
         else:
             raw_snes = read_rgb(img_path, ROM_W, ROM_H, crisp_16bit=True)
-        # SNES: 256x120 (32x15), 4 independent palettes (60 colors, BGR555)
-        s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(raw_snes, ROM_W, ROM_H, num_pals=4, bits=5, max_tiles=MAX_SNES_TILES)
-        s_pals_bgr = [[rgb888_to_bgr555(*c) for c in pal] for pal in s_pals]
-        snes_baked.append((idx, name, s_tiles, s_map, s_pals_bgr))
+            # SNES: 256x120 (32x15), 4 independent palettes (60 colors, BGR555)
+            s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(raw_snes, ROM_W, ROM_H, num_pals=4, bits=5, max_tiles=MAX_SNES_TILES)
+            s_pals_bgr = [[rgb888_to_bgr555(*c) for c in pal] for pal in s_pals]
+            snes_baked.append((idx, name, s_tiles, s_map, s_pals_bgr))
 
-        # Genesis: full-bleed 320x160 (40x20), 3 independent palettes (45 colors, BGR333 -> PAL0, PAL1, PAL3; PAL2 stays UI!)
-        raw_gen = read_rgb(img_path, GEN_W, GEN_H, crisp_16bit=True)
-        g_pals, g_tiles, g_map, g_err = quantize_plate_multipal(raw_gen, GEN_W, GEN_H, num_pals=3, bits=3, max_tiles=MAX_GEN_TILES)
-        g_pals_bgr = [[rgb888_to_bgr333(*c) for c in pal] for pal in g_pals]
-        gen_baked.append((idx, name, g_tiles, g_map, g_pals_bgr))
+            # Genesis: full-bleed 320x160 (40x20), 3 independent palettes (45 colors, BGR333 -> PAL0, PAL1, PAL3; PAL2 stays UI!)
+            raw_gen = read_rgb(img_path, GEN_W, GEN_H, crisp_16bit=True)
+            g_pals, g_tiles, g_map, g_err = quantize_plate_multipal(raw_gen, GEN_W, GEN_H, num_pals=3, bits=3, max_tiles=MAX_GEN_TILES)
+            g_pals_bgr = [[rgb888_to_bgr333(*c) for c in pal] for pal in g_pals]
+            gen_baked.append((idx, name, g_tiles, g_map, g_pals_bgr))
 
         print(f"  Plate {idx:2d} ({name:20s}): SNES={len(s_tiles):3d}t/60c (rms={s_err:.1f}) | GEN={len(g_tiles):3d}t/45c (rms={g_err:.1f})")
 
@@ -847,6 +1245,9 @@ def build_rom_headers():
         f.write(f"#define CINEMA_ROM_TW {ROM_TW}\n")
         f.write(f"#define CINEMA_ROM_TH {ROM_TH}\n")
         f.write(f"#define CINEMA_ROM_MAP_LEN {ROM_TW * ROM_TH}\n")
+        f.write(f"#define TITLE_ROM_TW {TITLE_SNES_TW}\n")
+        f.write(f"#define TITLE_ROM_TH {TITLE_SNES_TH}\n")
+        f.write(f"#define TITLE_ROM_MAP_LEN {TITLE_SNES_TW * TITLE_SNES_TH}\n")
         f.write("static const uint16_t CINEMA_ROM_TILE_COUNTS[CINEMA_ROM_PLATE_COUNT] = {\n    ")
         f.write(", ".join(f"{len(b[2])}u" for b in snes_baked))
         f.write("\n};\n\n")
@@ -858,7 +1259,10 @@ def build_rom_headers():
         f.write("#else\n\n")
         f.write(f"#define CINEMA_ROM_TW {GEN_TW}\n")
         f.write(f"#define CINEMA_ROM_TH {GEN_TH}\n")
-        f.write(f"#define CINEMA_ROM_MAP_LEN {GEN_TW * GEN_TH}\n\n")
+        f.write(f"#define CINEMA_ROM_MAP_LEN {GEN_TW * GEN_TH}\n")
+        f.write(f"#define TITLE_ROM_TW {TITLE_GEN_TW}\n")
+        f.write(f"#define TITLE_ROM_TH {TITLE_GEN_TH}\n")
+        f.write(f"#define TITLE_ROM_MAP_LEN {TITLE_GEN_TW * TITLE_GEN_TH}\n\n")
 
         f.write("static const uint16_t CINEMA_ROM_TILE_COUNTS[CINEMA_ROM_PLATE_COUNT] = {\n    ")
         f.write(", ".join(f"{len(b[2])}u" for b in gen_baked))
@@ -872,7 +1276,8 @@ def build_rom_headers():
                 pal_slot = GEN_PAL_SLOTS[p]
                 word = (pal_slot << 13) | (vf << 12) | (hf << 11) | (tid & 0x07FF)
                 enc_map.append(word)
-            f.write(f"static const uint16_t CINEMA_ROM_MAP_{idx}[CINEMA_ROM_MAP_LEN] = {{\n")
+            map_len_macro = "TITLE_ROM_MAP_LEN" if name == "TITLE_KEY_ART" else "CINEMA_ROM_MAP_LEN"
+            f.write(f"static const uint16_t CINEMA_ROM_MAP_{idx}[{map_len_macro}] = {{\n")
             for r in range(0, len(enc_map), 16):
                 f.write("    " + ",".join(f"0x{v:04X}u" for v in enc_map[r:r + 16]) + ",\n")
             f.write("};\n\n")

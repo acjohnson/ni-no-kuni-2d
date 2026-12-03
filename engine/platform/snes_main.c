@@ -222,6 +222,16 @@ static u8  g_pal7_dma_dirty    = 0;
 static u8  g_menu_pal_active   = 0; /* 0=norm, 1=Pause Menu (+PAL3), 2=Title/Credits (PAL4..6 only) */
 static u8  g_menu_pal_dma_dirty = 0;
 static u8  g_last_title_phase  = 255;
+static u8  g_title_menu_drawn  = 0u;
+static u8  g_title_curtain_px  = 0u;   /* Animated top/bottom letterbox height: 32 (Stage 0) -> 0 (Stage 1) */
+static u8  g_title_hdma_on     = 0u;   /* 1 while HDMA Channel 7 masks REG_TM ($212C) */
+static u8  g_title_reveal_bloom = 0u;  /* 16 -> 0 warm golden palette bloom & gentle BG1 lift on Start! */
+static u8  g_title_bloom_dirty = 0u;   /* 1 when bloomed PAL0..3 should DMA to CGRAM next VBlank */
+static s16 g_title_bg1_vofs    = 0;    /* Subtle vertical reveal lift / ambient breathing scroll (px) */
+static s16 g_title_cur_y       = 160;  /* Smoothly gliding Stage 1 hardware OAM selector Y (px) */
+static u8  g_title_hdma_tbl[12];       /* Direct HDMA table in Bank $7E WRAM (9 bytes used) */
+static u16 g_title_base_pal[64];       /* Cached Plate 23 BGR555 PAL0..3 for smooth reveal pop */
+static u16 g_title_work_pal[64];       /* Scratch BGR555 PAL0..3 for reveal pop VBlank DMA */
 static u16 g_snes_ui_pals_norm[48];
 static u16 g_snes_ui_pals_menu[48];
 static u16 g_snes_ui_pals_title[48];
@@ -706,7 +716,7 @@ static void upload_all_palettes(void) {
     g_snes_ui_pals_title[0]  = 0u; g_snes_ui_pals_title[16] = 0u; g_snes_ui_pals_title[32] = 0u;
     g_snes_ui_pals_title[1]  = hearth_rgb_to_snes_bgr555(0x2E4030u);
     g_snes_ui_pals_title[17] = g_snes_ui_pals_title[1];
-    g_snes_ui_pals_title[33] = 0x0821u; /* Exact Plate 23 backdrop color 0 */
+    g_snes_ui_pals_title[33] = hearth_rgb_to_snes_bgr555(0x16241Bu); /* Deep forest-slate pill for corner version over lush meadow */
     g_snes_ui_pals_title[2]  = hearth_rgb_to_snes_bgr555(0x100E18u);
     g_snes_ui_pals_title[18] = g_snes_ui_pals_title[2];
     g_snes_ui_pals_title[34] = g_snes_ui_pals_title[2];
@@ -4109,6 +4119,8 @@ static void snes_exit_mode7_vortex(void) {
 static void upload_cinema_cg_force_blank(u8 scene) {
     u8 p = (scene < CINEMA_ROM_PLATE_COUNT) ? scene : 0u;
     u16 byte_len = (u16)(CINEMA_ROM_TILE_COUNTS[p] << 5);
+    u8 *pal_ptr = snes_cg_pal_ptr(p);
+    u16 k;
     dmaCopyVram(snes_cg_tiles_ptr(p),
                 (u16)(VRAM_BG1_GFX + ((u16)VRAM_CG_TILE_BASE << 4)),
                 byte_len);
@@ -4116,26 +4128,141 @@ static void upload_cinema_cg_force_blank(u8 scene) {
     hearth_memset(g_tile32, 0u, 32u);
     dmaCopyVram(g_tile32, (u16)(VRAM_BG1_GFX + ((u16)VRAM_CG_EMPTY_TILE << 4)), 32u);
     /* Pier Solar-style 4-palette = 60-color CGRAM upload (BG PAL0..PAL3, leaving PAL4..PAL7 for BG0 UI!) */
-    dmaCopyCGram(snes_cg_pal_ptr(p), 0u, 128u);
+    dmaCopyCGram(pal_ptr, 0u, 128u);
+    if (p == (u8)CG_TITLE_ROM_PLATE) {
+        for (k = 0u; k < 64u; k++) {
+            g_title_base_pal[k] = (u16)((u16)pal_ptr[(u16)(k << 1)] |
+                                        ((u16)pal_ptr[(u16)((k << 1) + 1u)] << 8));
+        }
+        g_title_base_pal[0] = 0u; /* Guarantee pure cinema black backdrop for HDMA letterbox curtains */
+        g_title_bloom_dirty = 0u;
+    }
 }
 
 static void build_intro_bg1(u8 scene) {
     u8 p = (scene < CINEMA_ROM_PLATE_COUNT) ? scene : 0u;
     const u16 *mp = snes_cg_map_ptr(p);
     u16 empty_e = SNES_TILE(VRAM_CG_EMPTY_TILE, 0u, 0u);
-    u16 row_off = (g_hearth.mode != MODE_INTRO && p == (u8)CG_TITLE_ROM_PLATE) ? 160u : 64u;
     u16 i;
 
     for (i = 0u; i < 1024u; i++) {
         g_bg1_map[i] = empty_e;
     }
-    /* Map 32x15 lossless Pier Solar multi-palette CG plate (rows 5..19 centered on Title, rows 2..16 in Cinema) */
-    for (i = 0u; i < CINEMA_ROM_MAP_LEN; i++) {
-        g_bg1_map[(u16)(row_off + i)] = mp[i];
+    if (g_hearth.mode != MODE_INTRO && p == (u8)CG_TITLE_ROM_PLATE) {
+        /* Full-screen unsquished 32x28 (256x224 = exact 4:3) 60-color Title Key Art! */
+        for (i = 0u; i < TITLE_ROM_MAP_LEN; i++) {
+            g_bg1_map[i] = mp[i];
+        }
+        /* Pad wrap rows 28 & 31 with edge tiles so subtle +/-4px vertical reveal lift has 0 seam! */
+        for (i = 0u; i < 32u; i++) {
+            g_bg1_map[(u16)(896u + i)] = mp[(u16)(864u + i)];
+            g_bg1_map[(u16)(992u + i)] = mp[i];
+        }
+    } else {
+        /* Map 32x15 lossless Pier Solar multi-palette Cinema CG plate (rows 2..16) */
+        for (i = 0u; i < CINEMA_ROM_MAP_LEN; i++) {
+            g_bg1_map[(u16)(64u + i)] = mp[i];
+        }
     }
     g_bg1_dirty_l = 1;
     g_bg1_dirty_r = 0;
     g_bg1_row_dirty = 0u;
+}
+
+static void snes_disable_title_curtain(void) {
+    if (g_title_hdma_on) {
+        *(volatile u8 *)0x420Cu = 0x00u; /* Disable HDMA Channel 7 */
+        REG_TM = g_bg2_enabled ? 0x17u : 0x13u;
+        g_title_hdma_on = 0u;
+    }
+}
+
+static void snes_apply_title_curtain_vblank(void) {
+    u8 c, vis2;
+    union {
+        u8 *p;
+        u8  b[4];
+    } addr;
+
+    c = g_title_curtain_px;
+    if (c == 0u || g_hearth.mode != MODE_TITLE) {
+        snes_disable_title_curtain();
+        return;
+    }
+    if (c > 32u) c = 32u;
+    vis2 = (u8)((u8)(224u - (u8)(c << 1)) - 127u);
+    g_title_hdma_tbl[0] = c;
+    g_title_hdma_tbl[1] = 0x00u; /* Top black letterbox curtain (pure black CGRAM[0]) */
+    g_title_hdma_tbl[2] = 127u;
+    g_title_hdma_tbl[3] = 0x13u; /* Active center part 1: BG0 + BG1 + OBJ */
+    g_title_hdma_tbl[4] = vis2;
+    g_title_hdma_tbl[5] = 0x13u; /* Active center part 2: BG0 + BG1 + OBJ */
+    g_title_hdma_tbl[6] = c;
+    g_title_hdma_tbl[7] = 0x00u; /* Bottom black letterbox curtain */
+    g_title_hdma_tbl[8] = 0x00u; /* HDMA end terminator */
+
+    addr.p = g_title_hdma_tbl;
+    *(volatile u8 *)0x420Cu = 0x00u;     /* Pause HDMA while loading Ch7 registers */
+    *(volatile u8 *)0x4370u = 0x00u;     /* 1-byte direct write to 1 PPU register */
+    *(volatile u8 *)0x4371u = 0x2Cu;     /* Target: $212C = REG_TM */
+    *(volatile u8 *)0x4372u = addr.b[0]; /* A1T7L */
+    *(volatile u8 *)0x4373u = addr.b[1]; /* A1T7H */
+    *(volatile u8 *)0x4374u = addr.b[2]; /* A1B7 (WRAM bank) */
+    *(volatile u8 *)0x420Cu = 0x80u;     /* Enable HDMA Channel 7 */
+    g_title_hdma_on = 1u;
+}
+
+static void snes_stage_title_bloom(u8 boost) {
+    u16 k, c, r, g, b;
+    g_title_work_pal[0] = 0u; /* Keep backdrop pure black */
+    for (k = 1u; k < 64u; k++) {
+        c = g_title_base_pal[k];
+        if (boost == 0u) {
+            g_title_work_pal[k] = c;
+        } else {
+            r = (u16)((c & 31u) + (u16)boost);
+            g = (u16)(((c >> 5) & 31u) + (u16)boost);
+            b = (u16)(((c >> 10) & 31u) + (u16)(boost > 1u ? (u8)(boost - 1u) : boost));
+            if (r > 31u) r = 31u;
+            if (g > 31u) g = 31u;
+            if (b > 31u) b = 31u;
+            g_title_work_pal[k] = (u16)(r | (g << 5) | (b << 10));
+        }
+    }
+    g_title_bloom_dirty = 1u;
+}
+
+static void snes_step_title_anim(void) {
+    u8 target, step, prev_b, next_b;
+    s16 lift, breath;
+
+    target = (g_hearth.mode == MODE_TITLE && g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u;
+    if (g_title_curtain_px > target) {
+        step = (u8)(((u8)(g_title_curtain_px - target) >> 3) + 1u);
+        g_title_curtain_px = (g_title_curtain_px > step) ? (u8)(g_title_curtain_px - step) : 0u;
+    } else if (g_title_curtain_px < target) {
+        step = (u8)(((u8)(target - g_title_curtain_px) >> 3) + 1u);
+        g_title_curtain_px = (u8)(g_title_curtain_px + step);
+        if (g_title_curtain_px > target) g_title_curtain_px = target;
+    }
+
+    if (g_title_reveal_bloom > 0u) {
+        prev_b = (u8)((g_title_reveal_bloom + 3u) >> 2);
+        g_title_reveal_bloom--;
+        next_b = (u8)((g_title_reveal_bloom + 3u) >> 2);
+        if (next_b != prev_b || g_title_reveal_bloom == 0u) {
+            snes_stage_title_bloom(next_b);
+        }
+    }
+
+    /* Subtle cinematic vertical lift/settle as bars open + gentle dreamy 1px float on un-cropped Stage 1! */
+    lift = (s16)(g_title_reveal_bloom >> 2);
+    if (g_hearth.mode == MODE_TITLE && g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START && g_title_curtain_px == 0u) {
+        breath = (s16)((HEARTH_SIN64[(g_hearth.frame_count >> 2) & 63u] * 2) >> 7);
+        g_title_bg1_vofs = (s16)(breath - lift);
+    } else {
+        g_title_bg1_vofs = (s16)(-lift);
+    }
 }
 
 /* ============================================================================
@@ -4282,13 +4409,15 @@ static void draw_title_cursor(void) {
 
     phase = g_hearth.title_phase;
     if (phase != g_last_title_phase) {
+        u8 prev_p = g_last_title_phase;
         bg0_clear_all();
         g_last_title_phase = phase;
-        if (phase != (u8)TITLE_PHASE_PRESS_START) {
-            bg0_draw_box(5u, 19u, 22u, (u16)(cnt + 2u));
-#if HEARTH_SHOW_VERSION
-            bg0_text(25u, 26u, PAL_UI_CYAN, HEARTH_VERSION_STR);
-#endif
+        g_title_menu_drawn = 0u;
+        if (prev_p == (u8)TITLE_PHASE_PRESS_START && phase != (u8)TITLE_PHASE_PRESS_START) {
+            /* Trigger warm golden reveal bloom & vertical pop as the letterbox curtains glide open! */
+            g_title_reveal_bloom = 16u;
+            snes_stage_title_bloom(4u);
+            g_title_cur_y = (s16)(160 + ((s16)g_hearth.title_cursor << 3));
         }
     }
 
@@ -4303,11 +4432,19 @@ static void draw_title_cursor(void) {
                 ? SNES_TILE(SUI_EMPTY, PAL_UI_TEXT, 0u)
                 : SNES_TILE((u16)(SUI_PS_BASE + gi), pal, 1u);
         }
-    } else {
+    } else if (g_title_curtain_px <= 10u) {
+        if (!g_title_menu_drawn) {
+            bg0_draw_box(5u, 19u, 22u, (u16)(cnt + 2u));
+#if HEARTH_SHOW_VERSION
+            bg0_text(25u, 26u, PAL_UI_CYAN, HEARTH_VERSION_STR);
+#endif
+            g_title_menu_drawn = 1u;
+        }
         for (i = 0u; i < cnt; i++) {
             pal = (i == g_hearth.title_cursor) ? PAL_UI_GOLD : PAL_UI_TEXT;
             y = (u16)(20u + (u16)i);
-            bg0_text(7u, y, pal, (i == g_hearth.title_cursor) ? ">" : " ");
+            /* Leave col 7 clean for the smoothly gliding, bobbing golden hardware OAM selector! */
+            bg0_text(7u, y, pal, "  ");
             bg0_text(9u, y, pal, opts[i]);
         }
     }
@@ -4316,6 +4453,7 @@ static void draw_title_cursor(void) {
 
 static void draw_title_ui(void) {
     g_last_title_phase = 255u;
+    g_title_menu_drawn = 0u;
     draw_title_cursor();
 }
 
@@ -5456,7 +5594,8 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
     }
     if (want == 1u) {
         u16 pulse = (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? (u16)((((u16)g_hearth.frame_count) >> 4) & 3u) : 0u;
-        return (u16)(sig ^ ((u16)g_hearth.title_phase << 6) ^ ((u16)g_hearth.title_cursor << 8) ^ (pulse << 12));
+        u16 ready = (g_title_curtain_px <= 10u) ? 0x0400u : 0u;
+        return (u16)(sig ^ ((u16)g_hearth.title_phase << 6) ^ ((u16)g_hearth.title_cursor << 8) ^ ready ^ (pulse << 12));
     }
     if (want == 4u) {
         return (u16)(sig ^ ((u16)g_hearth.intro.beat << 9) ^ (g_hearth.intro.chars << 1) ^ (u16)(g_hearth.intro.auto_play ? 0x8000u : 0u));
@@ -5868,6 +6007,150 @@ static void prepare_snes_battle_fx(void) {
     }
 }
 
+static void render_snes_title_sprites(void) {
+    /* Rich 60fps Split-World Title Animations (dedicated helper for small 65816 stack frame!):
+     *  - Smoothly gliding, bobbing radiant golden Stage 1 Menu Selector
+     *  - Left (Alderbrook): swaying autumn leaves drifting gently across the village & viaduct
+     *  - Center (Hollow Oak Fissure): rising glowing golden-emerald sparks from the portal rift
+     *  - Right (Evertale): twinkling starlight & breeze motes around Castle Aurelia & airship
+     *  - Un-cropped Sky (Stage 1): softly twinkling twilight stars in the newly revealed upper sky */
+    static const u8 LEAF_X[5]  = { 10u, 36u, 64u, 86u, 24u };
+    static const u8 LEAF_Y[5]  = { 38u, 72u, 114u, 52u, 148u };
+    static const u8 RIFT_X[5]  = { 118u, 124u, 128u, 121u, 132u };
+    static const u8 RIFT_Y[5]  = { 0u, 22u, 44u, 66u, 88u };
+    static const u8 EVER_X[5]  = { 164u, 192u, 214u, 232u, 178u };
+    static const u8 EVER_Y[5]  = { 44u, 84u, 54u, 126u, 142u };
+    static const u8 STAR_X[3]  = { 15u, 36u, 54u };
+    static const u8 STAR_Y[3]  = { 6u,  13u, 5u  };
+    u16 i, count, hi_byte, hi_mask, prev_cnt, end_lane, fc16, drift, rise, ph;
+    u8 tp, is_menu_stage, n_part, clip_top, clip_bot, max_ph, ptile, pattr;
+    s16 ax, ay, target_y, dy, step_y, bob_x, sway;
+    u8 *op;
+    u8 *hp;
+
+    count = 0u;
+    g_wm_on_screen = 0u;
+    op = oamMemory;
+    hp = oamMemory + 512u;
+    hi_byte = 0u;
+    hi_mask = 1u;
+    fc16 = (u16)g_hearth.frame_count;
+
+    is_menu_stage = 0u;
+    if (g_hearth.mode == MODE_TITLE && g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START) {
+        is_menu_stage = 1u;
+    }
+    n_part = 3u;
+    max_ph = 20u;
+    if (is_menu_stage != 0u) {
+        n_part = 5u;
+        max_ph = 26u;
+    }
+    clip_top = (u8)(g_title_curtain_px + 4u);
+    clip_bot = (u8)(216u - g_title_curtain_px);
+
+    /* 1. Smoothly gliding & bobbing golden Stage 1 Menu Selector (highest OAM priority!) */
+    if (is_menu_stage != 0u && g_title_curtain_px <= 10u) {
+        target_y = (s16)(160 + ((s16)g_hearth.title_cursor << 3));
+        dy = (s16)(target_y - g_title_cur_y);
+        if (dy > 0) {
+            step_y = 1;
+            if (dy > 4) step_y = (s16)((dy + 1) >> 1);
+            g_title_cur_y = (s16)(g_title_cur_y + step_y);
+        } else if (dy < 0) {
+            dy = (s16)(-dy);
+            step_y = 1;
+            if (dy > 4) step_y = (s16)((dy + 1) >> 1);
+            g_title_cur_y = (s16)(g_title_cur_y - step_y);
+        }
+        bob_x = (s16)((HEARTH_SIN64[(fc16 << 1) & 63u] * 3) >> 7);
+        pattr = 0x36u;
+        if ((fc16 & 16u) != 0u) pattr = 0x32u;
+        EMIT_SNES_OAM((s16)(57 + bob_x), g_title_cur_y, (u8)OBJ_TILE_AMBIENT_SNOW, pattr, 0u);
+        EMIT_SNES_OAM((s16)(51 + (bob_x >> 1)), (s16)(g_title_cur_y + 1), (u8)OBJ_TILE_AMBIENT_MOTE, 0x36u, 0u);
+    }
+
+    /* 2. Left Alderbrook: Drifting autumn leaves */
+    for (tp = 0u; tp < n_part; tp++) {
+        drift = (u16)((fc16 >> 1) + (u16)(tp * 29u));
+        ax = (s16)(((u16)LEAF_X[tp] + (drift >> 1) +
+                    (u16)(8 + ((HEARTH_SIN64[(drift + (u16)(tp * 13u)) & 63u] * 7) >> 7))) % 108u);
+        ay = (s16)(34 + (s16)(((u16)LEAF_Y[tp] + (drift >> 1)) % 156u));
+        if (ay >= (s16)clip_top && ay <= (s16)clip_bot) {
+            if (is_menu_stage == 0u || ax < 44 || ax > 212 || ay < 148 || ay > 204) {
+                EMIT_SNES_OAM(ax, ay, (u8)OBJ_TILE_AMBIENT_LEAF, 0x32u, 0u);
+            }
+        }
+    }
+
+    /* 3. Center Hollow Oak Portal Fissure: Rising glowing emerald-gold sparks */
+    for (tp = 0u; tp < n_part; tp++) {
+        rise = (u16)(((fc16 >> 1) + (u16)RIFT_Y[tp]) % 96u);
+        sway = (s16)((HEARTH_SIN64[((fc16 >> 1) + (u16)(tp * 15u)) & 63u] * 6) >> 7);
+        ax = (s16)((s16)RIFT_X[tp] + sway);
+        ay = (s16)(150 - (s16)rise);
+        if (ay >= (s16)clip_top && ay <= (s16)clip_bot) {
+            ptile = (u8)OBJ_TILE_AMBIENT_EMBER;
+            if ((tp & 1u) == 0u) ptile = (u8)OBJ_TILE_AMBIENT_MOTE;
+            EMIT_SNES_OAM(ax, ay, ptile, 0x36u, 0u);
+        }
+    }
+
+    /* 4. Right Evertale: Sparkling sun-motes & airship/castle shimmer */
+    for (tp = 0u; tp < n_part; tp++) {
+        ph = (u16)((fc16 + (u16)(tp * 19u)) & 31u);
+        if (ph >= (u16)max_ph) continue;
+        ax = (s16)(150 + (s16)(((u16)(EVER_X[tp] - 150u) + (fc16 >> 2)) % 98u));
+        drift = (u16)(fc16 >> 3);
+        if ((tp & 1u) != 0u) drift = (u16)(fc16 >> 2);
+        ay = (s16)(34 + (s16)(((u16)EVER_Y[tp] + drift) % 152u));
+        if (ay >= (s16)clip_top && ay <= (s16)clip_bot) {
+            if (is_menu_stage == 0u || ax < 44 || ax > 212 || ay < 148 || ay > 204) {
+                ptile = (u8)OBJ_TILE_AMBIENT_MOTE;
+                pattr = 0x36u;
+                if ((tp & 1u) == 0u) {
+                    ptile = (u8)OBJ_TILE_AMBIENT_SNOW;
+                    pattr = 0x32u;
+                }
+                EMIT_SNES_OAM(ax, ay, ptile, pattr, 0u);
+            }
+        }
+    }
+
+    /* 5. Upper Alderbrook Twilight Stars (twinkle softly in the newly un-cropped sky!) */
+    if (g_title_curtain_px < 16u) {
+        for (tp = 0u; tp < 3u; tp++) {
+            if (((fc16 + (u16)(tp * 21u)) & 31u) >= 18u) continue;
+            ay = (s16)STAR_Y[tp];
+            if (ay >= (s16)clip_top) {
+                EMIT_SNES_OAM((s16)STAR_X[tp], ay, (u8)OBJ_TILE_AMBIENT_SNOW, 0x32u, 0u);
+            }
+        }
+    }
+
+    /* Delta OAM hide */
+    prev_cnt = (u16)g_prev_oam_cnt;
+    for (i = count; i < prev_cnt; i++) {
+        op[0] = 0xFFu;
+        op[1] = 0xF0u;
+        op += 4;
+        hi_byte |= hi_mask;
+        hi_mask <<= 2;
+        if (hi_mask >= 0x0100u) {
+            *hp++ = (u8)hi_byte;
+            hi_byte = 0u;
+            hi_mask = 1u;
+        }
+    }
+    end_lane = count;
+    if (prev_cnt > end_lane) end_lane = prev_cnt;
+    end_lane = (u16)(end_lane & 3u);
+    if (end_lane != 0u) {
+        *hp = (u8)(hi_byte | (u16)HI_TAIL_MASK[end_lane]);
+    }
+    g_prev_oam_cnt = (u8)count;
+}
+
 static void render_snes_sprites(const HearthPpuPacket *ppu) {
     u16 i, n, count, sid, ta, flg, hi_byte, hi_mask, prev_cnt, end_lane;
     s16 sx, sy, sy_bot, sx_r, shx, shy, min_y, max_y, min_y_tall, max_y_tall;
@@ -5878,6 +6161,12 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     const HearthOamSprite *optr;
     const HearthParticle *pt;
     (void)ppu;
+
+    if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_CREDITS ||
+        (g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE)) {
+        render_snes_title_sprites();
+        return;
+    }
 
     count = 0u;
     g_wm_on_screen = 0u;
@@ -6157,24 +6446,6 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
             }
 #endif
         }
-    } else if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_CREDITS ||
-               (g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE)) {
-        /* Gentle drifting autumn leaves (left) & glowing emerald portal sparkles (right) over Title Art! */
-        static const u8 T_SEED_X[6] = { 18u, 62u, 108u, 152u, 196u, 228u };
-        static const u8 T_SEED_Y[6] = { 24u, 76u, 42u,  92u,  34u,  80u };
-        u8 tp;
-        u16 fc16 = (u16)g_hearth.frame_count;
-        for (tp = 0u; tp < 6u; tp++) {
-            s16 ax, ay;
-            u8 tile = (tp < 3u) ? (u8)OBJ_TILE_AMBIENT_LEAF : (u8)OBJ_TILE_AMBIENT_MOTE;
-            u8 attr = (tp < 3u) ? 0x32u : 0x36u;
-            if (tp >= 3u && ((fc16 + (u16)(tp * 19u)) & 31u) >= 24u) continue;
-            ax = (s16)(((u16)T_SEED_X[tp] + (u16)((tp < 3u) ? (fc16 >> 1) : (fc16 >> 2))) & 255u);
-            ay = (s16)(18 + (s16)(((u16)T_SEED_Y[tp] + ((tp & 1u) ? (fc16 >> 2) : (fc16 >> 1))) % 110u));
-            if (ax < 248 && ay >= 18 && ay < 130) {
-                EMIT_SNES_OAM(ax, ay, tile, attr, 0u);
-            }
-        }
     }
 
     /* Delta OAM hide: clear previously used slots (x=255, y=240, x8=1, size=0 -> 8x8 offscreen) */
@@ -6329,6 +6600,10 @@ static void flush_all_maps_force_blank(void) {
     g_bg1_dirty_r   = 0;
     g_bg1_row_dirty = 0u;
     g_bg0_dirty     = 0;
+    WaitForVBlank();
+    if (g_last_scene_kind == 3u) {
+        snes_apply_title_curtain_vblank();
+    }
     setScreenOn();
 }
 
@@ -6353,6 +6628,11 @@ static void flush_one_vblank_dma(void) {
     /* Strict SNES NTSC VBlank DMA discipline (never exceed ~1.5 KB + NMI 544B OAM = ~2.0 KB total!).
      * Chrono terrain (1024B) and Windmill blades (256B) are staggered onto SEPARATE isolated VBlanks
      * and never stack with BG1 map halves, BG1 row strips, Portraits, Dialogue/Battle boxes, or minor DMAs! */
+    if (g_title_bloom_dirty) {
+        dmaCopyCGram((u8 *)g_title_work_pal, 0u, 128u);
+        g_title_bloom_dirty = 0u;
+        did_minor = 1u;
+    }
     if (g_pal_cgram_mask != 0u) {
         u8 pm = g_pal_cgram_mask;
         if (pm & 1u) dmaCopyCGram((u8 *)(g_staged_cgram +  0u),  0u, 32u);
@@ -7008,9 +7288,13 @@ int main(void) {
         build_intro_bg1(g_hearth.intro.scene);
         bgSetScroll(1, 0u, 0u);
     } else if (g_hearth.mode == MODE_TITLE) {
-        /* BG1 immediately displays the 60-color Split-World Title Key Art (Plate 23)! */
+        /* BG1 immediately displays the full-screen 256x224 60-color Split-World Title Key Art (Plate 23)! */
         g_last_scene_kind = 3u;
         g_last_intro_scene = 255u;
+        g_title_curtain_px = (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u;
+        g_title_reveal_bloom = 0u;
+        g_title_bg1_vofs = 0;
+        g_title_cur_y = (s16)(160 + ((s16)g_hearth.title_cursor << 3));
         upload_cinema_cg_force_blank((u8)CG_TITLE_ROM_PLATE);
         build_intro_bg1((u8)CG_TITLE_ROM_PLATE);
         bgSetScroll(1, 0u, 0u);
@@ -7172,6 +7456,9 @@ int main(void) {
             }
         }
 
+        if (scene_kind == 3u && !scene_switched) {
+            snes_step_title_anim();
+        }
         if (!(scene_kind == 2u && g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX)) {
             update_ui_layer(ppu);
             render_snes_sprites(ppu);
@@ -7190,6 +7477,7 @@ int main(void) {
             u8 want_bg2 = (scene_kind == 0u && ppu->has_mountain_vista) ? 1u : 0u;
             u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
             u8 want_m7 = (u8)((scene_kind == 2u && g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX) ? 1u : 0u);
+            snes_disable_title_curtain();
             setScreenOff();
             if (g_snes_mode7_active && !want_m7) {
                 snes_exit_mode7_vortex();
@@ -7230,6 +7518,11 @@ int main(void) {
                 g_pal_grade_step = 32u;
                 g_pal_cgram_mask = 0u;
             } else if (scene_kind == 3u) {
+                g_title_curtain_px = (g_hearth.mode == MODE_TITLE && g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u;
+                g_title_reveal_bloom = 0u;
+                g_title_bloom_dirty = 0u;
+                g_title_bg1_vofs = 0;
+                g_title_cur_y = (s16)(160 + ((s16)g_hearth.title_cursor << 3));
                 upload_cinema_cg_force_blank((u8)CG_TITLE_ROM_PLATE);
                 g_pal_dirty = 0u;
                 g_full_pal_dirty = 0u;
@@ -7345,6 +7638,11 @@ int main(void) {
                 load_snes_music(want_mod);
             }
             WaitForVBlank();
+            if (scene_kind == 3u) {
+                snes_apply_title_curtain_vblank();
+            } else {
+                snes_disable_title_curtain();
+            }
             if (want_bright == 0u) {
                 /* True hardware force-blank ($2100 = 0x80) = 100% pure black (never dimmed residual image!) */
                 setScreenOff();
@@ -7403,8 +7701,14 @@ int main(void) {
             }
             spcProcess();
             WaitForVBlank();
+            /* Pause HDMA Ch7 cleanly during VBlank DMA to guarantee zero rev-1/1/1 SNES DMA clash */
+            if (g_title_hdma_on) {
+                *(volatile u8 *)0x420Cu = 0x00u;
+            }
             /* Latch BG1/BG2 hardware scroll immediately at scanline 225 before DMA */
-            if (scene_kind != 0u) {
+            if (scene_kind == 3u) {
+                bgSetScroll(1, (u16)(-ppu->shake_x), (u16)(g_title_bg1_vofs - ppu->shake_y));
+            } else if (scene_kind != 0u) {
                 bgSetScroll(1, (u16)(-ppu->shake_x), (u16)(-ppu->shake_y));
             } else {
                 bgSetScroll(1, (u16)(ppu->cam_x - ppu->shake_x), (u16)(ppu->cam_y - ppu->shake_y));
@@ -7415,6 +7719,11 @@ int main(void) {
                 }
             }
             flush_one_vblank_dma();
+            if (scene_kind == 3u) {
+                snes_apply_title_curtain_vblank();
+            } else {
+                snes_disable_title_curtain();
+            }
             if (want_bright != g_last_bright) {
                 if (want_bright == 0u) {
                     setScreenOff();
