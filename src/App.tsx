@@ -606,7 +606,7 @@ export default function App() {
 
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-pixel text-[11px] text-[#ABA494]">
                       <span>WASD/Arrows: Move</span>
-                      <span>Shift: Dash</span>
+                      <span>Shift / 2×B: Dash / Auto-Run</span>
                       <span>Space: Act / Next</span>
                       <span>Q/E: Swap Familiar</span>
                     </div>
@@ -1018,6 +1018,8 @@ export default function App() {
                   atlasCells={ui.atlasCells}
                   landmarks={ui.landmarks}
                   regionNames={ui.regionNames}
+                  zoneId={ui.zoneId}
+                  zoneName={ui.zoneLabel}
                   worldRegionId={ui.worldRegionId}
                   worldRegionName={ui.worldRegionName}
                   activeVehicle={ui.activeVehicle}

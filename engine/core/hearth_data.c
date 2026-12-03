@@ -1390,6 +1390,124 @@ uint8_t hearth_globe_atlas_cell(uint8_t mx, uint8_t my) {
     }
 }
 
+#if !defined(HEARTH_TARGET_SNES)
+/* Zoomed-out 128x96 Regional Map of Alderbrook Valley (Real World Chapter 1)
+ * Clean organic silhouettes matching the Evertale World Atlas style & 0..9 palette:
+ *   0=Alpine Ridge/Valley Backdrop, 1=River/Waterfalls/Marsh Pools, 3=Valley Meadow,
+ *   4=Valley Road/Autumn Gold/Hollow Oak, 6=Snow Peaks, 7=Deep Pine Forest,
+ *   8=Terracotta Roofs (Town/Terminal/Witch Hut), 9=Mountain Railway */
+uint8_t hearth_alderbrook_atlas_cell(uint8_t mx, uint8_t my) {
+    int16_t dx, dy, dist2, ridge_y, snow_y, south_y, river_y, road_y, rail_y;
+
+    /* Smooth organic northern alpine peaks (3 sweeping snow-capped summits) */
+    {
+        int16_t p1 = (int16_t)mx - 22;
+        int16_t p2 = (int16_t)mx - 54;
+        int16_t p3 = (int16_t)mx - 102;
+        int16_t a1 = (p1 < 0) ? (int16_t)(-p1) : p1;
+        int16_t a2 = (p2 < 0) ? (int16_t)(-p2) : p2;
+        int16_t a3 = (p3 < 0) ? (int16_t)(-p3) : p3;
+        int16_t peak = 0;
+        if (a1 < 22 && (22 - a1) > peak) peak = (int16_t)(22 - a1);
+        if (a2 < 16 && (16 - a2) > peak) peak = (int16_t)(16 - a2);
+        if (a3 < 24 && (24 - a3) > peak) peak = (int16_t)(24 - a3);
+        ridge_y = (int16_t)(15 + (peak >> 1));
+        snow_y  = (int16_t)(ridge_y - 6);
+        if (mx < 10u) ridge_y = (int16_t)(ridge_y + (int16_t)(10u - mx) * 2);
+        if (mx > 118u) ridge_y = (int16_t)(ridge_y + (int16_t)(mx - 118u) * 2);
+    }
+
+    /* Hollow Glade circular sunlit alcove carved into northern pines at (73, 25) */
+    dx = (int16_t)mx - 73;
+    dy = (int16_t)my - 25;
+    dist2 = (int16_t)(dx * dx + dy * dy);
+    if (dist2 <= 125) {
+        if (dist2 <= 12) return 4u; /* Ancient Hollow Oak golden canopy */
+        if (dist2 <= 62) return 3u; /* Sunlit emerald clearing */
+        if (my >= 31u && mx >= 72u && mx <= 74u) return 4u; /* Trail opening into glade */
+        return 7u;                  /* Encircling pine alcove */
+    }
+
+    /* Smooth valley outer basin (deep alpine slate framing like Evertale's ocean border) */
+    south_y = 82;
+    if (mx < 14u) south_y = (int16_t)(south_y - (int16_t)(14u - mx));
+    if (mx > 114u) south_y = (int16_t)(south_y - (int16_t)(mx - 114u));
+    if ((int16_t)my < snow_y && mx >= 10u && mx <= 118u) return 6u; /* Snow-capped alpine peaks */
+    if ((int16_t)my < ridge_y || (int16_t)my > south_y) return 0u;  /* Deep alpine slate framing */
+    if (mx < 5u || mx > 122u) return 0u;
+
+    /* Silverfall Waterfalls cascading cleanly from northern peaks down to plunge pool (92, 54) */
+    if (mx >= 90u && mx <= 93u && my >= 16u && my <= 54u) return 1u;
+    dx = (int16_t)mx - 92;
+    dy = (int16_t)my - 54;
+    if (dx * dx + dy * dy <= 20) return 1u;
+
+    /* Clean Mountain Railway curving from western alpine pass into Alderbrook Grand Terminal */
+    rail_y = (int16_t)(43 + ((mx > 30u) ? 3 : ((int16_t)mx - 30) / 8));
+    if (mx >= 7u && mx <= 50u && (int16_t)my >= rail_y && (int16_t)my <= rail_y + 1) {
+        return 9u;
+    }
+
+    /* Winding Alderbrook River flowing from Silverfall Pool west past Town & east to Briarmire */
+    if (mx < 56u) {
+        river_y = (int16_t)(67 + (((int16_t)mx - 36) * ((int16_t)mx - 36)) / 240);
+    } else if (mx < 92u) {
+        river_y = (int16_t)(67 - ((int16_t)(mx - 56u) * 13) / 36);
+    } else {
+        river_y = (int16_t)(54 + ((int16_t)(mx - 92u) * 10) / 24);
+    }
+    if (mx >= 12u && mx <= 116u && (int16_t)my >= river_y - 2 && (int16_t)my <= river_y + 2) {
+        if ((mx >= 31u && mx <= 33u) || (mx >= 45u && mx <= 47u)) return 4u; /* Town bridges */
+        return 1u;
+    }
+
+    /* Valley Road: Memorial Hill -> Alderbrook -> Whispering Woods -> Silverfall -> Briarmire */
+    road_y = (int16_t)(57 + ((mx >= 30u && mx <= 52u) ? 1 : 0));
+    if (mx >= 14u && mx <= 114u && (int16_t)my >= road_y - 1 && (int16_t)my <= road_y + 1) {
+        return 4u;
+    }
+    /* North trail from Whispering Woods up to Hollow Glade */
+    if (my >= 33u && my <= 57u) {
+        int16_t tx = (int16_t)(72 + ((my < 45u) ? 1 : 0));
+        if ((int16_t)mx >= tx - 1 && (int16_t)mx <= tx + 1) return 4u;
+    }
+    /* Station spur road in Alderbrook */
+    if (mx >= 46u && mx <= 49u && my >= 47u && my <= 58u) return 4u;
+
+    /* Terracotta Roofs: Grand Terminal, Steam Depot, Rowan's Cottage, Bakery, Morwen's Hut */
+    if (mx >= 44u && mx <= 52u && my >= 44u && my <= 48u) return 8u; /* Grand Terminal */
+    if (mx >= 29u && mx <= 33u && my >= 50u && my <= 53u) return 8u; /* Steam Depot */
+    if (mx >= 34u && mx <= 38u && my >= 53u && my <= 56u) return 8u; /* Rowan's Cottage */
+    if (mx >= 41u && mx <= 45u && my >= 53u && my <= 56u) return 8u; /* Maple's Bakery */
+    if (mx >= 112u && mx <= 117u && my >= 54u && my <= 57u) return 8u; /* Morwen's Hut */
+
+    /* Memorial Hill (clean golden autumn hill on the west) */
+    dx = (int16_t)mx - 17;
+    dy = (int16_t)my - 57;
+    if (dx * dx + dy * dy * 2 <= 140) return 4u;
+    if (dx * dx + dy * dy * 2 <= 210) return 3u;
+
+    /* Alderbrook Town sunlit emerald valley meadow */
+    dx = (int16_t)mx - 41;
+    dy = (int16_t)my - 58;
+    if (dx * dx + dy * dy * 2 <= 430) return 3u;
+
+    /* Briarmire Swamp (clean organic turquoise/slate bog lagoons on the east) */
+    dx = (int16_t)mx - 107;
+    dy = (int16_t)my - 65;
+    if (dx * dx + dy * dy * 2 <= 135) return 1u;
+    dx = (int16_t)mx - 114;
+    dy = (int16_t)my - 69;
+    if (dx * dx + dy * dy * 2 <= 90) return 1u;
+    dx = (int16_t)mx - 102;
+    dy = (int16_t)my - 54;
+    if (dx * dx + dy * dy * 2 <= 55) return 1u;
+
+    /* Whispering Woods & Silverfall Deepwood rich pine forest */
+    return 7u;
+}
+#endif
+
 uint8_t hearth_globe_region_at(uint16_t tx, uint16_t ty) {
     uint8_t mx = (uint8_t)((tx & 511u) >> 2);
     uint16_t y = ty;
@@ -1961,25 +2079,21 @@ void hearth_globe_cell(uint16_t tx, uint16_t ty, uint8_t *out_bg1, uint8_t *out_
     if (out_region) *out_region = macro_char_to_region(c, mx, my);
 }
 
-/* Ultra-fast 2-argument collision query with 4-slot tile cache (90%+ O(1) hit rate while walking!) */
+/* Ultra-fast 2-argument collision query with 16-bit 2x2 direct-mapped cache (zero 32-bit math!) */
 uint8_t hearth_globe_col(uint16_t tx, uint16_t ty) {
-    static uint32_t col_key[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };
+    static uint16_t col_x[4]   = { 0xFFFFu, 0xFFFFu, 0xFFFFu, 0xFFFFu };
+    static uint16_t col_y[4]   = { 0xFFFFu, 0xFFFFu, 0xFFFFu, 0xFFFFu };
     static uint8_t  col_val[4] = { 0u, 0u, 0u, 0u };
-    static uint8_t  col_next   = 0u;
     uint16_t x = (uint16_t)(tx & 511u);
     uint16_t y = ty;
-    uint32_t key;
-    uint8_t  col, dummy_bg1 = 0u;
+    uint8_t  idx, col, dummy_bg1 = 0u;
     char     c;
 
     if (y >= HEARTH_GLOBE_H) {
         while (y >= HEARTH_GLOBE_H) y = (uint16_t)(y - HEARTH_GLOBE_H);
     }
-    key = ((uint32_t)y << 9) | (uint32_t)x;
-    if (col_key[0] == key) return col_val[0];
-    if (col_key[1] == key) return col_val[1];
-    if (col_key[2] == key) return col_val[2];
-    if (col_key[3] == key) return col_val[3];
+    idx = (uint8_t)(((y & 1u) << 1) | (x & 1u));
+    if (col_x[idx] == x && col_y[idx] == y) return col_val[idx];
 
     c = globe_smooth_macro_char(x, y);
     col = GLOBE_CHAR_BASE_COL[(uint8_t)c & 127u];
@@ -1990,30 +2104,37 @@ uint8_t hearth_globe_col(uint16_t tx, uint16_t ty) {
         else               col = (hash == 2u) ? COL_SOLID : COL_WALKABLE;
     }
 
-    if (y >= 128u && y <= 231u && x >= 140u && x <= 290u) {
-        globe_apply_heartland(x, y, &dummy_bg1, NULL, &col);
+    if (y >= 128u && y <= 231u && x >= 143u && x <= 286u) {
+        if ((y >= 176u && y <= 178u) || (y >= 206u && y <= 208u) || (y >= 216u && y <= 218u) ||
+            x <= 157u || (x >= 205u && x <= 220u) || (x >= 235u && x <= 237u) || x >= 263u) {
+            globe_apply_heartland(x, y, &dummy_bg1, NULL, &col);
+        }
     } else if ((y >= 38u && y <= 63u) || (y >= 112u && y <= 146u) ||
                (y >= 248u && y <= 320u)) {
         globe_apply_outer_landmarks(x, y, &dummy_bg1, &col);
     }
-    col_key[col_next] = key;
-    col_val[col_next] = col;
-    col_next = (uint8_t)((col_next + 1u) & 3u);
+    col_x[idx]   = x;
+    col_y[idx]   = y;
+    col_val[idx] = col;
     return col;
 }
 
-/* Batch horizontal globe metatile streamer (hoists constant Y, macro rows & Y-band checks!) */
+/* Batch horizontal globe metatile streamer (hoists constant Y, slides 3-cell macro window, 16-bit math) */
 void hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_t *dst_meta) {
     uint16_t y = wy;
     uint16_t x = (uint16_t)(wx0 & 511u);
-    uint16_t y_h, y_s, off_cur, off_v;
-    uint8_t k, y_band, bg1, bg2, col, hash, sy, my, my_v, sy_mid;
+    uint16_t y_h, y_s, x_h, off_cur, off_v;
+    uint8_t k, y_band, hl_row_all, bg1, bg2, col, hash, sy, my, my_v, sy_mid;
+    uint8_t sx, mx, cv_loaded, fast_ocean_ok;
+    char c_prev, c_cur, c_next, cv_val;
     const char *row_cur;
     const char *row_v;
 
+    if (count == 0u) return;
     while (y >= HEARTH_GLOBE_H) y = (uint16_t)(y - HEARTH_GLOBE_H);
     y_h = (uint16_t)(y + (y << 2) + (y << 1));
     y_s = (uint16_t)(y >> 3);
+    x_h = (uint16_t)(x + (x << 2));
     sy  = (uint8_t)(y & 3u);
     my  = (uint8_t)(y >> 2);
     sy_mid = (sy == 1u || sy == 2u) ? 1u : 0u;
@@ -2025,7 +2146,17 @@ void hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_t *
     row_cur = &GLOBE_MACRO_ROWS[0][0] + off_cur;
     row_v   = &GLOBE_MACRO_ROWS[0][0] + off_v;
 
+    sx = (uint8_t)(x & 3u);
+    mx = (uint8_t)(x >> 2);
+    c_prev = row_cur[(mx - 1u) & 127u];
+    c_cur  = row_cur[mx];
+    c_next = row_cur[(mx + 1u) & 127u];
+    cv_loaded = 0u;
+    cv_val = c_cur;
+
     /* Classify Y-band ONCE for the entire row! (0 = zero landmarks in this row!) */
+    fast_ocean_ok = (y < 60u || y > 63u) ? 1u : 0u; /* Frostmere Fjord Pier (255..257, 60..63) extends onto '~' */
+    hl_row_all = ((y >= 176u && y <= 178u) || (y >= 206u && y <= 208u) || (y >= 216u && y <= 218u)) ? 1u : 0u;
     if (y >= 128u && y <= 231u) {
         y_band = (y <= 146u) ? 3u : 1u;
     } else if ((y >= 38u && y <= 63u) || (y >= 112u && y <= 127u) || (y >= 248u && y <= 320u)) {
@@ -2035,59 +2166,82 @@ void hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_t *
     }
 
     for (k = 0u; k < count; k++) {
-        uint8_t sx = (uint8_t)(x & 3u);
-        uint8_t mx = (uint8_t)(x >> 2);
-        char c = row_cur[mx];
-        if (!(sy_mid && (sx == 1u || sx == 2u))) {
-            uint8_t mx_h = (sx <= 1u) ? (uint8_t)((mx - 1u) & 127u) : (uint8_t)((mx + 1u) & 127u);
-            char ch = row_cur[mx_h];
-            if (ch != c) {
-                char cv = row_v[mx];
-                if (cv != c) {
-                    c = globe_round_corner(c, ch, cv, sx, sy, mx, my);
+        if (fast_ocean_ok && c_cur == '~' && c_prev == '~' && c_next == '~') {
+            *dst_meta++ = (uint8_t)T_WORLD_OCEAN;
+        } else {
+            char c = c_cur;
+            if (!(sy_mid && (sx == 1u || sx == 2u))) {
+                char ch = (sx <= 1u) ? c_prev : c_next;
+                if (ch != c) {
+                    if (!cv_loaded) {
+                        cv_val = row_v[mx];
+                        cv_loaded = 1u;
+                    }
+                    if (cv_val != c) {
+                        c = globe_round_corner(c, ch, cv_val, sx, sy, mx, my);
+                    }
                 }
             }
-        }
-        bg1 = GLOBE_CHAR_FIXED_BG1[(uint8_t)c & 127u];
-        if (bg1 == 255u) {
-            hash = (uint8_t)(((x + (x << 2)) ^ y_h ^ ((x >> 2) + y_s)) & 15u);
-            if (c == 'g') {
-                bg1 = (hash == 2u || hash == 10u) ? (uint8_t)T_GRASS_ALT
-                    : ((hash == 7u) ? (uint8_t)T_FLOWERS : (uint8_t)T_GRASS);
-            } else {
-                bg1 = globe_base_bg1(c, x, y, hash);
+            bg1 = GLOBE_CHAR_FIXED_BG1[(uint8_t)c & 127u];
+            if (bg1 == 255u) {
+                hash = (uint8_t)((x_h ^ y_h ^ ((uint16_t)mx + y_s)) & 15u);
+                if (c == 'g') {
+                    bg1 = (hash == 2u || hash == 10u) ? (uint8_t)T_GRASS_ALT
+                        : ((hash == 7u) ? (uint8_t)T_FLOWERS : (uint8_t)T_GRASS);
+                } else {
+                    bg1 = globe_base_bg1(c, x, y, hash);
+                }
             }
-        }
-        bg2 = O_NONE;
-        if (y_band == 1u) {
-            if (x >= 140u && x <= 290u) {
-                globe_apply_heartland(x, y, &bg1, &bg2, &col);
+            bg2 = O_NONE;
+            if (y_band == 1u) {
+                if (x >= 143u && x <= 286u &&
+                    (hl_row_all || x <= 157u || (x >= 205u && x <= 220u) || (x >= 235u && x <= 237u) || x >= 263u)) {
+                    globe_apply_heartland(x, y, &bg1, &bg2, &col);
+                }
+            } else if (y_band == 3u) {
+                if (x >= 143u && x <= 286u &&
+                    (hl_row_all || x <= 157u || (x >= 205u && x <= 220u) || (x >= 235u && x <= 237u) || x >= 263u)) {
+                    globe_apply_heartland(x, y, &bg1, &bg2, &col);
+                } else if ((x >= 48u && x <= 84u) || (x >= 410u && x <= 454u)) {
+                    globe_apply_outer_landmarks(x, y, &bg1, &col);
+                }
+            } else if (y_band == 2u) {
+                if ((x >= 48u && x <= 138u) || (x >= 246u && x <= 302u) || (x >= 410u && x <= 454u)) {
+                    globe_apply_outer_landmarks(x, y, &bg1, &col);
+                }
             }
-        } else if (y_band == 3u) {
-            if (x >= 140u && x <= 290u) {
-                globe_apply_heartland(x, y, &bg1, &bg2, &col);
-            } else if ((x >= 48u && x <= 84u) || (x >= 410u && x <= 454u)) {
-                globe_apply_outer_landmarks(x, y, &bg1, &col);
-            }
-        } else if (y_band == 2u) {
-            globe_apply_outer_landmarks(x, y, &bg1, &col);
+            *dst_meta++ = (bg2 != O_NONE) ? (uint8_t)255u : ((bg1 < 64u) ? bg1 : (uint8_t)T_WORLD_OCEAN);
         }
-        *dst_meta++ = (bg2 != O_NONE) ? (uint8_t)255u : ((bg1 < 64u) ? bg1 : (uint8_t)T_WORLD_OCEAN);
         x = (uint16_t)((x + 1u) & 511u);
+        x_h = (x == 0u) ? 0u : (uint16_t)(x_h + 5u);
+        sx++;
+        if (sx >= 4u) {
+            sx = 0u;
+            mx = (uint8_t)((mx + 1u) & 127u);
+            if ((uint8_t)(k + 1u) < count) {
+                c_prev = c_cur;
+                c_cur  = c_next;
+                c_next = row_cur[(mx + 1u) & 127u];
+                cv_loaded = 0u;
+            }
+        }
     }
 }
 
-/* Batch vertical globe metatile streamer (hoists constant X, macro col & X-band checks!) */
+/* Batch vertical globe metatile streamer (hoists constant X, caches macro pair every 4 rows) */
 void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *dst_meta) {
     uint16_t x = (uint16_t)(wx & 511u);
     uint16_t y = wy0;
-    uint16_t x_h, x_s, row_off;
-    uint8_t  k, x_band, bg1, bg2, col, hash, sx, mx, mx_h, sx_mid, my, sy;
+    uint16_t x_h, x_s, y_h, row_off;
+    uint8_t  k, x_band, hl_col_band, bg1, bg2, col, hash, sx, mx, mx_h, sx_mid, my, sy, c_diff, fast_ocean_ok;
+    char c_cur, c_h;
     const char *base_ptr = &GLOBE_MACRO_ROWS[0][0];
 
+    if (count == 0u) return;
     while (y >= HEARTH_GLOBE_H) y = (uint16_t)(y - HEARTH_GLOBE_H);
     x_h = (uint16_t)(x + (x << 2));
     x_s = (uint16_t)(x >> 2);
+    y_h = (uint16_t)(y + (y << 2) + (y << 1));
     sx  = (uint8_t)(x & 3u);
     mx  = (uint8_t)(x >> 2);
     sx_mid = (sx == 1u || sx == 2u) ? 1u : 0u;
@@ -2096,7 +2250,14 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
     sy = (uint8_t)(y & 3u);
     row_off = (uint16_t)(((uint16_t)my << 7) + (uint16_t)my);
 
+    c_cur  = base_ptr[row_off + mx];
+    c_h    = base_ptr[row_off + mx_h];
+    c_diff = (c_h != c_cur) ? 1u : 0u;
+
     /* Classify X-band ONCE for the entire column! (0 = zero landmarks in this column!) */
+    fast_ocean_ok = (x < 255u || x > 257u) ? 1u : 0u; /* Frostmere Fjord Pier (255..257, 60..63) extends onto '~' */
+    hl_col_band = ((x >= 143u && x <= 157u) || (x >= 205u && x <= 220u) ||
+                   (x >= 235u && x <= 237u) || (x >= 263u && x <= 286u)) ? 1u : 0u;
     if (x >= 140u && x <= 290u) {
         x_band = 1u; /* Heartland (+ possibly Frostmere 246..288 or Babana 264..290) */
     } else if ((x >= 48u && x <= 84u) || (x >= 94u && x <= 138u) ||
@@ -2107,10 +2268,11 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
     }
 
     for (k = 0u; k < count; k++) {
-        char c = base_ptr[row_off + mx];
-        if (!(sx_mid && (sy == 1u || sy == 2u))) {
-            char ch = base_ptr[row_off + mx_h];
-            if (ch != c) {
+        if (fast_ocean_ok && !c_diff && c_cur == '~') {
+            *dst_meta++ = (uint8_t)T_WORLD_OCEAN;
+        } else {
+            char c = c_cur;
+            if (c_diff && !(sx_mid && (sy == 1u || sy == 2u))) {
                 uint16_t off_v;
                 char cv;
                 if (sy <= 1u) {
@@ -2120,34 +2282,37 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
                 }
                 cv = base_ptr[off_v + mx];
                 if (cv != c) {
-                    c = globe_round_corner(c, ch, cv, sx, sy, mx, my);
+                    c = globe_round_corner(c, c_h, cv, sx, sy, mx, my);
                 }
             }
-        }
-        bg1 = GLOBE_CHAR_FIXED_BG1[(uint8_t)c & 127u];
-        if (bg1 == 255u) {
-            hash = (uint8_t)((x_h ^ (y + (y << 2) + (y << 1)) ^ (x_s + (y >> 3))) & 15u);
-            if (c == 'g') {
-                bg1 = (hash == 2u || hash == 10u) ? (uint8_t)T_GRASS_ALT
-                    : ((hash == 7u) ? (uint8_t)T_FLOWERS : (uint8_t)T_GRASS);
-            } else {
-                bg1 = globe_base_bg1(c, x, y, hash);
+            bg1 = GLOBE_CHAR_FIXED_BG1[(uint8_t)c & 127u];
+            if (bg1 == 255u) {
+                hash = (uint8_t)((x_h ^ y_h ^ (x_s + (uint16_t)(my >> 1))) & 15u);
+                if (c == 'g') {
+                    bg1 = (hash == 2u || hash == 10u) ? (uint8_t)T_GRASS_ALT
+                        : ((hash == 7u) ? (uint8_t)T_FLOWERS : (uint8_t)T_GRASS);
+                } else {
+                    bg1 = globe_base_bg1(c, x, y, hash);
+                }
             }
-        }
-        bg2 = O_NONE;
-        if (x_band == 1u) {
-            if (y >= 128u && y <= 231u) {
-                globe_apply_heartland(x, y, &bg1, &bg2, &col);
-            } else if ((y >= 38u && y <= 63u) || (y >= 270u && y <= 320u)) {
-                globe_apply_outer_landmarks(x, y, &bg1, &col);
+            bg2 = O_NONE;
+            if (x_band == 1u) {
+                if (y >= 128u && y <= 231u) {
+                    if (hl_col_band || (y >= 176u && y <= 178u) || (y >= 206u && y <= 208u) || (y >= 216u && y <= 218u)) {
+                        globe_apply_heartland(x, y, &bg1, &bg2, &col);
+                    }
+                } else if ((y >= 38u && y <= 63u) || (y >= 270u && y <= 320u)) {
+                    globe_apply_outer_landmarks(x, y, &bg1, &col);
+                }
+            } else if (x_band == 2u) {
+                if ((y >= 112u && y <= 146u) || (y >= 248u && y <= 320u)) {
+                    globe_apply_outer_landmarks(x, y, &bg1, &col);
+                }
             }
-        } else if (x_band == 2u) {
-            if ((y >= 112u && y <= 146u) || (y >= 248u && y <= 320u)) {
-                globe_apply_outer_landmarks(x, y, &bg1, &col);
-            }
+            *dst_meta++ = (bg2 != O_NONE) ? (uint8_t)255u : ((bg1 < 64u) ? bg1 : (uint8_t)T_WORLD_OCEAN);
         }
-        *dst_meta++ = (bg2 != O_NONE) ? (uint8_t)255u : ((bg1 < 64u) ? bg1 : (uint8_t)T_WORLD_OCEAN);
         y++;
+        y_h = (uint16_t)(y_h + 7u);
         sy++;
         if (sy >= 4u) {
             sy = 0u;
@@ -2155,8 +2320,14 @@ void hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *
             row_off = (uint16_t)(row_off + 129u);
             if (y >= HEARTH_GLOBE_H) {
                 y = 0u;
+                y_h = 0u;
                 my = 0u;
                 row_off = 0u;
+            }
+            if ((uint8_t)(k + 1u) < count) {
+                c_cur  = base_ptr[row_off + mx];
+                c_h    = base_ptr[row_off + mx_h];
+                c_diff = (c_h != c_cur) ? 1u : 0u;
             }
         }
     }

@@ -696,11 +696,33 @@ bool hearth_tod_is_emissive_gen(uint8_t pal_id, uint8_t gen_pal_slot, uint8_t id
     return false;
 }
 
+static void refresh_active_entity_slots(HearthState *st) {
+    uint8_t i, n;
+    n = 0u;
+    for (i = 0u; i < (uint8_t)HEARTH_MAX_NPCS; i++) {
+        if (st->npcs[i].active) n = (uint8_t)(i + 1u);
+    }
+    st->active_npc_slots = n;
+    n = 0u;
+    for (i = 0u; i < (uint8_t)HEARTH_MAX_FIELD_ENEMIES; i++) {
+        if (st->field_enemies[i].alive) n = (uint8_t)(i + 1u);
+    }
+    st->active_enemy_slots = n;
+    n = 0u;
+    for (i = 0u; i < (uint8_t)HEARTH_MAX_PORTALS; i++) {
+        if (st->portals[i].active) n = (uint8_t)(i + 1u);
+    }
+    st->active_portal_slots = n;
+}
+
 static void clear_zone_entities(HearthState *st) {
     int i;
     for (i = 0; i < HEARTH_MAX_NPCS; i++) st->npcs[i].active = false;
     for (i = 0; i < HEARTH_MAX_FIELD_ENEMIES; i++) st->field_enemies[i].alive = false;
     for (i = 0; i < HEARTH_MAX_PORTALS; i++) st->portals[i].active = false;
+    st->active_npc_slots = 0u;
+    st->active_enemy_slots = 0u;
+    st->active_portal_slots = 0u;
     st->fish_spot.active = false;
     st->chest.active = false;
     st->has_waystone = false;
@@ -1098,6 +1120,7 @@ static void populate_globe_enemies_for_region(HearthState *st, uint8_t reg) {
         set_aquatic_enemy(&st->field_enemies[14], "Tidal Serpent",  SPR_ENEMY_SEA_SERPENT, ENCOUNTER_SEA_SERPENT,     false, 336, 160, DIR_LEFT,  64);
         set_aquatic_enemy(&st->field_enemies[15], "Coral Snapper",  SPR_ENEMY_CORAL_CRAB,  ENCOUNTER_CORAL_REEF,      false, 152, 134, DIR_RIGHT, 24);
     }
+    refresh_active_entity_slots(st);
 }
 
 static uint16_t g_last_region_macro = 0xFFFFu;
@@ -1597,6 +1620,7 @@ void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t t
     else if (zone_id == ZONE_WITCH_HOUSE)      populate_zone_witch_house(st);
     else                                       populate_zone_hamlet(st);
 
+    refresh_active_entity_slots(st);
     reset_trail_to_hero(st);
 
     if (zone_id == ZONE_WHISPERING_WOODS && st->ch1_step == 6u) {
@@ -1625,6 +1649,7 @@ void hearth_respawn_enemies(HearthState *st) {
         set_field_enemy(&st->field_enemies[1], "Iron Halberd",  SPR_ENEMY_BOAR,    ENCOUNTER_BOAR_GUARD,    BIOME_BOARHOLD, false, 33, 10, DIR_DOWN, 60);
         set_field_enemy(&st->field_enemies[3], "Lord Ironfang", SPR_BOSS_IRONFANG, ENCOUNTER_IRONFANG_BOSS, BIOME_BOARHOLD, true,  37, 13, DIR_LEFT,  0);
     }
+    refresh_active_entity_slots(st);
 }
 
 /* ============================================================================
@@ -2198,6 +2223,66 @@ void hearth_start_sandbox(HearthState *st) {
 #endif
 }
 
+bool hearth_zone_is_alderbrook(uint8_t zone_id) {
+    return (zone_id == ZONE_ALDERBROOK ||
+            zone_id == ZONE_ROWAN_HOME ||
+            zone_id == ZONE_ROWAN_UPSTAIRS ||
+            zone_id == ZONE_WHISPERING_WOODS ||
+            zone_id == ZONE_HOLLOW_GLADE ||
+            zone_id == ZONE_ALDER_DEPOT ||
+            zone_id == ZONE_ALDER_BAKERY ||
+            zone_id == ZONE_ALDER_STATION ||
+            zone_id == ZONE_ALDER_GRAVEYARD ||
+            zone_id == ZONE_DEEP_WOODS ||
+            zone_id == ZONE_MISTY_SWAMP ||
+            zone_id == ZONE_WITCH_HOUSE);
+}
+
+/* Map Rowan's live position inside any of the 12 Alderbrook Valley zones onto 128x96 atlas coordinates */
+void hearth_alderbrook_map_pos(const HearthState *st, uint8_t *out_ax, uint8_t *out_ay) {
+    int16_t htx, hty, mw, mh, rx, ry;
+    uint8_t zid = st->zone_id;
+    mw = (int16_t)(st->map_w ? st->map_w : (uint8_t)HEARTH_MAP_W);
+    mh = (int16_t)(st->map_h ? st->map_h : (uint8_t)HEARTH_MAP_H);
+    htx = (int16_t)(FP_PX(st->hero_fx) >> 4);
+    hty = (int16_t)(FP_PX(st->hero_fy) >> 4);
+    if (htx < 0) htx = 0; else if (htx >= mw) htx = (int16_t)(mw - 1);
+    if (hty < 0) hty = 0; else if (hty >= mh) hty = (int16_t)(mh - 1);
+
+    if (zid == ZONE_ALDER_GRAVEYARD) {
+        rx = (int16_t)(10 + (htx * 14) / mw);
+        ry = (int16_t)(48 + (hty * 18) / mh);
+    } else if (zid == ZONE_ALDERBROOK) {
+        rx = (int16_t)(28 + (htx * 26) / mw);
+        ry = (int16_t)(46 + (hty * 24) / mh);
+    } else if (zid == ZONE_ROWAN_HOME || zid == ZONE_ROWAN_UPSTAIRS) {
+        rx = 36; ry = 55;
+    } else if (zid == ZONE_ALDER_DEPOT) {
+        rx = 31; ry = 52;
+    } else if (zid == ZONE_ALDER_BAKERY) {
+        rx = 43; ry = 55;
+    } else if (zid == ZONE_ALDER_STATION) {
+        rx = 48; ry = 46;
+    } else if (zid == ZONE_WHISPERING_WOODS) {
+        rx = (int16_t)(58 + (htx * 22) / mw);
+        ry = (int16_t)(44 + (hty * 24) / mh);
+    } else if (zid == ZONE_HOLLOW_GLADE) {
+        rx = (int16_t)(66 + (htx * 14) / mw);
+        ry = (int16_t)(18 + (hty * 14) / mh);
+    } else if (zid == ZONE_DEEP_WOODS) {
+        rx = (int16_t)(83 + (htx * 18) / mw);
+        ry = (int16_t)(46 + (hty * 22) / mh);
+    } else if (zid == ZONE_MISTY_SWAMP) {
+        rx = (int16_t)(103 + (htx * 16) / mw);
+        ry = (int16_t)(50 + (hty * 22) / mh);
+    } else {
+        /* ZONE_WITCH_HOUSE */
+        rx = 114; ry = 56;
+    }
+    if (out_ax) *out_ax = (uint8_t)rx;
+    if (out_ay) *out_ay = (uint8_t)ry;
+}
+
 void hearth_toggle_atlas(HearthState *st) {
     if (st->mode != MODE_EXPLORE || st->dialogue.active || st->warp_pending) return;
     st->atlas_open = !st->atlas_open;
@@ -2358,7 +2443,8 @@ static bool collides_world_px(const HearthState *st, int16_t cx, int16_t cy) {
 
     {
         const HearthNpc *np = HS.npcs;
-        for (i = 0; i < HEARTH_MAX_NPCS; i++, np++) {
+        int16_t ncnt = (int16_t)HS.active_npc_slots;
+        for (i = 0; i < ncnt; i++, np++) {
             if (!np->active) continue;
             if (HS.mido_chasing && np->sprite_id == (uint8_t)SPR_PET_MILO) continue;
             dx = (int16_t)(cx - FP_PX(np->fx));
@@ -2439,7 +2525,8 @@ static void step_hero_collide_xy(HearthState *st) {
         }
     }
 
-    if (HS.is_world_map && HS.active_vehicle < VEH_BALLOON) {
+    if (HS.is_world_map && HS.active_vehicle < VEH_BALLOON &&
+        (HS.active_vehicle != VEH_FOOT || (HS.vehicle_unlocked_mask & (VEH_MASK_RAFT | VEH_MASK_SHIP)) != 0u)) {
         uint8_t cur_col = get_col_at_px(st, hx, hy);
         if (cur_col == COL_WATER && (HS.vehicle_unlocked_mask & VEH_MASK_SHIP) != 0u) {
             HS.active_vehicle = VEH_SHIP;
@@ -2491,16 +2578,24 @@ static void step_hero_trail_and_fx(HearthState *st) {
         HS.hero_step_timer = 0;
         foot = (uint16_t)get_col_at_px(st, hx, hy);
         if (HS.is_world_map && HS.active_vehicle >= VEH_BALLOON) {
+#if !defined(HEARTH_TARGET_SNES)
             spawn_burst(st, 0, hx, (int16_t)(hy + 6), 2, 0, 14, false);
+#endif
         } else if (foot == (uint16_t)COL_TALL_GRASS) {
             push_sfx(st, SFX_GRASS_RUSTLE);
+#if !defined(HEARTH_TARGET_SNES)
             spawn_burst(st, 1, hx, hy, 4, 0, 4, false);
+#endif
         } else if (foot == (uint16_t)COL_SHALLOW || foot == (uint16_t)COL_WATER) {
             push_sfx(st, SFX_WATER_SPLASH);
+#if !defined(HEARTH_TARGET_SNES)
             spawn_burst(st, 2, hx, hy, 4, 0, 14, false);
+#endif
         } else {
             push_sfx(st, HS.hero_dashing ? (uint8_t)SFX_DASH : (uint8_t)SFX_STEP);
+#if !defined(HEARTH_TARGET_SNES)
             if (HS.hero_dashing) spawn_burst(st, 0, hx, hy, 2, 0, 8, false);
+#endif
         }
     }
 }
@@ -2514,7 +2609,18 @@ static void step_hero_movement(HearthState *st, uint16_t pad) {
     if (pad & PAD_UP)    iy -= 1;
     if (pad & PAD_DOWN)  iy += 1;
 
-    HS.hero_dashing = ((pad & PAD_B) != 0) && (ix != 0 || iy != 0);
+    if (ix != 0 || iy != 0) {
+        HS.dpad_idle_frames = 0u;
+    } else if (HS.dpad_sprint) {
+        HS.dpad_idle_frames++;
+        if (HS.dpad_idle_frames > 4u) {
+            HS.dpad_sprint = false;
+            HS.dpad_idle_frames = 0u;
+        }
+    }
+
+    HS.hero_dashing = ((HS.auto_dash ? ((pad & PAD_B) == 0) : (((pad & PAD_B) != 0) || HS.dpad_sprint)) &&
+                       (ix != 0 || iy != 0));
     max_spd = HS.hero_dashing ? HS.tuning.dash_speed_fp : HS.tuning.walk_speed_fp;
     if (HS.is_world_map && HS.active_vehicle == VEH_RAFT) {
         max_spd = (int16_t)(max_spd + (max_spd >> 3));
@@ -4856,6 +4962,9 @@ static void apply_cutscene_flag(HearthState *st, int16_t flag_id) {
         st->flag_has_familiar = true;
         st->flag_has_wand = true;
         st->pip_visible = true;
+        if (st->zone_id == ZONE_EVERTALE_WORLD || st->zone_id == ZONE_HAMLET) {
+            hearth_respawn_enemies(st);
+        }
     } else if (flag_id == FLAG_CH2_ORIN_QUEST) {
         if (st->ch2_step < 5u) st->ch2_step = 5u;
     } else if (flag_id == FLAG_CH2_RAFT_BUILT) {
@@ -4981,6 +5090,9 @@ static void step_cutscene(HearthState *st, uint16_t just_pressed) {
                         st->npcs[op->a0].active = false;
                     } else {
                         st->npcs[op->a0].active = true;
+                        if ((uint8_t)(op->a0 + 1) > st->active_npc_slots) {
+                            st->active_npc_slots = (uint8_t)(op->a0 + 1);
+                        }
                         st->npcs[op->a0].fx = TO_FP(op->a1 * 16 + 8);
                         st->npcs[op->a0].fy = TO_FP((int16_t)op->a2 * 16 + 8);
                     }
@@ -5114,22 +5226,39 @@ static bool step_enemy_chase(HearthState *st, HearthFieldEnemy *e, int idx, int1
 }
 
 static void step_field_enemies(HearthState *st, bool can_engage) {
-    int16_t hx = FP_PX(HS.hero_fx);
-    int16_t hy = FP_PX(HS.hero_fy);
-    int16_t i;
-    HearthFieldEnemy *e = HS.field_enemies;
-    uint16_t can_land_aggro = (can_engage && HS.hero_safe_frames == 0 && HS.active_vehicle == VEH_FOOT) ? 1u : 0u;
-    uint16_t can_sea_aggro  = (can_engage && HS.hero_safe_frames == 0 &&
-                               (HS.active_vehicle == VEH_RAFT || HS.active_vehicle == VEH_SHIP)) ? 1u : 0u;
-    bool globe = HS.is_world_map;
+    int16_t hx, hy, i, ecnt;
+    HearthFieldEnemy *e;
+    uint16_t can_land_aggro, can_sea_aggro;
+    bool globe;
+#if defined(HEARTH_TARGET_SNES)
+    uint16_t fc_odd;
+    bool stagger_globe;
+#endif
+    if (HS.active_enemy_slots == 0u) return;
+    hx = FP_PX(HS.hero_fx);
+    hy = FP_PX(HS.hero_fy);
+    ecnt = (int16_t)HS.active_enemy_slots;
+    e = HS.field_enemies;
+    can_land_aggro = (can_engage && HS.hero_safe_frames == 0 && HS.active_vehicle == VEH_FOOT) ? 1u : 0u;
+    can_sea_aggro  = (can_engage && HS.hero_safe_frames == 0 &&
+                      (HS.active_vehicle == VEH_RAFT || HS.active_vehicle == VEH_SHIP)) ? 1u : 0u;
+    globe = HS.is_world_map;
+#if defined(HEARTH_TARGET_SNES)
+    fc_odd = (uint16_t)HS.frame_count & 1u;
+    stagger_globe = (globe && HS.active_enemy_slots > 6u);
+#endif
 
-    for (i = 0; i < HEARTH_MAX_FIELD_ENEMIES; i++, e++) {
+    for (i = 0; i < ecnt; i++, e++) {
         int16_t ex, ey, dx, dy, adx, ady, sight, doct;
         uint16_t check_aggro;
 
         if (!e->alive) continue;
         e->anim_frame++;
         if (e->alert_frames > 0) e->alert_frames--;
+#if defined(HEARTH_TARGET_SNES)
+        /* On SNES 3.58MHz 65816, stagger non-alerted globe patrol AI across odd/even frames (half CPU cost!) */
+        if (stagger_globe && !e->alerted && (((uint16_t)i & 1u) != fc_odd)) continue;
+#endif
 
         ex = FP_PX(e->fx);
         dx = globe ? WRAP_DELTA_X((int16_t)(hx - ex)) : (int16_t)(hx - ex);
@@ -5315,8 +5444,10 @@ static int find_interactable(const HearthState *st, int16_t *ox, int16_t *oy, co
 
     if (HS.is_world_map) {
         const HearthGlobeLandmark *lm = HEARTH_GLOBE_LANDMARKS;
+        uint8_t cur_reg = HS.world_region_id;
         for (i = 0; i < HEARTH_GLOBE_LANDMARK_COUNT; i++, lm++) {
             int16_t ddx;
+            if (lm->region_id != cur_reg) continue;
             nx = (int16_t)(((int16_t)lm->tx << 4) + 8);
             ddx = WRAP_DELTA_X((int16_t)(hx - nx));
             if (ddx <= -24 || ddx >= 24) continue;
@@ -5336,10 +5467,16 @@ static int find_interactable(const HearthState *st, int16_t *ox, int16_t *oy, co
 
     {
         const HearthNpc *np = HS.npcs;
-        for (i = 0; i < HEARTH_MAX_NPCS; i++, np++) {
+        int16_t ncnt = (int16_t)HS.active_npc_slots;
+        for (i = 0; i < ncnt; i++, np++) {
+            int16_t dxh, dyh;
             if (!np->active) continue;
             nx = FP_PX(np->fx);
+            dxh = (int16_t)(hx - nx);
+            if (dxh <= -38 || dxh >= 38) continue;
             ny = FP_PX(np->fy);
+            dyh = (int16_t)(hy - ny);
+            if (dyh <= -38 || dyh >= 38) continue;
             if (near_point_px(hx, hy, nx, ny, 22) || near_point_px(px, py, nx, ny, 19)) {
                 *ox = nx; *oy = (int16_t)(ny - 24); *olabel = np->name;
                 return (int)i;
@@ -5351,48 +5488,59 @@ static int find_interactable(const HearthState *st, int16_t *ox, int16_t *oy, co
 
     if (HS.has_waystone) {
         nx = (int16_t)((int16_t)HS.waystone_tx * 16 + 8);
-        ny = (int16_t)((int16_t)HS.waystone_ty * 16 + 8);
-        if (near_point_px(hx, hy, nx, ny, 22)) {
-            *ox = nx; *oy = (int16_t)(ny - 22); *olabel = "Waystone";
-            return 10;
+        if (hx > (int16_t)(nx - 22) && hx < (int16_t)(nx + 22)) {
+            ny = (int16_t)((int16_t)HS.waystone_ty * 16 + 8);
+            if (near_point_px(hx, hy, nx, ny, 22)) {
+                *ox = nx; *oy = (int16_t)(ny - 22); *olabel = "Waystone";
+                return 10;
+            }
         }
     }
     if (HS.chest.active && ((HS.chests_opened_mask & (uint16_t)(1u << HS.chest.chest_bit)) == 0u)) {
         nx = (int16_t)((int16_t)HS.chest.tx * 16 + 8);
-        ny = (int16_t)((int16_t)HS.chest.ty * 16 + 8);
-        if (near_point_px(hx, hy, nx, ny, 22)) {
-            *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Chest";
-            return 11;
+        if (hx > (int16_t)(nx - 22) && hx < (int16_t)(nx + 22)) {
+            ny = (int16_t)((int16_t)HS.chest.ty * 16 + 8);
+            if (near_point_px(hx, hy, nx, ny, 22)) {
+                *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Chest";
+                return 11;
+            }
         }
     }
     if (HS.has_sign) {
         nx = (int16_t)((int16_t)HS.sign_tx * 16 + 8);
-        ny = (int16_t)((int16_t)HS.sign_ty * 16 + 8);
-        if (near_point_px(hx, hy, nx, ny, 21)) {
-            *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Read Sign";
-            return 12;
+        if (hx > (int16_t)(nx - 21) && hx < (int16_t)(nx + 21)) {
+            ny = (int16_t)((int16_t)HS.sign_ty * 16 + 8);
+            if (near_point_px(hx, hy, nx, ny, 21)) {
+                *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Read Sign";
+                return 12;
+            }
         }
     }
     if (HS.fish_spot.active) {
         nx = (int16_t)((int16_t)HS.fish_spot.tx * 16 + 8);
-        ny = (int16_t)((int16_t)HS.fish_spot.ty * 16 + 8);
-        if (near_point_px(hx, hy, nx, ny, 22)) {
-            *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Fish Here";
-            return 13;
+        if (hx > (int16_t)(nx - 22) && hx < (int16_t)(nx + 22)) {
+            ny = (int16_t)((int16_t)HS.fish_spot.ty * 16 + 8);
+            if (near_point_px(hx, hy, nx, ny, 22)) {
+                *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Fish Here";
+                return 13;
+            }
         }
     }
     {
         const HearthPortal *pt = HS.portals;
-        for (i = 0; i < HEARTH_MAX_PORTALS; i++, pt++) {
+        int16_t pcnt = (int16_t)HS.active_portal_slots;
+        for (i = 0; i < pcnt; i++, pt++) {
             int16_t x0, y0, x1, y1, cx, cy;
             uint8_t pw, ph;
             if (!pt->active) continue;
             pw = pt->tw ? pt->tw : 1u;
-            ph = pt->th ? pt->th : 1u;
             x0 = (int16_t)((int16_t)pt->tx << 4);
-            y0 = (int16_t)((int16_t)pt->ty << 4);
             x1 = (int16_t)(x0 + ((int16_t)pw << 4) - 1);
+            if (hx <= (int16_t)(x0 - 18) || hx >= (int16_t)(x1 + 18)) continue;
+            ph = pt->th ? pt->th : 1u;
+            y0 = (int16_t)((int16_t)pt->ty << 4);
             y1 = (int16_t)(y0 + ((int16_t)ph << 4) - 1);
+            if (hy <= (int16_t)(y0 - 18) || hy >= (int16_t)(y1 + 18)) continue;
             cx = (hx < x0) ? x0 : ((hx > x1) ? x1 : hx);
             cy = (hy < y0) ? y0 : ((hy > y1) ? y1 : hy);
             if (near_point_px(hx, hy, cx, cy, 18)) {
@@ -6595,13 +6743,16 @@ static void check_local_portal_triggers(HearthState *st, int16_t hx, int16_t hy)
     const HearthPortal *pt;
     int16_t tw, th, x0, y0, x1, y1;
     uint8_t mw, north_bg1;
-    int i;
+    int i, pcnt;
     ST_UNUSED(st);
 
+    if (HS.hero_vx == 0 && HS.hero_vy == 0) return;
+    pcnt = (int)HS.active_portal_slots;
+    if (pcnt == 0) return;
     mw = HS.map_w ? HS.map_w : (uint8_t)HEARTH_MAP_W;
     /* Automatic walk-in portal transitions (full-width edge rects, doorways, stairs & archways) */
     pt = HS.portals;
-    for (i = 0; i < HEARTH_MAX_PORTALS; i++, pt++) {
+    for (i = 0; i < pcnt; i++, pt++) {
         if (!pt->active) continue;
         tw = (pt->tw > 0u) ? (int16_t)pt->tw : (int16_t)1;
         th = (pt->th > 0u) ? (int16_t)pt->th : (int16_t)1;
@@ -6915,17 +7066,24 @@ static void sort_ppu_oam(HearthPpuPacket *p, int16_t sort_cnt) {
 static uint16_t build_explore_ppu_enemies(
     const HearthState *st, HearthPpuPacket *p, uint16_t cnt, int16_t cx, int16_t cy, int16_t max_sx
 ) {
-    int16_t i, sx, sy, ey;
-    const HearthFieldEnemy *e = HS.field_enemies;
+    int16_t i, sx, sy, ey, ecnt;
+    const HearthFieldEnemy *e;
     uint8_t fl;
+    bool globe;
     ST_UNUSED(st);
-    for (i = 0; i < HEARTH_MAX_FIELD_ENEMIES && cnt < HEARTH_MAX_OAM; i++, e++) {
+    ecnt = (int16_t)HS.active_enemy_slots;
+    if (ecnt == 0) return cnt;
+    globe = HS.is_world_map;
+    e = HS.field_enemies;
+    for (i = 0; i < ecnt && cnt < HEARTH_MAX_OAM; i++, e++) {
         int16_t bob = 0;
         if (!e->alive) continue;
-        sx = world_dx(st, FP_PX(e->fx), cx);
+        sx = (int16_t)(FP_PX(e->fx) - cx);
+        if (globe) sx = WRAP_DELTA_X(sx);
         if (sx < -24 || sx > max_sx) continue;
         ey = FP_PX(e->fy);
-        sy = world_dy(st, ey, cy);
+        sy = (int16_t)(ey - cy);
+        if (globe) sy = wrap_delta_y(sy);
         if (sy < -24 || sy > 248) continue;
         if (e->is_aquatic) {
             bob = (int16_t)(HEARTH_SIN64[((e->anim_frame >> 2) + (uint16_t)(i * 11)) & 63u] >> 6);
@@ -7079,7 +7237,8 @@ static uint16_t build_explore_ppu_npcs_and_misc(
     /* 3. Active Zone NPCs (suppress heart-aura sparkles until Hearthglass Pendant!) */
     {
         const HearthNpc *np = HS.npcs;
-        for (i = 0; i < HEARTH_MAX_NPCS && cnt < HEARTH_MAX_OAM; i++, np++) {
+        int16_t ncnt = (int16_t)HS.active_npc_slots;
+        for (i = 0; i < ncnt && cnt < HEARTH_MAX_OAM; i++, np++) {
             if (!np->active) continue;
             sx = (int16_t)(FP_PX(np->fx) - cx);
             if (sx < -24 || sx > max_sx) continue;
@@ -7200,19 +7359,23 @@ static uint16_t build_explore_ppu_layer2(
         }
     }
 
-    if (!HS.is_world_map) {
+    if (!HS.is_world_map && HS.active_npc_slots > 0u) {
         const HearthNpc *np = HS.npcs;
-        for (i = 0; i < HEARTH_MAX_NPCS && cnt < HEARTH_MAX_OAM; i++, np++) {
+        int16_t ncnt = (int16_t)HS.active_npc_slots;
+        for (i = 0; i < ncnt && cnt < HEARTH_MAX_OAM; i++, np++) {
             if (np->active && np->emote_frames > 0 && np->emote != 0) {
                 emit_emote_oam(p, cnt++, (int16_t)(FP_PX(np->fx) - cx),
                     (int16_t)(FP_PX(np->fy) - 25 - cy), np->emote);
             }
         }
     }
-    for (i = 0; i < HEARTH_MAX_FIELD_ENEMIES && cnt < HEARTH_MAX_OAM; i++, e++) {
-        if (e->alert_frames > 0 && e->alive) {
-            emit_emote_oam(p, cnt++, world_dx(st, FP_PX(e->fx), cx),
-                (int16_t)(world_dy(st, FP_PX(e->fy), cy) - 26), SPR_EMOTE_BANG);
+    if (HS.active_enemy_slots > 0u) {
+        int16_t ecnt = (int16_t)HS.active_enemy_slots;
+        for (i = 0; i < ecnt && cnt < HEARTH_MAX_OAM; i++, e++) {
+            if (e->alert_frames > 0 && e->alive) {
+                emit_emote_oam(p, cnt++, world_dx(st, FP_PX(e->fx), cx),
+                    (int16_t)(world_dy(st, FP_PX(e->fy), cy) - 26), SPR_EMOTE_BANG);
+            }
         }
     }
     if (HS.mode == MODE_FISHING && HS.fishing.phase == FISH_PHASE_BITE_ALERT && cnt < HEARTH_MAX_OAM) {
@@ -7312,10 +7475,11 @@ static void update_explore_interact_prompt(HearthState *st, int16_t cx, int16_t 
 
     if (HS.mode != MODE_EXPLORE || HS.dialogue.active || HS.atlas_open) return;
 
-    c4x = (int16_t)(FP_PX(HS.hero_fx) >> 2);
-    c4y = (int16_t)(FP_PX(HS.hero_fy) >> 2);
-    if (HS.mido_chasing || c4x != g_int_cx || c4y != g_int_cy ||
-        HS.hero_dir != g_int_dir || HS.map_revision != g_int_rev) {
+    c4x = (int16_t)(FP_PX(HS.hero_fx) >> 3);
+    c4y = (int16_t)(FP_PX(HS.hero_fy) >> 3);
+    if ((HS.mido_chasing || c4x != g_int_cx || c4y != g_int_cy ||
+         HS.hero_dir != g_int_dir || HS.map_revision != g_int_rev) &&
+        ((((uint8_t)HS.frame_count) & (HS.is_world_map ? 7u : 3u)) == 2u || HS.map_revision != g_int_rev)) {
         g_int_cx  = c4x;
         g_int_cy  = c4y;
         g_int_dir = HS.hero_dir;
@@ -7364,6 +7528,7 @@ static void build_explore_ppu_oam(HearthState *st, HearthPpuPacket *p) {
             (uint8_t)((fc16 >> 4) & 1u), HS.hero_dir, OAM_FLAG_SHADOW, AURA_NONE, (int16_t)(hsy - 1));
     }
     wf = hearth_compute_hero_pose(st);
+    HS.hero_pose = wf;
     if ((HS.hero_safe_frames == 0 || (HS.hero_safe_frames & 4u) == 0u) && cnt < HEARTH_MAX_OAM) {
         OAM_SET_IDX(p, cnt, hsx, (int16_t)(hsy + raft_bob), SPR_HERO, wf, HS.hero_dir, OAM_FLAG_SHADOW,
             HS.hero_dashing ? 264 : FP_ONE, HS.hero_dashing ? 250 : FP_ONE,
@@ -7388,6 +7553,7 @@ static void build_battle_ppu_oam(HearthState *st, HearthPpuPacket *p) {
     uint16_t fc16 = (uint16_t)HS.frame_count;
     uint8_t ei;
     uint8_t hpose = hearth_compute_hero_pose(st);
+    HS.hero_pose = hpose;
 
     if (b->active_slot != 0) {
         uint8_t wpose = (HS.mode == MODE_BATTLE_VICTORY || b->phase == BPHASE_VICTORY_POSE)
@@ -7559,9 +7725,10 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
 
     if (HS.hero_emote_frames > 0) HS.hero_emote_frames--; else HS.hero_emote = 0;
     if (HS.pip_emote_frames > 0) HS.pip_emote_frames--; else HS.pip_emote = 0;
-    if (!HS.is_world_map) {
+    if (!HS.is_world_map && HS.active_npc_slots > 0u) {
         HearthNpc *np = HS.npcs;
-        for (i = 0; i < HEARTH_MAX_NPCS; i++, np++) {
+        int ncnt = (int)HS.active_npc_slots;
+        for (i = 0; i < ncnt; i++, np++) {
             if (np->emote_frames > 0) np->emote_frames--; else np->emote = 0;
         }
     }
@@ -7640,11 +7807,54 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                     push_sfx(st, SFX_CURSOR);
                     break;
                 }
-#if HEARTH_DESIGNER_MODE
-                if ((just_pressed & PAD_Y) && HS.designer_sandbox && HS.is_world_map) {
-                    hearth_designer_cycle_vehicle(st);
+                /* Classic JRPG Sprint Toggle & Double-Tap Dash (2-key 8-way diagonal running on any keyboard/pad!) */
+                if (HS.dash_tap_timer > 0u) HS.dash_tap_timer--;
+                if (HS.dpad_tap_timer > 0u) HS.dpad_tap_timer--;
+                {
+                    uint16_t dpad_now  = (uint16_t)(pad_bits & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+                    uint16_t dpad_edge = (uint16_t)(just_pressed & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+                    uint16_t dpad_held = (uint16_t)((pad_bits & (uint16_t)(~just_pressed)) & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+                    if (dpad_edge != 0u && dpad_held == 0u) {
+                        if (HS.dpad_tap_timer > 0u && ((uint8_t)dpad_edge & HS.dpad_tap_mask) != 0u) {
+                            HS.dpad_sprint = true;
+                            HS.dpad_tap_timer = 0u;
+                            HS.dpad_idle_frames = 0u;
+                        } else {
+                            HS.dpad_tap_mask  = (uint8_t)dpad_now;
+                            HS.dpad_tap_timer = 14u;
+                        }
+                    }
                 }
+                if (just_pressed & PAD_B) {
+                    if (HS.dash_tap_timer > 0u) {
+                        HS.auto_dash = !HS.auto_dash;
+                        HS.dpad_sprint = false;
+                        HS.dash_tap_timer = 0u;
+                        push_sfx(st, SFX_CURSOR);
+                        spawn_ftext(st, FP_PX(HS.hero_fx), (int16_t)(FP_PX(HS.hero_fy) - 22),
+                            HS.auto_dash ? "AUTO-RUN ON" : "AUTO-RUN OFF", 3, 11, false);
+                    } else {
+                        HS.dash_tap_timer = 18u;
+                    }
+                } else if ((pad_bits & PAD_B) != 0u && HS.dash_tap_timer > 0u && HS.dash_tap_timer <= 10u) {
+                    /* Holding B >= 8 frames is a normal hold-dash, not a tap -> disarm double-tap window */
+                    HS.dash_tap_timer = 0u;
+                }
+                if (just_pressed & PAD_Y) {
+#if HEARTH_DESIGNER_MODE
+                    if (HS.designer_sandbox && HS.is_world_map) {
+                        hearth_designer_cycle_vehicle(st);
+                    } else
 #endif
+                    {
+                        HS.auto_dash = !HS.auto_dash;
+                        HS.dpad_sprint = false;
+                        HS.dash_tap_timer = 0u;
+                        push_sfx(st, SFX_CURSOR);
+                        spawn_ftext(st, FP_PX(HS.hero_fx), (int16_t)(FP_PX(HS.hero_fy) - 22),
+                            HS.auto_dash ? "AUTO-RUN ON" : "AUTO-RUN OFF", 3, 11, false);
+                    }
+                }
                 step_hero_movement(st, pad_bits);
                 if (HS.is_world_map) update_globe_region_streaming(st, true);
                 step_pip_follower(st);

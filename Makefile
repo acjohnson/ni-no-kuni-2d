@@ -376,8 +376,8 @@ snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_
 		'export FASTROM := 1' \
 		'export ROMNAME := hearth' \
 		'export ROMTITLE := PROJECT HEARTH' \
-		'export ROMSIZE := 0A' \
-		'export ROMBANKS := 32' \
+		'export ROMSIZE := 0B' \
+		'export ROMBANKS := 64' \
 		'export SRAMSIZE := 00' \
 		'export COUNTRY := 01' \
 		'AUDIOFILES := res/hearth_sfx.it res/hearth_alderbrook.it res/hearth_wonder.it res/hearth_shadow.it res/hearth_lullaby.it res/hearth_hamlet.it res/hearth_battle.it res/hearth_boss.it res/hearth_vortex.it' \
@@ -402,14 +402,14 @@ snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_
 			'  SLOT 3 $$0 $$10000' \
 			'.ENDME' \
 			'.ROMBANKSIZE $$8000' \
-			'.ROMBANKS 32' \
+			'.ROMBANKS 64' \
 			'.SNESHEADER' \
 			'  ID "SNES"' \
 			'  NAME "PROJECT HEARTH       "' \
 			'  FASTROM' \
 			'  LOROM' \
 			'  CARTRIDGETYPE $$00' \
-			'  ROMSIZE $$0A' \
+			'  ROMSIZE $$0B' \
 			'  SRAMSIZE $$00' \
 			'  COUNTRY $$01' \
 			'  LICENSEECODE $$00' \

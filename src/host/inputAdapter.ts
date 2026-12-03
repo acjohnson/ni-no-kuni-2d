@@ -21,9 +21,18 @@ import {
 } from '../core/types';
 
 export class RetroInputAdapter {
+  private heldCodes = new Set<string>();
   private keyBits = 0;
   private virtualBits = 0;
   private attached = false;
+
+  private recomputeKeyBits(): void {
+    let bits = 0;
+    for (const code of this.heldCodes) {
+      bits |= this.mapKey(code);
+    }
+    this.keyBits = bits;
+  }
 
   private onKeyDown = (e: KeyboardEvent) => {
     // Do not hijack typing inside workbench text inputs
@@ -33,18 +42,19 @@ export class RetroInputAdapter {
     const bit = this.mapKey(e.code);
     if (bit !== 0) {
       e.preventDefault();
+      this.heldCodes.add(e.code);
       this.keyBits |= bit;
     }
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
-    const bit = this.mapKey(e.code);
-    if (bit !== 0) {
-      this.keyBits &= ~bit;
+    if (this.heldCodes.delete(e.code)) {
+      this.recomputeKeyBits();
     }
   };
 
   private onBlur = () => {
+    this.heldCodes.clear();
     this.keyBits = 0;
     this.virtualBits = 0;
   };

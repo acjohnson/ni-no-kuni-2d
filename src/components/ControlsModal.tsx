@@ -9,7 +9,7 @@ interface ControlsModalProps {
 const KEY_ROWS = [
   { action: 'Move (8-Way + Corner Slip)', keys: 'WASD / Arrow Keys', pad: 'D-Pad / Left Stick' },
   { action: 'Confirm / Interact / Timed Hit / Parry', keys: 'Space / Enter / Z / Click', pad: 'A / Cross' },
-  { action: 'Dash (Overworld) / Cancel', keys: 'Hold Shift / X', pad: 'B / Circle' },
+  { action: 'Dash / Auto-Run / Cancel', keys: 'Hold Shift (or Y / 2×X: Auto-Run)', pad: 'Hold B (or Y / 2×B: Auto-Run)' },
   { action: 'Hot-Swap Familiar (Free Turn)', keys: 'Q / E  or  [ / ]', pad: 'L / R Bumpers' },
   { action: 'Toggle World Atlas Minimap', keys: 'M / Backspace / Esc / C', pad: 'Select / Start / X' },
   { action: 'Toggle Engine Workbench', keys: 'Tab', pad: '—' },

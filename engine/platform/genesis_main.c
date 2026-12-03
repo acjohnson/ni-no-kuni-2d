@@ -55,10 +55,11 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
 /* Reclaim dead 16x16 slots for tall-only NPCs (31..35 = 20t, 37..39 = 12t) for lowercase ASCII 96..126! */
 #define VRAM_FONT_EXT_A    ((u16)(VRAM_SPR_BASE + SPR_NPC_TOWNSFOLK * 4u)) /* 20 tiles: ASCII 96..115 ('`'..'s') */
 #define VRAM_FONT_EXT_B    ((u16)(VRAM_SPR_BASE + SPR_NPC_TESSA * 4u))     /* 11 tiles: ASCII 116..126 ('t'..'~') */
-#define VRAM_CG_BASE       ((u16)(VRAM_FONT_BASE + 64u))  /* 884..1243 (360 tiles): CG upper / Battle / Vista / Atlas */
-#define VRAM_VISTA_BASE    VRAM_CG_BASE                   /* 884..1059 (176 tiles: Alpine Parallax Vista = 163 tiles) */
-#define VRAM_ATLAS_BASE    VRAM_CG_BASE                   /* 884..1243 (360 tiles: 512x384 Organic ROM Atlas = 219 tiles) */
-#define VRAM_TALL_SPR_BASE ((u16)(VRAM_CG_BASE + 360u))
+#define VRAM_CG_BASE          ((u16)(VRAM_FONT_BASE + 64u))  /* 884..1243 (360 tiles): CG upper / Battle / Vista / Atlas */
+#define VRAM_VISTA_BASE       VRAM_CG_BASE                   /* 884..1059 (176 tiles: Alpine Parallax Vista = 163 tiles) */
+#define VRAM_ATLAS_BASE       VRAM_CG_BASE                   /* 884..1102 (219 tiles: 512x384 Organic ROM Evertale Atlas) */
+#define VRAM_ALDER_ATLAS_BASE ((u16)(VRAM_CG_BASE + 176u))   /* 1060..1243 (184 tiles: 181-tile Alderbrook Atlas, DISJOINT from Vista!) */
+#define VRAM_TALL_SPR_BASE    ((u16)(VRAM_CG_BASE + 360u))
 #define VRAM_PORTRAIT_BASE ((u16)(VRAM_TALL_SPR_BASE + 84u)) /* 1328..1343: 16 tiles (32x32 PAL1/PAL2 dialogue portrait) */
 
 /* Nestable VDP bulk-upload guard: blanks active display (keeping VDP VInt bit 5 enabled!)
@@ -711,17 +712,26 @@ static const uint32_t ATLAS_PAL_RGB[16] = {
 };
 
 static u8 g_atlas_baked = 0u;
+static u8 g_alder_atlas_baked = 0u;
 static u8 g_vista_vram_dirty = 1u;
 static u8 g_vista_has_castle = 255u;
 static u8 g_terrain_vram_dirty = 0u;
 static u8 g_gen_world_mons = 0u; /* 0 = Base Town/Dungeon slots, 1 = 7 Continent & Ocean Monsters */
 
-/* Instant ROM DMA upload of the pre-baked deduplicated 219-tile Evertale World Atlas (~4 VBlanks!)
- * Shares VRAM_CG_BASE (884..1243 = 360 tiles), strictly below VRAM_TALL_SPR_BASE (1244)! */
-static void bake_genesis_atlas_bitmap(void) {
-    gen_upload_rom_tiles_dma(GEN_ATLAS_TILES, VRAM_ATLAS_BASE, GEN_ATLAS_TILE_COUNT);
-    g_atlas_baked = 1u;
-    g_vista_vram_dirty = 1u;
+/* Instant ROM DMA upload of the pre-baked deduplicated 4bpp World or Alderbrook Atlas.
+ * Alderbrook Atlas (181 tiles) lives at VRAM_ALDER_ATLAS_BASE (1060..1240), 100% DISJOINT
+ * from Alpine Parallax Vista (884..1059) -> 0ms instant open AND close with zero Vista re-bake! */
+static void bake_genesis_atlas_bitmap(u8 is_alder) {
+    if (is_alder) {
+        gen_upload_rom_tiles_dma(GEN_ALDER_ATLAS_TILES, VRAM_ALDER_ATLAS_BASE, GEN_ALDER_ATLAS_TILE_COUNT);
+        g_alder_atlas_baked = 1u;
+        g_atlas_baked = 0u; /* 1060..1240 overlaps tail of 219-tile Evertale Atlas (884..1102) */
+    } else {
+        gen_upload_rom_tiles_dma(GEN_ATLAS_TILES, VRAM_ATLAS_BASE, GEN_ATLAS_TILE_COUNT);
+        g_atlas_baked = 1u;
+        g_alder_atlas_baked = 0u;
+        g_vista_vram_dirty = 1u;
+    }
 }
 
 /* Zero-VRAM-overhead dynamic bank swap for 7 unused World Map slots (10,22,24,27,28,30,36)
@@ -2371,8 +2381,9 @@ static void draw_battle_backdrop(u8 biome, u8 tod) {
     gen_vdp_end_bulk();
 
     /* 128KB-boundary-safe VBlank DMA_QUEUE upload of 3/4 Isometric Battle Stage (<= 360 tiles) */
-    g_vista_vram_dirty = 1u; /* Shares 480-tile block with Vista/Atlas/CG -> re-bake on demand */
+    g_vista_vram_dirty = 1u; /* Shares 360-tile block with Vista/Atlas/CG -> re-bake on demand */
     g_atlas_baked = 0u;
+    g_alder_atlas_baked = 0u;
     gen_upload_rom_tiles_dma(BATTLE_GEN_TILE_PTRS[b], VRAM_CG_BASE, BATTLE_GEN_TILE_COUNTS[b]);
 
     gen_vdp_begin_bulk();
@@ -2453,6 +2464,7 @@ static void draw_genesis_mode7_vortex(void) {
     g_terrain_vram_dirty = 1u;
     g_vista_vram_dirty = 1u;
     g_atlas_baked = 0u;
+    g_alder_atlas_baked = 0u;
     g_cinema_pals_active = 1u;
 
     for (u16 t = 0u; t < 15u; t++) {
@@ -2556,6 +2568,7 @@ static void draw_intro_backdrop(u8 scene) {
     g_terrain_vram_dirty = 1u;
     g_vista_vram_dirty = 1u;
     g_atlas_baked = 0u;
+    g_alder_atlas_baked = 0u;
     gen_upload_rom_tiles_dma(tp, VRAM_BG_BASE, bank0);
     if (cnt > VRAM_BG_CAPACITY) {
         gen_upload_rom_tiles_dma(tp + (u32)VRAM_BG_CAPACITY * 8u, VRAM_CG_BASE, (u16)(cnt - VRAM_BG_CAPACITY));
@@ -2716,24 +2729,42 @@ static void upload_atlas_pal0_to_cram(TransferMethod tm) {
 
 static void draw_genesis_atlas_window(void) {
     u16 tile_idx = 0u;
+    u8 is_alder = hearth_zone_is_alderbrook(g_hearth.zone_id) ? 1u : 0u;
+    const u8 *amap = is_alder ? GEN_ALDER_ATLAS_MAP : GEN_ATLAS_MAP;
     /* Callers invoke inside gen_vdp_begin_bulk()/gen_vdp_end_bulk() with Atlas tiles already in VRAM! */
 
-    upload_atlas_pal0_to_cram(CPU);
     VDP_setWindowHPos(FALSE, 0);
     VDP_setWindowFullScreen();
     /* Fill full 40x28 WINDOW plane with opaque dark slate so BG_A/BG_B never bleed on screen edges! */
     VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 0, 0, 40, 28);
     win_fill_box(1, 0, 38, 27);
-    win_text(10, 1, PAL3, "Evertale World Atlas");
 
-    /* Stamp deduplicated 24x16 (192x128 px) 4bpp Pixel-Art World Map centered at cols 8..31, rows 3..18 */
+    upload_atlas_pal0_to_cram(CPU);
+    win_text(is_alder ? 8 : 10, 1, PAL3,
+             is_alder ? "Alderbrook Valley Atlas" : "Evertale World Atlas");
+
+    u16 abase = is_alder ? VRAM_ALDER_ATLAS_BASE : VRAM_ATLAS_BASE;
+    /* Stamp deduplicated 24x16 (192x128 px) 4bpp Pixel-Art Atlas centered at cols 8..31, rows 3..18 */
     for (u16 ry = 0u; ry < GEN_ATLAS_TH; ry++) {
         for (u16 rx = 0u; rx < GEN_ATLAS_TW; rx++) {
             VDP_setTileMapXY(WINDOW,
-                TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(VRAM_ATLAS_BASE + GEN_ATLAS_MAP[tile_idx])),
+                TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(abase + amap[tile_idx])),
                 (u16)(8u + rx), (u16)(3u + ry));
             tile_idx++;
         }
+    }
+
+    if (is_alder) {
+        char line[40];
+        u16 pos = 0;
+        VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 2, 21, 36, 5);
+        append_str(line, &pos, sizeof(line), g_hearth.ppu.zone_name ? g_hearth.ppu.zone_name : "Alderbrook");
+        append_str(line, &pos, sizeof(line), " - Foot");
+        win_text_n(3, 21, PAL3, line, 34u);
+        win_text(3, 23, PAL2, "Gold:Town/Place  Cyan:Landmark");
+        win_text(3, 25, PAL3, "Start / B : Close Atlas");
+        g_last_atlas_sig = (u16)(((u16)g_hearth.atlas_cursor << 8) | g_hearth.active_vehicle);
+        return;
     }
 
     draw_genesis_atlas_footer();
@@ -2767,7 +2798,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         if (prev_layout == 7u) {
             /* Closing Atlas: atomically restore zone PAL0 + shrink WINDOW in one bulk lock -> 0 flash! */
             u8 want_tpal3 = (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_EXPLORE ||
-                             g_hearth.mode == MODE_CUTSCENE || g_hearth.mode == MODE_SHOP) ? 1u : 0u;
+                             g_hearth.mode == MODE_CUTSCENE || g_hearth.mode == MODE_SHOP ||
+                             g_hearth.mode == MODE_FISHING) ? 1u : 0u;
             gen_vdp_begin_bulk();
             upload_zone_pal0_to_cram(ppu->terrain_pal_id, want_tpal3, ppu->tod_phase,
                                      ppu->has_outdoor_tod ? 1u : 0u, CPU);
@@ -2790,9 +2822,10 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         } else if (want_layout == 8) {
             VDP_setWindowVPos(FALSE, 0);
         } else if (want_layout == 0) {
-            VDP_setWindowOnTop(2);
+            /* 3-row (24px) top HUD: Row 0 = 8px NTSC/CRT overscan buffer, Row 1 = text, Row 2 = gold trim */
+            VDP_setWindowOnTop(3);
             VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 0, 0, 40, 2);
-            VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BOT),  0, 1, 40, 1);
+            VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BOT),  0, 2, 40, 1);
         } else {
             VDP_setWindowOnBottom(8);
             win_fill_box(0, 20, 40, 8);
@@ -2806,6 +2839,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
 
     if (want_layout == 8) return;
     if (want_layout == 7) {
+        if (hearth_zone_is_alderbrook(g_hearth.zone_id)) return;
         u16 asig = (u16)(((u16)g_hearth.atlas_cursor << 8) | g_hearth.active_vehicle);
         if (asig != g_last_atlas_sig) {
             draw_genesis_atlas_footer();
@@ -2900,7 +2934,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             }
             if (diff) {
                 for (u16 k = 0u; k <= 38u; k++) g_last_hud_line[k] = line[k];
-                win_text(1, 0, PAL2, line);
+                win_text_n(1, 1, PAL2, line, 38u);
             }
         }
     } else if (want_layout == 2) {
@@ -3313,8 +3347,22 @@ static void render_sprites(const HearthPpuPacket *ppu) {
         return;
     }
 
-    /* 60fps Hardware Sprites floating over the 192x128 Pixel-Art World Atlas (cols 8..31, rows 3..18) */
+    /* 60fps Hardware Sprites floating over the 192x128 Pixel-Art World / Alderbrook Atlas */
     if (g_hearth.atlas_open) {
+        if (hearth_zone_is_alderbrook(g_hearth.zone_id)) {
+            uint8_t hax = 36u, hay = 55u;
+            hearth_alderbrook_map_pos(&g_hearth, &hax, &hay);
+            s16 hx = (s16)(56 + (s16)(((u16)hax * 3u) >> 1));
+            s16 hy = (s16)(16 + (s16)(((u16)hay * 171u) >> 7));
+            u16 hpal = ((g_hearth.frame_count & 8u) != 0u) ? PAL3 : PAL1;
+            VDP_setSpriteFull(count, hx, hy, SPRITE_SIZE(2, 2),
+                TILE_ATTR_FULL(hpal, 1, 0, 0, VRAM_SPR_BASE + SPR_ATLAS_HERO_SLOT * 4u),
+                (u8)(count + 1u));
+            count++;
+            VDP_setSpriteFull(count, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+            VDP_updateSprites((u16)(count + 1u), DMA_QUEUE);
+            return;
+        }
         u16 htx = (u16)((u16)(FP_PX(g_hearth.hero_fx) >> 4) & 511u);
         s16 hty_s = (s16)(FP_PX(g_hearth.hero_fy) >> 4);
         while (hty_s < 0) hty_s = (s16)(hty_s + HEARTH_GLOBE_H);
@@ -3360,7 +3408,7 @@ static void render_sprites(const HearthPpuPacket *ppu) {
             py = (s16)(FROM_FP(p->fy) + (p->screen_space ? ppu->shake_y : (s16)(-ppu->cam_y + ppu->shake_y)) - 4);
             if (px < -8 || px >= 320 || py < -8 || py >= 224) continue;
             if (g_win_layout >= 2u && py >= 148) continue;
-            if (g_win_layout == 0u && py < 8) continue;
+            if (g_win_layout == 0u && py < 24) continue;
             hf = (u8)(((g_hearth.frame_count >> 2) + pi) & 1u);
             vf = (u8)(((g_hearth.frame_count >> 3) + pi) & 1u);
             ppal = (((g_hearth.frame_count >> 1) + pi) & 1u) ? PAL3 : PAL1;
@@ -3684,10 +3732,10 @@ static void render_sprites(const HearthPpuPacket *ppu) {
                     ? (u16)(MOTE_SEED_Y[k] + (((fc >> 2) + k * 5u) & 15u))
                     : (u16)(MOTE_SEED_Y[k] + (fc >> 2) + ((u16)k * 13u));
                 s16 px = (s16)((drift_x - (u16)(ppu->cam_x >> 1)) & 0x1FFu);
-                s16 py = (s16)(12 + (s16)((drift_y - (u16)(ppu->cam_y >> 1)) & 255u));
+                s16 py = (s16)(24 + (s16)((drift_y - (u16)(ppu->cam_y >> 1)) & 255u));
                 if (px >= 320) px = (s16)(px - 320);
-                if (py >= 216) py = (s16)(py - 204);
-                if (px >= 0 && px < 312 && py >= 12 && py < 216) {
+                if (py >= 216) py = (s16)(py - 192);
+                if (px >= 0 && px < 312 && py >= 24 && py < 216) {
                     u8 hf = (u8)(((fc >> 4) + k) & 1u);
                     VDP_setSpriteFull(count, px, py, SPRITE_SIZE(1, 1),
                         TILE_ATTR_FULL(mpal, 1, 0, hf, VRAM_BG_MOTE_TILE), (u8)(count + 1u));
@@ -4408,6 +4456,7 @@ static void gen_reset_host_state(void) {
     g_last_rowan_key = 0xFFu;
     g_last_env_frame = 255u;
     g_atlas_baked = 0u;
+    g_alder_atlas_baked = 0u;
     g_vista_vram_dirty = 1u;
     g_vista_has_castle = 255u;
     g_terrain_vram_dirty = 0u;
@@ -4528,7 +4577,8 @@ int main(bool hard_reset) {
         g_hearth.prev_pad = init_pad;
         const HearthPpuPacket *boot_ppu = hearth_step_60hz(&g_hearth, init_pad);
         u8 boot_tpal3 = (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_EXPLORE ||
-                         g_hearth.mode == MODE_CUTSCENE || g_hearth.mode == MODE_SHOP) ? 1u : 0u;
+                         g_hearth.mode == MODE_CUTSCENE || g_hearth.mode == MODE_SHOP ||
+                         g_hearth.mode == MODE_FISHING) ? 1u : 0u;
         g_last_map_rev = g_hearth.map_revision;
         g_last_zone_id = g_hearth.zone_id;
         bake_genesis_zone_metas();
@@ -4591,7 +4641,8 @@ int main(bool hard_reset) {
                          g_hearth.mode == MODE_BATTLE_DEFEAT) ? 1u : 0u;
         u8 map_changed = (g_hearth.map_revision != g_last_map_rev) ? 1u : 0u;
         u8 want_tpal3 = ((g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_EXPLORE ||
-                          g_hearth.mode == MODE_CUTSCENE || g_hearth.mode == MODE_SHOP) &&
+                          g_hearth.mode == MODE_CUTSCENE || g_hearth.mode == MODE_SHOP ||
+                          g_hearth.mode == MODE_FISHING) &&
                          !g_hearth.atlas_open) ? 1u : 0u;
         u8 did_scene_transition = 0u;
         u8 did_full_transition = 0u;
@@ -4723,6 +4774,12 @@ int main(bool hard_reset) {
                     bake_genesis_parallax_vista(gen_want_vista_castle());
                 }
                 gen_vdp_begin_bulk();
+                if (hearth_zone_is_alderbrook(g_hearth.zone_id) && !g_alder_atlas_baked) {
+                    /* Pre-load 181-tile Alderbrook Atlas into disjoint VRAM 1060..1240 while display is blanked! */
+                    VDP_loadTileData(GEN_ALDER_ATLAS_TILES, VRAM_ALDER_ATLAS_BASE, GEN_ALDER_ATLAS_TILE_COUNT, CPU);
+                    g_alder_atlas_baked = 1u;
+                    g_atlas_baked = 0u;
+                }
                 if (g_cinema_pals_active) {
                     upload_palettes_to_cram();
                     g_cinema_pals_active = 0u;
@@ -4741,16 +4798,22 @@ int main(bool hard_reset) {
             }
         }
 
-        /* 2. Fast 4-VBlank ROM DMA reload of World Atlas if evicted by Vista, Cinema CG or Battle BG */
-        if (g_hearth.atlas_open && !g_atlas_baked) {
-            if (!g_hearth.is_world_map && ppu->has_mountain_vista) {
-                gen_vdp_begin_bulk();
-                VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 0, 0, 40, 28);
-                VDP_setWindowHPos(FALSE, 0);
-                VDP_setWindowFullScreen();
-                gen_vdp_end_bulk();
+        /* 2. Fast ROM DMA reload of World / Alderbrook Atlas only if evicted from VRAM */
+        if (g_hearth.atlas_open) {
+            if (hearth_zone_is_alderbrook(g_hearth.zone_id)) {
+                if (!g_alder_atlas_baked) {
+                    bake_genesis_atlas_bitmap(1u);
+                }
+            } else if (!g_atlas_baked) {
+                if (!g_hearth.is_world_map && ppu->has_mountain_vista) {
+                    gen_vdp_begin_bulk();
+                    VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 0, 0, 40, 28);
+                    VDP_setWindowHPos(FALSE, 0);
+                    VDP_setWindowFullScreen();
+                    gen_vdp_end_bulk();
+                }
+                bake_genesis_atlas_bitmap(0u);
             }
-            bake_genesis_atlas_bitmap();
         }
 
         /* 2b. Restore Alpine Parallax Vista tiles outside bulk lock if World Atlas just closed */

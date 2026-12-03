@@ -4484,29 +4484,30 @@ static void render_sdl_world_banners(const HearthState *st, const HearthPpuPacke
 /* World Atlas Minimap Overlay (64x48 Toroidal Macro-Biome Map + 14 Landmark Pins) */
 static void render_world_atlas_overlay(const HearthState *st) {
     static const uint32_t ATLAS_COLORS[10] = {
-        0xFF1F4C82u, /* 0: Deep Ocean */
-        0xFF3EB4CCu, /* 1: Turquoise Shallows (Raftable) */
-        0xFFE87EA8u, /* 2: Coral Reef Shoals (Raftable) */
-        0xFF5EA84Eu, /* 3: Emerald Heartland */
-        0xFFE4BC62u, /* 4: Sands of Babana */
+        0xFF1F4C82u, /* 0: Deep Ocean / Alpine Ridge */
+        0xFF3EB4CCu, /* 1: Turquoise Shallows / Valley River */
+        0xFFE87EA8u, /* 2: Coral Reef Shoals */
+        0xFF5EA84Eu, /* 3: Emerald Heartland / Valley Meadow */
+        0xFFE4BC62u, /* 4: Sands of Babana / Valley Road & Hill */
         0xFF56C49Au, /* 5: Suncrest Paradise */
-        0xFFE6F0FCu, /* 6: Frostmere North */
-        0xFF226E3Au, /* 7: Canopy Wilds */
-        0xFFD44824u, /* 8: Cinderpeak Caldera */
-        0xFF4898C8u  /* 9: Aetheris Citadel */
+        0xFFE6F0FCu, /* 6: Frostmere North / Snow Peaks */
+        0xFF226E3Au, /* 7: Canopy Wilds / Deep Pine Forest */
+        0xFFD44824u, /* 8: Cinderpeak / Terracotta Roofs */
+        0xFF4898C8u  /* 9: Aetheris / Mountain Railway */
     };
     static const char *VEH_LABELS[6] = {
         "On Foot", "Cedar Raft", "Ship", "Balloon", "Airship", "Spaceship"
     };
     static const uint16_t WARP_RX[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
     static const uint16_t WARP_RY[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
+    bool is_alder = hearth_zone_is_alderbrook(st->zone_id);
     int w = (int)g_ppu_w;
     int h = (int)g_ppu_h;
     /* Crisp 192x144 (exact 1.5x of 128x96) fits cleanly inside both 256x224 and 320x224 */
     int map_w = (HEARTH_ATLAS_W * 3) / 2;
     int map_h = (HEARTH_ATLAS_H * 3) / 2;
 #if HEARTH_DESIGNER_MODE
-    bool show_designer = st->designer_sandbox;
+    bool show_designer = (st->designer_sandbox && !is_alder);
 #else
     bool show_designer = false;
 #endif
@@ -4522,6 +4523,48 @@ static void render_world_atlas_overlay(const HearthState *st) {
     fill_rect_alpha(bx, by, bw, bh, 0xFF161322u, 245);
     draw_rect_outline(bx, by, bw, bh, 0xFFE8B852u);
     draw_rect_outline(bx + 1, by + 1, bw - 2, bh - 2, 0xFF5C4A28u);
+
+    if (is_alder) {
+        static const struct { uint8_t ax, ay, enterable; } ALDER_PINS[7] = {
+            {  17u, 57u, 1u }, /* Memorial Hill */
+            {  36u, 55u, 1u }, /* Alderbrook Town */
+            {  48u, 46u, 1u }, /* Grand Terminal */
+            {  70u, 57u, 0u }, /* Whispering Woods */
+            {  73u, 25u, 1u }, /* Hollow Glade */
+            {  92u, 54u, 0u }, /* Silverfall Falls */
+            { 114u, 56u, 1u }  /* Briarmire Swamp / Morwen's Hut */
+        };
+        uint8_t hax = 36u, hay = 55u;
+        const char *zname = st->ppu.zone_name ? st->ppu.zone_name : "Alderbrook";
+        draw_text(bx + 8, by + 5, "Alderbrook Atlas", 0xFFFFF1A8u, true);
+        draw_text(bx + bw - (int)strlen(zname) * 6 - 8, by + 5, zname, 0xFF9AD8F4u, false);
+
+        for (int py = 0; py < map_h; py++) {
+            uint8_t ay = (uint8_t)((py * 2) / 3);
+            for (int px = 0; px < map_w; px++) {
+                uint8_t ax = (uint8_t)((px * 2) / 3);
+                uint8_t cell = hearth_alderbrook_atlas_cell(ax, ay);
+                fill_rect_px(mx0 + px, my0 + py, 1, 1, ATLAS_COLORS[(cell < 10u) ? cell : 0u]);
+            }
+        }
+        draw_rect_outline(mx0 - 1, my0 - 1, map_w + 2, map_h + 2, 0xFF9E8248u);
+
+        for (int i = 0; i < 7; i++) {
+            int lx = mx0 + ((int)ALDER_PINS[i].ax * map_w) / HEARTH_ATLAS_W;
+            int ly = my0 + ((int)ALDER_PINS[i].ay * map_h) / HEARTH_ATLAS_H;
+            fill_rect_px(lx - 1, ly - 1, 3, 3, ALDER_PINS[i].enterable ? 0xFFFFF1A8u : 0xFF74D8F5u);
+        }
+
+        hearth_alderbrook_map_pos(st, &hax, &hay);
+        int px = mx0 + ((int)hax * map_w) / HEARTH_ATLAS_W;
+        int py = my0 + ((int)hay * map_h) / HEARTH_ATLAS_H;
+        uint32_t hc = ((st->frame_count >> 3) & 1u) ? 0xFFFFFFFFu : 0xFFFF4A4Au;
+        fill_rect_px(px - 2, py - 2, 5, 5, 0xFF14101Cu);
+        fill_rect_px(px - 1, py - 1, 3, 3, hc);
+
+        draw_text_centered(w / 2, by + bh - 14, "TRAVEL: On Foot   [M / ESC / B] CLOSE", 0xFFD8D0C0u, false);
+        return;
+    }
 
     draw_text(bx + 8, by + 5, "Evertale World Atlas", 0xFFFFF1A8u, true);
     const char *reg = (st->world_region_id < REGION_COUNT) ? HEARTH_REGION_NAMES[st->world_region_id] : "Evertale";

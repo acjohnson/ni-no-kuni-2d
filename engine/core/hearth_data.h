@@ -193,6 +193,9 @@ void    hearth_globe_stream_row(uint16_t wx0, uint16_t wy, uint8_t count, uint8_
 void    hearth_globe_stream_col(uint16_t wx, uint16_t wy0, uint8_t count, uint8_t *dst_meta);
 uint8_t hearth_globe_region_at(uint16_t tx, uint16_t ty);
 uint8_t hearth_globe_atlas_cell(uint8_t mx, uint8_t my);
+#if !defined(HEARTH_TARGET_SNES)
+uint8_t hearth_alderbrook_atlas_cell(uint8_t mx, uint8_t my);
+#endif
 
 /* Procedural Zone Map Builders (write in-place into 44x28 RAM buffer; returns map_w/map_h) */
 void hearth_build_zone_map(uint8_t zone_id, uint8_t *bg1, uint8_t *bg2, uint8_t *col, uint8_t *out_w, uint8_t *out_h);

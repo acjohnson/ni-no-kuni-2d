@@ -556,7 +556,76 @@ int main(void) {
     CHECK(g_st.hero_fx > start_x + TO_FP(40), "Hero dashes smoothly east");
     CHECK(g_st.hero_fy == start_y, "Pure east input keeps Y stable on open plaza");
     CHECK(g_st.pip_fx > pip_start_x + TO_FP(16), "Pip breadcrumb trail follows Rowan");
-    printf("[PASS] 8-way fixed-point movement, dash, and Pip breadcrumb trail\n");
+
+    /* Verify all 4 diagonal dash vectors (UL, UR, DL, DR) and PAD_Y Auto-Run sprint toggle */
+    {
+        static const uint16_t diag_pads[4] = {
+            PAD_UP | PAD_LEFT, PAD_UP | PAD_RIGHT, PAD_DOWN | PAD_LEFT, PAD_DOWN | PAD_RIGHT
+        };
+        g_st.hero_safe_frames = 180u;
+        for (int d = 0; d < 4; d++) {
+            g_st.hero_fx = TO_FP(22 * 16 + 8);
+            g_st.hero_fy = TO_FP(14 * 16 + 8);
+            g_st.hero_vx = 0; g_st.hero_vy = 0;
+            for (int f = 0; f < 10; f++) hearth_step_60hz(&g_st, (uint16_t)(diag_pads[d] | PAD_B));
+            CHECK(g_st.hero_dashing &&
+                  (g_st.hero_vx == 432 || g_st.hero_vx == -432) &&
+                  (g_st.hero_vy == 432 || g_st.hero_vy == -432),
+                  "All 4 diagonal directions reach symmetric dash speed with PAD_B");
+        }
+        /* Toggle Auto-Run on with PAD_Y -> 2-key Down+Left / Down+Right dashes cleanly without holding B */
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_Y);
+        CHECK(g_st.auto_dash, "PAD_Y toggles Auto-Run sprint mode on");
+        g_st.hero_fx = TO_FP(22 * 16 + 8);
+        g_st.hero_fy = TO_FP(14 * 16 + 8);
+        g_st.hero_vx = 0; g_st.hero_vy = 0;
+        for (int f = 0; f < 10; f++) hearth_step_60hz(&g_st, PAD_DOWN | PAD_LEFT);
+        CHECK(g_st.hero_dashing && g_st.hero_vx == -432 && g_st.hero_vy == 432,
+              "Auto-Run dashes Down+Left using only 2 directional keys (ghosting-free)");
+        g_st.hero_fx = TO_FP(22 * 16 + 8);
+        g_st.hero_fy = TO_FP(14 * 16 + 8);
+        g_st.hero_vx = 0; g_st.hero_vy = 0;
+        for (int f = 0; f < 10; f++) hearth_step_60hz(&g_st, PAD_DOWN | PAD_RIGHT);
+        CHECK(g_st.hero_dashing && g_st.hero_vx == 432 && g_st.hero_vy == 432,
+              "Auto-Run dashes Down+Right using only 2 directional keys (ghosting-free)");
+        /* Holding PAD_B while Auto-Run is active slows cleanly back to walk speed */
+        g_st.hero_fx = TO_FP(22 * 16 + 8);
+        g_st.hero_fy = TO_FP(14 * 16 + 8);
+        g_st.hero_vx = 0; g_st.hero_vy = 0;
+        for (int f = 0; f < 10; f++) hearth_step_60hz(&g_st, PAD_DOWN | PAD_RIGHT | PAD_B);
+        CHECK(!g_st.hero_dashing, "Holding PAD_B temporarily walks while Auto-Run is active");
+        CHECK(g_st.mode == MODE_EXPLORE, "Hero stays in MODE_EXPLORE on open plaza");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_Y);
+        CHECK(!g_st.auto_dash, "Second PAD_Y toggles Auto-Run sprint mode off");
+
+        /* Double-tap PAD_B toggles Auto-Run cleanly (works on 3-button Genesis pads & Designer World Map!) */
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_B);
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_B);
+        CHECK(g_st.auto_dash, "Double-tapping PAD_B toggles Auto-Run on");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_B);
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_B);
+        CHECK(!g_st.auto_dash, "Second double-tap PAD_B toggles Auto-Run off");
+
+        /* Double-tap D-pad sprints diagonally Down+Left with only 2 keys held */
+        g_st.hero_fx = TO_FP(22 * 16 + 8);
+        g_st.hero_fy = TO_FP(14 * 16 + 8);
+        g_st.hero_vx = 0; g_st.hero_vy = 0;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_DOWN);
+        hearth_step_60hz(&g_st, 0);
+        for (int f = 0; f < 10; f++) hearth_step_60hz(&g_st, PAD_DOWN | PAD_LEFT);
+        CHECK(g_st.hero_dashing && g_st.hero_vx == -432 && g_st.hero_vy == 432,
+              "Double-tap D-pad dashes diagonally Down+Left using only 2 keys");
+        for (int f = 0; f < 8; f++) hearth_step_60hz(&g_st, 0);
+        CHECK(!g_st.dpad_sprint, "Releasing D-pad clears double-tap sprint cleanly");
+    }
+    printf("[PASS] 8-way fixed-point movement, diagonal dash, Auto-Run (Y / 2xB / 2xD-Pad), and Pip trail\n");
 
     /* 5. Open Chest Sprite Verification (SPR_CHEST -> SPR_CHEST_OPEN) */
     g_st.hero_fx = TO_FP(26 * 16 + 8);

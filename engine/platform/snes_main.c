@@ -34,6 +34,7 @@
 #include "soundbank_cfg.h"
 extern char rowan_snes_tiles;
 extern char snes_atlas_tiles;
+extern char snes_alder_atlas_tiles;
 extern char snes_chrono_tiles;
 extern char snes_chrono_anim_frames;
 
@@ -129,6 +130,8 @@ static u8  g_pix16[256];
 static u8  g_pix24[384];
 static u8  g_tile32[32];
 static u16 g_pal16[16];
+static u16 g_snes_pal7_atlas[16];
+static u16 g_snes_pal7_fallback[16];
 static char g_line[36];
 static char g_intro_buf[128];
 
@@ -193,6 +196,7 @@ static u8  g_ui_layout         = 255;
 static u8  g_ui_tick          = 0;
 static u16 g_last_hud_sig     = 0xFFFFu;
 static u16 g_cur_bgm_mod      = 0xFFFFu;
+static u8  g_bgm_settle       = 0u;
 
 static u8  g_atlas_baked      = 0u;
 static u8  g_spc_booted       = 0u;
@@ -201,13 +205,15 @@ static u8  g_boot_stage       = 0u;
 
 /* 3-slot flat rolling strip caches in Bank $7E WRAM (direct 16-bit indexed access, zero far pointers!) */
 static u8  g_col_cache[54];
-static u16 g_col_wx[3]  = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
-static u16 g_col_wy0[3] = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
-static u8  g_col_next   = 0u;
+static u16 g_col_wx[3]    = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
+static u16 g_col_wy0[3]   = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
+static u8  g_col_ocean[3] = { 0u, 0u, 0u };
+static u8  g_col_next     = 0u;
 static u8  g_row_cache[60];
-static u16 g_row_wy[3]  = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
-static u16 g_row_wx0[3] = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
-static u8  g_row_next   = 0u;
+static u16 g_row_wy[3]    = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
+static u16 g_row_wx0[3]   = { 0xFFFFu, 0xFFFFu, 0xFFFFu };
+static u8  g_row_ocean[3] = { 0u, 0u, 0u };
+static u8  g_row_next     = 0u;
 static const u8 COL_SLOT_OFF[3] = { 0u, 18u, 36u };
 static const u8 ROW_SLOT_OFF[3] = { 0u, 20u, 40u };
 
@@ -224,6 +230,7 @@ static u8  g_wjob_sa      = 0u;
 static u8  g_wjob_sb      = 0u;
 static u8  g_wjob_sc      = 0u;
 static u8  g_wjob_need_nb = 0u;
+static u8  g_wjob_fast    = 0u;
 /* 32x32 4bpp canvas in Bank $7E WRAM for procedural retro boot splash emblems */
 static u8 g_splash_32[1024];
 
@@ -571,8 +578,9 @@ static const uint32_t SNES_ATLAS_PAL_RGB[16] = {
     0xF6ECD4u  /* 15: Warm Cream (Sword Blade / Crisp Gleam) */
 };
 
+/* Zero-CPU VBlank-safe BG PAL7 uploader (pre-baked BGR555 tables -> 0.2 scanlines, never overruns VBlank!) */
 static void upload_pal7_atlas_or_portrait(u8 is_portrait) {
-    u16 c, poff;
+    u16 poff;
     u8 *psrc;
     if (is_portrait) {
         if (g_last_portrait_id >= 1u && g_last_portrait_id <= ROM_PORTRAIT_COUNT) {
@@ -582,19 +590,20 @@ static void upload_pal7_atlas_or_portrait(u8 is_portrait) {
             dmaCopyCGram(psrc, (u16)(PAL_UI_ATLAS * 16u), 32u);
             return;
         }
-        for (c = 0u; c < 16u; c++) {
-            g_pal16[c] = hearth_rgb_to_snes_bgr555(HEARTH_PALETTES_RGB[2][c]);
-        }
-    } else {
-        for (c = 0u; c < 16u; c++) {
-            g_pal16[c] = hearth_rgb_to_snes_bgr555(SNES_ATLAS_PAL_RGB[c]);
-        }
+        dmaCopyCGram((u8 *)g_snes_pal7_fallback, (u16)(PAL_UI_ATLAS * 16u), 32u);
+        return;
     }
-    dmaCopyCGram((u8 *)g_pal16, (u16)(PAL_UI_ATLAS * 16u), 32u);
+    dmaCopyCGram((u8 *)g_snes_pal7_atlas, (u16)(PAL_UI_ATLAS * 16u), 32u);
 }
 
 static void upload_all_palettes(void) {
     u16 p, c;
+
+    /* Pre-bake BG PAL7 BGR555 tables outside VBlank so dialogue open/close never computes RGB math in VBlank! */
+    for (c = 0u; c < 16u; c++) {
+        g_snes_pal7_fallback[c] = hearth_rgb_to_snes_bgr555(HEARTH_PALETTES_RGB[2][c]);
+        g_snes_pal7_atlas[c]    = hearth_rgb_to_snes_bgr555(SNES_ATLAS_PAL_RGB[c]);
+    }
 
     /* Upload 4 master palettes to BOTH BG CGRAM (0..63) and OBJ CGRAM (128..191) */
     for (p = 0; p < 4u; p++) {
@@ -943,10 +952,16 @@ static void bake_bg0_ui_and_font(void) {
     (void)x;
 }
 
-/* Instant single-DMA preload of the pre-baked deduplicated 168-tile 4bpp World Atlas from ROM (~1.5ms).
- * Called once in force-blank right after boot splashes finish -> Atlas open is 1-frame instant with 0 hitching! */
-static void upload_bg0_atlas_rom(void) {
-    dmaCopyVram((u8 *)&snes_atlas_tiles, (u16)(VRAM_BG0_GFX + (SUI_ATLAS_BASE << 4)), SNES_ATLAS_TILE_BYTES);
+/* Instant single-DMA preload of the pre-baked deduplicated 4bpp World or Alderbrook Atlas (~1.5ms).
+ * g_atlas_baked: 0=evicted, 1=Evertale World Atlas, 2=Alderbrook Valley Atlas. */
+static void upload_bg0_atlas_rom(u8 is_alder) {
+    if (is_alder) {
+        dmaCopyVram((u8 *)&snes_alder_atlas_tiles, (u16)(VRAM_BG0_GFX + (SUI_ATLAS_BASE << 4)), SNES_ALDER_ATLAS_TILE_BYTES);
+        g_atlas_baked = 2u;
+    } else {
+        dmaCopyVram((u8 *)&snes_atlas_tiles, (u16)(VRAM_BG0_GFX + (SUI_ATLAS_BASE << 4)), SNES_ATLAS_TILE_BYTES);
+        g_atlas_baked = 1u;
+    }
 }
 
 static void bake_obj_sprites_part1(void) {
@@ -1965,12 +1980,54 @@ static u16 snes_map_row_off(u16 my) {
 }
 
 static void bake_world_tile_cache(void) {
-    u16 mw, mh;
+    u16 mw, mh, total, i, mx, my;
+    const u8 *p1;
+    const u8 *p2;
+    u8 *dst;
+    u8 t, ov, tn, has_vista;
     if (g_hearth.is_world_map) return;
     mw = (u16)(g_hearth.map_w ? g_hearth.map_w : HEARTH_MAP_W);
     mh = (u16)(g_hearth.map_h ? g_hearth.map_h : HEARTH_MAP_H);
-    /* O(1) lazy cache invalidation (~0.05ms!): cells resolve on demand only when scrolled into view! */
-    hearth_memset(g_world_meta, 0xFF, (u16)(mw * mh));
+    total = (u16)(mw * mh);
+    p1 = g_hearth.map_bg1;
+    p2 = g_hearth.map_bg2;
+    dst = g_world_meta;
+    has_vista = g_hearth.has_mountain_vista ? 1u : 0u;
+    /* Pre-resolve ~85% of local tiles (canopies, open grass, interiors, walls) during force-blank (~4ms)
+     * so first-visit scrolling never stalls on 16 uncached metatiles in one frame! */
+    mx = 0u;
+    my = 0u;
+    for (i = 0u; i < total; i++) {
+        t  = p1[i];
+        ov = p2[i];
+        if (ov != 0u && ov <= (u8)O_OAK_TOP) {
+            dst[i] = (u8)(CM_OPQ_CANOPY_TL + (ov - 1u));
+        } else if (has_vista && t == (u8)T_MTN_SKY) {
+            dst[i] = (u8)CM_EMPTY;
+        } else if (ov == 0u && t == (u8)T_GRASS) {
+            tn = (my > 0u) ? p1[(u16)(i - mw)] : t;
+            if (!(tn >= (u8)T_WALL_WOOD && tn <= (u8)T_WINDMILL_DOOR) &&
+                tn != (u8)T_CLIFF_WALL && tn != (u8)T_CLIFF_LEDGE && tn != (u8)T_INTERIOR_WALL) {
+                u8 v = (u8)((((mx + (mx << 1)) + (my + (my << 2))) ^ (mx >> 1)) & 3u);
+                dst[i] = v ? (u8)(CM_GRASS_V1 + (v - 1u)) : (u8)T_GRASS;
+            } else {
+                dst[i] = 0xFFu;
+            }
+        } else if (ov == 0u &&
+            (t == (u8)T_FLOWERS || t == (u8)T_TALL_GRASS ||
+             t == (u8)T_BRIDGE_RAIL_N || t == (u8)T_BRIDGE_RAIL_S ||
+             (t >= (u8)T_WALL_WOOD && t <= (u8)T_SHRINE_FLOOR) ||
+             t == (u8)T_AUTUMN_GRASS || t == (u8)T_ROCKY_PATH || t == (u8)T_RAIL_TRACK ||
+             t == (u8)T_MAPLE_TRUNK || t == (u8)T_PINE_TRUNK ||
+             t == (u8)T_WOOD_FLOOR || t == (u8)T_HEARTH_RUG || t == (u8)T_FIREPLACE ||
+             t == (u8)T_ATTIC_CHEST || t == (u8)T_STONE_STAIRS)) {
+            dst[i] = t;
+        } else {
+            dst[i] = 0xFFu;
+        }
+        mx++;
+        if (mx >= mw) { mx = 0u; my++; }
+    }
 }
 
 /* On-demand cached local-zone metatile resolver (skips hearth_local_tile_flags on ~95% of tiles!) */
@@ -2255,6 +2312,24 @@ static u8 snes_resolve_world_border(u8 t, u8 tn, u8 ts, u8 tw, u8 te,
     return hearth_resolve_chrono_meta(t, 0u, tn, ts, tw, te, tnw, tne, tsw, tse, mx, my, 1u);
 }
 
+static u8 strip_col_is_all_ocean(u8 slot) {
+    u16 i = (u16)COL_SLOT_OFF[slot];
+    u16 end = (u16)(i + 18u);
+    for (; i < end; i++) {
+        if (g_col_cache[i] != (u8)T_WORLD_OCEAN) return 0u;
+    }
+    return 1u;
+}
+
+static u8 strip_row_is_all_ocean(u8 slot) {
+    u16 i = (u16)ROW_SLOT_OFF[slot];
+    u16 end = (u16)(i + 20u);
+    for (; i < end; i++) {
+        if (g_row_cache[i] != (u8)T_WORLD_OCEAN) return 0u;
+    }
+    return 1u;
+}
+
 /* 3-slot rolling cache lookup for vertical globe strips with +/-1 diagonal slide reuse!
  * On diagonal movement, shifts 17 cached bytes in WRAM and streams ONLY the 1 new edge tile
  * instead of re-streaming all 18 tiles -> 3x faster diagonal scrolling across coasts & oceans! */
@@ -2277,8 +2352,9 @@ static u8 find_or_alloc_col_slot(u16 wx, u16 wy0, u8 avoid0, u8 avoid1, u8 *hit)
                     tail_wy = (u16)(wy0 + 17u);
                     if (tail_wy >= (u16)HEARTH_GLOBE_H) tail_wy = (u16)(tail_wy - (u16)HEARTH_GLOBE_H);
                     hearth_globe_stream_col(wx, tail_wy, 1u, &g_col_cache[(u16)(base + 17u)]);
-                    g_col_wy0[s] = wy0;
-                    *hit = 1u;
+                    g_col_wy0[s]   = wy0;
+                    g_col_ocean[s] = strip_col_is_all_ocean(s);
+                    *hit = 2u;
                     return s;
                 }
                 prev_wy = (g_col_wy0[s] == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(g_col_wy0[s] - 1u);
@@ -2288,8 +2364,9 @@ static u8 find_or_alloc_col_slot(u16 wx, u16 wy0, u8 avoid0, u8 avoid1, u8 *hit)
                         g_col_cache[(u16)(base + k)] = g_col_cache[(u16)(base + k - 1u)];
                     }
                     hearth_globe_stream_col(wx, wy0, 1u, &g_col_cache[base]);
-                    g_col_wy0[s] = wy0;
-                    *hit = 1u;
+                    g_col_wy0[s]   = wy0;
+                    g_col_ocean[s] = strip_col_is_all_ocean(s);
+                    *hit = 2u;
                     return s;
                 }
             }
@@ -2300,8 +2377,9 @@ static u8 find_or_alloc_col_slot(u16 wx, u16 wy0, u8 avoid0, u8 avoid1, u8 *hit)
         s = (s >= 2u) ? 0u : (u8)(s + 1u);
     }
     g_col_next = (s >= 2u) ? 0u : (u8)(s + 1u);
-    g_col_wx[s]  = 0xFFFFu; /* Mark incomplete until second half finishes */
-    g_col_wy0[s] = 0xFFFFu;
+    g_col_wx[s]    = 0xFFFFu; /* Mark incomplete until final slice finishes */
+    g_col_wy0[s]   = 0xFFFFu;
+    g_col_ocean[s] = 0u;
     *hit = 0u;
     return s;
 }
@@ -2322,8 +2400,9 @@ static u8 find_or_alloc_row_slot(u16 wx0, u16 wy, u8 avoid0, u8 avoid1, u8 *hit)
                         g_row_cache[(u16)(base + k)] = g_row_cache[(u16)(base + k + 1u)];
                     }
                     hearth_globe_stream_row((u16)((wx0 + 19u) & 511u), wy, 1u, &g_row_cache[(u16)(base + 19u)]);
-                    g_row_wx0[s] = wx0;
-                    *hit = 1u;
+                    g_row_wx0[s]   = wx0;
+                    g_row_ocean[s] = strip_row_is_all_ocean(s);
+                    *hit = 2u;
                     return s;
                 }
                 if (((g_row_wx0[s] - 1u) & 511u) == wx0) {
@@ -2332,8 +2411,9 @@ static u8 find_or_alloc_row_slot(u16 wx0, u16 wy, u8 avoid0, u8 avoid1, u8 *hit)
                         g_row_cache[(u16)(base + k)] = g_row_cache[(u16)(base + k - 1u)];
                     }
                     hearth_globe_stream_row(wx0, wy, 1u, &g_row_cache[base]);
-                    g_row_wx0[s] = wx0;
-                    *hit = 1u;
+                    g_row_wx0[s]   = wx0;
+                    g_row_ocean[s] = strip_row_is_all_ocean(s);
+                    *hit = 2u;
                     return s;
                 }
             }
@@ -2344,8 +2424,9 @@ static u8 find_or_alloc_row_slot(u16 wx0, u16 wy, u8 avoid0, u8 avoid1, u8 *hit)
         s = (s >= 2u) ? 0u : (u8)(s + 1u);
     }
     g_row_next = (s >= 2u) ? 0u : (u8)(s + 1u);
-    g_row_wy[s]  = 0xFFFFu;
-    g_row_wx0[s] = 0xFFFFu;
+    g_row_wy[s]    = 0xFFFFu;
+    g_row_wx0[s]   = 0xFFFFu;
+    g_row_ocean[s] = 0u;
     *hit = 0u;
     return s;
 }
@@ -2375,8 +2456,9 @@ static u8 strip_row_needs_neighbors(u8 slot) {
 }
 
 static void write_globe_col_bg1_half(s16 mx, s16 my_start, u16 wx, u16 wy0, u8 sa, u8 sb, u8 sc, u8 k_start, u8 k_end) {
-    u16 half_col, row_off, off, k, wy, ia, ib, ic;
-    u8 m, t, v, wx3_8, wxs_8;
+    u16 half_col, row_off, k, wy, ia, ib, ic;
+    u8 m, t, v, wx3_8, wxs_8, wx_oc;
+    u16 *dst;
 
     half_col = (u16)(((u16)mx & 15u) << 1);
     if (((u16)mx & 16u) != 0u) {
@@ -2385,6 +2467,28 @@ static void write_globe_col_bg1_half(s16 mx, s16 my_start, u16 wx, u16 wy0, u8 s
     row_off = (u16)((((u16)my_start + (u16)k_start) & 15u) << 6);
     wy = (u16)(wy0 + (u16)k_start);
     if (wy >= (u16)HEARTH_GLOBE_H) wy = (u16)(wy - (u16)HEARTH_GLOBE_H);
+    wx_oc = (u8)((wx ^ (wx >> 1)) & 1u);
+
+    /* Ultra-fast pure open-ocean strip path (0 neighbor reads, 0 JSL calls -> <0.5ms for full 16 tiles!) */
+    if (g_col_ocean[sa] && g_col_ocean[sb] && g_col_ocean[sc]) {
+        for (k = (u16)k_start; k < (u16)k_end; k++) {
+            m = ((wx_oc ^ (u8)wy) & 1u) ? (u8)CM_OCEAN_V1 : (u8)T_WORLD_OCEAN;
+            dst = g_bg1_map + (u16)(half_col + row_off);
+            dst[0]  = SNES_META_TL[m];
+            dst[1]  = SNES_META_TR[m];
+            dst[32] = SNES_META_BL[m];
+            dst[33] = SNES_META_BR[m];
+            row_off = (u16)((row_off + 64u) & 1023u);
+            wy++;
+            if (wy >= (u16)HEARTH_GLOBE_H) wy = 0u;
+        }
+        if (k_end >= 16u) {
+            if (((u16)mx & 16u) == 0u) g_bg1_dirty_l = 1;
+            else                       g_bg1_dirty_r = 1;
+        }
+        return;
+    }
+
     wx3_8 = (u8)((wx + (wx << 1)) & 3u);
     wxs_8 = (u8)((wx >> 1) & 3u);
     ia = (u16)(COL_SLOT_OFF[sa] + (u16)k_start + 1u);
@@ -2403,6 +2507,12 @@ static void write_globe_col_bg1_half(s16 mx, s16 my_start, u16 wx, u16 wy0, u8 s
             m = (((wx3_8 + (u8)wy) ^ wxs_8) & 1u) ? (u8)CM_SNOW_V1 : (u8)T_WORLD_SNOW;
         } else if (t == T_WORLD_JUNGLE) {
             m = (((wx3_8 + (u8)wy) ^ wxs_8) & 1u) ? (u8)CM_JUNGLE_V1 : (u8)T_WORLD_JUNGLE;
+        } else if (t == T_WORLD_OCEAN &&
+                   g_col_cache[ib - 1u] == T_WORLD_OCEAN && g_col_cache[ib + 1u] == T_WORLD_OCEAN &&
+                   g_col_cache[ia]      == T_WORLD_OCEAN && g_col_cache[ic]      == T_WORLD_OCEAN &&
+                   g_col_cache[ia - 1u] == T_WORLD_OCEAN && g_col_cache[ic - 1u] == T_WORLD_OCEAN &&
+                   g_col_cache[ia + 1u] == T_WORLD_OCEAN && g_col_cache[ic + 1u] == T_WORLD_OCEAN) {
+            m = ((wx_oc ^ (u8)wy) & 1u) ? (u8)CM_OCEAN_V1 : (u8)T_WORLD_OCEAN;
         } else {
             m = snes_resolve_world_border(
                 t,
@@ -2413,11 +2523,11 @@ static void write_globe_col_bg1_half(s16 mx, s16 my_start, u16 wx, u16 wy0, u8 s
                 wx, wy
             );
         }
-        off = (u16)(half_col + row_off);
-        g_bg1_map[off]               = SNES_META_TL[m];
-        g_bg1_map[(u16)(off + 1u)]   = SNES_META_TR[m];
-        g_bg1_map[(u16)(off + 32u)]  = SNES_META_BL[m];
-        g_bg1_map[(u16)(off + 33u)]  = SNES_META_BR[m];
+        dst = g_bg1_map + (u16)(half_col + row_off);
+        dst[0]  = SNES_META_TL[m];
+        dst[1]  = SNES_META_TR[m];
+        dst[32] = SNES_META_BL[m];
+        dst[33] = SNES_META_BR[m];
         row_off = (u16)((row_off + 64u) & 1023u);
         wy++;
         if (wy >= (u16)HEARTH_GLOBE_H) wy = 0u;
@@ -2431,7 +2541,8 @@ static void write_globe_col_bg1_half(s16 mx, s16 my_start, u16 wx, u16 wy0, u8 s
 static void write_globe_row_bg1_half(s16 mx_start, s16 my, u16 wx, u16 wy, u8 sa, u8 sb, u8 sc, u8 k_start, u8 k_end) {
     u16 row_off, off, k, cur_wx, ia, ib, ic;
     s16 mx_k;
-    u8 m, t, v, wy_8;
+    u8 m, t, v, wy_8, wy_oc;
+    u16 *dst;
 
     row_off = (u16)(((u16)my & 15u) << 6);
     mx_k = (s16)(mx_start + (s16)k_start);
@@ -2439,40 +2550,64 @@ static void write_globe_row_bg1_half(s16 mx_start, s16 my, u16 wx, u16 wy, u8 sa
     if (((u16)mx_k & 16u) != 0u) off = (u16)(off + 1024u);
     cur_wx = (u16)((wx + (u16)k_start) & 511u);
     wy_8 = (u8)(wy & 3u);
-    ia = (u16)(ROW_SLOT_OFF[sa] + (u16)k_start + 1u);
-    ib = (u16)(ROW_SLOT_OFF[sb] + (u16)k_start + 1u);
-    ic = (u16)(ROW_SLOT_OFF[sc] + (u16)k_start + 1u);
+    wy_oc = (u8)(wy & 1u);
 
-    for (k = (u16)k_start; k < (u16)k_end; k++, ia++, ib++, ic++) {
-        t = g_row_cache[ib];
-        if (t == T_GRASS) {
-            v = (u8)((((u8)(cur_wx + (cur_wx << 1)) + wy_8) ^ (u8)(cur_wx >> 1)) & 3u);
-            m = (v > 0u) ? (u8)(CM_GRASS_V1 + (v - 1u)) : (u8)T_GRASS;
-        } else if (t < 64u && (SNES_WORLD_TILE_CLASS[t] & WCLS_SIMPLE) != 0u) {
-            m = t;
-        } else if (t == 255u) {
-            m = (u8)CM_OPQ_OAK_CROWN;
-        } else if (t == T_WORLD_SNOW) {
-            m = (((u8)cur_wx ^ wy_8 ^ (u8)(cur_wx >> 1)) & 1u) ? (u8)CM_SNOW_V1 : (u8)T_WORLD_SNOW;
-        } else if (t == T_WORLD_JUNGLE) {
-            m = (((u8)cur_wx ^ wy_8 ^ (u8)(cur_wx >> 1)) & 1u) ? (u8)CM_JUNGLE_V1 : (u8)T_WORLD_JUNGLE;
-        } else {
-            m = snes_resolve_world_border(
-                t,
-                g_row_cache[ia],      g_row_cache[ic],
-                g_row_cache[ib - 1u], g_row_cache[ib + 1u],
-                g_row_cache[ia - 1u], g_row_cache[ia + 1u],
-                g_row_cache[ic - 1u], g_row_cache[ic + 1u],
-                cur_wx, wy
-            );
+    /* Ultra-fast pure open-ocean strip path (0 neighbor reads, 0 JSL calls -> <0.6ms for all 18 tiles!) */
+    if (g_row_ocean[sa] && g_row_ocean[sb] && g_row_ocean[sc]) {
+        for (k = (u16)k_start; k < (u16)k_end; k++) {
+            m = (((u8)cur_wx ^ (u8)(cur_wx >> 1) ^ wy_oc) & 1u) ? (u8)CM_OCEAN_V1 : (u8)T_WORLD_OCEAN;
+            dst = g_bg1_map + off;
+            dst[0]  = SNES_META_TL[m];
+            dst[1]  = SNES_META_TR[m];
+            dst[32] = SNES_META_BL[m];
+            dst[33] = SNES_META_BR[m];
+            off = (u16)(off + 2u);
+            if ((off & 31u) == 0u) off = (u16)((off - 32u) ^ 1024u);
+            cur_wx = (u16)((cur_wx + 1u) & 511u);
         }
-        g_bg1_map[off]               = SNES_META_TL[m];
-        g_bg1_map[(u16)(off + 1u)]   = SNES_META_TR[m];
-        g_bg1_map[(u16)(off + 32u)]  = SNES_META_BL[m];
-        g_bg1_map[(u16)(off + 33u)]  = SNES_META_BR[m];
-        off = (u16)(off + 2u);
-        if ((off & 31u) == 0u) off = (u16)((off - 32u) ^ 1024u);
-        cur_wx = (u16)((cur_wx + 1u) & 511u);
+    } else {
+        ia = (u16)(ROW_SLOT_OFF[sa] + (u16)k_start + 1u);
+        ib = (u16)(ROW_SLOT_OFF[sb] + (u16)k_start + 1u);
+        ic = (u16)(ROW_SLOT_OFF[sc] + (u16)k_start + 1u);
+
+        for (k = (u16)k_start; k < (u16)k_end; k++, ia++, ib++, ic++) {
+            t = g_row_cache[ib];
+            if (t == T_GRASS) {
+                v = (u8)((((u8)(cur_wx + (cur_wx << 1)) + wy_8) ^ (u8)(cur_wx >> 1)) & 3u);
+                m = (v > 0u) ? (u8)(CM_GRASS_V1 + (v - 1u)) : (u8)T_GRASS;
+            } else if (t < 64u && (SNES_WORLD_TILE_CLASS[t] & WCLS_SIMPLE) != 0u) {
+                m = t;
+            } else if (t == 255u) {
+                m = (u8)CM_OPQ_OAK_CROWN;
+            } else if (t == T_WORLD_SNOW) {
+                m = (((u8)cur_wx ^ wy_8 ^ (u8)(cur_wx >> 1)) & 1u) ? (u8)CM_SNOW_V1 : (u8)T_WORLD_SNOW;
+            } else if (t == T_WORLD_JUNGLE) {
+                m = (((u8)cur_wx ^ wy_8 ^ (u8)(cur_wx >> 1)) & 1u) ? (u8)CM_JUNGLE_V1 : (u8)T_WORLD_JUNGLE;
+            } else if (t == T_WORLD_OCEAN &&
+                       g_row_cache[ia]      == T_WORLD_OCEAN && g_row_cache[ic]      == T_WORLD_OCEAN &&
+                       g_row_cache[ib - 1u] == T_WORLD_OCEAN && g_row_cache[ib + 1u] == T_WORLD_OCEAN &&
+                       g_row_cache[ia - 1u] == T_WORLD_OCEAN && g_row_cache[ia + 1u] == T_WORLD_OCEAN &&
+                       g_row_cache[ic - 1u] == T_WORLD_OCEAN && g_row_cache[ic + 1u] == T_WORLD_OCEAN) {
+                m = (((u8)cur_wx ^ (u8)(cur_wx >> 1) ^ wy_oc) & 1u) ? (u8)CM_OCEAN_V1 : (u8)T_WORLD_OCEAN;
+            } else {
+                m = snes_resolve_world_border(
+                    t,
+                    g_row_cache[ia],      g_row_cache[ic],
+                    g_row_cache[ib - 1u], g_row_cache[ib + 1u],
+                    g_row_cache[ia - 1u], g_row_cache[ia + 1u],
+                    g_row_cache[ic - 1u], g_row_cache[ic + 1u],
+                    cur_wx, wy
+                );
+            }
+            dst = g_bg1_map + off;
+            dst[0]  = SNES_META_TL[m];
+            dst[1]  = SNES_META_TR[m];
+            dst[32] = SNES_META_BL[m];
+            dst[33] = SNES_META_BR[m];
+            off = (u16)(off + 2u);
+            if ((off & 31u) == 0u) off = (u16)((off - 32u) ^ 1024u);
+            cur_wx = (u16)((cur_wx + 1u) & 511u);
+        }
     }
 
     if (k_end >= 18u) {
@@ -2495,77 +2630,123 @@ static void write_globe_row_bg1_half(s16 mx_start, s16 my, u16 wx, u16 wy, u8 sa
 
 static u8 g_streamed_frame = 0u;
 
-/* Advance active offscreen globe strip job by at most HALF a strip-stream (9-10 tiles) OR HALF a tile write (8-9 tiles).
- * Every single stage stays well below 1 NTSC VBlank -> locked 60.0 FPS across all continents!
- * Stages: 0/1 = center strip half0/half1, 2/3 = side A half0/half1, 4/5 = side C half0/half1, 6/7 = write bg1 half0/half1. */
+/* Advance active offscreen globe strip job by a bounded tile slice that always stays under 1 VBlank.
+ * Normal speed uses 5-tile row / 5+7+6 col slices for zero Heartland drops; fast Ship/Balloon flight uses
+ * 7+7+6 row / 6+6+6 col slices (3 stream + 1 ocean write = 4f, or 3+3 = 6f coastal <= 6.1f Balloon Dash!). */
 static void step_world_strip_job(u8 flush_all) {
-    u8 hit;
-    u16 wy_h2, wx_side, wy_n;
+    u8 hit, did_slide = 0u, fast_stream;
+    u16 wy_h, wx_side, wy_n;
     if (g_wjob_kind != 0u) g_streamed_frame = 1u;
+    fast_stream = g_wjob_fast;
     while (g_wjob_kind != 0u) {
         if (g_wjob_kind == 1u) {
             if (g_wjob_stage == 0u) {
                 g_wjob_sb = find_or_alloc_col_slot(g_wjob_wx, g_wjob_aux0, 255u, 255u, &hit);
                 if (hit) {
+                    if (hit == 2u) did_slide++;
                     g_wjob_need_nb = strip_col_needs_neighbors(g_wjob_sb);
-                    if (!g_wjob_need_nb) { g_wjob_sa = g_wjob_sb; g_wjob_sc = g_wjob_sb; g_wjob_stage = 6u; }
-                    else { g_wjob_stage = 2u; }
+                    if (!g_wjob_need_nb) {
+                        g_wjob_sa = g_wjob_sb;
+                        g_wjob_sc = g_wjob_sb;
+                        g_wjob_stage = 9u;
+                        if (did_slide && !flush_all) return;
+                    } else {
+                        g_wjob_stage = 3u;
+                    }
                 } else {
-                    hearth_globe_stream_col(g_wjob_wx, g_wjob_aux0, 9u, &g_col_cache[COL_SLOT_OFF[g_wjob_sb]]);
+                    hearth_globe_stream_col(g_wjob_wx, g_wjob_aux0, fast_stream ? 6u : 5u, &g_col_cache[COL_SLOT_OFF[g_wjob_sb]]);
                     g_wjob_stage = 1u;
                     if (!flush_all) return;
                 }
             } else if (g_wjob_stage == 1u) {
-                wy_h2 = (u16)(g_wjob_aux0 + 9u);
-                if (wy_h2 >= (u16)HEARTH_GLOBE_H) wy_h2 = (u16)(wy_h2 - (u16)HEARTH_GLOBE_H);
-                hearth_globe_stream_col(g_wjob_wx, wy_h2, 9u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sb] + 9u)]);
-                g_col_wx[g_wjob_sb]  = g_wjob_wx;
-                g_col_wy0[g_wjob_sb] = g_wjob_aux0;
-                g_wjob_need_nb = strip_col_needs_neighbors(g_wjob_sb);
-                if (!g_wjob_need_nb) { g_wjob_sa = g_wjob_sb; g_wjob_sc = g_wjob_sb; g_wjob_stage = 6u; }
-                else { g_wjob_stage = 2u; }
+                u8 off_c = fast_stream ? 6u : 5u;
+                u8 cnt_c = fast_stream ? 6u : 7u;
+                wy_h = (u16)(g_wjob_aux0 + (u16)off_c);
+                if (wy_h >= (u16)HEARTH_GLOBE_H) wy_h = (u16)(wy_h - (u16)HEARTH_GLOBE_H);
+                hearth_globe_stream_col(g_wjob_wx, wy_h, cnt_c, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sb] + (u16)off_c)]);
+                g_wjob_stage = 2u;
                 if (!flush_all) return;
             } else if (g_wjob_stage == 2u) {
+                wy_h = (u16)(g_wjob_aux0 + 12u);
+                if (wy_h >= (u16)HEARTH_GLOBE_H) wy_h = (u16)(wy_h - (u16)HEARTH_GLOBE_H);
+                hearth_globe_stream_col(g_wjob_wx, wy_h, 6u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sb] + 12u)]);
+                g_col_wx[g_wjob_sb]    = g_wjob_wx;
+                g_col_wy0[g_wjob_sb]   = g_wjob_aux0;
+                g_col_ocean[g_wjob_sb] = strip_col_is_all_ocean(g_wjob_sb);
+                g_wjob_need_nb = strip_col_needs_neighbors(g_wjob_sb);
+                if (!g_wjob_need_nb) { g_wjob_sa = g_wjob_sb; g_wjob_sc = g_wjob_sb; g_wjob_stage = 9u; }
+                else { g_wjob_stage = 3u; }
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 3u) {
                 wx_side = (u16)((g_wjob_wx - 1u) & 511u);
                 g_wjob_sa = find_or_alloc_col_slot(wx_side, g_wjob_aux0, g_wjob_sb, 255u, &hit);
                 if (hit) {
-                    g_wjob_stage = 4u;
-                } else {
-                    hearth_globe_stream_col(wx_side, g_wjob_aux0, 9u, &g_col_cache[COL_SLOT_OFF[g_wjob_sa]]);
-                    g_wjob_stage = 3u;
-                    if (!flush_all) return;
-                }
-            } else if (g_wjob_stage == 3u) {
-                wx_side = (u16)((g_wjob_wx - 1u) & 511u);
-                wy_h2 = (u16)(g_wjob_aux0 + 9u);
-                if (wy_h2 >= (u16)HEARTH_GLOBE_H) wy_h2 = (u16)(wy_h2 - (u16)HEARTH_GLOBE_H);
-                hearth_globe_stream_col(wx_side, wy_h2, 9u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sa] + 9u)]);
-                g_col_wx[g_wjob_sa]  = wx_side;
-                g_col_wy0[g_wjob_sa] = g_wjob_aux0;
-                g_wjob_stage = 4u;
-                if (!flush_all) return;
-            } else if (g_wjob_stage == 4u) {
-                wx_side = (u16)((g_wjob_wx + 1u) & 511u);
-                g_wjob_sc = find_or_alloc_col_slot(wx_side, g_wjob_aux0, g_wjob_sb, g_wjob_sa, &hit);
-                if (hit) {
+                    if (hit == 2u) did_slide++;
                     g_wjob_stage = 6u;
+                    if (did_slide >= 2u && !flush_all) return;
                 } else {
-                    hearth_globe_stream_col(wx_side, g_wjob_aux0, 9u, &g_col_cache[COL_SLOT_OFF[g_wjob_sc]]);
-                    g_wjob_stage = 5u;
+                    hearth_globe_stream_col(wx_side, g_wjob_aux0, fast_stream ? 6u : 5u, &g_col_cache[COL_SLOT_OFF[g_wjob_sa]]);
+                    g_wjob_stage = 4u;
                     if (!flush_all) return;
                 }
+            } else if (g_wjob_stage == 4u) {
+                u8 off_c = fast_stream ? 6u : 5u;
+                u8 cnt_c = fast_stream ? 6u : 7u;
+                wx_side = (u16)((g_wjob_wx - 1u) & 511u);
+                wy_h = (u16)(g_wjob_aux0 + (u16)off_c);
+                if (wy_h >= (u16)HEARTH_GLOBE_H) wy_h = (u16)(wy_h - (u16)HEARTH_GLOBE_H);
+                hearth_globe_stream_col(wx_side, wy_h, cnt_c, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sa] + (u16)off_c)]);
+                g_wjob_stage = 5u;
+                if (!flush_all) return;
             } else if (g_wjob_stage == 5u) {
-                wx_side = (u16)((g_wjob_wx + 1u) & 511u);
-                wy_h2 = (u16)(g_wjob_aux0 + 9u);
-                if (wy_h2 >= (u16)HEARTH_GLOBE_H) wy_h2 = (u16)(wy_h2 - (u16)HEARTH_GLOBE_H);
-                hearth_globe_stream_col(wx_side, wy_h2, 9u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sc] + 9u)]);
-                g_col_wx[g_wjob_sc]  = wx_side;
-                g_col_wy0[g_wjob_sc] = g_wjob_aux0;
+                wx_side = (u16)((g_wjob_wx - 1u) & 511u);
+                wy_h = (u16)(g_wjob_aux0 + 12u);
+                if (wy_h >= (u16)HEARTH_GLOBE_H) wy_h = (u16)(wy_h - (u16)HEARTH_GLOBE_H);
+                hearth_globe_stream_col(wx_side, wy_h, 6u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sa] + 12u)]);
+                g_col_wx[g_wjob_sa]    = wx_side;
+                g_col_wy0[g_wjob_sa]   = g_wjob_aux0;
+                g_col_ocean[g_wjob_sa] = strip_col_is_all_ocean(g_wjob_sa);
                 g_wjob_stage = 6u;
                 if (!flush_all) return;
             } else if (g_wjob_stage == 6u) {
+                wx_side = (u16)((g_wjob_wx + 1u) & 511u);
+                g_wjob_sc = find_or_alloc_col_slot(wx_side, g_wjob_aux0, g_wjob_sb, g_wjob_sa, &hit);
+                if (hit) {
+                    if (hit == 2u) did_slide++;
+                    g_wjob_stage = 9u;
+                    if (did_slide && !flush_all) return;
+                } else {
+                    hearth_globe_stream_col(wx_side, g_wjob_aux0, fast_stream ? 6u : 5u, &g_col_cache[COL_SLOT_OFF[g_wjob_sc]]);
+                    g_wjob_stage = 7u;
+                    if (!flush_all) return;
+                }
+            } else if (g_wjob_stage == 7u) {
+                u8 off_c = fast_stream ? 6u : 5u;
+                u8 cnt_c = fast_stream ? 6u : 7u;
+                wx_side = (u16)((g_wjob_wx + 1u) & 511u);
+                wy_h = (u16)(g_wjob_aux0 + (u16)off_c);
+                if (wy_h >= (u16)HEARTH_GLOBE_H) wy_h = (u16)(wy_h - (u16)HEARTH_GLOBE_H);
+                hearth_globe_stream_col(wx_side, wy_h, cnt_c, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sc] + (u16)off_c)]);
+                g_wjob_stage = 8u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 8u) {
+                wx_side = (u16)((g_wjob_wx + 1u) & 511u);
+                wy_h = (u16)(g_wjob_aux0 + 12u);
+                if (wy_h >= (u16)HEARTH_GLOBE_H) wy_h = (u16)(wy_h - (u16)HEARTH_GLOBE_H);
+                hearth_globe_stream_col(wx_side, wy_h, 6u, &g_col_cache[(u16)(COL_SLOT_OFF[g_wjob_sc] + 12u)]);
+                g_col_wx[g_wjob_sc]    = wx_side;
+                g_col_wy0[g_wjob_sc]   = g_wjob_aux0;
+                g_col_ocean[g_wjob_sc] = strip_col_is_all_ocean(g_wjob_sc);
+                g_wjob_stage = 9u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 9u) {
+                if (g_col_ocean[g_wjob_sa] && g_col_ocean[g_wjob_sb] && g_col_ocean[g_wjob_sc]) {
+                    write_globe_col_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 0u, 16u);
+                    g_wjob_kind = 0u;
+                    return;
+                }
                 write_globe_col_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 0u, 8u);
-                g_wjob_stage = 7u;
+                g_wjob_stage = 10u;
                 if (!flush_all) return;
             } else {
                 write_globe_col_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 8u, 16u);
@@ -2576,60 +2757,133 @@ static void step_world_strip_job(u8 flush_all) {
             if (g_wjob_stage == 0u) {
                 g_wjob_sb = find_or_alloc_row_slot(g_wjob_aux0, g_wjob_wy, 255u, 255u, &hit);
                 if (hit) {
+                    if (hit == 2u) did_slide++;
                     g_wjob_need_nb = strip_row_needs_neighbors(g_wjob_sb);
-                    if (!g_wjob_need_nb) { g_wjob_sa = g_wjob_sb; g_wjob_sc = g_wjob_sb; g_wjob_stage = 6u; }
-                    else { g_wjob_stage = 2u; }
+                    if (!g_wjob_need_nb) {
+                        g_wjob_sa = g_wjob_sb;
+                        g_wjob_sc = g_wjob_sb;
+                        g_wjob_stage = 12u;
+                        if (did_slide && !flush_all) return;
+                    } else {
+                        g_wjob_stage = 4u;
+                    }
+                } else if (fast_stream) {
+                    hearth_globe_stream_row(g_wjob_aux0, g_wjob_wy, 7u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sb]]);
+                    g_wjob_stage = 2u;
+                    if (!flush_all) return;
                 } else {
-                    hearth_globe_stream_row(g_wjob_aux0, g_wjob_wy, 10u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sb]]);
+                    hearth_globe_stream_row(g_wjob_aux0, g_wjob_wy, 5u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sb]]);
                     g_wjob_stage = 1u;
                     if (!flush_all) return;
                 }
             } else if (g_wjob_stage == 1u) {
-                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 511u), g_wjob_wy, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sb] + 10u)]);
-                g_row_wy[g_wjob_sb]  = g_wjob_wy;
-                g_row_wx0[g_wjob_sb] = g_wjob_aux0;
-                g_wjob_need_nb = strip_row_needs_neighbors(g_wjob_sb);
-                if (!g_wjob_need_nb) { g_wjob_sa = g_wjob_sb; g_wjob_sc = g_wjob_sb; g_wjob_stage = 6u; }
-                else { g_wjob_stage = 2u; }
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + 5u) & 511u), g_wjob_wy, 5u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sb] + 5u)]);
+                g_wjob_stage = 2u;
                 if (!flush_all) return;
             } else if (g_wjob_stage == 2u) {
+                u8 off_r = fast_stream ? 7u : 10u;
+                u8 cnt_r = fast_stream ? 7u : 5u;
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + (u16)off_r) & 511u), g_wjob_wy, cnt_r, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sb] + (u16)off_r)]);
+                g_wjob_stage = 3u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 3u) {
+                u8 off_r = fast_stream ? 14u : 15u;
+                u8 cnt_r = fast_stream ? 6u : 5u;
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + (u16)off_r) & 511u), g_wjob_wy, cnt_r, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sb] + (u16)off_r)]);
+                g_row_wy[g_wjob_sb]    = g_wjob_wy;
+                g_row_wx0[g_wjob_sb]   = g_wjob_aux0;
+                g_row_ocean[g_wjob_sb] = strip_row_is_all_ocean(g_wjob_sb);
+                g_wjob_need_nb = strip_row_needs_neighbors(g_wjob_sb);
+                if (!g_wjob_need_nb) { g_wjob_sa = g_wjob_sb; g_wjob_sc = g_wjob_sb; g_wjob_stage = 12u; }
+                else { g_wjob_stage = 4u; }
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 4u) {
                 wy_n = (g_wjob_wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(g_wjob_wy - 1u);
                 g_wjob_sa = find_or_alloc_row_slot(g_wjob_aux0, wy_n, g_wjob_sb, 255u, &hit);
                 if (hit) {
-                    g_wjob_stage = 4u;
-                } else {
-                    hearth_globe_stream_row(g_wjob_aux0, wy_n, 10u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sa]]);
-                    g_wjob_stage = 3u;
-                    if (!flush_all) return;
-                }
-            } else if (g_wjob_stage == 3u) {
-                wy_n = (g_wjob_wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(g_wjob_wy - 1u);
-                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 511u), wy_n, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sa] + 10u)]);
-                g_row_wy[g_wjob_sa]  = wy_n;
-                g_row_wx0[g_wjob_sa] = g_wjob_aux0;
-                g_wjob_stage = 4u;
-                if (!flush_all) return;
-            } else if (g_wjob_stage == 4u) {
-                g_wjob_sc = find_or_alloc_row_slot(g_wjob_aux0, g_wjob_aux1, g_wjob_sb, g_wjob_sa, &hit);
-                if (hit) {
+                    if (hit == 2u) did_slide++;
+                    g_wjob_stage = 8u;
+                    if (did_slide >= 2u && !flush_all) return;
+                } else if (fast_stream) {
+                    hearth_globe_stream_row(g_wjob_aux0, wy_n, 7u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sa]]);
                     g_wjob_stage = 6u;
+                    if (!flush_all) return;
                 } else {
-                    hearth_globe_stream_row(g_wjob_aux0, g_wjob_aux1, 10u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sc]]);
+                    hearth_globe_stream_row(g_wjob_aux0, wy_n, 5u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sa]]);
                     g_wjob_stage = 5u;
                     if (!flush_all) return;
                 }
             } else if (g_wjob_stage == 5u) {
-                hearth_globe_stream_row((u16)((g_wjob_aux0 + 10u) & 511u), g_wjob_aux1, 10u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sc] + 10u)]);
-                g_row_wy[g_wjob_sc]  = g_wjob_aux1;
-                g_row_wx0[g_wjob_sc] = g_wjob_aux0;
+                wy_n = (g_wjob_wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(g_wjob_wy - 1u);
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + 5u) & 511u), wy_n, 5u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sa] + 5u)]);
                 g_wjob_stage = 6u;
                 if (!flush_all) return;
             } else if (g_wjob_stage == 6u) {
-                write_globe_row_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 0u, 9u);
+                u8 off_r = fast_stream ? 7u : 10u;
+                u8 cnt_r = fast_stream ? 7u : 5u;
+                wy_n = (g_wjob_wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(g_wjob_wy - 1u);
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + (u16)off_r) & 511u), wy_n, cnt_r, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sa] + (u16)off_r)]);
                 g_wjob_stage = 7u;
                 if (!flush_all) return;
+            } else if (g_wjob_stage == 7u) {
+                u8 off_r = fast_stream ? 14u : 15u;
+                u8 cnt_r = fast_stream ? 6u : 5u;
+                wy_n = (g_wjob_wy == 0u) ? (u16)(HEARTH_GLOBE_H - 1u) : (u16)(g_wjob_wy - 1u);
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + (u16)off_r) & 511u), wy_n, cnt_r, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sa] + (u16)off_r)]);
+                g_row_wy[g_wjob_sa]    = wy_n;
+                g_row_wx0[g_wjob_sa]   = g_wjob_aux0;
+                g_row_ocean[g_wjob_sa] = strip_row_is_all_ocean(g_wjob_sa);
+                g_wjob_stage = 8u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 8u) {
+                g_wjob_sc = find_or_alloc_row_slot(g_wjob_aux0, g_wjob_aux1, g_wjob_sb, g_wjob_sa, &hit);
+                if (hit) {
+                    if (hit == 2u) did_slide++;
+                    g_wjob_stage = 12u;
+                    if (did_slide && !flush_all) return;
+                } else if (fast_stream) {
+                    hearth_globe_stream_row(g_wjob_aux0, g_wjob_aux1, 7u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sc]]);
+                    g_wjob_stage = 10u;
+                    if (!flush_all) return;
+                } else {
+                    hearth_globe_stream_row(g_wjob_aux0, g_wjob_aux1, 5u, &g_row_cache[ROW_SLOT_OFF[g_wjob_sc]]);
+                    g_wjob_stage = 9u;
+                    if (!flush_all) return;
+                }
+            } else if (g_wjob_stage == 9u) {
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + 5u) & 511u), g_wjob_aux1, 5u, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sc] + 5u)]);
+                g_wjob_stage = 10u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 10u) {
+                u8 off_r = fast_stream ? 7u : 10u;
+                u8 cnt_r = fast_stream ? 7u : 5u;
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + (u16)off_r) & 511u), g_wjob_aux1, cnt_r, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sc] + (u16)off_r)]);
+                g_wjob_stage = 11u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 11u) {
+                u8 off_r = fast_stream ? 14u : 15u;
+                u8 cnt_r = fast_stream ? 6u : 5u;
+                hearth_globe_stream_row((u16)((g_wjob_aux0 + (u16)off_r) & 511u), g_wjob_aux1, cnt_r, &g_row_cache[(u16)(ROW_SLOT_OFF[g_wjob_sc] + (u16)off_r)]);
+                g_row_wy[g_wjob_sc]    = g_wjob_aux1;
+                g_row_wx0[g_wjob_sc]   = g_wjob_aux0;
+                g_row_ocean[g_wjob_sc] = strip_row_is_all_ocean(g_wjob_sc);
+                g_wjob_stage = 12u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 12u) {
+                if (g_row_ocean[g_wjob_sa] && g_row_ocean[g_wjob_sb] && g_row_ocean[g_wjob_sc]) {
+                    write_globe_row_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 0u, 18u);
+                    g_wjob_kind = 0u;
+                    return;
+                }
+                write_globe_row_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 0u, 6u);
+                g_wjob_stage = 13u;
+                if (!flush_all) return;
+            } else if (g_wjob_stage == 13u) {
+                write_globe_row_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 6u, 12u);
+                g_wjob_stage = 14u;
+                if (!flush_all) return;
             } else {
-                write_globe_row_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 9u, 18u);
+                write_globe_row_bg1_half(g_wjob_mx, g_wjob_my, g_wjob_wx, g_wjob_wy, g_wjob_sa, g_wjob_sb, g_wjob_sc, 12u, 18u);
                 g_wjob_kind = 0u;
                 return;
             }
@@ -2647,6 +2901,9 @@ static void queue_globe_col_job(s16 mx, s16 my_start) {
     wy = (u16)wy_s;
     g_wjob_kind  = 1u;
     g_wjob_stage = 0u;
+    g_wjob_fast  = (u8)((g_hearth.active_vehicle >= VEH_SHIP ||
+                         g_hearth.hero_vx > 380 || g_hearth.hero_vx < -380 ||
+                         g_hearth.hero_vy > 380 || g_hearth.hero_vy < -380) ? 1u : 0u);
     g_wjob_mx    = mx;
     g_wjob_my    = my_start;
     g_wjob_wx    = (u16)((u16)mx & 511u);
@@ -2666,6 +2923,9 @@ static void queue_globe_row_job(s16 mx_start, s16 my) {
     wy = (u16)wy_s;
     g_wjob_kind  = 2u;
     g_wjob_stage = 0u;
+    g_wjob_fast  = (u8)((g_hearth.active_vehicle >= VEH_SHIP ||
+                         g_hearth.hero_vx > 380 || g_hearth.hero_vx < -380 ||
+                         g_hearth.hero_vy > 380 || g_hearth.hero_vy < -380) ? 1u : 0u);
     g_wjob_mx    = mx_start;
     g_wjob_my    = my;
     g_wjob_wx    = wx;
@@ -2827,27 +3087,40 @@ static void stream_world_row(s16 mx_start, s16 my) {
 }
 
 static void build_full_world_bg1(s16 cam_x, s16 cam_y) {
-    s16 mx0, my0, dy;
+    s16 cmx, cmy, mx0, my0, dy;
 
     g_wjob_kind = 0u;
-    mx0 = (s16)((cam_x >> 4) - 1);
-    my0 = (s16)((cam_y >> 4) - 1);
+    cmx = (s16)((cam_x + 8) >> 4);
+    cmy = (s16)((cam_y + 8) >> 4);
+    if (g_hearth.is_world_map) {
+        cmx = (s16)((u16)cmx & 511u);
+        while (cmy >= HEARTH_GLOBE_H) cmy = (s16)(cmy - HEARTH_GLOBE_H);
+        while (cmy < 0) cmy = (s16)(cmy + HEARTH_GLOBE_H);
+    }
+    mx0 = (s16)(cmx - 1);
+    my0 = (s16)(cmy - 1);
     for (dy = 0; dy < 16; dy++) {
         stream_world_row(mx0, (s16)(my0 + dy));
     }
     g_bg1_dirty_l = 1;
     g_bg1_dirty_r = 1;
     g_bg1_row_dirty = 0u;
-    g_last_cam_mx = (s16)(cam_x >> 4);
-    g_last_cam_my = (s16)(cam_y >> 4);
+    g_last_cam_mx = cmx;
+    g_last_cam_my = cmy;
 }
 
 static void stream_world_bg1(s16 cam_x, s16 cam_y) {
     s16 cmx, cmy, dx, dy;
 
     g_streamed_frame = 0u;
-    cmx = (s16)(cam_x >> 4);
-    cmy = (s16)(cam_y >> 4);
+    /* Half-tile (+8px) lookahead gives a guaranteed 7-8px offscreen margin on ALL 4 edges -> 0 pop-in! */
+    cmx = (s16)((cam_x + 8) >> 4);
+    cmy = (s16)((cam_y + 8) >> 4);
+    if (g_hearth.is_world_map) {
+        cmx = (s16)((u16)cmx & 511u);
+        while (cmy >= HEARTH_GLOBE_H) cmy = (s16)(cmy - HEARTH_GLOBE_H);
+        while (cmy < 0) cmy = (s16)(cmy + HEARTH_GLOBE_H);
+    }
     if (cmx == g_last_cam_mx && cmy == g_last_cam_my) {
         if (g_wjob_kind != 0u) {
             step_world_strip_job(0u);
@@ -2870,8 +3143,10 @@ static void stream_world_bg1(s16 cam_x, s16 cam_y) {
     }
 
     /* Let any active offscreen strip job finish its time-sliced stages before starting the
-     * perpendicular axis (as long as neither axis is >= 2 tiles behind, staying inside the 16px margin)! */
-    if (g_wjob_kind != 0u && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
+     * perpendicular axis, while flushing immediately if the SAME axis advances another tile
+     * (guarantees an unwritten row/column can never scroll visibly onto the screen!). */
+    if (g_wjob_kind != 0u && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1 &&
+        ((g_wjob_kind == 1u && dx == 0) || (g_wjob_kind == 2u && dy == 0))) {
         step_world_strip_job(0u);
         return;
     }
@@ -3679,7 +3954,7 @@ static void snes_exit_mode7_vortex(void) {
     g_bg2_enabled = 0u;
 
     bake_bg0_ui_and_font();
-    upload_bg0_atlas_rom();
+    upload_bg0_atlas_rom(hearth_zone_is_alderbrook(g_hearth.zone_id) ? 1u : 0u);
     bake_obj_sprites_part1();
     bake_obj_sprites_part2();
     bake_obj_sprites_part3();
@@ -4353,19 +4628,34 @@ static void draw_fishing_ui(void) {
 static void draw_atlas_ui(void) {
     static const char *VEH_LBL[6] = { "Foot", "Raft", "Ship", "Balloon", "Airship", "Starship" };
     u16 rx, ry, pos, tile_idx, row_off;
+    u8 is_alder = hearth_zone_is_alderbrook(g_hearth.zone_id) ? 1u : 0u;
+    const uint8_t *amap = is_alder ? SNES_ALDER_ATLAS_MAP : SNES_ATLAS_MAP;
 
     bg0_draw_box(0u, 0u, 32u, 28u);
     bg0_fill_rect(0u, 28u, 32u, 1u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u)); /* Cover SNES 1px BGVOFS bottom scanline */
-    bg0_text(6u, 1u, PAL_UI_GOLD, "Evertale World Atlas");
 
-    /* Stamp deduplicated pre-baked 24x16 (192x128 px) 4bpp Pixel-Art World Map onto BG0 cols 4..27, rows 3..18 */
+    bg0_text(is_alder ? 4u : 6u, 1u, PAL_UI_GOLD,
+             is_alder ? "Alderbrook Valley Atlas" : "Evertale World Atlas");
+
+    /* Stamp deduplicated pre-baked 24x16 (192x128 px) 4bpp Pixel-Art Atlas onto BG0 cols 4..27, rows 3..18 */
     tile_idx = 0u;
     for (ry = 0u; ry < SUI_ATLAS_TH; ry++) {
         row_off = (u16)(((ry + 3u) << 5) + 4u);
         for (rx = 0u; rx < SUI_ATLAS_TW; rx++) {
-            g_bg0_map[(u16)(row_off + rx)] = SNES_TILE((u16)(SUI_ATLAS_BASE + SNES_ATLAS_MAP[tile_idx]), PAL_UI_ATLAS, 1u);
+            g_bg0_map[(u16)(row_off + rx)] = SNES_TILE((u16)(SUI_ATLAS_BASE + amap[tile_idx]), PAL_UI_ATLAS, 1u);
             tile_idx++;
         }
+    }
+
+    if (is_alder) {
+        line_reset(&pos);
+        line_str(&pos, g_hearth.ppu.zone_name ? g_hearth.ppu.zone_name : "Alderbrook");
+        bg0_text_n(2u, 20u, PAL_UI_GOLD, g_line, 28u);
+        bg0_text(2u, 22u, PAL_UI_CYAN, "Alderbrook Mountain Valley");
+        bg0_text(2u, 24u, PAL_UI_TEXT, "Gold:Town/Place Cyan:Vista");
+        bg0_text(2u, 25u, PAL_UI_CYAN, "Start/Sel/B: Close Atlas");
+        g_bg0_dirty = 3u;
+        return;
     }
 
 #if HEARTH_DESIGNER_MODE
@@ -4510,11 +4800,11 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
         g_ui_layout = want;
         g_last_hud_sig = 0xFFFFu;
         if (want == 7u) {
+            u8 want_atlas = hearth_zone_is_alderbrook(g_hearth.zone_id) ? 2u : 1u;
             bg0_clear_all();
-            if (!g_atlas_baked) {
+            if (g_atlas_baked != want_atlas) {
                 setScreenOff();
-                upload_bg0_atlas_rom();
-                g_atlas_baked = 1u;
+                upload_bg0_atlas_rom((want_atlas == 2u) ? 1u : 0u);
                 draw_atlas_ui();
                 dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1792u);
                 g_bg0_dirty = 0u;
@@ -4868,7 +5158,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
 
                 if (sid == 0u) {
                     hdir = (u8)((flg >> 3) & 3u);
-                    hpose = hearth_compute_hero_pose(&g_hearth);
+                    hpose = g_hearth.hero_pose;
                     rkey = (u8)((hdir << 4) | (hpose & 0x0Fu));
                     if (rkey != g_last_rowan_key) {
                         g_last_rowan_key = rkey;
@@ -5040,28 +5330,38 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
             }
         }
     } else if (g_hearth.atlas_open) {
-        /* 60fps Hardware Sprites floating over the 192x128 Pixel-Art World Atlas (16x16 OBJ_LARGE) */
-        u16 htx = (u16)((u16)(FP_PX(g_hearth.hero_fx) >> 4) & 511u);
-        s16 hty_s = (s16)(FP_PX(g_hearth.hero_fy) >> 4);
-        while (hty_s < 0) hty_s = (s16)(hty_s + HEARTH_GLOBE_H);
-        while (hty_s >= HEARTH_GLOBE_H) hty_s = (s16)(hty_s - HEARTH_GLOBE_H);
-        sx = (s16)(24 + (s16)(((htx + htx + htx) >> 3)));
-        sy = (s16)(16 + (s16)(((u16)hty_s * 171u) >> 9));
-        rpal = ((((u16)g_hearth.frame_count) & 8u) != 0u) ? 0x36u : 0x32u;
-        EMIT_SNES_OAM(sx, sy, 0xE0u, (u8)rpal, 1u);
+        if (hearth_zone_is_alderbrook(g_hearth.zone_id)) {
+            /* Blinking Hardware Hero Marker floating cleanly over the 192x128 Pixel-Art Alderbrook Atlas */
+            uint8_t hax = 36u, hay = 55u;
+            hearth_alderbrook_map_pos(&g_hearth, &hax, &hay);
+            sx = (s16)(24 + (s16)(((u16)hax * 3u) >> 1));
+            sy = (s16)(16 + (s16)(((u16)hay * 171u) >> 7));
+            rpal = ((((u16)g_hearth.frame_count) & 8u) != 0u) ? 0x36u : 0x32u;
+            EMIT_SNES_OAM(sx, sy, 0xE0u, (u8)rpal, 1u);
+        } else {
+            /* 60fps Hardware Sprites floating over the 192x128 Pixel-Art World Atlas (16x16 OBJ_LARGE) */
+            u16 htx = (u16)((u16)(FP_PX(g_hearth.hero_fx) >> 4) & 511u);
+            s16 hty_s = (s16)(FP_PX(g_hearth.hero_fy) >> 4);
+            while (hty_s < 0) hty_s = (s16)(hty_s + HEARTH_GLOBE_H);
+            while (hty_s >= HEARTH_GLOBE_H) hty_s = (s16)(hty_s - HEARTH_GLOBE_H);
+            sx = (s16)(24 + (s16)(((htx + htx + htx) >> 3)));
+            sy = (s16)(16 + (s16)(((u16)hty_s * 171u) >> 9));
+            rpal = ((((u16)g_hearth.frame_count) & 8u) != 0u) ? 0x36u : 0x32u;
+            EMIT_SNES_OAM(sx, sy, 0xE0u, (u8)rpal, 1u);
 
 #if HEARTH_DESIGNER_MODE
-        if (g_hearth.designer_sandbox) {
-            static const u16 WARP_RX[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
-            static const u16 WARP_RY[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
-            u8 cid = (g_hearth.atlas_cursor < REGION_COUNT) ? g_hearth.atlas_cursor : 0u;
-            u16 wtx = WARP_RX[cid];
-            sx = (s16)(24 + (s16)(((wtx + wtx + wtx) >> 3)));
-            sy = (s16)(16 + (s16)((WARP_RY[cid] * 171u) >> 9));
-            rpal = ((((u16)g_hearth.frame_count) & 8u) != 0u) ? 0x32u : 0x36u;
-            EMIT_SNES_OAM(sx, sy, 0xE2u, (u8)rpal, 1u);
-        }
+            if (g_hearth.designer_sandbox) {
+                static const u16 WARP_RX[REGION_COUNT] = { 208u, 272u, 104u, 256u, 424u,  68u, 432u };
+                static const u16 WARP_RY[REGION_COUNT] = { 170u, 314u, 298u,  50u, 258u, 130u, 130u };
+                u8 cid = (g_hearth.atlas_cursor < REGION_COUNT) ? g_hearth.atlas_cursor : 0u;
+                u16 wtx = WARP_RX[cid];
+                sx = (s16)(24 + (s16)(((wtx + wtx + wtx) >> 3)));
+                sy = (s16)(16 + (s16)((WARP_RY[cid] * 171u) >> 9));
+                rpal = ((((u16)g_hearth.frame_count) & 8u) != 0u) ? 0x32u : 0x36u;
+                EMIT_SNES_OAM(sx, sy, 0xE2u, (u8)rpal, 1u);
+            }
 #endif
+        }
     }
 
     /* Delta OAM hide: clear previously used slots (x=255, y=240, x8=1, size=0 -> 8x8 offscreen) */
@@ -5235,6 +5535,7 @@ static void flush_env_vblank_dma(void) {
 
 static void flush_one_vblank_dma(void) {
     u8 did_minor = 0u;
+    u8 did_vram_minor = 0u;
     /* Strict SNES NTSC VBlank DMA discipline (never exceed ~1.5 KB + NMI 544B OAM = ~2.0 KB total!).
      * Chrono terrain (1024B) and Windmill blades (256B) are staggered onto SEPARATE isolated VBlanks
      * and never stack with BG1 map halves, BG1 row strips, Portraits, Dialogue/Battle boxes, or minor DMAs! */
@@ -5255,6 +5556,7 @@ static void flush_one_vblank_dma(void) {
     if (g_rowan_dma_dirty) {
         flush_rowan_vblank_dma();
         did_minor = 1u;
+        did_vram_minor = 1u;
     }
     if (g_bg1_dirty_l) {
         dmaCopyVram((u8 *)g_bg1_map, VRAM_BG1_MAP, 2048u);
@@ -5267,8 +5569,12 @@ static void flush_one_vblank_dma(void) {
         return;
     }
     if (g_bg0_dirty >= 3u) {
-        dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1856u);
-        g_bg0_dirty = 0u;
+        /* 1856B BG0 full map (~11.2 scanlines) + <=160B CGRAM (<1 scanline) fits comfortably in 38-line VBlank;
+         * only defer 1 frame if Rowan's 3-chunk VRAM DMA ran this VBlank. */
+        if (!did_vram_minor) {
+            dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1856u);
+            g_bg0_dirty = 0u;
+        }
         return;
     }
     if (g_portrait_dma_dirty) {
@@ -5844,8 +6150,7 @@ int main(void) {
     /* 3. Finish any remaining boot assets & preload deduplicated 168-tile ROM World Atlas (~1.5ms DMA!) */
     setScreenOff();
     snes_run_boot_stage(3u);
-    upload_bg0_atlas_rom();
-    g_atlas_baked = 1u;
+    upload_bg0_atlas_rom(0u);
     upload_all_palettes();
     bgSetEnable(1);
 
@@ -6098,6 +6403,11 @@ int main(void) {
                                             g_hearth.zone_id == ZONE_MISTY_SWAMP ||
                                             g_hearth.zone_id == ZONE_WITCH_HOUSE) ? 1u : 0u);
                 u8 want_world_mons = (u8)((g_hearth.zone_id == ZONE_EVERTALE_WORLD) ? 1u : 0u);
+                u8 want_atlas = hearth_zone_is_alderbrook(g_hearth.zone_id) ? 2u : 1u;
+                if (g_atlas_baked != want_atlas) {
+                    /* Pre-load matching 4bpp Atlas during existing force-blank zone fade -> 1-frame instant open! */
+                    upload_bg0_atlas_rom((want_atlas == 2u) ? 1u : 0u);
+                }
                 snes_upload_fauna_bank(want_alder_fauna);
                 snes_sync_world_monster_bank(want_world_mons);
                 snes_sync_emberfox_bank(0u);
@@ -6183,7 +6493,22 @@ int main(void) {
         } else {
             u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
             if (ppu->fade_level == 0u && want_mod != g_cur_bgm_mod) {
-                load_snes_music(want_mod);
+                /* On the World Map, defer 20-frame SPC700 BGM reload until the player briefly settles
+                 * so sailing/flying across continent borders never stalls scrolling or tile streaming! */
+                if (!g_hearth.is_world_map) {
+                    load_snes_music(want_mod);
+                } else if (g_hearth.hero_vx == 0 && g_hearth.hero_vy == 0 && g_wjob_kind == 0u) {
+                    if (g_bgm_settle >= 15u) {
+                        load_snes_music(want_mod);
+                        g_bgm_settle = 0u;
+                    } else {
+                        g_bgm_settle++;
+                    }
+                } else {
+                    g_bgm_settle = 0u;
+                }
+            } else {
+                g_bgm_settle = 0u;
             }
             /* Stage ToD CGRAM palette math OUTSIDE VBlank (2 colors/frame -> 0 dropped VBlanks!) */
             if (g_pal_dirty) {

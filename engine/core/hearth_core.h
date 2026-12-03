@@ -88,6 +88,16 @@ typedef struct {
     uint16_t hero_anim_tick;
     uint8_t  hero_step_timer;
     bool     hero_dashing;
+    bool     auto_dash;
+    bool     dpad_sprint;
+    uint8_t  dash_tap_timer;
+    uint8_t  dpad_tap_timer;
+    uint8_t  dpad_tap_mask;
+    uint8_t  dpad_idle_frames;
+    uint8_t  hero_pose;
+    uint8_t  active_npc_slots;
+    uint8_t  active_enemy_slots;
+    uint8_t  active_portal_slots;
     uint8_t  hero_emote;
     uint8_t  hero_emote_frames;
     uint8_t  hero_safe_frames;
@@ -219,6 +229,8 @@ void hearth_respawn_enemies(HearthState *st);
 void hearth_heal_party(HearthState *st);
 void hearth_toggle_ppu_mode(HearthState *st);
 uint8_t hearth_compute_hero_pose(const HearthState *st);
+bool hearth_zone_is_alderbrook(uint8_t zone_id);
+void hearth_alderbrook_map_pos(const HearthState *st, uint8_t *out_ax, uint8_t *out_ay);
 
 /* Shared Runtime Outdoor Time-of-Day Color Grading (SNES / Genesis / SDL2 / WASM parity) */
 void hearth_tod_grade_params(uint16_t tod_phase, HearthTodGrade *out);
