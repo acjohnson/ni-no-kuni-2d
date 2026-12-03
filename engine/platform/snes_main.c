@@ -37,6 +37,8 @@ extern char snes_atlas_tiles;
 extern char snes_alder_atlas_tiles;
 extern char snes_chrono_tiles;
 extern char snes_chrono_anim_frames;
+extern char snes_menu_art_tiles;
+extern char snes_menu_art_pal;
 
 /* ============================================================================
  * 1. STATIC SNES WRAM BUFFERS (Bank $7E — zero malloc, tiny 65816 stacks!)
@@ -60,11 +62,12 @@ HearthState g_hearth;
 #define SNES_TILE_H(t, pal, prio) \
     ((u16)(SNES_TILE((t), (pal), (prio)) | 0x4000u))
 
-/* UI Palette slots in BG CGRAM (4..7) */
-#define PAL_UI_TEXT     4u  /* Warm cream on dark slate */
-#define PAL_UI_GOLD     5u  /* Bright gold on dark slate */
-#define PAL_UI_CYAN     6u  /* Arcane cyan on dark slate */
-#define PAL_UI_ATLAS    7u  /* Dedicated 16-color World Atlas, Fishing & Battle Emblem palette */
+/* UI Palette slots in BG CGRAM (4..7) + temporary BG PAL3 for Grandia Menu Art */
+#define PAL_MENU_ART    3u  /* Temporary Grandia sage-moss & 16x16 menu icon palette while Pause Menu is open */
+#define PAL_UI_TEXT     4u  /* Warm cream on dark slate (or Grandia moss in Pause Menu) */
+#define PAL_UI_GOLD     5u  /* Bright gold on dark slate (or Grandia moss in Pause Menu) */
+#define PAL_UI_CYAN     6u  /* Arcane cyan on dark slate (or Grandia moss in Pause Menu) */
+#define PAL_UI_ATLAS    7u  /* Dedicated 16-color World Atlas, Portrait, Fishing & Battle Emblem palette */
 
 /* BG0 UI Box, Pixel-Art Gauge/Lock, & Baked 24x16 World Atlas Tile Indices (at VRAM_BG0_GFX) */
 enum {
@@ -95,8 +98,11 @@ enum {
     SUI_HUD_TRIM    = 23
 };
 
-#define SUI_PORTRAIT_BASE 128u /* 4x4 = 16 baked 4bpp PAL2 32x32 dialogue portrait tiles (128..143 -> 0x2800..0x28FF) */
-#define SUI_ATLAS_BASE    144u /* 168 deduplicated ROM 4bpp World Atlas pixel tiles (144..311 -> 0x2900..0x337F) */
+#define SUI_PORTRAIT_BASE 128u /* 4x4 = 16 baked 4bpp PAL7 32x32 dialogue/menu portrait tiles (128..143) */
+#define SUI_ATLAS_BASE    144u /* Up to 210 deduplicated ROM 4bpp World Atlas pixel tiles (144..353) */
+#define SUI_MENU_BASE     360u /* 57 baked 4bpp Grandia/Lunar menu art tiles (360..416 -> 0x3680..0x3A0F) */
+#define SUI_MENU_CHROME   408u /* 9 Grandia mossy-brass chrome tiles (408=moss, 409..416=T,B,L,R,TL,TR,BL,BR) */
+#define SNES_MENU_ART_TILE_BYTES 1824u
 #define SUI_ATLAS_TW    24u
 #define SUI_ATLAS_TH    16u
 
@@ -212,6 +218,10 @@ static u8  g_last_portrait_id  = 0;
 static u8  g_portrait_dma_dirty = 0;
 static u8  g_pal7_is_portrait  = 0;
 static u8  g_pal7_dma_dirty    = 0;
+static u8  g_menu_pal_active   = 0;
+static u8  g_menu_pal_dma_dirty = 0;
+static u16 g_snes_ui_pals_norm[48];
+static u16 g_snes_ui_pals_menu[48];
 static u8  g_last_map_rev      = 255;
 static u8  g_last_zone_id      = 255;
 static u16 g_prev_cgram[64];
@@ -652,21 +662,42 @@ static void upload_all_palettes(void) {
         dmaCopyCGram((u8 *)g_pal16, (u16)(128u + p * 16u), 32u);
     }
 
-    /* BG Palette 4: UI Normal (1=dark slate, 7=gold border, 15=warm cream text) */
-    for (c = 0; c < 16u; c++) g_pal16[c] = hearth_rgb_to_snes_bgr555(0x1D1B22u);
-    g_pal16[0]  = 0u;
-    g_pal16[1]  = hearth_rgb_to_snes_bgr555(0x1B1F2Eu);
-    g_pal16[7]  = hearth_rgb_to_snes_bgr555(0xD8A24Au);
-    g_pal16[15] = hearth_rgb_to_snes_bgr555(0xF6ECD4u);
-    dmaCopyCGram((u8 *)g_pal16, (u16)(PAL_UI_TEXT * 16u), 32u);
+    /* Pre-bake Normal (Dark Slate) & Grandia Pause Menu (Deep Moss) BG PAL4..PAL6 tables outside VBlank */
+    for (c = 0u; c < 16u; c++) {
+        u16 nc = hearth_rgb_to_snes_bgr555(0x1D1B22u);
+        u16 mc = hearth_rgb_to_snes_bgr555(0x2E4030u);
+        g_snes_ui_pals_norm[c]       = nc;
+        g_snes_ui_pals_norm[16u + c] = nc;
+        g_snes_ui_pals_norm[32u + c] = nc;
+        g_snes_ui_pals_menu[c]       = mc;
+        g_snes_ui_pals_menu[16u + c] = mc;
+        g_snes_ui_pals_menu[32u + c] = mc;
+    }
+    g_snes_ui_pals_norm[0]  = 0u; g_snes_ui_pals_norm[16] = 0u; g_snes_ui_pals_norm[32] = 0u;
+    g_snes_ui_pals_norm[1]  = hearth_rgb_to_snes_bgr555(0x1B1F2Eu);
+    g_snes_ui_pals_norm[17] = g_snes_ui_pals_norm[1];
+    g_snes_ui_pals_norm[33] = g_snes_ui_pals_norm[1];
+    g_snes_ui_pals_norm[7]  = hearth_rgb_to_snes_bgr555(0xD8A24Au);
+    g_snes_ui_pals_norm[23] = g_snes_ui_pals_norm[7];
+    g_snes_ui_pals_norm[39] = g_snes_ui_pals_norm[7];
+    g_snes_ui_pals_norm[15] = hearth_rgb_to_snes_bgr555(0xF6ECD4u);
+    g_snes_ui_pals_norm[31] = hearth_rgb_to_snes_bgr555(0xFFE066u);
+    g_snes_ui_pals_norm[47] = hearth_rgb_to_snes_bgr555(0x74E4FFu);
 
-    /* BG Palette 5: UI Gold Accent (15=bright goldenrod) */
-    g_pal16[15] = hearth_rgb_to_snes_bgr555(0xFFE066u);
-    dmaCopyCGram((u8 *)g_pal16, (u16)(PAL_UI_GOLD * 16u), 32u);
+    g_snes_ui_pals_menu[0]  = 0u; g_snes_ui_pals_menu[16] = 0u; g_snes_ui_pals_menu[32] = 0u;
+    g_snes_ui_pals_menu[1]  = hearth_rgb_to_snes_bgr555(0x2E4030u);
+    g_snes_ui_pals_menu[17] = g_snes_ui_pals_menu[1];
+    g_snes_ui_pals_menu[33] = g_snes_ui_pals_menu[1];
+    g_snes_ui_pals_menu[7]  = hearth_rgb_to_snes_bgr555(0xDFBD72u);
+    g_snes_ui_pals_menu[23] = g_snes_ui_pals_menu[7];
+    g_snes_ui_pals_menu[39] = g_snes_ui_pals_menu[7];
+    g_snes_ui_pals_menu[15] = hearth_rgb_to_snes_bgr555(0xFAF0CFu);
+    g_snes_ui_pals_menu[31] = hearth_rgb_to_snes_bgr555(0xFFE878u);
+    g_snes_ui_pals_menu[47] = hearth_rgb_to_snes_bgr555(0x8CF0F8u);
 
-    /* BG Palette 6: UI Arcane Cyan Accent (15=sky cyan) */
-    g_pal16[15] = hearth_rgb_to_snes_bgr555(0x74E4FFu);
-    dmaCopyCGram((u8 *)g_pal16, (u16)(PAL_UI_CYAN * 16u), 32u);
+    dmaCopyCGram((u8 *)g_snes_ui_pals_norm, (u16)(PAL_UI_TEXT * 16u), 96u);
+    g_menu_pal_active = 0u;
+    g_menu_pal_dma_dirty = 0u;
 
     /* BG Palette 7: Unified Atlas / Fishing / Battle Emblem Palette */
     upload_pal7_atlas_or_portrait(0u);
@@ -983,6 +1014,8 @@ static void bake_bg0_ui_and_font(void) {
         }
         dmaCopyVram(g_tile32, (u16)(VRAM_BG0_GFX + ((u16)(32u + ch) << 4)), 32u);
     }
+    /* Tiles 360..416: 57 Pre-baked 4bpp Grandia x Lunar Pause Menu Icons & Antique Brass Chrome (1,824 B) */
+    dmaCopyVram((u8 *)&snes_menu_art_tiles, (u16)(VRAM_BG0_GFX + (SUI_MENU_BASE << 4)), SNES_MENU_ART_TILE_BYTES);
     (void)x;
 }
 
@@ -4326,6 +4359,456 @@ static void draw_credits_ui(void) {
     g_bg0_dirty = 3u;
 }
 
+static void bg0_draw_grandia_box(u16 x, u16 y, u16 w, u16 h) {
+    u16 rx, ry;
+    u16 fill_e = SNES_TILE(SUI_MENU_CHROME + 0u, PAL_MENU_ART, 1u);
+    u16 top_e  = SNES_TILE(SUI_MENU_CHROME + 1u, PAL_MENU_ART, 1u);
+    u16 bot_e  = SNES_TILE(SUI_MENU_CHROME + 2u, PAL_MENU_ART, 1u);
+    u16 l_e    = SNES_TILE(SUI_MENU_CHROME + 3u, PAL_MENU_ART, 1u);
+    u16 r_e    = SNES_TILE(SUI_MENU_CHROME + 4u, PAL_MENU_ART, 1u);
+    for (ry = 0u; ry < h; ry++) {
+        for (rx = 0u; rx < w; rx++) {
+            u16 e = fill_e;
+            if (ry == 0u && rx == 0u) e = SNES_TILE(SUI_MENU_CHROME + 5u, PAL_MENU_ART, 1u);
+            else if (ry == 0u && rx == (u16)(w - 1u)) e = SNES_TILE(SUI_MENU_CHROME + 6u, PAL_MENU_ART, 1u);
+            else if (ry == (u16)(h - 1u) && rx == 0u) e = SNES_TILE(SUI_MENU_CHROME + 7u, PAL_MENU_ART, 1u);
+            else if (ry == (u16)(h - 1u) && rx == (u16)(w - 1u)) e = SNES_TILE(SUI_MENU_CHROME + 8u, PAL_MENU_ART, 1u);
+            else if (ry == 0u) e = top_e;
+            else if (ry == (u16)(h - 1u)) e = bot_e;
+            else if (rx == 0u) e = l_e;
+            else if (rx == (u16)(w - 1u)) e = r_e;
+            g_bg0_map[(u16)(((y + ry) << 5) + x + rx)] = e;
+        }
+    }
+}
+
+static void bg0_draw_menu_icon(u16 col, u16 row, u8 icon_id) {
+    u16 b = (u16)(SUI_MENU_BASE + ((u16)icon_id << 2));
+    u16 o0 = (u16)((row << 5) + col);
+    g_bg0_map[o0]            = SNES_TILE(b + 0u, PAL_MENU_ART, 1u);
+    g_bg0_map[(u16)(o0 + 1u)] = SNES_TILE(b + 1u, PAL_MENU_ART, 1u);
+    g_bg0_map[(u16)(o0 + 32u)] = SNES_TILE(b + 2u, PAL_MENU_ART, 1u);
+    g_bg0_map[(u16)(o0 + 33u)] = SNES_TILE(b + 3u, PAL_MENU_ART, 1u);
+}
+
+static void bg0_draw_rowan_port(u16 col, u16 row) {
+    u16 px, py;
+    for (py = 0u; py < 4u; py++) {
+        for (px = 0u; px < 4u; px++) {
+            g_bg0_map[(u16)(((row + py) << 5) + col + px)] =
+                SNES_TILE((u16)(SUI_PORTRAIT_BASE + (py << 2) + px), PAL_UI_ATLAS, 1u);
+        }
+    }
+}
+
+static void line_pad(u16 *pos, u16 target) {
+    while (*pos < target && *pos < 31u) {
+        g_line[(*pos)++] = ' ';
+    }
+    g_line[*pos] = '\0';
+}
+
+static void bg0_wrap2(u16 col, u16 row, u16 pal, const char *s, u16 w) {
+    u16 n = 0u, cut = 0u;
+    if (s == NULL) return;
+    while (s[n] != '\0' && n < w) {
+        if (s[n] == ' ') cut = n;
+        n++;
+    }
+    if (s[n] != '\0' && cut > 0u) n = cut;
+    bg0_text_n(col, row, pal, s, n);
+    if (s[n] != '\0') {
+        if (s[n] == ' ') n++;
+        bg0_text_n(col, (u16)(row + 1u), pal, s + n, w);
+    }
+}
+
+static u8 snes_party_portrait_id(u8 sprite_id) {
+    if (sprite_id == SPR_FAMILIAR_BRAMBLE)   return (u8)PORTRAIT_BRAMBLE;
+    if (sprite_id == SPR_FAMILIAR_LUMINA)    return (u8)PORTRAIT_LUMINA;
+    if (sprite_id == SPR_EMBERFOX)           return (u8)PORTRAIT_EMBERFOX;
+    if (sprite_id == SPR_FAUNA_ROBOT)        return (u8)PORTRAIT_COGLING;
+    if (sprite_id == SPR_FAUNA_PENGUIN)      return (u8)PORTRAIT_FROSTPIN;
+    if (sprite_id == SPR_ENEMY_GLOOMCAP)     return (u8)PORTRAIT_GLOOMCAP;
+    if (sprite_id == SPR_ENEMY_THORNLING)    return (u8)PORTRAIT_THORNLING;
+    if (sprite_id == SPR_ENEMY_DUSK_MOTH)    return (u8)PORTRAIT_DUSK_MOTH;
+    if (sprite_id == SPR_ENEMY_RAT)          return (u8)PORTRAIT_GUTTER_RAT;
+    if (sprite_id == SPR_ENEMY_SLIME)        return (u8)PORTRAIT_MIRE_SLIME;
+    if (sprite_id == SPR_ENEMY_BOAR)         return (u8)PORTRAIT_BOAR;
+    if (sprite_id == SPR_ENEMY_SCORPION)     return (u8)PORTRAIT_SCORPION;
+    if (sprite_id == SPR_ENEMY_JUNGLE_PLANT) return (u8)PORTRAIT_CANOPY_MAW;
+    return (u8)PORTRAIT_ROWAN;
+}
+
+static void snes_set_menu_portrait(u8 pid) {
+    if (pid != g_last_portrait_id) {
+        g_last_portrait_id = pid;
+        g_portrait_dma_dirty = 1u;
+        g_pal7_dma_dirty = 1u;
+    }
+}
+
+static void draw_pmenu_part1(u8 tab, u8 cur) {
+    u16 pos, pal;
+    u8 i, pcnt, cnt, qty;
+    const HearthPartyMember *m;
+    const HearthEquipInfo *eq;
+    if (tab == PMENU_TAB_PARTY) {
+        pcnt = g_hearth.party_count;
+        if (pcnt == 0u || pcnt > HEARTH_MAX_PARTY) pcnt = 3u;
+        m = &g_hearth.party[(cur < pcnt) ? cur : 0u];
+        snes_set_menu_portrait(snes_party_portrait_id(m->sprite_id));
+        bg0_draw_rowan_port(2u, 6u);
+        line_reset(&pos);
+        line_str(&pos, m->name);
+        line_str(&pos, "  Lv.");
+        line_int(&pos, (s16)g_hearth.hero_level);
+        bg0_text_n(7u, 6u, PAL_UI_GOLD, g_line, 23u);
+        line_reset(&pos);
+        line_str(&pos, "Exp ");
+        line_int(&pos, (s16)g_hearth.hero_exp);
+        line_str(&pos, "/");
+        line_int(&pos, (s16)g_hearth.exp_to_next);
+        bg0_text_n(7u, 7u, PAL_UI_TEXT, g_line, 23u);
+        line_reset(&pos);
+        line_str(&pos, "Spirit ");
+        line_int(&pos, (s16)g_hearth.spirit_gauge);
+        line_str(&pos, "%  Atk ");
+        line_int(&pos, m->atk);
+        bg0_text_n(7u, 8u, PAL_UI_CYAN, g_line, 23u);
+        line_reset(&pos);
+        line_str(&pos, "Def ");
+        line_int(&pos, m->def);
+        line_str(&pos, "  A:Set Leader");
+        bg0_text_n(7u, 9u, PAL_UI_TEXT, g_line, 23u);
+        for (i = 0u; i < pcnt; i++) {
+            m = &g_hearth.party[i];
+            pal = (cur == i) ? PAL_UI_GOLD : PAL_UI_TEXT;
+            if (pcnt <= 3u) {
+                line_reset(&pos);
+                line_str(&pos, (cur == i) ? ">" : " ");
+                line_str(&pos, m->name);
+                if (g_hearth.active_slot == i) line_str(&pos, " *");
+                bg0_text_n(2u, (u16)(11u + (u16)i * 3u), pal, g_line, 28u);
+                line_reset(&pos);
+                line_str(&pos, "  HP ");
+                line_int(&pos, m->hp);
+                line_str(&pos, "/");
+                line_int(&pos, m->max_hp);
+                line_pad(&pos, 16u);
+                line_str(&pos, "MP ");
+                line_int(&pos, m->mp);
+                line_str(&pos, "/");
+                line_int(&pos, m->max_mp);
+                bg0_text_n(2u, (u16)(12u + (u16)i * 3u), (cur == i) ? PAL_UI_CYAN : PAL_UI_TEXT, g_line, 28u);
+            } else {
+                u16 ry = (pcnt <= 5u) ? (u16)(11u + (u16)i * 2u) : (u16)(12u + (u16)i);
+                line_reset(&pos);
+                line_str(&pos, (cur == i) ? ">" : " ");
+                line_str(&pos, m->name);
+                if (g_hearth.active_slot == i) line_str(&pos, "*");
+                line_pad(&pos, 13u);
+                line_int(&pos, m->hp);
+                line_str(&pos, "/");
+                line_int(&pos, m->max_hp);
+                line_pad(&pos, 22u);
+                line_str(&pos, "M");
+                line_int(&pos, m->mp);
+                bg0_text_n(2u, ry, pal, g_line, 28u);
+            }
+        }
+        return;
+    }
+    if (tab == PMENU_TAB_ITEMS) {
+        static const char * const INM[4] = { "Sun Tonic", "Star Drop", "Familiar Treat", "Golden Babana" };
+        bg0_text(2u, 6u, PAL_UI_CYAN, "Field Supplies (A to Use)");
+        for (i = 0u; i < 4u; i++) {
+            qty = (i == 0u) ? g_hearth.potions : ((i == 1u) ? g_hearth.star_drops :
+                  ((i == 2u) ? g_hearth.snacks : g_hearth.babanas));
+            pal = (cur == i) ? PAL_UI_GOLD : PAL_UI_TEXT;
+            line_reset(&pos);
+            line_str(&pos, (cur == i) ? ">" : " ");
+            line_str(&pos, INM[i]);
+            line_pad(&pos, 18u);
+            line_str(&pos, "x");
+            line_int(&pos, (s16)qty);
+            bg0_text_n(2u, (u16)(8u + (u16)i * 2u), pal, g_line, 28u);
+        }
+        bg0_text(2u, 17u, PAL_UI_GOLD, "Key Items & Fishing Creel");
+        line_reset(&pos);
+        line_str(&pos, "Keys: ");
+        if (g_hearth.flag_has_wand) line_str(&pos, "Wand ");
+        if (g_hearth.has_milo_bell) line_str(&pos, "Bell ");
+        if (g_hearth.flag_sewer_key) line_str(&pos, "Key");
+        if (!g_hearth.flag_has_wand && !g_hearth.has_milo_bell && !g_hearth.flag_sewer_key) line_str(&pos, "None");
+        bg0_text_n(2u, 18u, PAL_UI_CYAN, g_line, 28u);
+        line_reset(&pos);
+        line_str(&pos, "Fishing Lure: Tier ");
+        line_int(&pos, (s16)g_hearth.lure_tier);
+        bg0_text_n(2u, 19u, PAL_UI_TEXT, g_line, 28u);
+        line_reset(&pos);
+        line_str(&pos, "Fish Caught: ");
+        line_int(&pos, (s16)g_hearth.fish_total_caught);
+        bg0_text_n(2u, 20u, PAL_UI_TEXT, g_line, 28u);
+        return;
+    }
+    /* PMENU_TAB_EQUIP (Rowan only, with Portrait + Baked Wand/Cloak/Charm Icons!) */
+    {
+        static const char * const SL[3] = { "Wand: ", "Cloak: ", "Charm: " };
+        snes_set_menu_portrait(PORTRAIT_ROWAN);
+        bg0_draw_rowan_port(2u, 6u);
+        bg0_text(7u, 6u, PAL_UI_GOLD, "Rowan's Outfit");
+        line_reset(&pos);
+        line_str(&pos, "Attack ");
+        line_int(&pos, g_hearth.party[0].atk);
+        line_str(&pos, "  Defense ");
+        line_int(&pos, g_hearth.party[0].def);
+        bg0_text_n(7u, 7u, PAL_UI_CYAN, g_line, 23u);
+        line_reset(&pos);
+        line_str(&pos, "Max HP ");
+        line_int(&pos, g_hearth.party[0].max_hp);
+        line_str(&pos, "  MP ");
+        line_int(&pos, g_hearth.party[0].max_mp);
+        bg0_text_n(7u, 8u, PAL_UI_TEXT, g_line, 23u);
+        bg0_text(7u, 9u, PAL_UI_TEXT, "Rowan wears all gear");
+        for (i = 0u; i < 3u; i++) {
+            cnt = (i == 0u) ? g_hearth.eq_wand : ((i == 1u) ? g_hearth.eq_cloak : g_hearth.eq_charm);
+            if (cnt >= 4u) cnt = 0u;
+            eq = &HEARTH_EQUIP_TABLE[(u8)(i * 4u + cnt)];
+            pal = (cur == i) ? PAL_UI_GOLD : PAL_UI_TEXT;
+            bg0_draw_menu_icon(2u, (u16)(11u + (u16)i * 3u), (u8)(8u + i));
+            line_reset(&pos);
+            line_str(&pos, (cur == i) ? ">" : " ");
+            line_str(&pos, SL[i]);
+            line_str(&pos, eq->name);
+            bg0_text_n(5u, (u16)(11u + (u16)i * 3u), pal, g_line, 25u);
+            line_reset(&pos);
+            line_str(&pos, " Atk+");
+            line_int(&pos, eq->atk);
+            line_str(&pos, " Def+");
+            line_int(&pos, eq->def);
+            line_str(&pos, " HP+");
+            line_int(&pos, eq->hp);
+            line_str(&pos, " MP+");
+            line_int(&pos, eq->mp);
+            bg0_text_n(5u, (u16)(12u + (u16)i * 3u), PAL_UI_CYAN, g_line, 25u);
+        }
+    }
+}
+
+static void draw_pmenu_part2(u8 tab, u8 cur) {
+    u16 pos, pal;
+    u8 i, start, r, idx, unl, total;
+    if (tab == PMENU_TAB_SPELLS) {
+        line_reset(&pos);
+        line_str(&pos, "Rowan MP ");
+        line_int(&pos, g_hearth.party[0].mp);
+        line_str(&pos, "/");
+        line_int(&pos, g_hearth.party[0].max_mp);
+        line_str(&pos, "   A:Cast");
+        bg0_text_n(2u, 6u, PAL_UI_CYAN, g_line, 28u);
+        for (i = 0u; i < (u8)HEARTH_SPELL_COUNT; i++) {
+            unl = (u8)(((g_hearth.spells_unlocked_mask & (u16)(1u << i)) != 0u) ? 1u : 0u);
+            pal = (cur == i) ? PAL_UI_GOLD : (unl ? PAL_UI_TEXT : PAL_UI_CYAN);
+            line_reset(&pos);
+            line_str(&pos, (cur == i) ? ">" : " ");
+            if (unl) {
+                line_str(&pos, HEARTH_SPELL_TABLE[i].name);
+                line_pad(&pos, 20u);
+                if (HEARTH_SPELL_TABLE[i].mp_cost > 0u) {
+                    line_int(&pos, (s16)HEARTH_SPELL_TABLE[i].mp_cost);
+                    line_str(&pos, " MP");
+                } else {
+                    line_str(&pos, "Story");
+                }
+            } else {
+                line_str(&pos, "Unknown Spell");
+            }
+            bg0_text_n(2u, (u16)(8u + (u16)i), pal, g_line, 28u);
+        }
+        if (cur < (u8)HEARTH_SPELL_COUNT && ((g_hearth.spells_unlocked_mask & (u16)(1u << cur)) != 0u)) {
+            bg0_text(2u, 17u, PAL_UI_GOLD, HEARTH_SPELL_TABLE[cur].name);
+            bg0_wrap2(2u, 18u, PAL_UI_CYAN, HEARTH_SPELL_TABLE[cur].desc, 28u);
+        } else {
+            bg0_text(2u, 18u, PAL_UI_CYAN, "Advance story to learn.");
+        }
+        return;
+    }
+    if (tab == PMENU_TAB_LOCKET) {
+        total = 0u;
+        for (i = 0u; i < (u8)HEARTH_VIRTUE_COUNT; i++) {
+            if ((g_hearth.heart_locket_mask & (u8)(1u << i)) != 0u) total++;
+        }
+        bg0_draw_menu_icon(27u, 6u, 11u);
+        line_reset(&pos);
+        line_str(&pos, "Heart Locket: ");
+        line_int(&pos, (s16)total);
+        line_str(&pos, "/8 Held");
+        bg0_text_n(2u, 6u, PAL_UI_GOLD, g_line, 24u);
+        bg0_text(2u, 7u, PAL_UI_CYAN, "Max 1 piece per Virtue");
+        for (i = 0u; i < (u8)HEARTH_VIRTUE_COUNT; i++) {
+            unl = (u8)(((g_hearth.heart_locket_mask & (u8)(1u << i)) != 0u) ? 1u : 0u);
+            pal = (cur == i) ? PAL_UI_GOLD : (unl ? PAL_UI_CYAN : PAL_UI_TEXT);
+            line_reset(&pos);
+            line_str(&pos, (cur == i) ? ">" : " ");
+            line_str(&pos, HEARTH_VIRTUE_TABLE[i].name);
+            line_pad(&pos, 16u);
+            line_str(&pos, unl ? "Held (1/1)" : "Empty");
+            bg0_text_n(2u, (u16)(9u + (u16)i), pal, g_line, 28u);
+        }
+        if (cur < (u8)HEARTH_VIRTUE_COUNT) {
+            bg0_wrap2(2u, 18u, PAL_UI_CYAN, HEARTH_VIRTUE_TABLE[cur].desc, 28u);
+        }
+        return;
+    }
+    /* PMENU_TAB_BESTIARY (16 entries, 6-row scroll list + detail panel!) */
+    total = 0u;
+    for (i = 0u; i < (u8)HEARTH_BESTIARY_COUNT; i++) {
+        if ((g_hearth.bestiary_caught_mask & (u16)(1u << i)) != 0u) total++;
+    }
+    line_reset(&pos);
+    line_str(&pos, "Discovered: ");
+    line_int(&pos, (s16)total);
+    line_str(&pos, "/16 Familiars");
+    bg0_text_n(2u, 6u, PAL_UI_GOLD, g_line, 28u);
+    start = (cur >= 5u) ? (u8)(cur - 4u) : 0u;
+    if (start > 10u) start = 10u;
+    for (r = 0u; r < 6u; r++) {
+        idx = (u8)(start + r);
+        unl = (u8)(((g_hearth.bestiary_caught_mask & (u16)(1u << idx)) != 0u) ? 1u : 0u);
+        pal = (cur == idx) ? PAL_UI_GOLD : (unl ? PAL_UI_TEXT : PAL_UI_CYAN);
+        line_reset(&pos);
+        line_str(&pos, (cur == idx) ? ">" : " ");
+        line_int(&pos, (s16)(idx + 1u));
+        line_str(&pos, ". ");
+        if (unl) {
+            line_str(&pos, HEARTH_BESTIARY_TABLE[idx].name);
+            line_pad(&pos, 19u);
+            line_str(&pos, "HP ");
+            line_int(&pos, (s16)HEARTH_BESTIARY_TABLE[idx].base_hp);
+        } else {
+            line_str(&pos, "Undiscovered");
+        }
+        bg0_text_n(2u, (u16)(8u + (u16)r), pal, g_line, 28u);
+    }
+    if (cur < (u8)HEARTH_BESTIARY_COUNT && ((g_hearth.bestiary_caught_mask & (u16)(1u << cur)) != 0u)) {
+        line_reset(&pos);
+        line_str(&pos, "Habitat: ");
+        line_str(&pos, HEARTH_BESTIARY_TABLE[cur].habitat);
+        bg0_text_n(2u, 16u, PAL_UI_CYAN, g_line, 28u);
+        line_reset(&pos);
+        line_str(&pos, "HP ");
+        line_int(&pos, (s16)HEARTH_BESTIARY_TABLE[cur].base_hp);
+        line_str(&pos, " Atk ");
+        line_int(&pos, (s16)HEARTH_BESTIARY_TABLE[cur].base_atk);
+        line_str(&pos, " Def ");
+        line_int(&pos, (s16)HEARTH_BESTIARY_TABLE[cur].base_def);
+        bg0_text_n(2u, 18u, PAL_UI_TEXT, g_line, 28u);
+    } else {
+        bg0_text(2u, 16u, PAL_UI_CYAN, "Serenade in battle to log.");
+    }
+}
+
+static void draw_pmenu_part3(u8 tab, u8 cur) {
+    u16 pos, pal;
+    u8 i, qs, can_sv;
+    if (tab == PMENU_TAB_QUESTS) {
+        static const char * const QB[4] = { "Open", "Active", "Ready", "Done" };
+        bg0_text(2u, 6u, PAL_UI_GOLD, "Story Objective");
+        bg0_wrap2(2u, 7u, PAL_UI_TEXT, hearth_get_objective_text(&g_hearth), 28u);
+        for (i = 0u; i < (u8)HEARTH_QUEST_COUNT; i++) {
+            qs = (g_hearth.side_quests[i] < 4u) ? g_hearth.side_quests[i] : 0u;
+            pal = (cur == i) ? PAL_UI_GOLD : PAL_UI_TEXT;
+            line_reset(&pos);
+            line_str(&pos, (cur == i) ? ">" : " ");
+            line_str(&pos, HEARTH_QUEST_TABLE[i].name);
+            line_pad(&pos, 23u);
+            line_str(&pos, QB[qs]);
+            bg0_text_n(2u, (u16)(10u + (u16)i), pal, g_line, 29u);
+        }
+        if (cur < (u8)HEARTH_QUEST_COUNT) {
+            bg0_text_n(2u, 17u, PAL_UI_GOLD, HEARTH_QUEST_TABLE[cur].giver, 28u);
+            bg0_wrap2(2u, 18u, PAL_UI_CYAN, HEARTH_QUEST_TABLE[cur].hint, 28u);
+        }
+        return;
+    }
+    /* PMENU_TAB_SYSTEM */
+    can_sv = hearth_can_save_menu_here(&g_hearth) ? 1u : 0u;
+    for (i = 0u; i < 6u; i++) {
+        pal = (cur == i) ? PAL_UI_GOLD : ((i == 0u && !can_sv) ? PAL_UI_CYAN : PAL_UI_TEXT);
+        line_reset(&pos);
+        line_str(&pos, (cur == i) ? ">" : " ");
+        if (i == 0u) {
+            line_str(&pos, can_sv ? "Save Journey (Ready)"
+                                  : (g_hearth.designer_sandbox ? "Save (Story Mode Only)"
+                                                               : "Save (World Map Only)"));
+        } else if (i == 1u) line_str(&pos, "Load Journey (3 Slots)");
+        else if (i == 2u)   line_str(&pos, g_hearth.auto_dash ? "Auto-Run: On" : "Auto-Run: Off");
+        else if (i == 3u)   line_str(&pos, g_hearth.opt_relaxed_timing ? "Battle Timing: Relaxed" : "Battle Timing: Standard");
+        else if (i == 4u)   line_str(&pos, g_hearth.opt_fast_text ? "Text Speed: Fast" : "Text Speed: Normal");
+        else                line_str(&pos, "Return to Title");
+        bg0_text_n(2u, (u16)(7u + (u16)i * 2u), pal, g_line, 28u);
+    }
+}
+
+static void draw_pause_menu_ui(void) {
+    static const char * const TAB_TITLES[8] = {
+        "Party & Status", "Items & Creel", "Equipment", "Spellbook",
+        "Heart Locket", "Familiar Bestiary", "Adventure Journal", "System & Options"
+    };
+    static const char * const PIP_QUIPS[8] = {
+        "Everyone's raring to go!",
+        "Tonics & treats packed!",
+        "Rowan's gear is ready!",
+        "Spells ready in book!",
+        "One piece per Virtue!",
+        "Serenade foes to log!",
+        "Track your quests here!",
+        "Save on the World Map!"
+    };
+    const HearthPauseMenuState *mn = &g_hearth.menu;
+    u16 pos;
+    u8 t, tab;
+    tab = (mn->tab < (u8)PMENU_TAB_COUNT) ? mn->tab : 0u;
+
+    /* Full 32x28 Grandia sage-moss wallpaper + antique brass beveled panels */
+    bg0_fill_rect(0u, 0u, 32u, 28u, SNES_TILE(SUI_MENU_CHROME + 0u, PAL_MENU_ART, 1u));
+    bg0_draw_grandia_box(0u, 5u, 32u, 18u);
+    bg0_draw_grandia_box(0u, 23u, 32u, 4u);
+
+    /* Top Ribbon: 8 baked 16x16 icons (active icon pops UP 1 tile!) */
+    for (t = 0u; t < 8u; t++) {
+        u16 col = (u16)(1u + (u16)t * 3u);
+        bg0_draw_menu_icon(col, (t == tab) ? 1u : 2u, t);
+    }
+
+    /* Grandia top-right Level & Guilders badge */
+    line_reset(&pos);
+    line_str(&pos, "Lv.");
+    line_int(&pos, (s16)g_hearth.hero_level);
+    bg0_text_n(25u, 1u, PAL_UI_TEXT, g_line, 6u);
+    line_reset(&pos);
+    line_int(&pos, (s16)g_hearth.guilders);
+    line_str(&pos, "G");
+    bg0_text_n(25u, 2u, PAL_UI_GOLD, g_line, 6u);
+
+    /* Full unabbreviated Title-Case heading directly under the icon ribbon */
+    bg0_text_n(2u, 4u, PAL_UI_GOLD, TAB_TITLES[tab], 28u);
+
+    if (tab <= PMENU_TAB_EQUIP)         draw_pmenu_part1(tab, mn->cursor);
+    else if (tab <= PMENU_TAB_BESTIARY) draw_pmenu_part2(tab, mn->cursor);
+    else                                draw_pmenu_part3(tab, mn->cursor);
+
+    /* Lunar Companion Footer (cols 1..3 hold animated hopping Pip OAM sprite!) */
+    if (mn->msg_timer > 0u && mn->msg[0] != '\0') {
+        bg0_text_n(5u, 24u, PAL_UI_GOLD, mn->msg, 25u);
+    } else {
+        bg0_text_n(5u, 24u, PAL_UI_TEXT, PIP_QUIPS[tab], 25u);
+    }
+    bg0_text(5u, 25u, PAL_UI_CYAN, "L/R:Tab  A:Act  X:Close");
+    g_bg0_dirty = 3u;
+}
+
 static u16 put_hud_u16(u16 col, u16 v) {
     u16 d;
     if (v >= 100u) {
@@ -4882,6 +5365,18 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
     if (want == 9u) {
         return (u16)(sig ^ ((u16)(g_hearth.credits_scroll >> 5) << 6));
     }
+    if (want == 10u) {
+        const HearthPauseMenuState *mn = &g_hearth.menu;
+        return (u16)(sig ^ ((u16)mn->tab << 8) ^ ((u16)mn->cursor << 2) ^
+                     (u16)((mn->msg_timer > 0u) ? 0x4000u : 0u) ^
+                     ((u16)g_hearth.active_slot << 11) ^
+                     (u16)g_hearth.potions ^ (u16)(g_hearth.eq_wand << 5) ^
+                     (u16)(g_hearth.eq_cloak << 6) ^ (u16)(g_hearth.eq_charm << 7) ^
+                     (u16)(g_hearth.auto_dash ? 0x1000u : 0u) ^
+                     (u16)(g_hearth.opt_fast_text ? 0x2000u : 0u) ^
+                     (u16)(g_hearth.opt_relaxed_timing ? 0x8000u : 0u) ^
+                     (u16)g_hearth.party[0].hp ^ (u16)(g_hearth.party[0].mp << 3));
+    }
     if (want == 0u) {
         const HearthPartyMember *m = &g_hearth.party[g_hearth.active_slot];
         sig = (u16)(sig + (u16)m->hp + (u16)(m->mp << 5) + g_hearth.guilders);
@@ -4960,6 +5455,8 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
         want = 8;
     } else if (g_hearth.mode == MODE_CREDITS) {
         want = 9;
+    } else if (g_hearth.mode == MODE_PAUSE_MENU) {
+        want = 10;
     } else if (g_hearth.mode == MODE_SHOP) {
         want = 5;
     } else if (g_hearth.mode == MODE_FISHING) {
@@ -4980,10 +5477,15 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
     }
 
     if (want != g_ui_layout) {
-        u8 want_p7 = (u8)((want == 2u) ? 1u : 0u);
+        u8 want_p7 = (u8)((want == 2u || want == 10u) ? 1u : 0u);
+        u8 want_mp = (u8)((want == 10u) ? 1u : 0u);
         if (want_p7 != g_pal7_is_portrait) {
             g_pal7_is_portrait = want_p7;
             g_pal7_dma_dirty = 1u;
+        }
+        if (want_mp != g_menu_pal_active) {
+            g_menu_pal_active = want_mp;
+            g_menu_pal_dma_dirty = 1u;
         }
         g_ui_layout = want;
         g_last_hud_sig = 0xFFFFu;
@@ -5026,6 +5528,15 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
             draw_credits_ui();
             g_last_hud_sig = compute_hud_sig(want, ppu);
             return;
+        } else if (want == 10u) {
+            if (g_last_portrait_id != PORTRAIT_ROWAN) {
+                g_last_portrait_id = PORTRAIT_ROWAN;
+                g_portrait_dma_dirty = 1u;
+                g_pal7_dma_dirty = 1u;
+            }
+            draw_pause_menu_ui();
+            g_last_hud_sig = compute_hud_sig(want, ppu);
+            return;
         } else if (want == 0u) {
             bg0_clear_all();
             bg0_fill_rect(0u, 0u, 32u, 2u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
@@ -5057,9 +5568,10 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
 
     if (want == 7u)      draw_atlas_ui();
     else if (want == 1u) draw_title_cursor();
-    else if (want == 8u) draw_save_menu_ui();
-    else if (want == 9u) draw_credits_ui();
-    else if (want == 0u) draw_explore_hud(ppu);
+    else if (want == 8u)  draw_save_menu_ui();
+    else if (want == 9u)  draw_credits_ui();
+    else if (want == 10u) draw_pause_menu_ui();
+    else if (want == 0u)  draw_explore_hud(ppu);
     else if (want == 2u) draw_dialogue_ui();
     else if (want == 4u) draw_intro_ui();
     else if (want == 5u) draw_shop_ui();
@@ -5314,7 +5826,13 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     hi_byte = 0u;
     hi_mask = 1u;
 
-    if (g_hearth.mode != MODE_TITLE && g_hearth.mode != MODE_INTRO &&
+    if (g_hearth.mode == MODE_PAUSE_MENU) {
+        /* Lunar-style animated hopping Pip sprite floating in front of the bottom-left companion panel! */
+        static const u8 PIP_HOP_Y[8] = { 190u, 188u, 186u, 186u, 188u, 190u, 190u, 190u };
+        static const u8 PIP_HOP_T[8] = { 0xE8u, 0x02u, 0xE6u, 0xE6u, 0x02u, 0xE8u, 0x02u, 0x02u };
+        i = (u16)((g_hearth.menu.anim_tick >> 2) & 7u);
+        EMIT_SNES_OAM(10, (s16)PIP_HOP_Y[i], PIP_HOP_T[i], 0x32u, 1u);
+    } else if (g_hearth.mode != MODE_TITLE && g_hearth.mode != MODE_INTRO &&
         g_hearth.mode != MODE_CREDITS &&
         !(g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE) &&
         !g_hearth.atlas_open) {
@@ -5780,8 +6298,19 @@ static void flush_one_vblank_dma(void) {
         if (pm & 1u) dmaCopyCGram((u8 *)(g_staged_cgram +  0u),  0u, 32u);
         if (pm & 2u) dmaCopyCGram((u8 *)(g_staged_cgram + 16u), 16u, 32u);
         if (pm & 4u) dmaCopyCGram((u8 *)(g_staged_cgram + 32u), 32u, 32u);
-        if (pm & 8u) dmaCopyCGram((u8 *)(g_staged_cgram + 48u), 48u, 32u);
+        if ((pm & 8u) && !g_menu_pal_active) dmaCopyCGram((u8 *)(g_staged_cgram + 48u), 48u, 32u);
         g_pal_cgram_mask = 0u;
+        did_minor = 1u;
+    }
+    if (g_menu_pal_dma_dirty) {
+        if (g_menu_pal_active) {
+            dmaCopyCGram((u8 *)&snes_menu_art_pal, (u16)(PAL_MENU_ART * 16u), 32u);
+            dmaCopyCGram((u8 *)g_snes_ui_pals_menu, (u16)(PAL_UI_TEXT * 16u), 96u);
+        } else {
+            dmaCopyCGram((u8 *)(g_staged_cgram + 48u), (u16)(PAL_MENU_ART * 16u), 32u);
+            dmaCopyCGram((u8 *)g_snes_ui_pals_norm, (u16)(PAL_UI_TEXT * 16u), 96u);
+        }
+        g_menu_pal_dma_dirty = 0u;
         did_minor = 1u;
     }
     if (g_pal7_dma_dirty) {
@@ -6656,6 +7185,15 @@ int main(void) {
             if (g_pal7_dma_dirty) {
                 upload_pal7_atlas_or_portrait(g_pal7_is_portrait);
                 g_pal7_dma_dirty = 0u;
+            }
+            if (g_menu_pal_dma_dirty) {
+                if (g_menu_pal_active) {
+                    dmaCopyCGram((u8 *)&snes_menu_art_pal, (u16)(PAL_MENU_ART * 16u), 32u);
+                    dmaCopyCGram((u8 *)g_snes_ui_pals_menu, (u16)(PAL_UI_TEXT * 16u), 96u);
+                } else {
+                    dmaCopyCGram((u8 *)g_snes_ui_pals_norm, (u16)(PAL_UI_TEXT * 16u), 96u);
+                }
+                g_menu_pal_dma_dirty = 0u;
             }
             if (scene_kind == 0u) {
                 u8 want_alder_fauna = (u8)((g_hearth.zone_id == ZONE_DEEP_WOODS ||

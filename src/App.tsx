@@ -26,6 +26,7 @@ import { ControlsModal } from './components/ControlsModal';
 import { EngineWorkbench } from './components/EngineWorkbench';
 import { PortraitFrame } from './components/PortraitFrame';
 import { WorldAtlasModal } from './components/WorldAtlasModal';
+import { PauseMenuModal } from './components/PauseMenuModal';
 import {
   CutsceneOpExport,
   EncounterPreset,
@@ -260,7 +261,8 @@ export default function App() {
           let latestPacket = null;
           let steps = 0;
           while (accumulator >= STEP_MS && steps < 4) {
-            const padBits = splashStageRef.current < 2 ? 0 : input.poll();
+            const padBits =
+              splashStageRef.current < 2 ? 0 : input.poll(engine.getEscapeContextBit());
             latestPacket = engine.step(padBits);
             if (splashStageRef.current >= 2) {
               audio.setTrack(latestPacket.bgmId);
@@ -1361,6 +1363,24 @@ export default function App() {
                   </div>
                 </div>
               )}
+              {/* 8-TAB IN-GAME PAUSE MENU (Esc / I / C / SNES X / Genesis C) */}
+              {ui?.mode === 'PAUSE_MENU' && (
+                <PauseMenuModal
+                  ui={ui}
+                  onSelectTab={(tab) => {
+                    engineRef.current?.uiMenuTab(tab);
+                    syncAfterUiAction();
+                  }}
+                  onAction={(row) => {
+                    engineRef.current?.uiMenuAction(row);
+                    syncAfterUiAction();
+                  }}
+                  onClose={() => {
+                    engineRef.current?.uiMenuClose();
+                    syncAfterUiAction();
+                  }}
+                />
+              )}
               {/* TOGGLEABLE TOROIDAL WORLD ATLAS MINIMAP */}
               {ui && (
                 <WorldAtlasModal
@@ -1441,6 +1461,18 @@ export default function App() {
                       Atlas (M)
                     </button>
                   </>
+                )}
+                {ui && ui.mode === 'EXPLORE' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      engineRef.current?.togglePauseMenu();
+                      syncAfterUiAction();
+                    }}
+                    className="rounded border border-[#31384D] bg-[#1C2130] px-2 py-0.5 text-[10px] font-semibold text-[#F5C45A] whitespace-nowrap hover:border-[#F5C45A]"
+                  >
+                    Menu (I)
+                  </button>
                 )}
                 {ui && (
                   <>

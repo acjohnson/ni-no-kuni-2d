@@ -59,7 +59,8 @@ export type GameMode =
   | 'SHOP'
   | 'FISHING'
   | 'SAVE_MENU'
-  | 'CREDITS';
+  | 'CREDITS'
+  | 'PAUSE_MENU';
 
 export type ZoneId =
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12
@@ -684,6 +685,72 @@ export interface FishSpeciesInfo {
   sellPrice: number;
 }
 
+export interface EquipItemInfo {
+  name: string;
+  desc: string;
+  slot: number; // 0=Wand, 1=Cloak, 2=Charm
+  tier: number; // 0..3
+  atk: number;
+  def: number;
+  hp: number;
+  mp: number;
+  price: number;
+}
+
+export interface SpellEntryInfo {
+  name: string;
+  desc: string;
+  mpCost: number;
+  isField: boolean;
+  isCombat: boolean;
+}
+
+export interface VirtueEntryInfo {
+  name: string;
+  desc: string;
+}
+
+export interface BestiaryEntryInfo {
+  name: string;
+  habitat: string;
+  sign: string;
+  spriteId: SpriteId;
+  baseHp: number;
+  baseAtk: number;
+  baseDef: number;
+}
+
+export interface QuestEntryInfo {
+  name: string;
+  giver: string;
+  hint: string;
+}
+
+export interface PauseMenuSnapshot {
+  tab: number; // 0..7
+  cursor: number;
+  msgTimer: number;
+  msg: string;
+  eqWand: number;
+  eqCloak: number;
+  eqCharm: number;
+  eqWandMask: number;
+  eqCloakMask: number;
+  eqCharmMask: number;
+  spellsUnlockedMask: number;
+  heartLocketMask: number;
+  bestiaryCaughtMask: number;
+  autoDash: boolean;
+  optFastText: boolean;
+  optRelaxedTiming: boolean;
+  canSaveInMenu: boolean;
+  sideQuests: number[];
+  playMinutes: number;
+  openTimer: number;
+  tabTimer: number;
+  animTick: number;
+}
+
 export interface ShopSnapshot {
   active: boolean;
   shopId: number;
@@ -864,4 +931,10 @@ export interface UiSnapshot {
     msgFrames: number;
     msgKind: number;
   };
+  pauseMenu: PauseMenuSnapshot;
+  equipCatalog: readonly EquipItemInfo[];
+  spellCatalog: readonly SpellEntryInfo[];
+  virtueCatalog: readonly VirtueEntryInfo[];
+  bestiaryCatalog: readonly BestiaryEntryInfo[];
+  questCatalog: readonly QuestEntryInfo[];
 }

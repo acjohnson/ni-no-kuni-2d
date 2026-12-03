@@ -28,6 +28,7 @@
 #include "../core/hearth_core.h"
 #include "pixel_art_data.h"
 #include "cinema_cg_sdl2.h"
+#include "menu_art_rom.h"
 #include "hearth_hero24.h"
 #define HEARTH_INCLUDE_SDL2_TERRAIN 1
 #include "hearth_terrain_rom.h"
@@ -4210,8 +4211,13 @@ static void render_shop_overlay(const HearthState *st) {
     draw_text_centered(bx + 12 + tw + tw / 2, by + 22, "Sell Fish", st->shop.tab == 1 ? 0xFFFFF1A8u : 0xFFB0AAB8u, false);
 
     int rows = (st->shop.tab == 0) ? HEARTH_SHOP_ITEM_COUNT : HEARTH_FISH_SPECIES;
-    for (int i = 0; i < rows; i++) {
-        int ry = by + 36 + i * 16;
+    int vis = (rows > 6) ? 6 : rows;
+    int start_row = (st->shop.cursor >= 6) ? (int)st->shop.cursor - 5 : 0;
+    if (start_row + vis > rows) start_row = rows - vis;
+    if (start_row < 0) start_row = 0;
+    for (int k = 0; k < vis; k++) {
+        int i = start_row + k;
+        int ry = by + 36 + k * 16;
         bool sel = (st->shop.cursor == (uint8_t)i);
         if (sel) {
             fill_rect_px(bx + 8, ry - 2, bw - 16, 14, 0xFF2D2548u);
@@ -4244,6 +4250,403 @@ static void render_shop_overlay(const HearthState *st) {
         draw_text_centered(w / 2, fy + 4, "Sell caught fish for Guilders", 0xFF9AD8F4u, false);
     }
     draw_text_centered(w / 2, by + bh - 14, "[A/D] Tab  [W/S] Pick  [Space] Deal  [X] Exit", 0xFFD0C4A8u, false);
+}
+
+static void draw_menu_icon16(int x, int y, uint8_t icon_idx, bool dimmed) {
+    if (icon_idx >= MENU_ART_ICON_COUNT) return;
+    const uint8_t *px = MENU_ART_ICONS_16X16[icon_idx];
+    for (int dy = 0; dy < 16; dy++) {
+        for (int dx = 0; dx < 16; dx++) {
+            uint8_t ci = px[dy * 16 + dx];
+            if (ci == 0u) continue;
+            uint32_t rgb = MENU_ART_PAL_RGB[ci];
+            if (dimmed) {
+                uint32_t r = (((rgb >> 16) & 0xFFu) * 145u) >> 8;
+                uint32_t g = (((rgb >> 8)  & 0xFFu) * 155u) >> 8;
+                uint32_t b = ((rgb         & 0xFFu) * 145u) >> 8;
+                rgb = (r << 16) | (g << 8) | b;
+            }
+            put_px(x + dx, y + dy, 0xFF000000u | rgb);
+        }
+    }
+}
+
+static void draw_grandia_panel(int x, int y, int bw, int bh, bool active, bool rose_tint) {
+    /* Grandia-inspired mottled sage-moss tapestry interior + antique brass 3D bevel frame */
+    uint32_t base_a = rose_tint ? 0xFF4F223Au : (active ? 0xFF4B623Cu : 0xFF334734u);
+    uint32_t base_b = rose_tint ? 0xFF3F1A2Eu : (active ? 0xFF3D5232u : 0xFF2B3D2Cu);
+    uint32_t base_c = rose_tint ? 0xFF5C2944u : (active ? 0xFF567044u : 0xFF3D543Du);
+    for (int dy = 2; dy < bh - 2; dy++) {
+        int py = y + dy;
+        for (int dx = 2; dx < bw - 2; dx++) {
+            int px = x + dx;
+            uint32_t hsh = (uint32_t)(((px * 37) ^ (py * 91) ^ ((px >> 2) * 17)) & 7);
+            uint32_t col = (hsh == 0u) ? base_c : ((hsh < 3u) ? base_b : base_a);
+            put_px(px, py, col);
+        }
+    }
+    /* Soft drop shadow */
+    fill_rect_alpha(x + 2, y + bh, bw, 2, 0xFF101A12u, 150);
+    fill_rect_alpha(x + bw, y + 2, 2, bh, 0xFF101A12u, 130);
+    /* Outer dark pine ink, bright parchment-brass bevel, warm bronze inner groove */
+    draw_rect_outline(x, y, bw, bh, 0xFF1A251Bu);
+    draw_rect_outline(x + 1, y + 1, bw - 2, bh - 2,
+                      rose_tint ? 0xFFFFB4CEu : (active ? 0xFFFFF4C2u : 0xFFEAD9ADu));
+    draw_rect_outline(x + 2, y + 2, bw - 4, bh - 4,
+                      rose_tint ? 0xFF9C4668u : (active ? 0xFFC6983Eu : 0xFF7D6238u));
+}
+
+static uint8_t sdl_party_portrait_id(uint8_t sprite_id) {
+    if (sprite_id == SPR_HERO)               return (uint8_t)PORTRAIT_ROWAN;
+    if (sprite_id == SPR_FAMILIAR_BRAMBLE)   return (uint8_t)PORTRAIT_BRAMBLE;
+    if (sprite_id == SPR_FAMILIAR_LUMINA)    return (uint8_t)PORTRAIT_LUMINA;
+    if (sprite_id == SPR_EMBERFOX)           return (uint8_t)PORTRAIT_EMBERFOX;
+    if (sprite_id == SPR_FAUNA_ROBOT)        return (uint8_t)PORTRAIT_COGLING;
+    if (sprite_id == SPR_FAUNA_PENGUIN)      return (uint8_t)PORTRAIT_FROSTPIN;
+    if (sprite_id == SPR_ENEMY_GLOOMCAP)     return (uint8_t)PORTRAIT_GLOOMCAP;
+    if (sprite_id == SPR_ENEMY_THORNLING)    return (uint8_t)PORTRAIT_THORNLING;
+    if (sprite_id == SPR_ENEMY_DUSK_MOTH)    return (uint8_t)PORTRAIT_DUSK_MOTH;
+    if (sprite_id == SPR_ENEMY_RAT)          return (uint8_t)PORTRAIT_GUTTER_RAT;
+    if (sprite_id == SPR_ENEMY_SLIME)        return (uint8_t)PORTRAIT_MIRE_SLIME;
+    if (sprite_id == SPR_ENEMY_BOAR)         return (uint8_t)PORTRAIT_BOAR;
+    if (sprite_id == SPR_ENEMY_SCORPION)     return (uint8_t)PORTRAIT_SCORPION;
+    if (sprite_id == SPR_ENEMY_JUNGLE_PLANT) return (uint8_t)PORTRAIT_CANOPY_MAW;
+    return (uint8_t)PORTRAIT_NONE;
+}
+
+static void draw_sdl_portrait_box(int x, int y, int size, uint8_t pid) {
+    draw_rect_outline(x - 1, y - 1, size + 2, size + 2, 0xFFDFC48Cu);
+    if (pid < 1u || pid > CINEMA_SDL_PORTRAIT_COUNT) {
+        fill_rect_px(x, y, size, size, 0xFF284232u);
+        return;
+    }
+    const uint16_t *psrc = CINEMA_SDL_PORTRAITS[pid - 1u];
+    for (int dy = 0; dy < size; dy++) {
+        int sy = (dy * CINEMA_SDL_PORT_H) / size;
+        const uint16_t *srow = &psrc[sy * CINEMA_SDL_PORT_W];
+        for (int dx = 0; dx < size; dx++) {
+            int sx = (dx * CINEMA_SDL_PORT_W) / size;
+            put_px(x + dx, y + dy, rgb565_to_argb(srow[sx]));
+        }
+    }
+}
+
+static void render_pause_menu_overlay(const HearthState *st) {
+    static const char * const TAB_TITLES[PMENU_TAB_COUNT] = {
+        "Party & Status", "Items & Creel", "Equipment", "Spellbook",
+        "Heart Locket", "Familiar Bestiary", "Adventure Journal", "System & Options"
+    };
+    static const char * const PIP_QUIPS[PMENU_TAB_COUNT] = {
+        "Pick a friend to lead in battle!",
+        "Tonics & treats patch the whole party!",
+        "New gear sharpens Rowan's magic!",
+        "Cast Field spells right from your book!",
+        "Holds only 1 crystal of each virtue!",
+        "Serenade wild foes to fill the Bestiary!",
+        "Check here for village quests & hints!",
+        "Save on the World Map or a Waystone!"
+    };
+    static const char * const QST_BADGE[4] = { "Not Started", "Active", "Ready", "Completed" };
+    if (st->mode != MODE_PAUSE_MENU) return;
+
+    int w = (int)g_ppu_w, h = (int)g_ppu_h;
+    const HearthPauseMenuState *mn = &st->menu;
+    uint8_t tab = (mn->tab < (uint8_t)PMENU_TAB_COUNT) ? mn->tab : 0u;
+    uint8_t cur = mn->cursor;
+    int open_off = (mn->open_timer < 12u) ? (int)(12u - mn->open_timer) : 0;
+    int tab_off  = (mn->tab_timer < 8u)   ? (int)(8u - mn->tab_timer)   : 0;
+    int pip_bob  = (int)((HEARTH_SIN64[(mn->anim_tick * 2u) & 63u] * 2) >> 7);
+
+    /* 1. Full-Viewport Grandia Sage-Meadow Backdrop with Soft Shadowless Embossed "HEARTH" Watermark */
+    fill_rect_px(0, 0, w, h, 0xFF4B7A54u);
+    {
+        static const char *WM = "HEARTH";
+        int sx = (int)((mn->anim_tick >> 1) % 96u);
+        int sy = (int)((mn->anim_tick >> 2) % 44u);
+        for (int wy = -44 + sy; wy < h + 44; wy += 44) {
+            for (int wx = -96 + sx; wx < w + 96; wx += 96) {
+                int ox = wx + (((wy / 44) & 1) ? 48 : 0);
+                for (int ci = 0; WM[ci] != '\0'; ci++) {
+                    const uint8_t *g = FONT_5X8[(unsigned char)WM[ci] - 32];
+                    int gx = ox + ci * 12;
+                    for (int row = 0; row < 8; row++) {
+                        uint8_t bits = g[row];
+                        for (int col = 0; col < 5; col++) {
+                            if (bits & (0x10u >> col)) {
+                                fill_rect_px(gx + col * 2 + 1, wy + row * 2 + 1, 2, 2, 0xFF406B48u);
+                                fill_rect_px(gx + col * 2,     wy + row * 2,     2, 2, 0xFF56885Fu);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /* 2. Top-Left Grandia/Lunar 8-Icon Ribbon (Zero Abbreviations!) + Full Title-Case Heading */
+    for (int t = 0; t < (int)PMENU_TAB_COUNT; t++) {
+        bool act = ((uint8_t)t == tab);
+        int ix = 8 + t * 20;
+        int iy = 6 - (act ? (2 + (tab_off >> 1)) : 0);
+        fill_rect_px(ix, iy, 18, 18, act ? 0xFFEAC56Bu : 0xFF35543Bu);
+        draw_rect_outline(ix, iy, 18, 18, act ? 0xFFFFFBE6u : 0xFF253B29u);
+        draw_menu_icon16(ix + 1, iy + 1, (uint8_t)t, !act);
+    }
+
+    /* Full unabbreviated Title-Case heading gliding cleanly under the icons */
+    draw_text(9 + tab_off, 28, TAB_TITLES[tab], 0xFF1A261Bu, false);
+    draw_text(8 + tab_off, 27, TAB_TITLES[tab], 0xFFFFFBE8u, false);
+
+    /* Top-Right Grandia Guilders Counter */
+    {
+        char gbuf[32];
+        draw_text(w - 58, 5, "Guilders", 0xFFFCE074u, true);
+        snprintf(gbuf, sizeof(gbuf), "%u", (unsigned)st->guilders);
+        draw_text(w - (int)strlen(gbuf) * 6 - 10, 15, gbuf, 0xFFFFFDF0u, true);
+        snprintf(gbuf, sizeof(gbuf), "Lv.%u %u:%02u",
+                 (unsigned)st->hero_level, (unsigned)(st->play_minutes / 60u), (unsigned)(st->play_minutes % 60u));
+        draw_text(w - (int)strlen(gbuf) * 6 - 10, 26, gbuf, 0xFFDCECD0u, true);
+    }
+
+    /* 3. Center Textured Moss-Tapestry Brass Stage */
+    int bx = 6, by = 38 + (open_off >> 1), bw = w - 12, bh = h - 70;
+    draw_grandia_panel(bx, by, bw, bh, false, false);
+
+    int cy0 = by + 6 + (tab_off >> 1);
+    char line[72];
+
+    if (tab == PMENU_TAB_PARTY) {
+        uint8_t pcnt = (st->party_count > 0u && st->party_count <= HEARTH_MAX_PARTY) ? st->party_count : 3u;
+        int cw = (bw - 16) / 2;
+        bool compact = (pcnt > 4u);
+        int card_h = compact ? 42 : 62;
+        int card_step = compact ? 44 : 66;
+        int psize = compact ? 30 : 36;
+        snprintf(line, sizeof(line), "Exp %u/%u   Spirit %u%%   Press Space: Set Lead",
+                 (unsigned)st->hero_exp, (unsigned)st->exp_to_next, (unsigned)st->spirit_gauge);
+        draw_text(bx + 8, cy0, line, 0xFFFCE074u, true);
+        for (uint8_t idx = 0u; idx < pcnt && idx < 6u; idx++) {
+            const HearthPartyMember *m = &st->party[idx];
+            int col = (int)(idx & 1u);
+            int row = (int)(idx >> 1);
+            int cx = bx + 6 + col * (cw + 4);
+            int cy = cy0 + 11 + row * card_step;
+            bool sel = (cur == idx);
+            bool lead = (st->active_slot == idx);
+            draw_grandia_panel(cx, cy, cw, card_h, sel, false);
+
+            /* Left Portrait / Crest Box with Grandia Level badge */
+            {
+                uint8_t ppid = sdl_party_portrait_id(m->sprite_id);
+                if (ppid != (uint8_t)PORTRAIT_NONE) {
+                    draw_sdl_portrait_box(cx + 5, cy + 5, psize, ppid);
+                } else {
+                    fill_rect_px(cx + 5, cy + 5, psize, psize, 0xFF243B2Bu);
+                    draw_rect_outline(cx + 4, cy + 4, psize + 2, psize + 2, 0xFFDFC48Cu);
+                    draw_menu_icon16(cx + 5 + (psize - 16) / 2, cy + 5 + (psize - 22) / 2, 5u, false);
+                }
+            }
+            snprintf(line, sizeof(line), "Lv%u", (unsigned)st->hero_level);
+            fill_rect_alpha(cx + 5, cy + 5 + psize - 9, psize, 9, 0xFF101A12u, 205);
+            draw_text(cx + 7, cy + 5 + psize - 8, line, 0xFFFCE074u, false);
+
+            /* Right Grandia Stats Block */
+            int sx = cx + psize + 9;
+            snprintf(line, sizeof(line), "%s%.10s%s", sel ? ">" : "", m->name, lead ? "*" : "");
+            draw_text(sx, cy + 4, line, lead ? 0xFFFFF09Au : (sel ? 0xFFFFFBE6u : 0xFFF2EAD6u), true);
+            snprintf(line, sizeof(line), "HP %3d/%3d", (int)m->hp, (int)m->max_hp);
+            draw_text(sx, cy + (compact ? 14 : 16), line, 0xFF9CE688u, true);
+            snprintf(line, sizeof(line), "MP %3d/%3d", (int)m->mp, (int)m->max_mp);
+            draw_text(sx, cy + (compact ? 23 : 25), line, 0xFF8EDAF6u, true);
+            snprintf(line, sizeof(line), "Atk %d Def %d", (int)m->atk, (int)m->def);
+            draw_text(sx, cy + (compact ? 32 : 34), line, 0xFFFCE074u, true);
+            if (!compact) {
+                draw_text(cx + 6, cy + 47, lead ? "Active Lead" : (m->hp > 0 ? "Status: Good" : "Status: KO"),
+                          lead ? 0xFFFFF09Au : 0xFFD8E6D0u, true);
+            }
+        }
+    } else if (tab == PMENU_TAB_ITEMS) {
+        static const char * const INAMES[4] = { "Sun Tonic", "Star Drop", "Familiar Treat", "Golden Babana" };
+        static const char * const IDESCS[4] = {
+            "Party +45 HP, +10 MP", "Party +15 MP", "Full HP/MP + Serenade", "Party +70 HP, +15 MP"
+        };
+        uint8_t qtys[4] = { st->potions, st->star_drops, st->snacks, st->babanas };
+        for (int i = 0; i < 4; i++) {
+            int ry = cy0 + 2 + i * 26;
+            bool sel = (cur == (uint8_t)i);
+            draw_grandia_panel(bx + 6, ry, bw - 12, 24, sel, false);
+            draw_menu_icon16(bx + 10, ry + 4, 1u, qtys[i] == 0u);
+            snprintf(line, sizeof(line), "%s%-16s x%u", sel ? ">" : " ", INAMES[i], (unsigned)qtys[i]);
+            draw_text(bx + 30, ry + 4, line, sel ? 0xFFFFFBE6u : 0xFFF2EAD6u, true);
+            draw_text(bx + 36, ry + 13, IDESCS[i], 0xFFD0E2C8u, false);
+        }
+        int ky = cy0 + 110;
+        snprintf(line, sizeof(line), "Key Items: Wand:%s  Bell:%s  Key:%s  Lure:T%u",
+                 st->flag_has_wand ? "Yes" : "No", st->has_milo_bell ? "Yes" : "No",
+                 st->flag_sewer_key ? "Yes" : "No", (unsigned)st->lure_tier);
+        draw_text(bx + 8, ky, line, 0xFFFCE074u, true);
+        snprintf(line, sizeof(line), "Creel: %u caught (Carp %u, Trout %u, Snap %u, Koi %u)",
+                 (unsigned)st->fish_total_caught, (unsigned)st->fish_bag[0], (unsigned)st->fish_bag[1],
+                 (unsigned)st->fish_bag[2], (unsigned)st->fish_bag[4]);
+        draw_text(bx + 8, ky + 12, line, 0xFFDCECD2u, true);
+    } else if (tab == PMENU_TAB_EQUIP) {
+        static const char * const SNAMES[3] = { "Wand", "Cloak", "Charm" };
+        uint8_t tiers[3] = { st->eq_wand, st->eq_cloak, st->eq_charm };
+        uint8_t masks[3] = { st->eq_wand_mask, st->eq_cloak_mask, st->eq_charm_mask };
+        /* Left Rowan Portrait & Stats Card (Grandia Status Style!) */
+        draw_grandia_panel(bx + 6, cy0 + 2, 92, 134, false, false);
+        draw_sdl_portrait_box(bx + 26, cy0 + 8, 52, PORTRAIT_ROWAN);
+        draw_text_centered(bx + 52, cy0 + 65, "Rowan", 0xFFFFFBE6u, true);
+        snprintf(line, sizeof(line), "Max HP %d", (int)st->party[0].max_hp);
+        draw_text(bx + 14, cy0 + 78, line, 0xFF9CE688u, true);
+        snprintf(line, sizeof(line), "Max MP %d", (int)st->party[0].max_mp);
+        draw_text(bx + 14, cy0 + 89, line, 0xFF8EDAF6u, true);
+        snprintf(line, sizeof(line), "Attack %d", (int)st->party[0].atk);
+        draw_text(bx + 14, cy0 + 100, line, 0xFFFCE074u, true);
+        snprintf(line, sizeof(line), "Defense %d", (int)st->party[0].def);
+        draw_text(bx + 14, cy0 + 111, line, 0xFF9CE0FAu, true);
+
+        /* Right 3 Equipment Slots with Baked 16x16 Wand / Cloak / Charm Icons */
+        int rx = bx + 102, rw = bw - 108;
+        for (int i = 0; i < 3; i++) {
+            const HearthEquipInfo *eq = &HEARTH_EQUIP_TABLE[i * 4 + (tiers[i] < 4u ? tiers[i] : 0u)];
+            int ry = cy0 + 2 + i * 45;
+            bool sel = (cur == (uint8_t)i);
+            int owned = ((masks[i] & 1u) ? 1 : 0) + ((masks[i] & 2u) ? 1 : 0) +
+                        ((masks[i] & 4u) ? 1 : 0) + ((masks[i] & 8u) ? 1 : 0);
+            draw_grandia_panel(rx, ry, rw, 42, sel, false);
+            draw_menu_icon16(rx + 6, ry + 12, (uint8_t)(8u + i), false);
+            snprintf(line, sizeof(line), "%s%s: %s", sel ? ">" : "", SNAMES[i], eq->name);
+            draw_text(rx + 26, ry + 5, line, sel ? 0xFFFFFBE6u : 0xFFF2EAD6u, true);
+            draw_text(rx + 26, ry + 16, eq->desc, 0xFFD0E2C8u, false);
+            snprintf(line, sizeof(line), "Atk+%d Def+%d HP+%d MP+%d (%d/4)",
+                     (int)eq->atk, (int)eq->def, (int)eq->hp, (int)eq->mp, owned);
+            draw_text(rx + 26, ry + 27, line, 0xFF9CE688u, false);
+        }
+    } else if (tab == PMENU_TAB_SPELLS) {
+        snprintf(line, sizeof(line), "Rowan MP %d/%d   Press Space to cast Field spells",
+                 (int)st->party[0].mp, (int)st->party[0].max_mp);
+        draw_text(bx + 8, cy0, line, 0xFF8EDAF6u, true);
+        int cw = (bw - 16) / 2;
+        for (uint8_t i = 0u; i < (uint8_t)HEARTH_SPELL_COUNT; i++) {
+            bool unl = ((st->spells_unlocked_mask & (uint16_t)(1u << i)) != 0u);
+            const HearthSpellInfo *sp = &HEARTH_SPELL_TABLE[i];
+            int col = (int)(i & 1u);
+            int row = (int)(i >> 1);
+            int sx = bx + 6 + col * (cw + 4);
+            int sy = cy0 + 12 + row * 31;
+            bool sel = (cur == i);
+            draw_grandia_panel(sx, sy, cw, 28, sel, false);
+            draw_menu_icon16(sx + 5, sy + 6, 3u, !unl);
+            if (unl) {
+                snprintf(line, sizeof(line), "%s%.18s", sel ? ">" : "", sp->name);
+                draw_text(sx + 24, sy + 5, line, sel ? 0xFFFFFBE6u : 0xFFF2EAD6u, true);
+                snprintf(line, sizeof(line), "%u MP%s", (unsigned)sp->mp_cost,
+                         (i == 1u || i == 7u) ? " - Cast" : "");
+                draw_text(sx + 24, sy + 15, sp->mp_cost > 0u ? line : "Story Magic", 0xFF8EDAF6u, false);
+            } else {
+                draw_text(sx + 24, sy + 9, "Unlearned Spell", 0xFFA2B4A0u, false);
+            }
+        }
+    } else if (tab == PMENU_TAB_LOCKET) {
+        int held_cnt = 0;
+        for (int i = 0; i < (int)HEARTH_VIRTUE_COUNT; i++) {
+            if ((st->heart_locket_mask & (uint8_t)(1u << i)) != 0u) held_cnt++;
+        }
+        snprintf(line, sizeof(line), "Heart Locket: %d/8 Virtues Held (Max 1 each)", held_cnt);
+        draw_text(bx + 8, cy0, line, 0xFFFFD4E4u, true);
+        int cw = (bw - 16) / 2;
+        for (int i = 0; i < (int)HEARTH_VIRTUE_COUNT; i++) {
+            int col = i & 1;
+            int row = i >> 1;
+            int vx = bx + 6 + col * (cw + 4);
+            int vy = cy0 + 12 + row * 31;
+            bool held = ((st->heart_locket_mask & (uint8_t)(1u << i)) != 0u);
+            bool sel = (cur == (uint8_t)i);
+            draw_grandia_panel(vx, vy, cw, 28, sel, held);
+            draw_menu_icon16(vx + 5, vy + 6, 11u, !held);
+            snprintf(line, sizeof(line), "%s%s", sel ? ">" : "", HEARTH_VIRTUE_TABLE[i].name);
+            draw_text(vx + 24, vy + 5, line, held ? 0xFFFFF2F6u : 0xFFE6E0D0u, true);
+            draw_text(vx + 24, vy + 15, held ? "1 of 1 Held" : "Empty Socket",
+                      held ? 0xFFFFE68Cu : 0xFFA8BAA4u, false);
+        }
+    } else if (tab == PMENU_TAB_BESTIARY) {
+        int caught = 0;
+        for (int i = 0; i < (int)HEARTH_BESTIARY_COUNT; i++) {
+            if ((st->bestiary_caught_mask & (uint16_t)(1u << i)) != 0u) caught++;
+        }
+        snprintf(line, sizeof(line), "Discovered: %d of %u Familiars", caught, (unsigned)HEARTH_BESTIARY_COUNT);
+        draw_text(bx + 8, cy0, line, 0xFFFCE074u, true);
+        int start = (cur >= 5u) ? (int)cur - 4 : 0;
+        if (start > (int)HEARTH_BESTIARY_COUNT - 6) start = (int)HEARTH_BESTIARY_COUNT - 6;
+        for (int r = 0; r < 6; r++) {
+            int idx = start + r;
+            bool unl = ((st->bestiary_caught_mask & (uint16_t)(1u << idx)) != 0u);
+            const HearthBestiaryInfo *be = &HEARTH_BESTIARY_TABLE[idx];
+            int ry = cy0 + 12 + r * 21;
+            bool sel = (cur == (uint8_t)idx);
+            draw_grandia_panel(bx + 6, ry, bw - 12, 19, sel, false);
+            if (unl) {
+                uint8_t bpid = sdl_party_portrait_id(be->sprite_id);
+                if (bpid != (uint8_t)PORTRAIT_NONE) {
+                    draw_sdl_portrait_box(bx + 10, ry + 2, 15, bpid);
+                } else {
+                    draw_menu_icon16(bx + 10, ry + 2, 5u, false);
+                }
+                snprintf(line, sizeof(line), "%s#%02d %-12s %-14s H%u A%u",
+                         sel ? ">" : " ", idx + 1, be->name, be->habitat,
+                         (unsigned)be->base_hp, (unsigned)be->base_atk);
+                draw_text(bx + 29, ry + 6, line, sel ? 0xFFFFFBE6u : 0xFFF2EAD6u, true);
+            } else {
+                draw_menu_icon16(bx + 10, ry + 2, 5u, true);
+                snprintf(line, sizeof(line), "%s#%02d Unknown Familiar (Capture to unlock)", sel ? ">" : " ", idx + 1);
+                draw_text(bx + 29, ry + 6, line, 0xFFA8BAA4u, false);
+            }
+        }
+    } else if (tab == PMENU_TAB_QUESTS) {
+        draw_grandia_panel(bx + 6, cy0, bw - 12, 24, true, false);
+        draw_text(bx + 12, cy0 + 4, "Current Objective:", 0xFFFCE074u, true);
+        draw_text(bx + 12, cy0 + 13, hearth_get_objective_text(st), 0xFFFFFBE8u, false);
+        for (int i = 0; i < (int)HEARTH_QUEST_COUNT; i++) {
+            uint8_t qs = st->side_quests[i] < 4u ? st->side_quests[i] : 0u;
+            int ry = cy0 + 27 + i * 19;
+            bool sel = (cur == (uint8_t)i);
+            draw_grandia_panel(bx + 6, ry, bw - 12, 17, sel, false);
+            snprintf(line, sizeof(line), "%s%-24s [%s]", sel ? ">" : " ", HEARTH_QUEST_TABLE[i].name, QST_BADGE[qs]);
+            draw_text(bx + 10, ry + 5, line, sel ? 0xFFFFFBE6u : 0xFFF2EAD6u, true);
+        }
+    } else {
+        bool can_save = hearth_can_save_menu_here(st);
+        const char *labels[6] = {
+            "Save Journey", "Load Journey", "Auto-Run", "Battle Timing", "Dialogue Text Speed", "Return to Title"
+        };
+        const char *vals[6] = {
+            can_save ? "Available" : (st->designer_sandbox ? "Story Mode Only" : "World Map Only"),
+            "3 Slots",
+            st->auto_dash ? "On" : "Off",
+            st->opt_relaxed_timing ? "Relaxed" : "Standard",
+            st->opt_fast_text ? "Fast" : "Normal",
+            "Title"
+        };
+        for (int i = 0; i < 6; i++) {
+            int ry = cy0 + 2 + i * 22;
+            bool sel = (cur == (uint8_t)i);
+            bool dim = (i == 0 && !can_save);
+            draw_grandia_panel(bx + 6, ry, bw - 12, 20, sel, false);
+            snprintf(line, sizeof(line), "%s%s", sel ? ">" : " ", labels[i]);
+            draw_text(bx + 12, ry + 6, line, dim ? 0xFFA2B2A0u : (sel ? 0xFFFFFBE6u : 0xFFF2EAD6u), true);
+            draw_text(bx + bw - (int)strlen(vals[i]) * 6 - 14, ry + 6, vals[i],
+                      dim ? 0xFFA2B2A0u : 0xFFFCE074u, true);
+        }
+    }
+
+    /* 4. Bottom Lunar-Style Animated Pip Companion Bar & Reactive Quip */
+    int py = h - 29;
+    draw_grandia_panel(6, py, w - 12, 24, false, false);
+    draw_sdl_portrait_box(12, py + 2 + pip_bob, 20, PORTRAIT_PIP);
+    draw_text(37, py + 4, "Pip:", 0xFFFCE074u, true);
+    draw_text(37, py + 13, (mn->msg_timer > 0u && mn->msg[0] != '\0') ? mn->msg : PIP_QUIPS[tab],
+              0xFFFFFBE8u, false);
 }
 
 static void draw_fishing_fish_sprite(int cx, int cy, bool flip_x, uint8_t species,
@@ -5404,8 +5807,9 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
         }
     }
 
-    /* Shop & Fishing Minigame Overlays */
+    /* Shop, Pause Menu & Fishing Minigame Overlays */
     render_shop_overlay(st);
+    render_pause_menu_overlay(st);
     render_fishing_overlay(st, ppu);
 
     /* World Atlas Minimap Overlay */
@@ -5528,7 +5932,9 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
 /* ============================================================================
  * 7. KEYBOARD + GAMEPAD INPUT ADAPTER -> 12-BIT RETRO PAD BITMASK
  * ============================================================================ */
-static uint16_t poll_pad_bits(SDL_GameController *pad) {
+static uint16_t poll_pad_bits(SDL_GameController *pad, const HearthState *st, bool in_splash) {
+    static uint16_t esc_latched_bit = 0u;
+    static bool esc_prev = false;
     const Uint8 *k = SDL_GetKeyboardState(NULL);
     uint16_t b = 0;
 
@@ -5538,12 +5944,36 @@ static uint16_t poll_pad_bits(SDL_GameController *pad) {
     if (k[SDL_SCANCODE_D] || k[SDL_SCANCODE_RIGHT]) b |= PAD_RIGHT;
     if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_J]) b |= PAD_A;
     if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_K]) b |= PAD_B;
-    if (k[SDL_SCANCODE_C]) b |= PAD_X;
+    /* Dedicated Adventure Menu keys: Tab, I, C, P */
+    if (k[SDL_SCANCODE_TAB] || k[SDL_SCANCODE_I] || k[SDL_SCANCODE_C] || k[SDL_SCANCODE_P]) b |= PAD_X;
     if (k[SDL_SCANCODE_V] || k[SDL_SCANCODE_Y]) b |= PAD_Y;
     if (k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_LEFTBRACKET])  b |= PAD_L;
     if (k[SDL_SCANCODE_E] || k[SDL_SCANCODE_RIGHTBRACKET]) b |= PAD_R;
-    if (k[SDL_SCANCODE_ESCAPE]) b |= PAD_START;
-    if (k[SDL_SCANCODE_TAB] || k[SDL_SCANCODE_M]) b |= PAD_SELECT;
+    /* Dedicated World Atlas / Map key: M */
+    if (k[SDL_SCANCODE_M]) b |= PAD_START;
+    if (k[SDL_SCANCODE_BACKSPACE]) b |= PAD_SELECT;
+
+    /* Context-smart latched Esc:
+     *   - Splash / Intro Cinema -> PAD_START (skips immediately)
+     *   - Free Exploration      -> PAD_X     (opens Adventure Menu)
+     *   - Submenus / Modals     -> PAD_B     (Back / Cancel / Close)
+     * Latched on key-down so holding Esc across a mode transition never double-fires. */
+    {
+        bool esc_now = (k[SDL_SCANCODE_ESCAPE] != 0);
+        if (!esc_now) {
+            esc_latched_bit = 0u;
+        } else if (!esc_prev) {
+            if (in_splash || st->mode == MODE_INTRO) {
+                esc_latched_bit = PAD_START;
+            } else if (st->mode == MODE_EXPLORE && !st->dialogue.active && !st->atlas_open) {
+                esc_latched_bit = PAD_X;
+            } else {
+                esc_latched_bit = PAD_B;
+            }
+        }
+        esc_prev = esc_now;
+        b |= esc_latched_bit;
+    }
 
     if (pad && SDL_GameControllerGetAttached(pad)) {
         if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP))    b |= PAD_UP;
@@ -5710,7 +6140,7 @@ int main(int argc, char **argv) {
 
         int steps = 0;
         while (acc_ticks >= step_ticks && steps < 4) {
-            uint16_t bits = poll_pad_bits(pad);
+            uint16_t bits = poll_pad_bits(pad, &g_state, splash_frame < SDL_SPLASH_TOTAL_FRAMES);
             if (splash_frame < SDL_SPLASH_TOTAL_FRAMES) {
                 /* Stately musical boot chimes timed with each splash card reveal */
                 if (splash_frame == 20) synth_play_splash_chime(0);

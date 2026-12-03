@@ -160,6 +160,24 @@ typedef struct {
     uint8_t  side_quests[6];     /* 0=Whistle, 1=Flour, 2=Tart, 3=MoonBrie, 4=Babanas, 5=MoonReeds */
     bool     has_master_lure;    /* Awarded by Whiskerburgh Moon-Brie quest (+7 fishing bar width!) */
 
+    /* In-Game Menu, Rowan Equipment, Spellbook, Heart Locket, Bestiary & Options */
+    HearthPauseMenuState menu;
+    uint8_t  eq_wand;              /* 0..3 equipped Wand tier (Rowan only) */
+    uint8_t  eq_cloak;             /* 0..3 equipped Cloak tier (Rowan only) */
+    uint8_t  eq_charm;             /* 0..3 equipped Charm tier (Rowan only) */
+    uint8_t  eq_wand_mask;         /* bits 0..3 owned Wands */
+    uint8_t  eq_cloak_mask;        /* bits 0..3 owned Cloaks */
+    uint8_t  eq_charm_mask;        /* bits 0..3 owned Charms */
+    int8_t   eq_applied_atk;       /* currently applied bonus on party[0] */
+    int8_t   eq_applied_def;
+    int8_t   eq_applied_hp;
+    int8_t   eq_applied_mp;
+    uint16_t spells_unlocked_mask; /* bits 0..7 Rowan's Spellbook */
+    uint8_t  heart_locket_mask;    /* bits 0..7 Ni no Kuni 1-piece-per-virtue Locket */
+    uint16_t bestiary_caught_mask; /* bits 0..15 captured Familiar Bestiary */
+    bool     opt_fast_text;        /* Options: Fast dialogue typewriter */
+    bool     opt_relaxed_timing;   /* Options: Relaxed battle timing window */
+
     /* World Actors */
     HearthNpc        npcs[HEARTH_MAX_NPCS];
     HearthFieldEnemy field_enemies[HEARTH_MAX_FIELD_ENEMIES];
@@ -230,6 +248,10 @@ void hearth_toggle_cinema_auto(HearthState *st);
 void hearth_start_story(HearthState *st);
 void hearth_start_sandbox(HearthState *st);
 void hearth_open_save_menu(HearthState *st, bool is_load, uint8_t return_mode);
+void hearth_open_pause_menu(HearthState *st);
+void hearth_close_pause_menu(HearthState *st);
+void hearth_apply_rowan_equip(HearthState *st);
+bool hearth_can_save_menu_here(const HearthState *st);
 void hearth_open_credits(HearthState *st);
 void hearth_return_to_title(HearthState *st);
 bool hearth_can_save_here(const HearthState *st);

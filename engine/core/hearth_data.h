@@ -161,10 +161,52 @@ typedef struct {
     const char *name;
     const char *desc;
     uint16_t    price;
-    uint8_t     item_kind; /* 0=Tonic, 1=StarDrop, 2=Snack, 3=RiverLure, 4=GlowLure */
+    uint8_t     item_kind; /* 0=Tonic, 1=StarDrop, 2=Snack, 3=RiverLure, 4=GlowLure, 5=Babana, 6=CedarWand, 7=Cloak, 8=Brooch */
 } HearthShopItem;
 
-#define HEARTH_SHOP_ITEM_COUNT 6
+#define HEARTH_SHOP_ITEM_COUNT 9
+
+/* Rowan Equipment, Spellbook, Heart Locket, Familiar Bestiary & Quest ROM Catalogs */
+typedef struct {
+    const char *name;
+    const char *desc;
+    uint8_t     slot;   /* 0=Wand, 1=Cloak, 2=Charm */
+    uint8_t     tier;   /* 0..3 */
+    int8_t      atk;
+    int8_t      def;
+    int8_t      hp;
+    int8_t      mp;
+    uint16_t    price;
+} HearthEquipInfo;
+
+typedef struct {
+    const char *name;
+    const char *desc;
+    uint8_t     mp_cost;
+    uint8_t     is_field;
+    uint8_t     is_combat;
+} HearthSpellInfo;
+
+typedef struct {
+    const char *name;
+    const char *desc;
+} HearthVirtueInfo;
+
+typedef struct {
+    const char *name;
+    const char *habitat;
+    const char *sign_str;
+    uint8_t     sprite_id;
+    uint8_t     base_hp;
+    uint8_t     base_atk;
+    uint8_t     base_def;
+} HearthBestiaryInfo;
+
+typedef struct {
+    const char *name;
+    const char *giver;
+    const char *hint;
+} HearthQuestInfo;
 
 /* 4 x 16-Color Master Hardware Sub-Palettes (Default PAL0..PAL3, 0xRRGGBB) */
 extern const uint32_t HEARTH_PALETTES_RGB[4][16];
@@ -177,9 +219,14 @@ extern const char * const HEARTH_ZONE_NAMES[ZONE_COUNT];
 extern const char * const HEARTH_REGION_NAMES[REGION_COUNT];
 extern const char * const HEARTH_TOD_NAMES[4];
 
-/* Fish & Shop Static Tables */
-extern const HearthFishInfo HEARTH_FISH_TABLE[HEARTH_FISH_SPECIES];
-extern const HearthShopItem HEARTH_SHOP_ITEMS[HEARTH_SHOP_ITEM_COUNT];
+/* Fish, Shop & In-Game Menu Static ROM Tables */
+extern const HearthFishInfo     HEARTH_FISH_TABLE[HEARTH_FISH_SPECIES];
+extern const HearthShopItem     HEARTH_SHOP_ITEMS[HEARTH_SHOP_ITEM_COUNT];
+extern const HearthEquipInfo    HEARTH_EQUIP_TABLE[HEARTH_EQUIP_COUNT];
+extern const HearthSpellInfo    HEARTH_SPELL_TABLE[HEARTH_SPELL_COUNT];
+extern const HearthVirtueInfo   HEARTH_VIRTUE_TABLE[HEARTH_VIRTUE_COUNT];
+extern const HearthBestiaryInfo HEARTH_BESTIARY_TABLE[HEARTH_BESTIARY_COUNT];
+extern const HearthQuestInfo    HEARTH_QUEST_TABLE[HEARTH_QUEST_COUNT];
 
 /* Integer Sine Lookup Table (64 steps, range -127..+127) — zero <math.h> needed! */
 extern const int8_t HEARTH_SIN64[64];

@@ -497,10 +497,10 @@ int main(void) {
     CHECK(!g_st.atlas_open, "PAD_B closes World Atlas cleanly");
     hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_X);
-    CHECK(g_st.atlas_open, "PAD_X opens World Atlas");
+    CHECK(g_st.mode == MODE_PAUSE_MENU, "PAD_X opens In-Game Menu (SNES X / Genesis C / PC Esc)");
     hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_X);
-    CHECK(!g_st.atlas_open, "PAD_X closes World Atlas cleanly");
+    CHECK(g_st.mode == MODE_EXPLORE, "PAD_X closes In-Game Menu back to MODE_EXPLORE");
 
     /* Verify Coral Cove fishing (Coral Snapper), Babana Oasis, Golden Babana, & Desert Encounters */
     hearth_enter_zone(&g_st, ZONE_CORAL_COVE, 22, 14);
@@ -1673,6 +1673,102 @@ int main(void) {
         CHECK(g_st.save_req_kind == SAVE_REQ_WRITE && g_st.save_req_slot == 1u && g_st.save_slots[1].valid == 1u,
               "Confirming Slot 2 emits SAVE_REQ_WRITE handshake and updates slot summary");
         printf("[PASS] 3-Slot Persistent Save/Load, Checksum Integrity, 2-Stage Title & Credits\n");
+    }
+
+    /* 17. 8-Tab In-Game Pause Menu: Party, Items, Rowan Equip, Spellbook, Heart Locket, Bestiary, Quests & System */
+    {
+        HearthSaveSlot eq_slot;
+        hearth_init(&g_st);
+        hearth_start_story(&g_st);
+        hearth_skip_intro(&g_st);
+        hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 16u, 15u);
+        g_st.flag_has_wand = true;
+        g_st.flag_has_courage = true;
+        g_st.party[0].hp = 30;
+        g_st.potions = 2u;
+        int16_t base_atk = g_st.party[0].atk;
+
+        /* Open Menu with PAD_X */
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_X);
+        CHECK(g_st.mode == MODE_PAUSE_MENU && g_st.menu.tab == PMENU_TAB_PARTY,
+              "PAD_X opens 8-tab Pause Menu on Party tab");
+        CHECK((g_st.heart_locket_mask & 1u) != 0u && (g_st.spells_unlocked_mask & 3u) == 3u,
+              "Opening menu syncs Heart Locket (1 piece Courage) and Rowan's unlocked Spellbook");
+
+        /* Tab 0 (Party): set Rowan (slot 0) as Active Lead */
+        g_st.active_slot = 1u;
+        g_st.menu.cursor = 0u;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.active_slot == 0u, "Party tab sets selected member as active battle lead");
+
+        /* Tab 1 (Items): use Sun Tonic out of combat -> heals Rowan + consumes 1 potion */
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_RIGHT);
+        CHECK(g_st.menu.tab == PMENU_TAB_ITEMS, "Right switches to Items tab");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.potions == 1u && g_st.party[0].hp > 30, "Using Sun Tonic in Items tab heals party out of combat");
+
+        /* Tab 2 (Rowan Equip): own Cedar Wand -> cycling Wand adds +4 ATK without drift */
+        g_st.eq_wand_mask |= 2u;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_RIGHT);
+        CHECK(g_st.menu.tab == PMENU_TAB_EQUIP, "Right switches to Rowan Equipment tab");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.eq_wand == 1u && g_st.party[0].atk == base_atk + 4,
+              "Equipping Cedar Wand boosts Rowan's ATK by +4 cleanly");
+
+        /* Tab 3 (Spellbook): cast Mending Dew (row 1) out of combat -> heals & spends 7 MP */
+        g_st.party[0].hp = 25;
+        int16_t mp_before = g_st.party[0].mp;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_RIGHT);
+        CHECK(g_st.menu.tab == PMENU_TAB_SPELLS, "Right switches to Spellbook tab");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_DOWN);
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.party[0].hp > 25 && g_st.party[0].mp == mp_before - 7,
+              "Casting Mending Dew from Spellbook heals party out of combat for 7 MP");
+
+        /* Tab 7 (System): Save blocked in town (Alderbrook), enabled on World Map; Options toggle & save cleanly */
+        g_st.menu.tab = PMENU_TAB_SYSTEM;
+        g_st.menu.cursor = 0u;
+        CHECK(!hearth_can_save_menu_here(&g_st), "In-Game Menu Save is disabled inside towns");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.mode == MODE_PAUSE_MENU, "Attempting Menu Save in town stays in menu with warning");
+
+        /* Toggle Relaxed Timing (row 3) & Fast Text (row 4) */
+        g_st.menu.cursor = 3u;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        g_st.menu.cursor = 4u;
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.opt_relaxed_timing && g_st.tuning.timed_hit_window_f == 18u && g_st.opt_fast_text,
+              "System tab toggles Relaxed Battle Timing (18f) and Fast Text Speed");
+
+        /* Enter World Map -> Menu Save enabled + Save/Load round-trip preserves Equip, Spells, Locket, Bestiary & Options */
+        hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 208u, 170u);
+        g_st.bestiary_caught_mask |= (uint16_t)(1u << 10); /* Coral Snapper captured */
+        hearth_open_pause_menu(&g_st);
+        g_st.menu.tab = PMENU_TAB_SYSTEM;
+        g_st.menu.cursor = 0u;
+        CHECK(hearth_can_save_menu_here(&g_st), "In-Game Menu Save is enabled on World Map");
+        hearth_save_pack(&g_st, &eq_slot);
+        hearth_init(&g_st);
+        CHECK(hearth_save_unpack(&g_st, &eq_slot), "Save v2 unpacks cleanly");
+        CHECK(g_st.eq_wand == 1u && g_st.party[0].atk == base_atk + 4 &&
+              (g_st.bestiary_caught_mask & (uint16_t)(1u << 10)) != 0u &&
+              (g_st.heart_locket_mask & 1u) != 0u &&
+              g_st.opt_relaxed_timing && g_st.opt_fast_text,
+              "Save v2 preserves Rowan Equip (no double-add!), Bestiary, Heart Locket & Options");
+
+        printf("[PASS] 8-Tab In-Game Menu: Party, Items, Rowan Equip, Spellbook, Heart Locket, Bestiary, Quests & System\n");
     }
 
     printf("ALL PURE C99 CORE TESTS PASSED!\n");

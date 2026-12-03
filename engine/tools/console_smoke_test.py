@@ -427,8 +427,9 @@ def test_platform(platform, core_path, rom_path, dump_dir):
                 f"{platform}: inline dialogue portrait missing for Grandma Mara (warm_px={port_warm * 100:.1f}%)"
             )
         # Dismiss dialogue cutscene cleanly before walking out the front door
+        confirm_btn = BTN_A if platform == "SNES" else BTN_Y
         for _ in range(14):
-            sess.tap(BTN_A, 3, 10)
+            sess.tap(confirm_btn, 3, 10)
         # Walk back down to center-room height, then right to doorway center, then out into Alderbrook
         sess.step(up_f, 1 << BTN_DOWN)
         sess.step(14 if platform == "SNES" else 14, 1 << BTN_RIGHT)
@@ -480,9 +481,10 @@ def test_platform(platform, core_path, rom_path, dump_dir):
         post_m7_img = None
         post_wood = 0.0
         cinema_steps = 0
+        confirm_btn = BTN_A if platform == "SNES" else BTN_Y
         for step_i in range(260):
-            # Advance beat-by-beat with BTN_A so Mode 7 vortex actually runs & exits cleanly
-            sess.tap(BTN_A, 3, 12)
+            # Advance beat-by-beat with confirm (SNES A / Genesis A) so Mode 7 vortex actually runs & exits cleanly
+            sess.tap(confirm_btn, 3, 12)
             cinema_steps = step_i + 1
             if step_i < 45:
                 continue

@@ -13,6 +13,19 @@ import portraitSentinel from '../assets/images/portrait_sentinel_1795319781052.j
 import portraitElder from '../assets/images/portrait_villager_elder_1794938563121.jpg';
 import portraitMorwen from '../assets/images/portrait_morwen_1795877306773.jpg';
 import portraitSterling from '../assets/images/portrait_sterling_1795877308311.jpg';
+import portraitBramblekit from '../assets/images/portrait_fam_bramblekit.jpg';
+import portraitLumina from '../assets/images/portrait_fam_lumina.jpg';
+import portraitEmberfox from '../assets/images/portrait_fam_emberfox.jpg';
+import portraitCogling from '../assets/images/portrait_fam_cogling.jpg';
+import portraitFrostpin from '../assets/images/portrait_fam_frostpin.jpg';
+import portraitGloomcap from '../assets/images/portrait_fam_gloomcap.jpg';
+import portraitThornling from '../assets/images/portrait_fam_thornling.jpg';
+import portraitDuskMoth from '../assets/images/portrait_fam_dusk_moth.jpg';
+import portraitGutterRat from '../assets/images/portrait_fam_gutter_rat.jpg';
+import portraitMireSlime from '../assets/images/portrait_fam_mire_slime.jpg';
+import portraitBoarHalberd from '../assets/images/portrait_fam_boar_halberd.jpg';
+import portraitDuneScorpion from '../assets/images/portrait_fam_dune_scorpion.jpg';
+import portraitCanopyMaw from '../assets/images/portrait_fam_canopy_maw.jpg';
 
 const PAINTED_PORTRAITS_BY_ID: Record<number, string> = {
   1: portraitRowan,
@@ -28,6 +41,19 @@ const PAINTED_PORTRAITS_BY_ID: Record<number, string> = {
   11: portraitElder,
   12: portraitMorwen,
   13: portraitSterling,
+  14: portraitBramblekit,
+  15: portraitLumina,
+  16: portraitEmberfox,
+  17: portraitCogling,
+  18: portraitFrostpin,
+  19: portraitGloomcap,
+  20: portraitThornling,
+  21: portraitDuskMoth,
+  22: portraitGutterRat,
+  23: portraitMireSlime,
+  24: portraitBoarHalberd,
+  25: portraitDuneScorpion,
+  26: portraitCanopyMaw,
 };
 
 const GENERATED_PORTRAITS: Partial<Record<PortraitId, string>> = {

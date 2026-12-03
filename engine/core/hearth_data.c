@@ -266,12 +266,88 @@ const HearthFishInfo HEARTH_FISH_TABLE[HEARTH_FISH_SPECIES] = {
 };
 
 const HearthShopItem HEARTH_SHOP_ITEMS[HEARTH_SHOP_ITEM_COUNT] = {
-    { "Sun Tonic",     "Heal +45 HP in battle",     20u, 0u },
-    { "Star Drop",     "Restore +15 MP to party",   28u, 1u },
-    { "Courage Snack", "Full HP & MP feast",        55u, 2u },
-    { "River Lure",    "Wider reel bar + rare Koi", 60u, 3u },
-    { "Glow Lure",     "Master lure for all piers", 120u,4u },
-    { "Golden Babana", "Sweet desert heal +65 HP",  32u, 5u }
+    { "Sun Tonic",        "Heal +45 HP to party",      20u, 0u },
+    { "Star Drop",        "Restore +15 MP to party",   28u, 1u },
+    { "Familiar Treat",   "Full HP/MP + Serenade +14%",55u, 2u },
+    { "River Lure",       "Wider reel bar + rare Koi", 60u, 3u },
+    { "Glow Lure",        "Master lure for all piers", 120u,4u },
+    { "Golden Babana",    "Sweet desert heal +70 HP",  32u, 5u },
+    { "Cedar Wand",       "Rowan Wand: +4 ATK",        75u, 6u },
+    { "Traveler's Cloak", "Rowan Cloak: +3 DEF +12HP", 85u, 7u },
+    { "Sunstone Brooch",  "Rowan Charm: +6 MP +2 ATK", 95u, 8u }
+};
+
+/* Rowan's 3-Slot Equipment Catalog (Familiars remain equipment-free by design!) */
+const HearthEquipInfo HEARTH_EQUIP_TABLE[HEARTH_EQUIP_COUNT] = {
+    /* Slot 0: Wands (tiers 0..3) */
+    { "Oak Twig Wand",    "Carved from Hollow Oak",     0u, 0u,  0,  0,  0,  0,   0u },
+    { "Cedar Wand",       "Warm sun-cedar spell rod",   0u, 1u,  4,  0,  0,  2,  75u },
+    { "Starwood Staff",   "Hums with twilight starfire",0u, 2u,  9,  1,  0,  5, 160u },
+    { "Aether Scepter",   "Citadel magitek conduit",    0u, 3u, 15,  2,  0, 10, 280u },
+    /* Slot 1: Cloaks (tiers 0..3) */
+    { "Alderbrook Tunic", "Sturdy wool travel tunic",   1u, 0u,  0,  0,  0,  0,   0u },
+    { "Traveler's Cloak", "Weathered forest ranger cape",1u,1u,  0,  3, 12,  0,  85u },
+    { "Silverleaf Mantle","Woven with moonlight thread",1u, 2u,  1,  6, 24,  4, 175u },
+    { "Sovereign Cape",   "Royal Aurelia gilded mantle",1u, 3u,  2, 10, 40,  8, 300u },
+    /* Slot 2: Charms (tiers 0..3) */
+    { "Grandma's Scarf",  "Keeps the mountain chill off",2u,0u,  0,  0,  0,  0,   0u },
+    { "Sunstone Brooch",  "Warm amber gem of Sunhill",  2u, 1u,  2,  1,  4,  6,  95u },
+    { "Moonlit Amulet",   "Calming charm of Whiskerbg", 2u, 2u,  2,  3, 10, 12, 185u },
+    { "Hearthglass Crest","Resonates with twin worlds", 2u, 3u,  4,  4, 16, 18, 320u }
+};
+
+/* Rowan's Wizard's Companion Spellbook (Combat + Field / Story Spells) */
+const HearthSpellInfo HEARTH_SPELL_TABLE[HEARTH_SPELL_COUNT] = {
+    { "Ember Lance",     "Combat: Fiery Sun bolt",      6u, 0u, 1u },
+    { "Mending Dew",     "Field/Battle: Party +45 HP",  7u, 1u, 1u },
+    { "Take Heart",      "Story: Draw excess virtue",   0u, 1u, 0u },
+    { "Give Heart",      "Story: Mend a broken heart",  0u, 1u, 0u },
+    { "Gateway",         "Story: Open twin-world gate", 0u, 1u, 0u },
+    { "Frostbolt",       "Combat: Piercing ice shard",  8u, 0u, 1u },
+    { "Starflare",       "Combat: All-foe astral nova",12u, 0u, 1u },
+    { "Waystone Recall", "Field: Warp to zone Waystone",8u, 1u, 0u }
+};
+
+/* Ni no Kuni PS3-Style Heart Locket: Max 1 piece of each of the 8 Virtues at a time! */
+const HearthVirtueInfo HEARTH_VIRTUE_TABLE[HEARTH_VIRTUE_COUNT] = {
+    { "Courage",     "Bravery to stand firm in shadow" },
+    { "Kindness",    "Warmth shared freely with others" },
+    { "Enthusiasm",  "Spark of joy for craft & journey" },
+    { "Restraint",   "Calm patience before rash action" },
+    { "Confidence",  "Steady belief in one's own stride" },
+    { "Belief",      "Trust that tomorrow holds light" },
+    { "Love",        "Enduring bond across two worlds" },
+    { "Ambition",    "Drive to reach beyond the horizon" }
+};
+
+/* 16-Species Familiar Bestiary (Unlocks entry as you bond/capture each species!) */
+const HearthBestiaryInfo HEARTH_BESTIARY_TABLE[HEARTH_BESTIARY_COUNT] = {
+    { "Bramblekit",    "Heartland Glades",  "SUN",   SPR_FAMILIAR_BRAMBLE, 118, 22, 11 },
+    { "Lumina",        "Hollow Sanctuary",  "STAR",  SPR_FAMILIAR_LUMINA,   92, 24,  9 },
+    { "Emberfox",      "Alderbrook Woods",  "SUN",   SPR_EMBERFOX,         106, 25,  9 },
+    { "Gloomcap",      "Windmill Meadow",   "STAR",  SPR_ENEMY_GLOOMCAP,    88, 15,  2 },
+    { "Thornling",     "Bramblewood Edge",  "SUN",   SPR_ENEMY_THORNLING,   92, 16,  3 },
+    { "Dusk Moth",     "Twilight Glades",   "STAR",  SPR_ENEMY_DUSK_MOTH,   82, 15,  2 },
+    { "Gutter Rat",    "Sunken Sewers",     "SWORD", SPR_ENEMY_RAT,        100, 17,  3 },
+    { "Mire Slime",    "Sewers & Swamp",    "STAR",  SPR_ENEMY_SLIME,       94, 16,  3 },
+    { "Boar Halberd",  "Boarhold Citadel",  "SWORD", SPR_ENEMY_BOAR,       122, 19,  4 },
+    { "Dune Scorpion", "Sands of Babana",   "SWORD", SPR_ENEMY_SCORPION,   108, 18,  4 },
+    { "Coral Snapper", "Suncrest Paradise", "SUN",   SPR_ENEMY_CORAL_CRAB, 106, 17,  4 },
+    { "Frost Yeti",    "Frostmere North",   "SUN",   SPR_ENEMY_FROST_YETI, 132, 20,  4 },
+    { "Canopy Maw",    "Canopy Wilds",      "SUN",   SPR_ENEMY_JUNGLE_PLANT,118,19,  4 },
+    { "Magma Golem",   "Cinderpeak Caldera","SUN",   SPR_ENEMY_MAGMA_GOLEM,144, 21,  5 },
+    { "Aether Drone",  "Aetheris Citadel",  "STAR",  SPR_ENEMY_AETHER_DRONE,136,21,  5 },
+    { "Tidal Serpent", "Evertale Oceans",   "STAR",  SPR_ENEMY_SEA_SERPENT,128, 19,  4 }
+};
+
+/* 6 Side Quests Journal Table (Mirrors HearthState.side_quests[0..5]) */
+const HearthQuestInfo HEARTH_QUEST_TABLE[HEARTH_QUEST_COUNT] = {
+    { "Station Brass Whistle", "Barnaby (Alderbrook)",  "Check the Brass Depot for Barnaby's whistle" },
+    { "Millstone Flour",       "Maple (Alderbrook)",    "Bring fresh grain from Windmill Hamlet" },
+    { "Sunhill Berry Tart",    "Tessa (Sunhill Market)","Deliver sweet berries to Tessa's Bakery" },
+    { "Moon-Brie Delicacy",    "Guildmaster (Whiskerbg)","Aid the Mouse Guild for the Master Lure" },
+    { "Golden Babana Crate",   "Zari (Babana Oasis)",   "Sample oasis Babanas in the desert dunes" },
+    { "Briarmire Moon-Reeds",  "Morwen (Witch Cottage)","Gather 3 glowing reeds in Briarmire Swamp" }
 };
 
 /* 64-Step Signed Integer Sine Lookup Table (-127..+127) */

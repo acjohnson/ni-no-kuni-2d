@@ -50,11 +50,13 @@ GENESIS_ROM_HEAD := $(PLAT_DIR)/genesis_rom_head.c
 ATLAS_SNES_HDR  := $(PLAT_DIR)/atlas_snes_rom.h
 TERRAIN_ROM_HDR := $(PLAT_DIR)/hearth_terrain_rom.h
 BATTLE_BG_ROM_HDR := $(PLAT_DIR)/battle_bg_rom.h
+MENU_ART_ROM_HDR  := $(PLAT_DIR)/menu_art_rom.h
 SNES_CG_ASM     := $(PLAT_DIR)/cinema_cg_snes.asm
 SNES_ROWAN_ASM  := $(PLAT_DIR)/rowan_snes_rom.asm
 SNES_ATLAS_ASM  := $(PLAT_DIR)/atlas_snes_rom.asm
 SNES_TERRAIN_ASM := $(PLAT_DIR)/hearth_terrain_snes.asm
 SNES_BATTLE_BG_ASM := $(PLAT_DIR)/battle_bg_snes.asm
+SNES_MENU_ART_ASM  := $(PLAT_DIR)/menu_art_snes.asm
 TEST_SRC        := $(PLAT_DIR)/headless_test.c
 GENESIS_SRC     := $(PLAT_DIR)/genesis_main.c
 SNES_SRC        := $(PLAT_DIR)/snes_main.c
@@ -299,10 +301,10 @@ test-full:
 # ------------------------------------------------------------------------------
 # 5. SEGA GENESIS / MEGA DRIVE ROM (Implicit Docker SGDK — Zero Manual Setup!)
 # ------------------------------------------------------------------------------
-genesis-stage: $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_SRC) $(GENESIS_AUDIO_HDR) $(GENESIS_ROM_HEAD) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR)
+genesis-stage: $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_SRC) $(GENESIS_AUDIO_HDR) $(GENESIS_ROM_HEAD) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(MENU_ART_ROM_HDR)
 	@rm -rf $(BUILD_DIR)/genesis/src $(BUILD_DIR)/genesis/out
 	@mkdir -p $(BUILD_DIR)/genesis/src/boot $(BUILD_DIR)/genesis/res $(BUILD_DIR)/genesis/inc
-	@cp $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_AUDIO_HDR) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(BUILD_DIR)/genesis/src/
+	@cp $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_AUDIO_HDR) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(MENU_ART_ROM_HDR) $(BUILD_DIR)/genesis/src/
 	@cp $(GENESIS_ROM_HEAD) $(BUILD_DIR)/genesis/src/boot/rom_head.c
 	@cp $(GENESIS_SRC) $(BUILD_DIR)/genesis/src/main.c
 
@@ -329,7 +331,7 @@ genesis: genesis-stage
 # ------------------------------------------------------------------------------
 # 6. SUPER NINTENDO (SNES) ROM (FastROM + SPC700 Audio + Auto-Fetched PVSnesLib)
 # ------------------------------------------------------------------------------
-snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_SNES_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(SNES_CG_ASM) $(SNES_ROWAN_ASM) $(SNES_ATLAS_ASM) $(SNES_TERRAIN_ASM) $(SNES_BATTLE_BG_ASM) $(SNES_AUDIO_GEN)
+snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_SNES_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(SNES_CG_ASM) $(SNES_ROWAN_ASM) $(SNES_ATLAS_ASM) $(SNES_TERRAIN_ASM) $(SNES_BATTLE_BG_ASM) $(SNES_MENU_ART_ASM) $(SNES_AUDIO_GEN)
 	$(call PRINT_BUILD_BANNER,snes-fastrom)
 	@set -e; \
 	PV_ROOT=""; \
@@ -369,10 +371,10 @@ snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_
 	cp $(SNES_SRC) "$(BUILD_DIR)/snes/src/main.c"; \
 	DATA_OBJ="data.obj"; \
 	if grep -qE '^[^#]*(SRC|dir)[^#]*\*\.asm' "$$PV_ROOT/devkitsnes/snes_rules" 2>/dev/null; then \
-		cat $(SNES_CG_ASM) $(SNES_ROWAN_ASM) $(SNES_ATLAS_ASM) $(SNES_TERRAIN_ASM) $(SNES_BATTLE_BG_ASM) > "$(BUILD_DIR)/snes/src/data.asm"; \
+		cat $(SNES_CG_ASM) $(SNES_ROWAN_ASM) $(SNES_ATLAS_ASM) $(SNES_TERRAIN_ASM) $(SNES_BATTLE_BG_ASM) $(SNES_MENU_ART_ASM) > "$(BUILD_DIR)/snes/src/data.asm"; \
 		DATA_OBJ="src/data.obj"; \
 	else \
-		cat $(SNES_CG_ASM) $(SNES_ROWAN_ASM) $(SNES_ATLAS_ASM) $(SNES_TERRAIN_ASM) $(SNES_BATTLE_BG_ASM) > "$(BUILD_DIR)/snes/data.asm"; \
+		cat $(SNES_CG_ASM) $(SNES_ROWAN_ASM) $(SNES_ATLAS_ASM) $(SNES_TERRAIN_ASM) $(SNES_BATTLE_BG_ASM) $(SNES_MENU_ART_ASM) > "$(BUILD_DIR)/snes/data.asm"; \
 	fi; \
 	printf '%s\n' \
 		'export FASTROM := 1' \

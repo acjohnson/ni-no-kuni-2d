@@ -451,12 +451,26 @@ static void init_party(HearthState *st) {
     st->hero_exp = 0u;
     st->exp_to_next = 60u;
     st->tamed_count = 0u;
+    st->spirit_gauge = 0u;
     st->guilders = 45u;
     st->potions = 3u;
     st->star_drops = 1u;
     st->snacks = 0u;
     st->babanas = 0u;
     st->lure_tier = 0u;
+    st->eq_wand = 0u;
+    st->eq_cloak = 0u;
+    st->eq_charm = 0u;
+    st->eq_wand_mask = 1u;
+    st->eq_cloak_mask = 1u;
+    st->eq_charm_mask = 1u;
+    st->eq_applied_atk = 0;
+    st->eq_applied_def = 0;
+    st->eq_applied_hp = 0;
+    st->eq_applied_mp = 0;
+    st->spells_unlocked_mask = 0u;
+    st->heart_locket_mask = 0u;
+    st->bestiary_caught_mask = 0u;
 }
 
 static void unlock_explore_familiars(HearthState *st) {
@@ -478,6 +492,20 @@ static void unlock_explore_familiars(HearthState *st) {
     st->tamed_count = 0u;
     if (st->potions < 5u) st->potions = 5u;
     if (st->snacks < 2u) st->snacks = 2u;
+    if (st->guilders < 180u) st->guilders = 180u;
+    st->eq_wand_mask = 0x07u;
+    st->eq_cloak_mask = 0x07u;
+    st->eq_charm_mask = 0x07u;
+    st->eq_wand = 1u;
+    st->eq_cloak = 1u;
+    st->eq_charm = 1u;
+    st->eq_applied_atk = 0;
+    st->eq_applied_def = 0;
+    st->eq_applied_hp = 0;
+    st->eq_applied_mp = 0;
+    hearth_apply_rowan_equip(st);
+    st->spells_unlocked_mask = 0xFFu;
+    st->bestiary_caught_mask |= 0x07u; /* Starter Bramblekit, Lumina & Emberfox */
 }
 
 static void snap_cam_to_hero(HearthState *st) {
@@ -2158,9 +2186,98 @@ static uint32_t hearth_save_checksum(const HearthSaveSlot *slot) {
 
 bool hearth_can_save_here(const HearthState *st) {
     if (st->designer_sandbox) return false;
-    if (st->mode != MODE_EXPLORE && st->mode != MODE_SAVE_MENU) return false;
+    if (st->mode != MODE_EXPLORE && st->mode != MODE_SAVE_MENU && st->mode != MODE_PAUSE_MENU) return false;
     if (st->is_world_map) return true;
     return st->has_waystone;
+}
+
+bool hearth_can_save_menu_here(const HearthState *st) {
+    return (!st->designer_sandbox && st->is_world_map);
+}
+
+static void mark_bestiary_sprite(HearthState *st, uint8_t sprite_id) {
+    uint8_t i;
+    for (i = 0u; i < (uint8_t)HEARTH_BESTIARY_COUNT; i++) {
+        if (HEARTH_BESTIARY_TABLE[i].sprite_id == sprite_id) {
+            st->bestiary_caught_mask |= (uint16_t)(1u << i);
+            return;
+        }
+    }
+}
+
+static void sync_menu_progress(HearthState *st) {
+    uint8_t i;
+    st->eq_wand_mask |= 1u;
+    st->eq_cloak_mask |= 1u;
+    st->eq_charm_mask |= 1u;
+    if (st->flag_has_wand || st->designer_sandbox) {
+        st->spells_unlocked_mask |= (uint16_t)((1u << 0) | (1u << 1));
+    }
+    if (st->flag_has_heart_vessel) {
+        st->spells_unlocked_mask |= (uint16_t)((1u << 2) | (1u << 3));
+    }
+    if (st->story_stage >= STORY_EVERTALE_AWAKENED || st->ch2_step >= 1u) {
+        st->spells_unlocked_mask |= (uint16_t)((1u << 4) | (1u << 7));
+    }
+    if (st->hero_level >= 3u) st->spells_unlocked_mask |= (uint16_t)(1u << 5);
+    if (st->hero_level >= 5u || st->flag_muckmaw_defeated) st->spells_unlocked_mask |= (uint16_t)(1u << 6);
+
+    if (st->flag_has_courage) st->heart_locket_mask |= 1u;
+    else st->heart_locket_mask = (uint8_t)(st->heart_locket_mask & (uint8_t)(~1u));
+
+    if (st->flag_has_familiar) {
+        for (i = 1u; i < st->party_count && i < (uint8_t)HEARTH_MAX_PARTY; i++) {
+            mark_bestiary_sprite(st, st->party[i].sprite_id);
+        }
+    }
+}
+
+void hearth_apply_rowan_equip(HearthState *st) {
+    uint8_t wi = (st->eq_wand < (uint8_t)HEARTH_EQUIP_TIERS) ? st->eq_wand : 0u;
+    uint8_t ci = (st->eq_cloak < (uint8_t)HEARTH_EQUIP_TIERS) ? st->eq_cloak : 0u;
+    uint8_t hi = (st->eq_charm < (uint8_t)HEARTH_EQUIP_TIERS) ? st->eq_charm : 0u;
+    const HearthEquipInfo *w = &HEARTH_EQUIP_TABLE[wi];
+    const HearthEquipInfo *c = &HEARTH_EQUIP_TABLE[4u + ci];
+    const HearthEquipInfo *h = &HEARTH_EQUIP_TABLE[8u + hi];
+    int8_t natk = (int8_t)(w->atk + c->atk + h->atk);
+    int8_t ndef = (int8_t)(w->def + c->def + h->def);
+    int8_t nhp  = (int8_t)(w->hp  + c->hp  + h->hp);
+    int8_t nmp  = (int8_t)(w->mp  + c->mp  + h->mp);
+    HearthPartyMember *r = &st->party[0];
+
+    r->atk    = (int16_t)(r->atk    + (int16_t)(natk - st->eq_applied_atk));
+    r->def    = (int16_t)(r->def    + (int16_t)(ndef - st->eq_applied_def));
+    r->max_hp = (int16_t)(r->max_hp + (int16_t)(nhp  - st->eq_applied_hp));
+    r->max_mp = (int16_t)(r->max_mp + (int16_t)(nmp  - st->eq_applied_mp));
+    if (nhp > st->eq_applied_hp && r->hp > 0) r->hp = (int16_t)(r->hp + (int16_t)(nhp - st->eq_applied_hp));
+    if (nmp > st->eq_applied_mp) r->mp = (int16_t)(r->mp + (int16_t)(nmp - st->eq_applied_mp));
+    if (r->hp > r->max_hp) r->hp = r->max_hp;
+    if (r->mp > r->max_mp) r->mp = r->max_mp;
+    st->eq_applied_atk = natk;
+    st->eq_applied_def = ndef;
+    st->eq_applied_hp  = nhp;
+    st->eq_applied_mp  = nmp;
+}
+
+void hearth_open_pause_menu(HearthState *st) {
+    sync_menu_progress(st);
+    st->atlas_open = false;
+    st->dialogue.active = false;
+    st->menu.msg_timer = 0u;
+    st->menu.open_timer = 0u;
+    st->menu.tab_timer = 0u;
+    st->menu.anim_tick = 0u;
+    st->menu.msg[0] = '\0';
+    st->mode = MODE_PAUSE_MENU;
+    push_sfx(st, SFX_CONFIRM);
+    build_ppu_packet(st);
+}
+
+void hearth_close_pause_menu(HearthState *st) {
+    st->menu.msg_timer = 0u;
+    st->mode = MODE_EXPLORE;
+    push_sfx(st, SFX_CANCEL);
+    build_ppu_packet(st);
 }
 
 void hearth_save_pack(const HearthState *st, HearthSaveSlot *out_slot) {
@@ -2228,6 +2345,19 @@ void hearth_save_pack(const HearthState *st, HearthSaveSlot *out_slot) {
     for (i = 0u; i < (uint8_t)HEARTH_FISH_SPECIES; i++) {
         out_slot->fish_bag[i] = st->fish_bag[i];
     }
+    out_slot->eq_wand = st->eq_wand;
+    out_slot->eq_cloak = st->eq_cloak;
+    out_slot->eq_charm = st->eq_charm;
+    out_slot->eq_wand_mask = (uint8_t)(st->eq_wand_mask | 1u);
+    out_slot->eq_cloak_mask = (uint8_t)(st->eq_cloak_mask | 1u);
+    out_slot->eq_charm_mask = (uint8_t)(st->eq_charm_mask | 1u);
+    out_slot->heart_locket_mask = st->heart_locket_mask;
+    out_slot->opt_flags = (uint8_t)((st->auto_dash ? 1u : 0u) |
+                                    (st->opt_fast_text ? 2u : 0u) |
+                                    (st->opt_relaxed_timing ? 4u : 0u));
+    out_slot->spirit_gauge = st->spirit_gauge;
+    out_slot->spells_unlocked_mask = st->spells_unlocked_mask;
+    out_slot->bestiary_caught_mask = st->bestiary_caught_mask;
     for (i = 0u; i < (uint8_t)HEARTH_MAX_PARTY; i++) {
         out_slot->party[i].sprite_id = st->party[i].sprite_id;
         out_slot->party[i].hp = st->party[i].hp;
@@ -2337,6 +2467,30 @@ bool hearth_save_unpack(HearthState *st, const HearthSaveSlot *slot) {
     st->lure_tier = slot->lure_tier;
     for (i = 0u; i < (uint8_t)HEARTH_FISH_SPECIES; i++) {
         st->fish_bag[i] = slot->fish_bag[i];
+    }
+    st->eq_wand = (slot->eq_wand < (uint8_t)HEARTH_EQUIP_TIERS) ? slot->eq_wand : 0u;
+    st->eq_cloak = (slot->eq_cloak < (uint8_t)HEARTH_EQUIP_TIERS) ? slot->eq_cloak : 0u;
+    st->eq_charm = (slot->eq_charm < (uint8_t)HEARTH_EQUIP_TIERS) ? slot->eq_charm : 0u;
+    st->eq_wand_mask = (uint8_t)(slot->eq_wand_mask | 1u);
+    st->eq_cloak_mask = (uint8_t)(slot->eq_cloak_mask | 1u);
+    st->eq_charm_mask = (uint8_t)(slot->eq_charm_mask | 1u);
+    st->heart_locket_mask = slot->heart_locket_mask;
+    st->spells_unlocked_mask = slot->spells_unlocked_mask;
+    st->bestiary_caught_mask = slot->bestiary_caught_mask;
+    st->spirit_gauge = (slot->spirit_gauge <= 100u) ? slot->spirit_gauge : 0u;
+    st->auto_dash = ((slot->opt_flags & 1u) != 0u);
+    st->opt_fast_text = ((slot->opt_flags & 2u) != 0u);
+    st->opt_relaxed_timing = ((slot->opt_flags & 4u) != 0u);
+    st->tuning.timed_hit_window_f = st->opt_relaxed_timing ? 18u : 12u;
+    st->tuning.parry_window_f = st->opt_relaxed_timing ? 18u : 12u;
+    {
+        const HearthEquipInfo *w = &HEARTH_EQUIP_TABLE[st->eq_wand];
+        const HearthEquipInfo *c = &HEARTH_EQUIP_TABLE[4u + st->eq_cloak];
+        const HearthEquipInfo *h = &HEARTH_EQUIP_TABLE[8u + st->eq_charm];
+        st->eq_applied_atk = (int8_t)(w->atk + c->atk + h->atk);
+        st->eq_applied_def = (int8_t)(w->def + c->def + h->def);
+        st->eq_applied_hp  = (int8_t)(w->hp  + c->hp  + h->hp);
+        st->eq_applied_mp  = (int8_t)(w->mp  + c->mp  + h->mp);
     }
 
     cnt = slot->party_count;
@@ -3535,6 +3689,7 @@ static void add_tamed_familiar(HearthState *st, const HearthBattleEnemy *e, bool
     st->party[dst_slot] = m;
     st->tamed_count++;
     st->battle.tamed_name = e->name;
+    mark_bestiary_sprite(st, e->sprite_id);
 }
 
 static bool any_enemy_charmed(const HearthBattleState *b) {
@@ -5513,6 +5668,13 @@ static void shop_buy_item(HearthState *st, uint8_t idx) {
         push_sfx(st, SFX_CANCEL);
         return;
     }
+    if ((it->item_kind == 6u && (st->eq_wand_mask & 2u) != 0u) ||
+        (it->item_kind == 7u && (st->eq_cloak_mask & 2u) != 0u) ||
+        (it->item_kind == 8u && (st->eq_charm_mask & 2u) != 0u)) {
+        copy_str_safe(sh->msg, sizeof(sh->msg), "Rowan already owns that gear!");
+        push_sfx(st, SFX_CANCEL);
+        return;
+    }
     if (st->guilders < it->price) {
         copy_str_safe(sh->msg, sizeof(sh->msg), "Not enough Guilders!");
         push_sfx(st, SFX_CANCEL);
@@ -5525,10 +5687,280 @@ static void shop_buy_item(HearthState *st, uint8_t idx) {
     else if (it->item_kind == 3u) st->lure_tier = 1;
     else if (it->item_kind == 4u) st->lure_tier = 2;
     else if (it->item_kind == 5u) st->babanas++;
+    else if (it->item_kind == 6u) { st->eq_wand_mask |= 2u; if (st->eq_wand < 1u) { st->eq_wand = 1u; hearth_apply_rowan_equip(st); } }
+    else if (it->item_kind == 7u) { st->eq_cloak_mask |= 2u; if (st->eq_cloak < 1u) { st->eq_cloak = 1u; hearth_apply_rowan_equip(st); } }
+    else if (it->item_kind == 8u) { st->eq_charm_mask |= 2u; if (st->eq_charm < 1u) { st->eq_charm = 1u; hearth_apply_rowan_equip(st); } }
 
-    copy_str_safe(sh->msg, sizeof(sh->msg), "Purchased! Thank you!");
+    copy_str_safe(sh->msg, sizeof(sh->msg), (it->item_kind >= 6u) ? "Equipped on Rowan!" : "Purchased! Thank you!");
     sh->msg_timer = 75;
     push_sfx(st, SFX_COIN);
+}
+
+/* ============================================================================
+ * 8-TAB IN-GAME PAUSE MENU (MODE_PAUSE_MENU: SNES X / GENESIS C / PC ESC,I,C)
+ * ============================================================================ */
+static uint8_t pause_menu_row_count(const HearthState *st) {
+    uint8_t tab = st->menu.tab;
+    if (tab == PMENU_TAB_PARTY) {
+        return (st->party_count > 0u && st->party_count <= (uint8_t)HEARTH_MAX_PARTY) ? st->party_count : 3u;
+    }
+    if (tab == PMENU_TAB_ITEMS)    return 4u;
+    if (tab == PMENU_TAB_EQUIP)    return (uint8_t)HEARTH_EQUIP_SLOTS;
+    if (tab == PMENU_TAB_SPELLS)   return (uint8_t)HEARTH_SPELL_COUNT;
+    if (tab == PMENU_TAB_LOCKET)   return (uint8_t)HEARTH_VIRTUE_COUNT;
+    if (tab == PMENU_TAB_BESTIARY) return (uint8_t)HEARTH_BESTIARY_COUNT;
+    if (tab == PMENU_TAB_QUESTS)   return (uint8_t)HEARTH_QUEST_COUNT;
+    return 6u; /* PMENU_TAB_SYSTEM */
+}
+
+static void pause_menu_heal_party(HearthState *st, int16_t hp_add, int16_t mp_add, bool full) {
+    uint8_t i;
+    uint8_t pcnt = (st->party_count > 0u && st->party_count <= (uint8_t)HEARTH_MAX_PARTY) ? st->party_count : 3u;
+    for (i = 0u; i < pcnt; i++) {
+        if (full) {
+            st->party[i].hp = st->party[i].max_hp;
+            st->party[i].mp = st->party[i].max_mp;
+        } else {
+            int16_t nhp = (int16_t)(st->party[i].hp + hp_add);
+            int16_t nmp = (int16_t)(st->party[i].mp + mp_add);
+            if (nhp > st->party[i].max_hp) nhp = st->party[i].max_hp;
+            if (nmp > st->party[i].max_mp) nmp = st->party[i].max_mp;
+            st->party[i].hp = nhp;
+            st->party[i].mp = nmp;
+        }
+    }
+}
+
+static uint8_t next_owned_tier(uint8_t cur, uint8_t mask) {
+    uint8_t k;
+    for (k = 1u; k <= (uint8_t)HEARTH_EQUIP_TIERS; k++) {
+        uint8_t cand = (uint8_t)((cur + k) % (uint8_t)HEARTH_EQUIP_TIERS);
+        if ((mask & (uint8_t)(1u << cand)) != 0u) return cand;
+    }
+    return cur;
+}
+
+static void pause_menu_action_item_equip(HearthState *st) {
+    HearthPauseMenuState *mn = &st->menu;
+    uint8_t c = mn->cursor;
+    if (mn->tab == PMENU_TAB_PARTY) {
+        uint8_t pcnt = (st->party_count > 0u && st->party_count <= (uint8_t)HEARTH_MAX_PARTY) ? st->party_count : 3u;
+        if (c < pcnt && st->party[c].hp > 0) {
+            st->active_slot = c;
+            copy_str_safe(mn->msg, sizeof(mn->msg), "Set as active battle lead!");
+            mn->msg_timer = 65u;
+            push_sfx(st, SFX_CONFIRM);
+        } else {
+            copy_str_safe(mn->msg, sizeof(mn->msg), "Cannot lead while KO'd!");
+            mn->msg_timer = 55u;
+            push_sfx(st, SFX_CANCEL);
+        }
+        return;
+    }
+    if (mn->tab == PMENU_TAB_ITEMS) {
+        if (c == 0u && st->potions > 0u) {
+            st->potions--;
+            pause_menu_heal_party(st, 45, 10, false);
+            copy_str_safe(mn->msg, sizeof(mn->msg), "Sun Tonic: Party +45HP +10MP!");
+            mn->msg_timer = 75u;
+            push_sfx(st, SFX_HEAL);
+        } else if (c == 1u && st->star_drops > 0u) {
+            st->star_drops--;
+            pause_menu_heal_party(st, 0, 15, false);
+            copy_str_safe(mn->msg, sizeof(mn->msg), "Star Drop: Party +15 MP!");
+            mn->msg_timer = 75u;
+            push_sfx(st, SFX_HEAL);
+        } else if (c == 2u && st->snacks > 0u) {
+            st->snacks--;
+            pause_menu_heal_party(st, 0, 0, true);
+            copy_str_safe(mn->msg, sizeof(mn->msg), "Treat Feast: Party Full HP/MP!");
+            mn->msg_timer = 75u;
+            push_sfx(st, SFX_HEAL);
+        } else if (c == 3u && st->babanas > 0u) {
+            st->babanas--;
+            pause_menu_heal_party(st, 70, 15, false);
+            copy_str_safe(mn->msg, sizeof(mn->msg), "Golden Babana: +70HP +15MP!");
+            mn->msg_timer = 75u;
+            push_sfx(st, SFX_HEAL);
+        } else {
+            copy_str_safe(mn->msg, sizeof(mn->msg), "None in pack!");
+            mn->msg_timer = 55u;
+            push_sfx(st, SFX_CANCEL);
+        }
+        return;
+    }
+    if (mn->tab == PMENU_TAB_EQUIP) {
+        uint8_t nxt;
+        if (c == 0u) {
+            nxt = next_owned_tier(st->eq_wand, st->eq_wand_mask);
+            if (nxt != st->eq_wand) {
+                st->eq_wand = nxt;
+                hearth_apply_rowan_equip(st);
+                copy_str_safe(mn->msg, sizeof(mn->msg), HEARTH_EQUIP_TABLE[nxt].name);
+                push_sfx(st, SFX_CONFIRM);
+            } else {
+                copy_str_safe(mn->msg, sizeof(mn->msg), "No other Wands owned yet!");
+                push_sfx(st, SFX_CANCEL);
+            }
+        } else if (c == 1u) {
+            nxt = next_owned_tier(st->eq_cloak, st->eq_cloak_mask);
+            if (nxt != st->eq_cloak) {
+                st->eq_cloak = nxt;
+                hearth_apply_rowan_equip(st);
+                copy_str_safe(mn->msg, sizeof(mn->msg), HEARTH_EQUIP_TABLE[4u + nxt].name);
+                push_sfx(st, SFX_CONFIRM);
+            } else {
+                copy_str_safe(mn->msg, sizeof(mn->msg), "No other Cloaks owned yet!");
+                push_sfx(st, SFX_CANCEL);
+            }
+        } else {
+            nxt = next_owned_tier(st->eq_charm, st->eq_charm_mask);
+            if (nxt != st->eq_charm) {
+                st->eq_charm = nxt;
+                hearth_apply_rowan_equip(st);
+                copy_str_safe(mn->msg, sizeof(mn->msg), HEARTH_EQUIP_TABLE[8u + nxt].name);
+                push_sfx(st, SFX_CONFIRM);
+            } else {
+                copy_str_safe(mn->msg, sizeof(mn->msg), "No other Charms owned yet!");
+                push_sfx(st, SFX_CANCEL);
+            }
+        }
+        mn->msg_timer = 65u;
+    }
+}
+
+static void pause_menu_action_spell_sys(HearthState *st) {
+    HearthPauseMenuState *mn = &st->menu;
+    uint8_t c = mn->cursor;
+    if (mn->tab == PMENU_TAB_SPELLS) {
+        if ((st->spells_unlocked_mask & (uint16_t)(1u << c)) == 0u) {
+            copy_str_safe(mn->msg, sizeof(mn->msg), "Spell not learned yet!");
+            mn->msg_timer = 55u;
+            push_sfx(st, SFX_CANCEL);
+            return;
+        }
+        if (c == 1u) {
+            /* Mending Dew: Field Heal! */
+            if (st->party[0].mp < 7) {
+                copy_str_safe(mn->msg, sizeof(mn->msg), "Rowan needs 7 MP!");
+                push_sfx(st, SFX_CANCEL);
+            } else {
+                st->party[0].mp = (int16_t)(st->party[0].mp - 7);
+                pause_menu_heal_party(st, 45, 0, false);
+                copy_str_safe(mn->msg, sizeof(mn->msg), "Mending Dew: Party +45 HP!");
+                push_sfx(st, SFX_HEAL);
+            }
+            mn->msg_timer = 75u;
+            return;
+        }
+        if (c == 7u) {
+            /* Waystone Recall: Warp to zone's Waystone */
+            if (!st->has_waystone) {
+                copy_str_safe(mn->msg, sizeof(mn->msg), "No Waystone in this area!");
+                push_sfx(st, SFX_CANCEL);
+            } else if (st->party[0].mp < 8) {
+                copy_str_safe(mn->msg, sizeof(mn->msg), "Rowan needs 8 MP!");
+                push_sfx(st, SFX_CANCEL);
+            } else {
+                st->party[0].mp = (int16_t)(st->party[0].mp - 8);
+                st->hero_fx = TO_FP((int16_t)st->waystone_tx * 16 + 8);
+                st->hero_fy = TO_FP((int16_t)(st->waystone_ty + 1) * 16 + 8);
+                snap_cam_to_hero(st);
+                st->mode = MODE_EXPLORE;
+                push_sfx(st, SFX_PORTAL);
+                spawn_burst(st, 3, FP_PX(st->hero_fx), FP_PX(st->hero_fy), 12, 3, 15, false);
+                return;
+            }
+            mn->msg_timer = 70u;
+            return;
+        }
+        copy_str_safe(mn->msg, sizeof(mn->msg), HEARTH_SPELL_TABLE[c].desc);
+        mn->msg_timer = 65u;
+        push_sfx(st, SFX_CURSOR);
+        return;
+    }
+    if (mn->tab == PMENU_TAB_SYSTEM) {
+        if (c == 0u) {
+            if (hearth_can_save_menu_here(st)) {
+                hearth_open_save_menu(st, false, (uint8_t)MODE_PAUSE_MENU);
+            } else {
+                copy_str_safe(mn->msg, sizeof(mn->msg),
+                              st->designer_sandbox ? "Saving is for Story Mode only!"
+                                                   : "Save on World Map or Waystone!");
+                mn->msg_timer = 75u;
+                push_sfx(st, SFX_CANCEL);
+            }
+        } else if (c == 1u) {
+            hearth_open_save_menu(st, true, (uint8_t)MODE_PAUSE_MENU);
+        } else if (c == 2u) {
+            st->auto_dash = !st->auto_dash;
+            copy_str_safe(mn->msg, sizeof(mn->msg), st->auto_dash ? "Auto-Run: ON" : "Auto-Run: OFF");
+            mn->msg_timer = 55u;
+            push_sfx(st, SFX_CONFIRM);
+        } else if (c == 3u) {
+            st->opt_relaxed_timing = !st->opt_relaxed_timing;
+            st->tuning.timed_hit_window_f = st->opt_relaxed_timing ? 18u : 12u;
+            st->tuning.parry_window_f = st->opt_relaxed_timing ? 18u : 12u;
+            copy_str_safe(mn->msg, sizeof(mn->msg),
+                st->opt_relaxed_timing ? "Timing: Relaxed (18f)" : "Timing: Standard (12f)");
+            mn->msg_timer = 55u;
+            push_sfx(st, SFX_CONFIRM);
+        } else if (c == 4u) {
+            st->opt_fast_text = !st->opt_fast_text;
+            copy_str_safe(mn->msg, sizeof(mn->msg), st->opt_fast_text ? "Text Speed: Fast" : "Text Speed: Normal");
+            mn->msg_timer = 55u;
+            push_sfx(st, SFX_CONFIRM);
+        } else {
+            hearth_return_to_title(st);
+        }
+    }
+}
+
+static void step_pause_menu(HearthState *st, uint16_t just_pressed) {
+    HearthPauseMenuState *mn = &st->menu;
+    uint8_t rows = pause_menu_row_count(st);
+    if (mn->msg_timer > 0u) mn->msg_timer--;
+    if (mn->open_timer < 16u) mn->open_timer++;
+    if (mn->tab_timer < 12u) mn->tab_timer++;
+    mn->anim_tick++;
+    if (rows == 0u) rows = 1u;
+    if (mn->cursor >= rows) mn->cursor = 0u;
+
+    if (just_pressed & (PAD_B | PAD_X)) {
+        hearth_close_pause_menu(st);
+        return;
+    }
+    if (just_pressed & (PAD_LEFT | PAD_L)) {
+        mn->tab = (uint8_t)((mn->tab + (uint8_t)PMENU_TAB_COUNT - 1u) % (uint8_t)PMENU_TAB_COUNT);
+        mn->cursor = 0u;
+        mn->tab_timer = 0u;
+        mn->msg_timer = 0u;
+        push_sfx(st, SFX_CURSOR);
+        return;
+    }
+    if (just_pressed & (PAD_RIGHT | PAD_R)) {
+        mn->tab = (uint8_t)((mn->tab + 1u) % (uint8_t)PMENU_TAB_COUNT);
+        mn->cursor = 0u;
+        mn->tab_timer = 0u;
+        mn->msg_timer = 0u;
+        push_sfx(st, SFX_CURSOR);
+        return;
+    }
+    if (just_pressed & PAD_UP) {
+        mn->cursor = (uint8_t)((mn->cursor + rows - 1u) % rows);
+        push_sfx(st, SFX_CURSOR);
+    } else if (just_pressed & PAD_DOWN) {
+        mn->cursor = (uint8_t)((mn->cursor + 1u) % rows);
+        push_sfx(st, SFX_CURSOR);
+    } else if (just_pressed & PAD_A) {
+        if (mn->tab <= PMENU_TAB_EQUIP) {
+            pause_menu_action_item_equip(st);
+        } else if (mn->tab == PMENU_TAB_SPELLS || mn->tab == PMENU_TAB_SYSTEM) {
+            pause_menu_action_spell_sys(st);
+        } else {
+            push_sfx(st, SFX_CURSOR);
+        }
+    }
 }
 
 static void shop_sell_fish(HearthState *st, uint8_t idx) {
@@ -5552,7 +5984,7 @@ static void step_shop(HearthState *st, uint16_t just_pressed) {
 
     if (sh->msg_timer > 0) sh->msg_timer--;
 
-    if (just_pressed & (PAD_B | PAD_START)) {
+    if (just_pressed & (PAD_B | PAD_START | PAD_X)) {
         sh->active = false;
         st->mode = MODE_EXPLORE;
         push_sfx(st, SFX_CANCEL);
@@ -5902,12 +6334,16 @@ static void step_dialogue(HearthState *st, uint16_t just_pressed) {
             return;
         }
         if (d->pause_frames > 0) { d->pause_frames--; return; }
-        if (d->visible_chars < d->full_len) {
-            d->visible_chars++;
-            ch = d->full_text[d->visible_chars - 1];
-            if (ch == ',') d->pause_frames = 4;
-            else if (ch == '.' || ch == '!' || ch == '?') d->pause_frames = 8;
-            else if ((d->visible_chars % 3u) == 0u && ch != ' ') push_sfx(st, d->voice_sfx);
+        {
+            uint8_t step_n = st->opt_fast_text ? 3u : 1u;
+            uint8_t si;
+            for (si = 0u; si < step_n && d->visible_chars < d->full_len; si++) {
+                d->visible_chars++;
+                ch = d->full_text[d->visible_chars - 1];
+                if (ch == ',') { d->pause_frames = st->opt_fast_text ? 2u : 4u; break; }
+                else if (ch == '.' || ch == '!' || ch == '?') { d->pause_frames = st->opt_fast_text ? 3u : 8u; break; }
+                else if (si == 0u && (d->visible_chars % 3u) == 0u && ch != ' ') push_sfx(st, d->voice_sfx);
+            }
         }
         if (d->visible_chars >= d->full_len) d->finished = true;
     } else if (d->next_text != NULL) {
@@ -8915,7 +9351,7 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
             } else if (just_pressed & (PAD_DOWN | PAD_RIGHT)) {
                 HS.save_menu_cursor = (uint8_t)((HS.save_menu_cursor + 1u) % (uint8_t)HEARTH_SAVE_SLOTS);
                 push_sfx(st, SFX_CURSOR);
-            } else if (just_pressed & PAD_B) {
+            } else if (just_pressed & (PAD_B | PAD_X)) {
                 HS.mode = HS.save_menu_return_mode;
                 HS.save_menu_msg_frames = 0u;
                 HS.save_menu_msg_kind = 0u;
@@ -8957,7 +9393,7 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
         case MODE_CREDITS: {
             uint16_t spd = ((pad_bits & (PAD_DOWN | PAD_A)) != 0u) ? 3u : 1u;
             HS.credits_scroll = (uint16_t)(HS.credits_scroll + spd);
-            if (HS.credits_scroll > 1400u || (just_pressed & (PAD_B | PAD_START))) {
+            if (HS.credits_scroll > 1400u || (just_pressed & (PAD_B | PAD_START | PAD_X))) {
                 hearth_return_to_title(st);
             }
             break;
@@ -8968,9 +9404,12 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
             if (HS.dialogue.active) {
                 step_dialogue(st, just_pressed);
             } else if (HS.atlas_open) {
-                if (just_pressed & (PAD_SELECT | PAD_B | PAD_START | PAD_X)) {
+                if (just_pressed & (PAD_SELECT | PAD_B | PAD_START)) {
                     HS.atlas_open = false;
                     push_sfx(st, SFX_CANCEL);
+                } else if (just_pressed & PAD_X) {
+                    hearth_open_pause_menu(st);
+                    break;
                 } else if (!HS.designer_sandbox && HS.is_world_map && (just_pressed & (PAD_Y | PAD_A))) {
                     /* World Map Story Mode Save (disabled in towns & dungeons away from Waystones!) */
                     hearth_open_save_menu(st, false, (uint8_t)MODE_EXPLORE);
@@ -8991,10 +9430,14 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                 }
 #endif
             } else {
-                if (just_pressed & (PAD_SELECT | PAD_START | PAD_X)) {
+                if (just_pressed & (PAD_SELECT | PAD_START)) {
                     HS.atlas_open = true;
                     HS.atlas_cursor = HS.world_region_id;
                     push_sfx(st, SFX_CURSOR);
+                    break;
+                }
+                if (just_pressed & PAD_X) {
+                    hearth_open_pause_menu(st);
                     break;
                 }
                 /* Classic JRPG Sprint Toggle & Double-Tap Dash (2-key 8-way diagonal running on any keyboard/pad!) */
@@ -9168,6 +9611,10 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
 
         case MODE_SHOP:
             step_shop(st, just_pressed);
+            break;
+
+        case MODE_PAUSE_MENU:
+            step_pause_menu(st, just_pressed);
             break;
 
         case MODE_FISHING:

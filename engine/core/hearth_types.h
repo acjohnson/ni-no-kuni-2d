@@ -80,12 +80,12 @@ typedef int32_t fp16_t;
 #define PAD_RIGHT       (1u << 3)
 #define PAD_A           (1u << 4)  /* Confirm / Interact / Timed Hit / Parry / Reel */
 #define PAD_B           (1u << 5)  /* Dash / Cancel */
-#define PAD_X           (1u << 6)  /* Info / Companion */
-#define PAD_Y           (1u << 7)  /* Quick Action */
-#define PAD_L           (1u << 8)  /* Prev Familiar (Free Hot-Swap) */
-#define PAD_R           (1u << 9)  /* Next Familiar (Free Hot-Swap) */
-#define PAD_START       (1u << 10)
-#define PAD_SELECT      (1u << 11)
+#define PAD_X           (1u << 6)  /* In-Game Menu (SNES X / Genesis C / PC Esc,I,C) */
+#define PAD_Y           (1u << 7)  /* Auto-Run Toggle / Quick Action */
+#define PAD_L           (1u << 8)  /* Prev Familiar (Free Hot-Swap) / Prev Menu Tab */
+#define PAD_R           (1u << 9)  /* Next Familiar (Free Hot-Swap) / Next Menu Tab */
+#define PAD_START       (1u << 10) /* World Atlas / Map */
+#define PAD_SELECT      (1u << 11) /* World Atlas / Map (Alt) */
 
 /* Virtual Hardware Budgets
  * Local zones (towns, cottages, dungeons) use compact 44x28 RAM arrays (1,232 cells).
@@ -141,7 +141,8 @@ typedef enum {
     MODE_SHOP           = 7,
     MODE_FISHING        = 8,
     MODE_SAVE_MENU      = 9,
-    MODE_CREDITS        = 10
+    MODE_CREDITS        = 10,
+    MODE_PAUSE_MENU     = 11
 } HearthMode;
 
 /* 16 Connected World Regions (4 Real-World Mountain Maps + Evertale Globe & Landmarks) */
@@ -308,7 +309,38 @@ typedef enum {
 /* 3-Slot Persistent Save System & Title Screen Phases */
 #define HEARTH_SAVE_SLOTS   3u
 #define HEARTH_SAVE_MAGIC   0x48525448u /* "HRTH" */
-#define HEARTH_SAVE_VERSION 1u
+#define HEARTH_SAVE_VERSION 2u
+
+/* 8-Tab In-Game Pause Menu, Rowan Equipment, Spellbook, Heart Locket & Bestiary */
+typedef enum {
+    PMENU_TAB_PARTY    = 0,
+    PMENU_TAB_ITEMS    = 1,
+    PMENU_TAB_EQUIP    = 2,
+    PMENU_TAB_SPELLS   = 3,
+    PMENU_TAB_LOCKET   = 4,
+    PMENU_TAB_BESTIARY = 5,
+    PMENU_TAB_QUESTS   = 6,
+    PMENU_TAB_SYSTEM   = 7,
+    PMENU_TAB_COUNT    = 8
+} HearthPauseTab;
+
+#define HEARTH_EQUIP_SLOTS    3u
+#define HEARTH_EQUIP_TIERS    4u
+#define HEARTH_EQUIP_COUNT    12u
+#define HEARTH_SPELL_COUNT    8u
+#define HEARTH_VIRTUE_COUNT   8u
+#define HEARTH_BESTIARY_COUNT 16u
+#define HEARTH_QUEST_COUNT    6u
+
+typedef struct {
+    uint8_t  tab;        /* 0..7 HearthPauseTab */
+    uint8_t  cursor;     /* Selected row within active tab */
+    uint8_t  msg_timer;  /* Feedback toast countdown frames */
+    uint8_t  open_timer; /* 0..16 smooth open entrance choreography */
+    uint8_t  tab_timer;  /* 0..12 smooth tab switch pop/slide choreography */
+    uint16_t anim_tick;  /* Continuous 60Hz animation tick (wallpaper, Pip, cursor) */
+    char     msg[40];
+} HearthPauseMenuState;
 
 typedef enum {
     TITLE_PHASE_PRESS_START = 0,
@@ -384,6 +416,18 @@ typedef struct {
     uint8_t  lure_tier;
     uint8_t  play_secs_rem;
     uint8_t  fish_bag[HEARTH_FISH_SPECIES];
+    uint8_t  eq_wand;
+    uint8_t  eq_cloak;
+    uint8_t  eq_charm;
+    uint8_t  eq_wand_mask;
+    uint8_t  eq_cloak_mask;
+    uint8_t  eq_charm_mask;
+    uint8_t  heart_locket_mask;
+    uint8_t  opt_flags;
+    uint8_t  spirit_gauge;
+    uint8_t  pad_save;
+    uint16_t spells_unlocked_mask;
+    uint16_t bestiary_caught_mask;
     HearthSavePartyMember party[HEARTH_MAX_PARTY];
 } HearthSaveSlot;
 
@@ -403,7 +447,20 @@ typedef enum {
     PORTRAIT_ELDER    = 11,
     PORTRAIT_MORWEN   = 12,
     PORTRAIT_STERLING = 13,
-    PORTRAIT_COUNT    = 14
+    PORTRAIT_BRAMBLE  = 14,
+    PORTRAIT_LUMINA   = 15,
+    PORTRAIT_EMBERFOX = 16,
+    PORTRAIT_COGLING    = 17,
+    PORTRAIT_FROSTPIN   = 18,
+    PORTRAIT_GLOOMCAP   = 19,
+    PORTRAIT_THORNLING  = 20,
+    PORTRAIT_DUSK_MOTH  = 21,
+    PORTRAIT_GUTTER_RAT = 22,
+    PORTRAIT_MIRE_SLIME = 23,
+    PORTRAIT_BOAR       = 24,
+    PORTRAIT_SCORPION   = 25,
+    PORTRAIT_CANOPY_MAW = 26,
+    PORTRAIT_COUNT      = 27
 } HearthPortraitId;
 
 typedef enum {

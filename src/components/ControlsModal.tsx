@@ -9,9 +9,10 @@ interface ControlsModalProps {
 const KEY_ROWS = [
   { action: 'Move (8-Way + Corner Slip)', keys: 'WASD / Arrow Keys', pad: 'D-Pad / Left Stick' },
   { action: 'Confirm / Interact / Timed Hit / Parry', keys: 'Space / Enter / Z / Click', pad: 'A / Cross' },
-  { action: 'Dash / Auto-Run / Cancel', keys: 'Hold Shift (or Y / 2×X: Auto-Run)', pad: 'Hold B (or Y / 2×B: Auto-Run)' },
+  { action: 'Dash / Auto-Run / Cancel / Back', keys: 'Shift / X / Esc (Y: Auto-Run)', pad: 'B (Y or 2×B: Auto-Run)' },
+  { action: 'Adventure Menu (Party, Gear, Spells, Locket)', keys: 'I / C / P / Esc', pad: 'X (Genesis: C)' },
+  { action: 'World Atlas Minimap / Skip Cinema', keys: 'M (Esc: Skip Cinema)', pad: 'Start' },
   { action: 'Hot-Swap Familiar (Free Turn)', keys: 'Q / E  or  [ / ]', pad: 'L / R Bumpers' },
-  { action: 'Toggle World Atlas Minimap', keys: 'M / Backspace / Esc / C', pad: 'Select / Start / X' },
   { action: 'Toggle Engine Workbench', keys: 'Tab', pad: '—' },
 ];
 

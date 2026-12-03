@@ -24,6 +24,8 @@ export class RetroInputAdapter {
   private heldCodes = new Set<string>();
   private keyBits = 0;
   private virtualBits = 0;
+  private escapeHeld = false;
+  private escapeLatchedBit = 0;
   private attached = false;
 
   private recomputeKeyBits(): void {
@@ -39,6 +41,12 @@ export class RetroInputAdapter {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      this.escapeHeld = true;
+      return;
+    }
+
     const bit = this.mapKey(e.code);
     if (bit !== 0) {
       e.preventDefault();
@@ -48,6 +56,11 @@ export class RetroInputAdapter {
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === 'Escape') {
+      this.escapeHeld = false;
+      this.escapeLatchedBit = 0;
+      return;
+    }
     if (this.heldCodes.delete(e.code)) {
       this.recomputeKeyBits();
     }
@@ -57,6 +70,8 @@ export class RetroInputAdapter {
     this.heldCodes.clear();
     this.keyBits = 0;
     this.virtualBits = 0;
+    this.escapeHeld = false;
+    this.escapeLatchedBit = 0;
   };
 
   private mapKey(code: string): number {
@@ -84,6 +99,8 @@ export class RetroInputAdapter {
       case 'KeyK':
         return PAD_B;
       case 'KeyC':
+      case 'KeyI':
+      case 'KeyP':
         return PAD_X;
       case 'KeyV':
       case 'KeyY':
@@ -94,10 +111,9 @@ export class RetroInputAdapter {
       case 'KeyE':
       case 'BracketRight':
         return PAD_R;
-      case 'Escape':
+      case 'KeyM':
         return PAD_START;
       case 'Backspace':
-      case 'KeyM':
         return PAD_SELECT;
       default:
         return 0;
@@ -125,8 +141,16 @@ export class RetroInputAdapter {
     else this.virtualBits &= ~bit;
   }
 
-  public poll(): number {
+  public poll(escapeContextBit: number = PAD_B): number {
     let bits = this.keyBits | this.virtualBits;
+    if (!this.escapeHeld) {
+      this.escapeLatchedBit = 0;
+    } else {
+      if (this.escapeLatchedBit === 0) {
+        this.escapeLatchedBit = escapeContextBit;
+      }
+      bits |= this.escapeLatchedBit;
+    }
 
     // Poll physical SNES / Xbox / PlayStation gamepads if connected!
     if (typeof navigator !== 'undefined' && navigator.getGamepads) {

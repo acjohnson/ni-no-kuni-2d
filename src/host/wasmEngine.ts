@@ -13,6 +13,7 @@ import {
   BattleEnemyState,
   BattlePhase,
   BattleVfxKind,
+  BestiaryEntryInfo,
   BgmTrackId,
   CutsceneOpExport,
   DebugBox,
@@ -20,6 +21,7 @@ import {
   Direction,
   EncounterPreset,
   EngineTuning,
+  EquipItemInfo,
   FamiliarSlot,
   FishingSnapshot,
   FishSpeciesInfo,
@@ -38,20 +40,24 @@ import {
   OamSprite,
   ParticleKind,
   PartyMemberState,
+  PauseMenuSnapshot,
   PortraitId,
   PpuFramePacket,
   PpuMode,
   PpuParticle,
+  QuestEntryInfo,
   SaveSlotSummary,
   SfxId,
   ShopItemInfo,
   ShopSnapshot,
+  SpellEntryInfo,
   SpriteId,
   TILE_SIZE,
   TimeOfDay,
   UiSnapshot,
   VIEW_TILE_H,
   VIEW_TILE_W,
+  VirtueEntryInfo,
   WorldMapData,
   ZoneId,
 } from '../core/types';
@@ -142,6 +148,25 @@ interface WasmExports {
   wasm_ui_open_credits(): void;
   wasm_ui_save_slot_action(slot: number): void;
   wasm_ui_save_menu_close(): void;
+  wasm_toggle_pause_menu(): void;
+  wasm_ui_menu_tab(tab: number): void;
+  wasm_ui_menu_action(row: number): void;
+  wasm_ui_menu_close(): void;
+  wasm_get_equip_name(i: number): number;
+  wasm_get_equip_desc(i: number): number;
+  wasm_get_equip_meta(i: number): number;
+  wasm_get_spell_name(i: number): number;
+  wasm_get_spell_desc(i: number): number;
+  wasm_get_spell_meta(i: number): number;
+  wasm_get_virtue_name(i: number): number;
+  wasm_get_virtue_desc(i: number): number;
+  wasm_get_bestiary_name(i: number): number;
+  wasm_get_bestiary_habitat(i: number): number;
+  wasm_get_bestiary_sign(i: number): number;
+  wasm_get_bestiary_meta(i: number): number;
+  wasm_get_quest_name(i: number): number;
+  wasm_get_quest_giver(i: number): number;
+  wasm_get_quest_hint(i: number): number;
 }
 
 const MODE_MAP: readonly GameMode[] = [
@@ -156,6 +181,7 @@ const MODE_MAP: readonly GameMode[] = [
   'FISHING',
   'SAVE_MENU',
   'CREDITS',
+  'PAUSE_MENU',
 ];
 
 const BIOME_MAP: readonly BattleBiome[] = [
@@ -397,6 +423,11 @@ export class WasmHearthEngine {
   public readonly zonePalettes: readonly (readonly string[])[];
   public readonly shopCatalog: readonly ShopItemInfo[];
   public readonly fishCatalog: readonly FishSpeciesInfo[];
+  public readonly equipCatalog: readonly EquipItemInfo[];
+  public readonly spellCatalog: readonly SpellEntryInfo[];
+  public readonly virtueCatalog: readonly VirtueEntryInfo[];
+  public readonly bestiaryCatalog: readonly BestiaryEntryInfo[];
+  public readonly questCatalog: readonly QuestEntryInfo[];
   public readonly atlasCells: Uint8Array;
   public readonly landmarks: readonly GlobeLandmark[];
   public readonly regionNames: readonly string[];
@@ -517,6 +548,71 @@ export class WasmHearthEngine {
       loadedRegions.push(this.readCString(wasm.wasm_get_region_name(r)) || `Region ${r + 1}`);
     }
     this.regionNames = loadedRegions;
+
+    const i32Meta = new Int32Array(wasm.memory.buffer);
+    const loadedEquip: EquipItemInfo[] = [];
+    for (let i = 0; i < 12; i++) {
+      const mp = (wasm.wasm_get_equip_meta(i) >>> 0) >> 2;
+      loadedEquip.push({
+        name: this.readCString(wasm.wasm_get_equip_name(i)),
+        desc: this.readCString(wasm.wasm_get_equip_desc(i)),
+        slot: i32Meta[mp + 0],
+        tier: i32Meta[mp + 1],
+        atk: i32Meta[mp + 2],
+        def: i32Meta[mp + 3],
+        hp: i32Meta[mp + 4],
+        mp: i32Meta[mp + 5],
+        price: i32Meta[mp + 6],
+      });
+    }
+    this.equipCatalog = loadedEquip;
+
+    const loadedSpells: SpellEntryInfo[] = [];
+    for (let i = 0; i < 8; i++) {
+      const mp = (wasm.wasm_get_spell_meta(i) >>> 0) >> 2;
+      loadedSpells.push({
+        name: this.readCString(wasm.wasm_get_spell_name(i)),
+        desc: this.readCString(wasm.wasm_get_spell_desc(i)),
+        mpCost: i32Meta[mp + 0],
+        isField: i32Meta[mp + 1] !== 0,
+        isCombat: i32Meta[mp + 2] !== 0,
+      });
+    }
+    this.spellCatalog = loadedSpells;
+
+    const loadedVirtues: VirtueEntryInfo[] = [];
+    for (let i = 0; i < 8; i++) {
+      loadedVirtues.push({
+        name: this.readCString(wasm.wasm_get_virtue_name(i)),
+        desc: this.readCString(wasm.wasm_get_virtue_desc(i)),
+      });
+    }
+    this.virtueCatalog = loadedVirtues;
+
+    const loadedBestiary: BestiaryEntryInfo[] = [];
+    for (let i = 0; i < 16; i++) {
+      const mp = (wasm.wasm_get_bestiary_meta(i) >>> 0) >> 2;
+      loadedBestiary.push({
+        name: this.readCString(wasm.wasm_get_bestiary_name(i)),
+        habitat: this.readCString(wasm.wasm_get_bestiary_habitat(i)),
+        sign: this.readCString(wasm.wasm_get_bestiary_sign(i)),
+        spriteId: SPRITE_MAP[i32Meta[mp + 0]] ?? 'enemy_gloomcap',
+        baseHp: i32Meta[mp + 1],
+        baseAtk: i32Meta[mp + 2],
+        baseDef: i32Meta[mp + 3],
+      });
+    }
+    this.bestiaryCatalog = loadedBestiary;
+
+    const loadedQuests: QuestEntryInfo[] = [];
+    for (let i = 0; i < 6; i++) {
+      loadedQuests.push({
+        name: this.readCString(wasm.wasm_get_quest_name(i)),
+        giver: this.readCString(wasm.wasm_get_quest_giver(i)),
+        hint: this.readCString(wasm.wasm_get_quest_hint(i)),
+      });
+    }
+    this.questCatalog = loadedQuests;
 
     // Allocate tilemap buffers for local interior/town zones (44x28)
     this.map = {
@@ -695,6 +791,15 @@ export class WasmHearthEngine {
     return this.buildFramePacket();
   }
 
+  public getEscapeContextBit(): number {
+    const i32 = new Int32Array(this.wasm.memory.buffer);
+    const s = this.scalarsIdx;
+    const mode = i32[s + 3];
+    if (mode === 6) return 1 << 10; /* PAD_START: skip intro/story cinema */
+    if (mode === 1 && i32[s + 33] === 0 && i32[s + 163] === 0) return 1 << 6; /* PAD_X: open Adventure Menu */
+    return 1 << 5; /* PAD_B: Back / Cancel / Close */
+  }
+
   public startStory(): void {
     this.wasm.wasm_start_story();
     this.syncMapIfChanged();
@@ -837,6 +942,23 @@ export class WasmHearthEngine {
 
   public uiSaveMenuClose(): void {
     this.wasm.wasm_ui_save_menu_close();
+  }
+
+  public togglePauseMenu(): void {
+    this.wasm.wasm_toggle_pause_menu();
+  }
+
+  public uiMenuTab(tab: number): void {
+    this.wasm.wasm_ui_menu_tab(tab);
+  }
+
+  public uiMenuAction(row: number): void {
+    this.wasm.wasm_ui_menu_action(row);
+    this.syncMapIfChanged();
+  }
+
+  public uiMenuClose(): void {
+    this.wasm.wasm_ui_menu_close();
   }
 
   private readSaveSlots(): SaveSlotSummary[] {
@@ -1479,6 +1601,42 @@ export class WasmHearthEngine {
         msgFrames: i32[s + 191],
         msgKind: i32[s + 192],
       },
+      pauseMenu: {
+        tab: i32[s + 197],
+        cursor: i32[s + 198],
+        msgTimer: i32[s + 199],
+        msg: this.readCString(i32[s + 200]),
+        eqWand: i32[s + 201],
+        eqCloak: i32[s + 202],
+        eqCharm: i32[s + 203],
+        eqWandMask: i32[s + 204],
+        eqCloakMask: i32[s + 205],
+        eqCharmMask: i32[s + 206],
+        spellsUnlockedMask: i32[s + 207],
+        heartLocketMask: i32[s + 208],
+        bestiaryCaughtMask: i32[s + 209],
+        autoDash: i32[s + 210] !== 0,
+        optFastText: i32[s + 211] !== 0,
+        optRelaxedTiming: i32[s + 212] !== 0,
+        canSaveInMenu: i32[s + 213] !== 0,
+        sideQuests: [
+          i32[s + 214],
+          i32[s + 215],
+          i32[s + 216],
+          i32[s + 217],
+          i32[s + 218],
+          i32[s + 219],
+        ],
+        playMinutes: i32[s + 220],
+        openTimer: i32[s + 221],
+        tabTimer: i32[s + 222],
+        animTick: i32[s + 223],
+      } as PauseMenuSnapshot,
+      equipCatalog: this.equipCatalog,
+      spellCatalog: this.spellCatalog,
+      virtueCatalog: this.virtueCatalog,
+      bestiaryCatalog: this.bestiaryCatalog,
+      questCatalog: this.questCatalog,
     };
   }
 }

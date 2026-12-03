@@ -10,7 +10,7 @@
 
 #define WASM_EXPORT(name) __attribute__((export_name(#name)))
 
-#define SCALAR_LEN       197
+#define SCALAR_LEN       224
 #define OAM_STRIDE       12
 #define PARTY_STRIDE     22
 #define ENEMY_STRIDE     31
@@ -39,6 +39,7 @@ static uint8_t     g_sfx_out[MAX_SFX_OUT];
 static uint8_t     g_sfx_out_count = 0;
 static HearthSaveSlot g_save_io_buf;
 static int32_t     g_save_slots_buf[HEARTH_SAVE_SLOTS * 7];
+static int32_t     g_meta_buf[8];
 
 static void append_ppu_sfx(void) {
     uint8_t i;
@@ -431,6 +432,33 @@ static void sync_snapshot(void) {
     g_scalars[194] = g_state.save_req_slot;
     g_scalars[195] = hearth_can_save_here(&g_state) ? 1 : 0;
     g_scalars[196] = g_state.spirit_gauge;
+    g_scalars[197] = g_state.menu.tab;
+    g_scalars[198] = g_state.menu.cursor;
+    g_scalars[199] = g_state.menu.msg_timer;
+    g_scalars[200] = (int32_t)(uintptr_t)g_state.menu.msg;
+    g_scalars[201] = g_state.eq_wand;
+    g_scalars[202] = g_state.eq_cloak;
+    g_scalars[203] = g_state.eq_charm;
+    g_scalars[204] = g_state.eq_wand_mask;
+    g_scalars[205] = g_state.eq_cloak_mask;
+    g_scalars[206] = g_state.eq_charm_mask;
+    g_scalars[207] = g_state.spells_unlocked_mask;
+    g_scalars[208] = g_state.heart_locket_mask;
+    g_scalars[209] = g_state.bestiary_caught_mask;
+    g_scalars[210] = g_state.auto_dash ? 1 : 0;
+    g_scalars[211] = g_state.opt_fast_text ? 1 : 0;
+    g_scalars[212] = g_state.opt_relaxed_timing ? 1 : 0;
+    g_scalars[213] = hearth_can_save_menu_here(&g_state) ? 1 : 0;
+    g_scalars[214] = g_state.side_quests[0];
+    g_scalars[215] = g_state.side_quests[1];
+    g_scalars[216] = g_state.side_quests[2];
+    g_scalars[217] = g_state.side_quests[3];
+    g_scalars[218] = g_state.side_quests[4];
+    g_scalars[219] = g_state.side_quests[5];
+    g_scalars[220] = g_state.play_minutes;
+    g_scalars[221] = g_state.menu.open_timer;
+    g_scalars[222] = g_state.menu.tab_timer;
+    g_scalars[223] = g_state.menu.anim_tick;
 
     for (i = 0; i < HEARTH_SAVE_SLOTS; i++) {
         const HearthSaveSummary *sm = &g_state.save_slots[i];
@@ -977,4 +1005,150 @@ void wasm_ui_save_menu_close(void) {
     if (g_state.mode != MODE_SAVE_MENU && g_state.mode != MODE_CREDITS) return;
     inject_ui_pad(PAD_B);
     sync_snapshot();
+}
+
+/* ============================================================================
+ * 8-TAB IN-GAME PAUSE MENU, EQUIPMENT, SPELLBOOK, LOCKET, BESTIARY & QUESTS
+ * ============================================================================ */
+WASM_EXPORT(wasm_toggle_pause_menu)
+void wasm_toggle_pause_menu(void) {
+    if (g_state.mode == MODE_PAUSE_MENU) {
+        hearth_close_pause_menu(&g_state);
+    } else if (g_state.mode == MODE_EXPLORE && !g_state.dialogue.active) {
+        hearth_open_pause_menu(&g_state);
+    }
+    append_ppu_sfx();
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_ui_menu_tab)
+void wasm_ui_menu_tab(uint32_t tab) {
+    if (g_state.mode != MODE_PAUSE_MENU || tab >= (uint32_t)PMENU_TAB_COUNT) return;
+    g_state.menu.tab = (uint8_t)tab;
+    g_state.menu.cursor = 0u;
+    g_state.menu.tab_timer = 0u;
+    g_state.menu.msg_timer = 0u;
+    push_bridge_sfx(SFX_CURSOR);
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_ui_menu_action)
+void wasm_ui_menu_action(uint32_t row) {
+    if (g_state.mode != MODE_PAUSE_MENU) return;
+    g_state.menu.cursor = (uint8_t)row;
+    inject_ui_pad(PAD_A);
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_ui_menu_close)
+void wasm_ui_menu_close(void) {
+    if (g_state.mode != MODE_PAUSE_MENU) return;
+    hearth_close_pause_menu(&g_state);
+    append_ppu_sfx();
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_get_equip_name)
+const char *wasm_get_equip_name(uint32_t i) {
+    return (i < (uint32_t)HEARTH_EQUIP_COUNT) ? HEARTH_EQUIP_TABLE[i].name : "";
+}
+
+WASM_EXPORT(wasm_get_equip_desc)
+const char *wasm_get_equip_desc(uint32_t i) {
+    return (i < (uint32_t)HEARTH_EQUIP_COUNT) ? HEARTH_EQUIP_TABLE[i].desc : "";
+}
+
+WASM_EXPORT(wasm_get_equip_meta)
+const int32_t *wasm_get_equip_meta(uint32_t i) {
+    if (i < (uint32_t)HEARTH_EQUIP_COUNT) {
+        const HearthEquipInfo *e = &HEARTH_EQUIP_TABLE[i];
+        g_meta_buf[0] = e->slot;
+        g_meta_buf[1] = e->tier;
+        g_meta_buf[2] = e->atk;
+        g_meta_buf[3] = e->def;
+        g_meta_buf[4] = e->hp;
+        g_meta_buf[5] = e->mp;
+        g_meta_buf[6] = e->price;
+    } else {
+        g_meta_buf[0] = g_meta_buf[1] = g_meta_buf[2] = g_meta_buf[3] = 0;
+        g_meta_buf[4] = g_meta_buf[5] = g_meta_buf[6] = 0;
+    }
+    return g_meta_buf;
+}
+
+WASM_EXPORT(wasm_get_spell_name)
+const char *wasm_get_spell_name(uint32_t i) {
+    return (i < (uint32_t)HEARTH_SPELL_COUNT) ? HEARTH_SPELL_TABLE[i].name : "";
+}
+
+WASM_EXPORT(wasm_get_spell_desc)
+const char *wasm_get_spell_desc(uint32_t i) {
+    return (i < (uint32_t)HEARTH_SPELL_COUNT) ? HEARTH_SPELL_TABLE[i].desc : "";
+}
+
+WASM_EXPORT(wasm_get_spell_meta)
+const int32_t *wasm_get_spell_meta(uint32_t i) {
+    if (i < (uint32_t)HEARTH_SPELL_COUNT) {
+        const HearthSpellInfo *s = &HEARTH_SPELL_TABLE[i];
+        g_meta_buf[0] = s->mp_cost;
+        g_meta_buf[1] = s->is_field;
+        g_meta_buf[2] = s->is_combat;
+    } else {
+        g_meta_buf[0] = g_meta_buf[1] = g_meta_buf[2] = 0;
+    }
+    return g_meta_buf;
+}
+
+WASM_EXPORT(wasm_get_virtue_name)
+const char *wasm_get_virtue_name(uint32_t i) {
+    return (i < (uint32_t)HEARTH_VIRTUE_COUNT) ? HEARTH_VIRTUE_TABLE[i].name : "";
+}
+
+WASM_EXPORT(wasm_get_virtue_desc)
+const char *wasm_get_virtue_desc(uint32_t i) {
+    return (i < (uint32_t)HEARTH_VIRTUE_COUNT) ? HEARTH_VIRTUE_TABLE[i].desc : "";
+}
+
+WASM_EXPORT(wasm_get_bestiary_name)
+const char *wasm_get_bestiary_name(uint32_t i) {
+    return (i < (uint32_t)HEARTH_BESTIARY_COUNT) ? HEARTH_BESTIARY_TABLE[i].name : "";
+}
+
+WASM_EXPORT(wasm_get_bestiary_habitat)
+const char *wasm_get_bestiary_habitat(uint32_t i) {
+    return (i < (uint32_t)HEARTH_BESTIARY_COUNT) ? HEARTH_BESTIARY_TABLE[i].habitat : "";
+}
+
+WASM_EXPORT(wasm_get_bestiary_sign)
+const char *wasm_get_bestiary_sign(uint32_t i) {
+    return (i < (uint32_t)HEARTH_BESTIARY_COUNT) ? HEARTH_BESTIARY_TABLE[i].sign_str : "";
+}
+
+WASM_EXPORT(wasm_get_bestiary_meta)
+const int32_t *wasm_get_bestiary_meta(uint32_t i) {
+    if (i < (uint32_t)HEARTH_BESTIARY_COUNT) {
+        const HearthBestiaryInfo *b = &HEARTH_BESTIARY_TABLE[i];
+        g_meta_buf[0] = b->sprite_id;
+        g_meta_buf[1] = b->base_hp;
+        g_meta_buf[2] = b->base_atk;
+        g_meta_buf[3] = b->base_def;
+    } else {
+        g_meta_buf[0] = g_meta_buf[1] = g_meta_buf[2] = g_meta_buf[3] = 0;
+    }
+    return g_meta_buf;
+}
+
+WASM_EXPORT(wasm_get_quest_name)
+const char *wasm_get_quest_name(uint32_t i) {
+    return (i < (uint32_t)HEARTH_QUEST_COUNT) ? HEARTH_QUEST_TABLE[i].name : "";
+}
+
+WASM_EXPORT(wasm_get_quest_giver)
+const char *wasm_get_quest_giver(uint32_t i) {
+    return (i < (uint32_t)HEARTH_QUEST_COUNT) ? HEARTH_QUEST_TABLE[i].giver : "";
+}
+
+WASM_EXPORT(wasm_get_quest_hint)
+const char *wasm_get_quest_hint(uint32_t i) {
+    return (i < (uint32_t)HEARTH_QUEST_COUNT) ? HEARTH_QUEST_TABLE[i].hint : "";
 }

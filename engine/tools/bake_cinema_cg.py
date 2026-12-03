@@ -92,6 +92,19 @@ PORTRAITS = [
     ("ELDER_WREN",   "portrait_villager_elder_1794938563121.jpg"),
     ("MORWEN",       "portrait_morwen_1795877306773.jpg"),
     ("STERLING",     "portrait_sterling_1795877308311.jpg"),
+    ("BRAMBLEKIT",   "portrait_fam_bramblekit.jpg"),
+    ("LUMINA",       "portrait_fam_lumina.jpg"),
+    ("EMBERFOX",     "portrait_fam_emberfox.jpg"),
+    ("COGLING",      "portrait_fam_cogling.jpg"),
+    ("FROSTPIN",     "portrait_fam_frostpin.jpg"),
+    ("GLOOMCAP",     "portrait_fam_gloomcap.jpg"),
+    ("THORNLING",    "portrait_fam_thornling.jpg"),
+    ("DUSK_MOTH",    "portrait_fam_dusk_moth.jpg"),
+    ("GUTTER_RAT",   "portrait_fam_gutter_rat.jpg"),
+    ("MIRE_SLIME",   "portrait_fam_mire_slime.jpg"),
+    ("BOAR_HALBERD", "portrait_fam_boar_halberd.jpg"),
+    ("DUNE_SCORPION","portrait_fam_dune_scorpion.jpg"),
+    ("CANOPY_MAW",   "portrait_fam_canopy_maw.jpg"),
 ]
 
 SDL_W, SDL_H = 340, 156
