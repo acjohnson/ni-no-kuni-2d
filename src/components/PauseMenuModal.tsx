@@ -17,6 +17,12 @@ import portraitMireSlime from '../assets/images/portrait_fam_mire_slime.jpg';
 import portraitBoarHalberd from '../assets/images/portrait_fam_boar_halberd.jpg';
 import portraitDuneScorpion from '../assets/images/portrait_fam_dune_scorpion.jpg';
 import portraitCanopyMaw from '../assets/images/portrait_fam_canopy_maw.jpg';
+import portraitCoralSnapper from '../assets/images/portrait_fam_coral_snapper.jpg';
+import portraitFrostYeti from '../assets/images/portrait_fam_frost_yeti.jpg';
+import portraitMagmaGolem from '../assets/images/portrait_fam_magma_golem.jpg';
+import portraitAetherDrone from '../assets/images/portrait_fam_aether_drone.jpg';
+import portraitTidalSerpent from '../assets/images/portrait_fam_tidal_serpent.jpg';
+import portraitAbyssalKraken from '../assets/images/portrait_fam_abyssal_kraken.jpg';
 
 const PARTY_PORTRAITS: Record<string, string> = {
   hero: portraitRowan,
@@ -33,6 +39,12 @@ const PARTY_PORTRAITS: Record<string, string> = {
   enemy_boar: portraitBoarHalberd,
   enemy_scorpion: portraitDuneScorpion,
   enemy_jungle_plant: portraitCanopyMaw,
+  enemy_coral_crab: portraitCoralSnapper,
+  enemy_frost_yeti: portraitFrostYeti,
+  enemy_magma_golem: portraitMagmaGolem,
+  enemy_aether_drone: portraitAetherDrone,
+  enemy_sea_serpent: portraitTidalSerpent,
+  enemy_kraken: portraitAbyssalKraken,
 };
 
 const BESTIARY_PORTRAITS: Record<string, string> = {
@@ -47,6 +59,12 @@ const BESTIARY_PORTRAITS: Record<string, string> = {
   'Boar Halberd': portraitBoarHalberd,
   'Dune Scorpion': portraitDuneScorpion,
   'Canopy Maw': portraitCanopyMaw,
+  'Coral Snapper': portraitCoralSnapper,
+  'Frost Yeti': portraitFrostYeti,
+  'Magma Golem': portraitMagmaGolem,
+  'Aether Drone': portraitAetherDrone,
+  'Tidal Serpent': portraitTidalSerpent,
+  'Abyssal Kraken': portraitAbyssalKraken,
 };
 
 interface PauseMenuModalProps {

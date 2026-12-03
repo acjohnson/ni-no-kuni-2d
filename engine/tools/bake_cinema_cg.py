@@ -105,6 +105,12 @@ PORTRAITS = [
     ("BOAR_HALBERD", "portrait_fam_boar_halberd.jpg"),
     ("DUNE_SCORPION","portrait_fam_dune_scorpion.jpg"),
     ("CANOPY_MAW",   "portrait_fam_canopy_maw.jpg"),
+    ("CORAL_SNAPPER","portrait_fam_coral_snapper.jpg"),
+    ("FROST_YETI",   "portrait_fam_frost_yeti.jpg"),
+    ("MAGMA_GOLEM",  "portrait_fam_magma_golem.jpg"),
+    ("AETHER_DRONE", "portrait_fam_aether_drone.jpg"),
+    ("TIDAL_SERPENT","portrait_fam_tidal_serpent.jpg"),
+    ("ABYSSAL_KRAKEN","portrait_fam_abyssal_kraken.jpg"),
 ]
 
 SDL_W, SDL_H = 340, 156

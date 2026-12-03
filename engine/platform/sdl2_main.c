@@ -4311,6 +4311,12 @@ static uint8_t sdl_party_portrait_id(uint8_t sprite_id) {
     if (sprite_id == SPR_ENEMY_BOAR)         return (uint8_t)PORTRAIT_BOAR;
     if (sprite_id == SPR_ENEMY_SCORPION)     return (uint8_t)PORTRAIT_SCORPION;
     if (sprite_id == SPR_ENEMY_JUNGLE_PLANT) return (uint8_t)PORTRAIT_CANOPY_MAW;
+    if (sprite_id == SPR_ENEMY_CORAL_CRAB)   return (uint8_t)PORTRAIT_CORAL_SNAPPER;
+    if (sprite_id == SPR_ENEMY_FROST_YETI)   return (uint8_t)PORTRAIT_FROST_YETI;
+    if (sprite_id == SPR_ENEMY_MAGMA_GOLEM)  return (uint8_t)PORTRAIT_MAGMA_GOLEM;
+    if (sprite_id == SPR_ENEMY_AETHER_DRONE) return (uint8_t)PORTRAIT_AETHER_DRONE;
+    if (sprite_id == SPR_ENEMY_SEA_SERPENT)  return (uint8_t)PORTRAIT_TIDAL_SERPENT;
+    if (sprite_id == SPR_ENEMY_KRAKEN)       return (uint8_t)PORTRAIT_ABYSSAL_KRAKEN;
     return (uint8_t)PORTRAIT_NONE;
 }
 

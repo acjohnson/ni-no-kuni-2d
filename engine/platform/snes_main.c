@@ -4437,6 +4437,12 @@ static u8 snes_party_portrait_id(u8 sprite_id) {
     if (sprite_id == SPR_ENEMY_BOAR)         return (u8)PORTRAIT_BOAR;
     if (sprite_id == SPR_ENEMY_SCORPION)     return (u8)PORTRAIT_SCORPION;
     if (sprite_id == SPR_ENEMY_JUNGLE_PLANT) return (u8)PORTRAIT_CANOPY_MAW;
+    if (sprite_id == SPR_ENEMY_CORAL_CRAB)   return (u8)PORTRAIT_CORAL_SNAPPER;
+    if (sprite_id == SPR_ENEMY_FROST_YETI)   return (u8)PORTRAIT_FROST_YETI;
+    if (sprite_id == SPR_ENEMY_MAGMA_GOLEM)  return (u8)PORTRAIT_MAGMA_GOLEM;
+    if (sprite_id == SPR_ENEMY_AETHER_DRONE) return (u8)PORTRAIT_AETHER_DRONE;
+    if (sprite_id == SPR_ENEMY_SEA_SERPENT)  return (u8)PORTRAIT_TIDAL_SERPENT;
+    if (sprite_id == SPR_ENEMY_KRAKEN)       return (u8)PORTRAIT_ABYSSAL_KRAKEN;
     return (u8)PORTRAIT_ROWAN;
 }
 

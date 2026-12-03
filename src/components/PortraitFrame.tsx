@@ -26,6 +26,12 @@ import portraitMireSlime from '../assets/images/portrait_fam_mire_slime.jpg';
 import portraitBoarHalberd from '../assets/images/portrait_fam_boar_halberd.jpg';
 import portraitDuneScorpion from '../assets/images/portrait_fam_dune_scorpion.jpg';
 import portraitCanopyMaw from '../assets/images/portrait_fam_canopy_maw.jpg';
+import portraitCoralSnapper from '../assets/images/portrait_fam_coral_snapper.jpg';
+import portraitFrostYeti from '../assets/images/portrait_fam_frost_yeti.jpg';
+import portraitMagmaGolem from '../assets/images/portrait_fam_magma_golem.jpg';
+import portraitAetherDrone from '../assets/images/portrait_fam_aether_drone.jpg';
+import portraitTidalSerpent from '../assets/images/portrait_fam_tidal_serpent.jpg';
+import portraitAbyssalKraken from '../assets/images/portrait_fam_abyssal_kraken.jpg';
 
 const PAINTED_PORTRAITS_BY_ID: Record<number, string> = {
   1: portraitRowan,
@@ -54,6 +60,12 @@ const PAINTED_PORTRAITS_BY_ID: Record<number, string> = {
   24: portraitBoarHalberd,
   25: portraitDuneScorpion,
   26: portraitCanopyMaw,
+  27: portraitCoralSnapper,
+  28: portraitFrostYeti,
+  29: portraitMagmaGolem,
+  30: portraitAetherDrone,
+  31: portraitTidalSerpent,
+  32: portraitAbyssalKraken,
 };
 
 const GENERATED_PORTRAITS: Partial<Record<PortraitId, string>> = {
