@@ -128,9 +128,10 @@ TITLE_GEN_W, TITLE_GEN_H = 320, 224    # Genesis Title: full-screen 40 x 28 = 11
 TITLE_GEN_TW, TITLE_GEN_TH = TITLE_GEN_W // 8, TITLE_GEN_H // 8
 ROM_PORT_W, ROM_PORT_H = 32, 32  # 4 x 4 tiles of 8x8 = 16 tiles per character portrait!
 MAX_SNES_TILES = 480      # Zero lossy tile merging for cinema plates! Fits cleanly in SNES BG1 (512 slots)
-MAX_SNES_TITLE_TILES = 510  # SNES full-screen 256x224 Title Art (tiles 0..509, tile 511 = empty)
+MAX_SNES_TITLE_TILES = 896  # 100% LOSSLESS full-screen 256x224 SNES Title Art (BG1 at 0x3000..0x67FF = 896 tiles!)
 MAX_GEN_TILES = 880       # Fits in Genesis VRAM_BG_BASE(536) + VRAM_CG_BASE(360) = 896 slots
-SNES_CG_TILE_BASE = 0     # Loaded at VRAM_BG1_GFX + 0 during MODE_INTRO / MODE_TITLE (terrain re-baked on exit)
+MAX_GEN_TITLE_TILES = 1120  # 100% LOSSLESS full-screen 320x224 Genesis Title Art (4 non-font VRAM banks = 1189 slots!)
+SNES_CG_TILE_BASE = 0     # Loaded at VRAM_BG1_GFX + 0 (0x3000 for Title, 0x4000 for Cinema)
 
 # Exact HEARTH_PALETTES_RGB[1] (Hero/Warm palette — permanently in GEN PAL1)
 ROM_PORTRAIT_PAL1 = [
@@ -366,7 +367,7 @@ def tile_mse(t1, t2, pal):
     return err
 
 
-def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=None, black_backdrop=False):
+def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=None, black_backdrop=False, hue_aware=False):
     """
     Pier Solar-style multi-palette quantizer:
       1. K-means++ clusters tiles into `num_pals` color groups.
@@ -375,6 +376,7 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=N
       4. Clean ordered-Bayer quantization encodes each tile with zero muddy Floyd-Steinberg grain.
       5. Lossless H/V-flip-aware deduplication (+ importance-weighted perceptual merge ONLY if > max_tiles).
     """
+    dist_fn = portrait_color_dist2 if hue_aware else color_dist2
     rgb_tiles = extract_rgb_tiles(raw, w, h)
     snapped_tiles = [
         [snap_rgb(r, g, b, bits) for (r, g, b) in t]
@@ -411,9 +413,9 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=N
                 n = len(members)
                 centers[c_idx] = tuple(sum(m[k] for m in members) // n for k in range(6))
 
-    # Iterative palette optimization (8 passes: build 15-color palettes -> reassign tiles by true RGB MSE)
+    # Iterative palette optimization (8..10 passes: build 15-color palettes -> reassign tiles by perceptual MSE)
     pals = None
-    for _pass in range(8):
+    for _pass in range(10 if hue_aware else 8):
         pals = []
         for p in range(num_pals):
             counts = {}
@@ -426,13 +428,13 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=N
             # 2 passes of weighted k-means refinement on the 15 opaque colors to minimize perceptual MSE
             if len(counts) > 15:
                 centers_rgb = list(pal[1:16])
-                for _km in range(2):
+                for _km in range(3 if hue_aware else 2):
                     sums = [[0, 0, 0, 0] for _ in range(15)]
                     for rgb, cnt in counts.items():
                         bi = 0
-                        bd = color_dist2(rgb, centers_rgb[0])
+                        bd = dist_fn(rgb, centers_rgb[0])
                         for ci in range(1, 15):
-                            d = color_dist2(rgb, centers_rgb[ci])
+                            d = dist_fn(rgb, centers_rgb[ci])
                             if d < bd:
                                 bd = d
                                 bi = ci
@@ -464,9 +466,9 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=N
                 for rgb in snapped_tiles[ti]:
                     if rgb not in cache:
                         bi = 1
-                        bd = color_dist2(rgb, pal[1])
+                        bd = dist_fn(rgb, pal[1])
                         for pi in range(2, 16):
-                            d = color_dist2(rgb, pal[pi])
+                            d = dist_fn(rgb, pal[pi])
                             if d < bd:
                                 bd = d
                                 bi = pi
@@ -511,9 +513,9 @@ def quantize_plate_multipal(raw, w, h, num_pals, bits, max_tiles, tile_weights=N
                 bb = max(0, min(255, b + off))
                 target = (rr, gg, bb)
                 bi = 1
-                bd = color_dist2(target, pal[1])
+                bd = dist_fn(target, pal[1])
                 for pi in range(2, 16):
-                    d = color_dist2(target, pal[pi])
+                    d = dist_fn(target, pal[pi])
                     if d < bd:
                         bd = d
                         bi = pi
@@ -1005,13 +1007,13 @@ def build_rom_headers():
     for idx, (name, fname) in enumerate(ROM_PLATES):
         img_path = os.path.join(IMG_DIR, fname)
         if name == "TITLE_KEY_ART":
-            # Full-screen 224px unsquished Title Key Art on BOTH SNES (256x224) & Genesis (320x224)!
+            # Full-screen 224px 100% LOSSLESS unsquished Title Key Art on BOTH SNES (256x224) & Genesis (320x224)!
             raw_snes = compose_fullscreen_title_rgb(img_path, TITLE_SNES_W, TITLE_SNES_H)
             s_weights = build_title_tile_weights(TITLE_SNES_TW, TITLE_SNES_TH)
             s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(
                 raw_snes, TITLE_SNES_W, TITLE_SNES_H,
                 num_pals=4, bits=5, max_tiles=MAX_SNES_TITLE_TILES,
-                tile_weights=s_weights, black_backdrop=True,
+                tile_weights=s_weights, black_backdrop=True, hue_aware=True,
             )
             s_pals_bgr = [[rgb888_to_bgr555(*c) for c in pal] for pal in s_pals]
             snes_baked.append((idx, name, s_tiles, s_map, s_pals_bgr))
@@ -1020,8 +1022,8 @@ def build_rom_headers():
             g_weights = build_title_tile_weights(TITLE_GEN_TW, TITLE_GEN_TH)
             g_pals, g_tiles, g_map, g_err = quantize_plate_multipal(
                 raw_gen, TITLE_GEN_W, TITLE_GEN_H,
-                num_pals=3, bits=3, max_tiles=MAX_GEN_TILES,
-                tile_weights=g_weights, black_backdrop=True,
+                num_pals=3, bits=3, max_tiles=MAX_GEN_TITLE_TILES,
+                tile_weights=g_weights, black_backdrop=True, hue_aware=True,
             )
             g_pals_bgr = [[rgb888_to_bgr333(*c) for c in pal] for pal in g_pals]
             gen_baked.append((idx, name, g_tiles, g_map, g_pals_bgr))
