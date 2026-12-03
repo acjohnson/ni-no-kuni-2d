@@ -844,6 +844,7 @@ export interface UiSnapshot {
   vehicleUnlockedMask: number;
   atlasOpen: boolean;
   designerModeEnabled: boolean;
+  showVersionEnabled: boolean;
   designerSandbox: boolean;
   babanas: number;
   planksFoundMask: number;

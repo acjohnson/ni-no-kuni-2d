@@ -10,7 +10,7 @@
 
 #define WASM_EXPORT(name) __attribute__((export_name(#name)))
 
-#define SCALAR_LEN       224
+#define SCALAR_LEN       225
 #define OAM_STRIDE       12
 #define PARTY_STRIDE     22
 #define ENEMY_STRIDE     31
@@ -459,6 +459,7 @@ static void sync_snapshot(void) {
     g_scalars[221] = g_state.menu.open_timer;
     g_scalars[222] = g_state.menu.tab_timer;
     g_scalars[223] = g_state.menu.anim_tick;
+    g_scalars[224] = p->show_version_enabled ? 1 : 0;
 
     for (i = 0; i < HEARTH_SAVE_SLOTS; i++) {
         const HearthSaveSummary *sm = &g_state.save_slots[i];

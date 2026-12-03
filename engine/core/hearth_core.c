@@ -9180,6 +9180,7 @@ static void build_ppu_packet(HearthState *st) {
     HP.vehicle_unlocked_mask = HS.vehicle_unlocked_mask;
     HP.atlas_open = HS.atlas_open;
     HP.designer_mode_enabled = (HEARTH_DESIGNER_MODE != 0);
+    HP.show_version_enabled = (HEARTH_SHOW_VERSION != 0);
     HP.is_world_map = HS.is_world_map;
     HP.terrain_pal_id = HS.terrain_pal_id;
     HP.bgm_id = resolve_active_bgm(st);

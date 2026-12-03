@@ -524,6 +524,8 @@ export default function App() {
   const activeMember = ui ? ui.party[ui.activeSlot] : null;
   const designerAllowed =
     import.meta.env.VITE_DESIGNER_MODE !== '0' && (ui?.designerModeEnabled ?? true);
+  const showVersion =
+    import.meta.env.VITE_SHOW_VERSION !== '0' && (ui?.showVersionEnabled ?? true);
   const vesselLabel = VEHICLE_NAMES[ui?.activeVehicle ?? 0] ?? 'On Foot';
 
   return (
@@ -731,10 +733,9 @@ export default function App() {
                   <img
                     src={titleKeyArt}
                     alt="Alderbrook autumn valley meeting Evertale's emerald islands"
+                    referrerPolicy="no-referrer"
                     className="pixelated absolute inset-0 h-full w-full object-cover object-center transition-transform duration-1000"
                   />
-                  {/* Subtle Lower Vignette Scrim (keeps the painted gilded logo bright & unobstructed!) */}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-transparent via-50% to-[#0A0916]/88" />
 
                   {/* Animated Drifting Autumn Leaves (Left) & Glowing Portal Motes (Right) */}
                   <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -758,74 +759,115 @@ export default function App() {
                     ))}
                   </div>
 
-                  {/* Two-Stage Lower Prompt: Stage 0 = Pulsing PRESS START, Stage 1 = 4-Option Menu */}
-                  <div className="relative z-10 flex h-full flex-col items-center justify-end px-4 pb-4 text-center sm:pb-5">
-                    {ui.titlePhase === 0 ? (
+                  {/* Two-Stage Title Overlay: Stage 0 = Unboxed Iconic Pulsating "Press Start", Stage 1 = Cohesive Grandia Menu */}
+                  {ui.titlePhase === 0 ? (
+                    <div className="relative z-10 flex h-full flex-col items-center justify-center px-4 pt-[12%] text-center">
                       <button
                         type="button"
                         onClick={handlePressStart}
-                        className="font-pixel animate-pulse border-2 border-[#FFE478] bg-[#141022]/85 px-6 py-2 text-xs font-bold tracking-[0.22em] text-[#FFF6C8] shadow-[0_0_24px_rgba(245,184,65,0.45)] transition-transform hover:scale-105 hover:bg-[#231B3A] sm:text-sm"
+                        className="font-pixel animate-pulse cursor-pointer bg-transparent px-2 py-1 text-base font-bold tracking-[0.1em] text-[#FFF6CC] transition-transform hover:scale-105 focus:outline-none sm:text-lg"
+                        style={{
+                          textShadow:
+                            '0 2px 0 #14101C, 2px 0 0 #14101C, -2px 0 0 #14101C, 0 -1px 0 #14101C, 0 0 14px rgba(18, 14, 24, 0.95), 0 0 24px rgba(248, 214, 118, 0.55)',
+                        }}
                       >
-                        PRESS START
+                        Press Start
                       </button>
-                    ) : (
-                      <div className="rpg-window w-full max-w-[260px] px-3 py-2.5 shadow-2xl sm:max-w-[290px] sm:px-4 sm:py-3">
-                        <div className="flex flex-col gap-1.5">
-                          {(
-                            [
-                              {
-                                label: 'Start New Game',
-                                icon: <Play className="h-3.5 w-3.5 fill-current" />,
-                                action: handleStartStory,
-                              },
-                              {
-                                label: 'Load Game',
-                                icon: <FolderOpen className="h-3.5 w-3.5 text-[#6CC8E8]" />,
-                                action: handleOpenLoadMenu,
-                              },
-                              ...(designerAllowed
-                                ? [
-                                    {
-                                      label: 'Explore Evertale',
-                                      icon: <Compass className="h-3.5 w-3.5 text-[#F5B841]" />,
-                                      action: handleStartSandbox,
-                                    },
-                                  ]
-                                : []),
-                              {
-                                label: 'Credits',
-                                icon: <Award className="h-3.5 w-3.5 text-[#A8E88C]" />,
-                                action: handleOpenCredits,
-                              },
-                            ] as const
-                          ).map((item, idx) => {
-                            const selected = ui.titleCursor === idx;
-                            return (
-                              <button
-                                key={item.label}
-                                type="button"
-                                onClick={item.action}
-                                className={`font-pixel flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors ${
-                                  selected
-                                    ? 'border-2 border-[#F5D07A] bg-[#C98E32] font-bold text-[#14121A]'
-                                    : 'rpg-slot text-[#F2E9D4] hover:border-[#D4A454]'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2">
-                                  {item.icon}
-                                  {item.label}
-                                </span>
-                                {selected && <ChevronRight className="h-3.5 w-3.5" />}
-                              </button>
-                            );
-                          })}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="relative z-10 flex h-full flex-col items-center justify-end px-4 pb-5 text-center sm:pb-6">
+                        <div
+                          className="w-full max-w-[248px] px-3 py-2.5 sm:max-w-[272px] sm:px-3.5 sm:py-3"
+                          style={{
+                            background:
+                              'radial-gradient(circle at 22% 18%, rgba(86, 118, 84, 0.42), transparent 55%), radial-gradient(circle at 80% 78%, rgba(34, 52, 36, 0.55), transparent 60%), linear-gradient(180deg, rgba(58, 80, 59, 0.95) 0%, rgba(45, 64, 48, 0.96) 55%, rgba(39, 55, 41, 0.97) 100%)',
+                            border: '2px solid #EFE0B8',
+                            boxShadow:
+                              'inset 0 0 0 2px #7B6036, inset 0 0 0 3px #1B261C, 0 6px 20px rgba(10, 16, 12, 0.72)',
+                            borderRadius: '4px',
+                          }}
+                        >
+                          <div className="flex flex-col gap-1.5">
+                            {(
+                              [
+                                {
+                                  label: 'Start New Game',
+                                  icon: <Play className="h-3.5 w-3.5 fill-current" />,
+                                  action: handleStartStory,
+                                },
+                                {
+                                  label: 'Load Game',
+                                  icon: <FolderOpen className="h-3.5 w-3.5 text-[#9CE0FA]" />,
+                                  action: handleOpenLoadMenu,
+                                },
+                                ...(designerAllowed
+                                  ? [
+                                      {
+                                        label: 'Explore Evertale',
+                                        icon: <Compass className="h-3.5 w-3.5 text-[#FFE082]" />,
+                                        action: handleStartSandbox,
+                                      },
+                                    ]
+                                  : []),
+                                {
+                                  label: 'Credits',
+                                  icon: <Award className="h-3.5 w-3.5 text-[#B2F09C]" />,
+                                  action: handleOpenCredits,
+                                },
+                              ] as const
+                            ).map((item, idx) => {
+                              const selected = ui.titleCursor === idx;
+                              return (
+                                <button
+                                  key={item.label}
+                                  type="button"
+                                  onClick={item.action}
+                                  className={`font-pixel flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-all ${
+                                    selected
+                                      ? 'font-bold text-[#FFF6C8]'
+                                      : 'text-[#F2E9D4] hover:text-[#FFF4CC]'
+                                  }`}
+                                  style={
+                                    selected
+                                      ? {
+                                          background:
+                                            'linear-gradient(180deg, rgba(96, 118, 72, 0.96) 0%, rgba(62, 82, 48, 0.98) 100%)',
+                                          border: '2px solid #FFF4C4',
+                                          boxShadow:
+                                            'inset 0 0 0 1px #C89A3E, 0 0 10px rgba(248, 214, 118, 0.35)',
+                                          borderRadius: '4px',
+                                        }
+                                      : {
+                                          background:
+                                            'linear-gradient(180deg, rgba(64, 88, 64, 0.85) 0%, rgba(44, 64, 46, 0.92) 100%)',
+                                          border: '2px solid #B59F72',
+                                          boxShadow: 'inset 0 0 0 1px #554224',
+                                          borderRadius: '4px',
+                                        }
+                                  }
+                                >
+                                  <span className="flex items-center gap-2">
+                                    {item.icon}
+                                    {item.label}
+                                  </span>
+                                  {selected && <ChevronRight className="h-3.5 w-3.5 text-[#FFF4C4]" />}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
-                    )}
-                  </div>
-                  <span className="pointer-events-none absolute right-2.5 bottom-1.5 z-10 font-pixel text-[9px] tracking-wider text-[#E6E0D4]/80">
-                    {HEARTH_VERSION}
-                  </span>
+                      {showVersion && (
+                        <span
+                          className="pointer-events-none absolute right-2 bottom-1.5 z-10 font-pixel text-[9px] tracking-wider text-[#F2EAD8]/75"
+                          style={{ textShadow: '0 1px 2px rgba(10, 14, 12, 0.95)' }}
+                        >
+                          {HEARTH_VERSION}
+                        </span>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
 
@@ -880,7 +922,7 @@ export default function App() {
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 font-pixel text-xs font-bold text-[#FFF6DC]">
-                                <span className="text-[#F5C45A]">SLOT {idx + 1}</span>
+                                <span className="text-[#F5C45A]">Slot {idx + 1}</span>
                                 <span className="truncate">
                                   {slot.valid ? slot.zoneName : '--- Empty Slot ---'}
                                 </span>
@@ -894,7 +936,7 @@ export default function App() {
                               )}
                             </div>
                             <span className="shrink-0 font-pixel text-[10px] font-bold text-[#F5D07A]">
-                              {ui.saveMenu.isLoad ? (slot.valid ? 'LOAD' : 'EMPTY') : 'SAVE'}
+                              {ui.saveMenu.isLoad ? (slot.valid ? 'Load' : 'Empty') : 'Save'}
                             </span>
                           </button>
                         );
@@ -941,7 +983,7 @@ export default function App() {
                   />
                   <div className="rpg-window relative z-10 flex h-full max-h-[88%] w-full max-w-md flex-col items-center justify-between px-5 py-4">
                     <h2 className="font-pixel-title text-sm text-[#FFF4CC]">
-                      ~ PROJECT HEARTH CREDITS ~
+                      Project Hearth Credits
                     </h2>
                     <div className="my-3 flex flex-1 flex-col items-center justify-center gap-2 overflow-hidden font-pixel text-xs text-[#ECE4D2]">
                       <p className="font-bold text-[#F5C45A]">Hearthworks Interactive</p>

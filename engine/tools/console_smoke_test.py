@@ -186,14 +186,13 @@ def wait_for_title(sess, platform):
     for f in range(0, max_f, 15):
         sess.step(15)
         img = sess.grab_rgb()
-        # Both SNES (rows 16..135) and Genesis (rows 0..159) display rich Plate 23 Split-World Key Art
-        # above the bottom slate UI box (rows 165..215), whereas boot splashes have low-luma flat backdrops.
-        art = img[24:128, 16:-16]
-        bot = img[168:214, 24:-24]
+        # Both SNES (rows 40..159) and Genesis (rows 32..191) display rich centered Plate 23 Split-World
+        # Key Art with only floating "Press Start" on Stage 0 (no bottom navy box), whereas boot splashes
+        # have flat low-luma dark backdrops.
+        art = img[44:152, 16:-16]
         art_luma = float(art.mean())
         art_std = float(art.std())
-        bot_navy = float(((bot[:, :, 0] < 45) & (bot[:, :, 1] < 50) & (bot[:, :, 2] > 20) & (bot[:, :, 2] < 130)).mean())
-        if art_luma > 55.0 and art_std > 35.0 and bot_navy > 0.45:
+        if art_luma > 55.0 and art_std > 35.0:
             sess.step(20)
             return f + 15
     return -1

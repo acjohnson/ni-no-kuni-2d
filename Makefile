@@ -68,8 +68,10 @@ ZIG_CACHE       := $(TOOLCHAIN_DIR)/zig
 
 # Optional compile-time Designer / Explore Evertale mode (1=enabled for dev, 0=release story-only)
 DESIGNER_MODE   ?= 1
+# Optional compile-time version string on Title Menu (1=show small version in corner, 0=hide completely)
+SHOW_VERSION    ?= 1
 BUILD_MODE_LBL  := $(if $(filter 1,$(DESIGNER_MODE)),DESIGNER,RELEASE)
-CFLAGS_VERSION  := -DHEARTH_VERSION_RAW=v$(HEARTH_VERSION)
+CFLAGS_VERSION  := -DHEARTH_VERSION_RAW=v$(HEARTH_VERSION) -DHEARTH_SHOW_VERSION=$(SHOW_VERSION)
 CFLAGS_DESIGNER := -DHEARTH_DESIGNER_MODE=$(DESIGNER_MODE) $(CFLAGS_VERSION)
 
 define PRINT_BUILD_BANNER
@@ -496,7 +498,7 @@ web: wasm
 		if [ ! -d node_modules ]; then \
 			npm install --no-audit --no-fund --no-package-lock --legacy-peer-deps; \
 		fi; \
-		npm run build; \
+		VITE_SHOW_VERSION=$(SHOW_VERSION) npm run build; \
 	else \
 		command -v docker >/dev/null 2>&1 || { \
 			echo "ERROR: Neither npm nor docker found. Install docker.io (or nodejs/npm)."; \
@@ -506,7 +508,7 @@ web: wasm
 		cp package.json "$(WEB_CACHE_DIR)/package.json"; \
 		echo "Building browser preview (C99 WASM + Vite) via Docker ($(NODE_IMAGE))..."; \
 		docker run --rm --user "$$(id -u):$$(id -g)" \
-			-e HOME=/tmp -e npm_config_cache=/work/npm-cache \
+			-e HOME=/tmp -e npm_config_cache=/work/npm-cache -e VITE_SHOW_VERSION=$(SHOW_VERSION) \
 			-v "$(WEB_CACHE_DIR):/work" \
 			-v "$(CURDIR):/work/app" \
 			-w /work/app \
@@ -528,7 +530,7 @@ web-run: wasm
 			npm install --no-audit --no-fund --no-package-lock --legacy-peer-deps; \
 		fi; \
 		echo "Serving Project Hearth Browser Preview (C99 WASM) at http://localhost:$(WEB_PORT)"; \
-		npx vite --port=$(WEB_PORT) --host=0.0.0.0; \
+		VITE_SHOW_VERSION=$(SHOW_VERSION) npx vite --port=$(WEB_PORT) --host=0.0.0.0; \
 	else \
 		command -v docker >/dev/null 2>&1 || { \
 			echo "ERROR: Neither npm nor docker found. Install docker.io (or nodejs/npm)."; \
@@ -540,7 +542,7 @@ web-run: wasm
 		echo "Starting Browser Preview (C99 WASM) via Docker ($(NODE_IMAGE)) on http://localhost:$(WEB_PORT) ..."; \
 		docker run --rm --init $$TTY_FLAG --user "$$(id -u):$$(id -g)" \
 			-p "$(WEB_PORT):$(WEB_PORT)" \
-			-e HOME=/tmp -e npm_config_cache=/work/npm-cache \
+			-e HOME=/tmp -e npm_config_cache=/work/npm-cache -e VITE_SHOW_VERSION=$(SHOW_VERSION) \
 			-v "$(WEB_CACHE_DIR):/work" \
 			-v "$(CURDIR):/work/app" \
 			-w /work/app \

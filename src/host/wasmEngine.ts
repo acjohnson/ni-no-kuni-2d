@@ -1402,6 +1402,7 @@ export class WasmHearthEngine {
     const vehicleUnlockedMask = i32[s + 162];
     const atlasOpen = i32[s + 163] !== 0;
     const designerModeEnabled = i32[s + 164] !== 0;
+    const showVersionEnabled = i32[s + 224] !== 0;
     const designerSandbox = i32[s + 165] !== 0;
     const babanas = i32[s + 168];
     const planksFoundMask = i32[s + 169];
@@ -1473,6 +1474,7 @@ export class WasmHearthEngine {
       vehicleUnlockedMask,
       atlasOpen,
       designerModeEnabled,
+      showVersionEnabled,
       designerSandbox,
       babanas,
       planksFoundMask,

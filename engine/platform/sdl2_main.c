@@ -5313,11 +5313,13 @@ static void render_title_key_art_backdrop(const HearthState *st) {
         }
     }
 
-    /* Subtle bottom gradient scrim so PRESS START / menu reads crisply without dimming the painted logo! */
-    for (int y = h - 96; y < h; y++) {
-        int d = y - (h - 96);
-        uint8_t a = (uint8_t)((d * 175) / 96);
-        fill_rect_alpha(0, y, w, 1, 0xFF0B0A16u, a);
+    /* Keep Stage 0 (Press Start) painted artwork 100% pure & unobstructed; add soft scrim only for Stage 1+ */
+    if (st->mode != MODE_TITLE || st->title_phase != TITLE_PHASE_PRESS_START) {
+        for (int y = h - 96; y < h; y++) {
+            int d = y - (h - 96);
+            uint8_t a = (uint8_t)((d * 135) / 96);
+            fill_rect_alpha(0, y, w, 1, 0xFF101812u, a);
+        }
     }
 
     /* Animated autumn leaves (left / Alderbrook) & glowing emerald/gold motes (right / Evertale) */
@@ -5351,14 +5353,12 @@ static void render_sdl_save_menu_overlay(const HearthState *st) {
     int bx = (w - bw) / 2;
     int by = (h - bh) / 2;
 
-    fill_rect_alpha(0, 0, w, h, 0xFF0A0914u, 155);
-    fill_rect_alpha(bx, by, bw, bh, 0xFF151222u, 242);
-    draw_rect_outline(bx, by, bw, bh, 0xFFE8B852u);
-    draw_rect_outline(bx + 1, by + 1, bw - 2, bh - 2, 0xFF564428u);
+    fill_rect_alpha(0, 0, w, h, 0xFF0A100Cu, 155);
+    draw_grandia_panel(bx, by, bw, bh, true, false);
 
     draw_text_centered(w / 2, by + 9,
-                       st->save_menu_is_load ? "LOAD ADVENTURE" : "SAVE PROGRESS",
-                       0xFFFFF1A8u, true);
+                       st->save_menu_is_load ? "Load Adventure" : "Save Progress",
+                       0xFFFFF4C2u, true);
     draw_text_centered(w / 2, by + 20, "Select one of 3 Save Slots", 0xFF9AD8F4u, false);
 
     for (uint8_t s = 0; s < HEARTH_SAVE_SLOTS; s++) {
@@ -5367,21 +5367,20 @@ static void render_sdl_save_menu_overlay(const HearthState *st) {
         int sy = by + 34 + (int)s * 34;
         int sx = bx + 10;
         int sw = bw - 20;
-        fill_rect_alpha(sx, sy, sw, 29, sel ? 0xFF2D2546u : 0xFF1D1A2Eu, 240);
-        draw_rect_outline(sx, sy, sw, 29, sel ? 0xFFFFE066u : 0xFF4C4568u);
+        draw_grandia_panel(sx, sy, sw, 29, sel, false);
 
         char hdr[48], sub[64];
         if (sm->valid) {
             const char *zname = HEARTH_ZONE_NAMES[(sm->zone_id < ZONE_COUNT) ? sm->zone_id : 0u];
-            snprintf(hdr, sizeof(hdr), "%sSLOT %u  %s", sel ? "> " : "  ", (unsigned)(s + 1u), zname);
+            snprintf(hdr, sizeof(hdr), "%sSlot %u  %s", sel ? "> " : "  ", (unsigned)(s + 1u), zname);
             snprintf(sub, sizeof(sub), "  Lv.%u   %uG   Time %02u:%02u",
                      (unsigned)sm->hero_level, (unsigned)sm->guilders,
                      (unsigned)(sm->play_minutes / 60u), (unsigned)(sm->play_minutes % 60u));
             draw_text(sx + 6, sy + 5, hdr, sel ? 0xFFFFF1A8u : 0xFFE8E2D4u, true);
             draw_text(sx + 6, sy + 16, sub, sel ? 0xFFA8F0B4u : 0xFF9AD8F4u, false);
         } else {
-            snprintf(hdr, sizeof(hdr), "%sSLOT %u  --- Empty Slot ---", sel ? "> " : "  ", (unsigned)(s + 1u));
-            draw_text(sx + 6, sy + 10, hdr, sel ? 0xFFFFF1A8u : 0xFF8A8CA4u, false);
+            snprintf(hdr, sizeof(hdr), "%sSlot %u  --- Empty Slot ---", sel ? "> " : "  ", (unsigned)(s + 1u));
+            draw_text(sx + 6, sy + 10, hdr, sel ? 0xFFFFF1A8u : 0xFFA4B8A4u, false);
         }
     }
 
@@ -5399,27 +5398,27 @@ static void render_sdl_save_menu_overlay(const HearthState *st) {
     draw_text_centered(w / 2, by + bh - 13,
                        st->save_menu_is_load ? "[Space/Enter] Load   [X/Esc] Back"
                                              : "[Space/Enter] Save   [X/Esc] Back",
-                       0xFFD0D8E6u, false);
+                       0xFFE6DEC8u, false);
 }
 
 static void render_sdl_credits_overlay(const HearthState *st) {
     static const char * const CREDITS[18] = {
-        "PROJECT HEARTH",
+        "Project Hearth",
         "Tales of Alderbrook & Evertale",
         "",
-        "ENGINE & PORTABLE ANSI C CORE",
+        "Engine & Portable ANSI C Core",
         "Hearthworks Interactive",
         "",
-        "MULTI-PLATFORM 16-BIT HOSTS",
+        "Multi-Platform 16-Bit Hosts",
         "Super Nintendo (Mode 1 / SPC700)",
         "Sega Genesis (VDP / YM2612 FM)",
         "Native Desktop (SDL2 Software PPU)",
         "WebAssembly + React Studio",
         "",
-        "16-BIT ART & CINEMA DIRECTION",
+        "16-Bit Art & Cinema Direction",
         "Emerald Dragon & Chrono Inspired",
         "",
-        "ORIGINAL 21-TRACK SOUNDTRACK",
+        "Original 21-Track Soundtrack",
         "Overture of Two Worlds",
         "Thank you for playing!"
     };
@@ -5430,9 +5429,8 @@ static void render_sdl_credits_overlay(const HearthState *st) {
     int bw = w - 36;
     int bh = h - 46;
 
-    fill_rect_alpha(bx, by, bw, bh, 0xFF12101Eu, 218);
-    draw_rect_outline(bx, by, bw, bh, 0xFFE8B852u);
-    draw_text_centered(w / 2, by + 8, "~ CREDITS ~", 0xFFFFF1A8u, true);
+    draw_grandia_panel(bx, by, bw, bh, true, false);
+    draw_text_centered(w / 2, by + 8, "Credits", 0xFFFFF4C2u, true);
 
     int scroll_px = (int)((st->credits_scroll >> 1) % 340u);
     int y0 = by + bh - 20 - scroll_px;
@@ -5440,7 +5438,7 @@ static void render_sdl_credits_overlay(const HearthState *st) {
         int ly = y0 + i * 14;
         if (ly >= by + 22 && ly <= by + bh - 22 && CREDITS[i][0] != '\0') {
             uint32_t col = (i == 0 || i == 3 || i == 6 || i == 12 || i == 15 || i == 17)
-                         ? 0xFFFFE884u : 0xFFE8ECF4u;
+                         ? 0xFFFFE884u : 0xFFF2EAD6u;
             draw_text_centered(w / 2, ly, CREDITS[i], col, (i == 0 || i == 17));
         }
     }
@@ -5829,11 +5827,19 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
     /* Title Overlay (Painted Split-World Key Art has the gilded PROJECT HEARTH logo built in!) */
     if (st->mode == MODE_TITLE) {
         if (st->title_phase == TITLE_PHASE_PRESS_START) {
-            int pulse = 185 + ((HEARTH_SIN64[(st->frame_count >> 1) & 63u] * 65) >> 7);
-            bool flash = ((st->frame_count >> 4) & 1u) == 0u;
-            fill_rect_alpha(w / 2 - 66, h - 44, 132, 22, 0xFF141022u, (uint8_t)pulse);
-            draw_rect_outline(w / 2 - 66, h - 44, 132, 22, flash ? 0xFFFFE478u : 0xFFC89844u);
-            draw_text_centered(w / 2, h - 37, "PRESS START", flash ? 0xFFFFF6C4u : 0xFFE8C872u, true);
+            /* Iconic unboxed pulsating "Press Start" floating cleanly at vertical middle over the artwork */
+            int wave = 128 + (int)HEARTH_SIN64[(st->frame_count >> 1) & 63u]; /* 1..255 */
+            uint32_t r = (uint32_t)(198 + ((57 * wave) >> 8));
+            uint32_t g = (uint32_t)(164 + ((82 * wave) >> 8));
+            uint32_t b = (uint32_t)(96  + ((108 * wave) >> 8));
+            uint32_t col = 0xFF000000u | (r << 16) | (g << 8) | b;
+            int py = h / 2 + 12;
+            /* Crisp 4-way dark ink outline so "Press Start" pops effortlessly with zero text box */
+            draw_text_centered(w / 2 - 1, py,     "Press Start", 0xFF14101Cu, false);
+            draw_text_centered(w / 2 + 1, py,     "Press Start", 0xFF14101Cu, false);
+            draw_text_centered(w / 2,     py - 1, "Press Start", 0xFF14101Cu, false);
+            draw_text_centered(w / 2,     py + 1, "Press Start", 0xFF14101Cu, false);
+            draw_text_centered(w / 2,     py,     "Press Start", col,         true);
         } else {
 #if HEARTH_DESIGNER_MODE
             static const char *OPTS[4] = {
@@ -5851,20 +5857,26 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
             };
             const int opt_cnt = 3;
 #endif
-            int box_h = opt_cnt * 15 + 12;
-            int my = h - box_h - 8;
-            fill_rect_alpha(w / 2 - 78, my - 6, 156, box_h, 0xFF141122u, 224);
-            draw_rect_outline(w / 2 - 78, my - 6, 156, box_h, 0xFFE8B852u);
+            int row_h = 16;
+            int box_w = 152;
+            int box_h = opt_cnt * row_h + 14;
+            int bx = (w - box_w) / 2;
+            int by = h - box_h - 10;
+            /* Cohesive Grandia x Lunar mossy-pine gilded frame matching the in-game Main Menu */
+            draw_grandia_panel(bx, by, box_w, box_h, true, false);
             for (int i = 0; i < opt_cnt; i++) {
                 bool sel = (st->title_cursor == (uint8_t)i);
+                int ry = by + 7 + i * row_h;
                 if (sel) {
-                    fill_rect_px(w / 2 - 72, my + i * 15 - 2, 144, 12, 0xFF342A4Eu);
-                    draw_text(w / 2 - 68, my + i * 15, ">", 0xFFFFF1A8u, false);
+                    draw_grandia_panel(bx + 6, ry - 1, box_w - 12, 14, true, false);
+                    draw_text(bx + 12, ry + 2, ">", 0xFFFFF4C2u, true);
                 }
-                draw_text_centered(w / 2 + 4, my + i * 15, OPTS[i], sel ? 0xFFFFF1A8u : 0xFFD4CFC4u, true);
+                draw_text_centered(w / 2 + 3, ry + 2, OPTS[i], sel ? 0xFFFFF4C2u : 0xFFF2EAD6u, true);
             }
+#if HEARTH_SHOW_VERSION
+            draw_text(w - 38, h - 10, HEARTH_VERSION_STR, 0xFFC4CEC4u, true);
+#endif
         }
-        draw_text(w - 40, h - 10, HEARTH_VERSION_STR, 0xFFA4AEC0u, false);
     }
 
     if (st->mode == MODE_SAVE_MENU) {

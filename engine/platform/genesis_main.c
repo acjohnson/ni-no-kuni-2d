@@ -2725,19 +2725,22 @@ static void draw_intro_backdrop(u8 scene) {
     gen_set_cram_target(48, CINEMA_ROM_PALS[p][2], 16, CPU);
     g_cinema_pals_active = 1u;
 
-    /* Stamp full-bleed 40x20 (320x160 px) 16-bit pixel-art CG edge-to-edge above the dialogue box */
-    for (u16 ty = 0; ty < CINEMA_ROM_TH; ty++) {
-        for (u16 tx = 0; tx < CINEMA_ROM_TW; tx++) {
-            u16 w = mp[(u16)(ty * CINEMA_ROM_TW + tx)];
-            u16 pal_slot = (u16)((w >> 13) & 3u);
-            u16 vf = (u16)((w >> 12) & 1u);
-            u16 hf = (u16)((w >> 11) & 1u);
-            u16 tid = (u16)(w & 0x07FFu);
-            u16 vram_tid = (tid < VRAM_BG_CAPACITY) ? (u16)(VRAM_BG_BASE + tid)
-                                                    : (u16)(VRAM_CG_BASE + (u16)(tid - VRAM_BG_CAPACITY));
-            VDP_setTileMapXY(BG_A,
-                             TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid),
-                             tx, ty);
+    /* Stamp full-bleed 40x20 (320x160 px) 16-bit pixel-art CG (rows 4..23 centered on Title, 0..19 in Cinema) */
+    {
+        u16 y_off = (g_hearth.mode != MODE_INTRO && p == (u8)CG_TITLE_ROM_PLATE) ? 4u : 0u;
+        for (u16 ty = 0; ty < CINEMA_ROM_TH; ty++) {
+            for (u16 tx = 0; tx < CINEMA_ROM_TW; tx++) {
+                u16 w = mp[(u16)(ty * CINEMA_ROM_TW + tx)];
+                u16 pal_slot = (u16)((w >> 13) & 3u);
+                u16 vf = (u16)((w >> 12) & 1u);
+                u16 hf = (u16)((w >> 11) & 1u);
+                u16 tid = (u16)(w & 0x07FFu);
+                u16 vram_tid = (tid < VRAM_BG_CAPACITY) ? (u16)(VRAM_BG_BASE + tid)
+                                                        : (u16)(VRAM_CG_BASE + (u16)(tid - VRAM_BG_CAPACITY));
+                VDP_setTileMapXY(BG_A,
+                                 TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid),
+                                 tx, (u16)(ty + y_off));
+            }
         }
     }
 
@@ -2810,6 +2813,120 @@ static u16 g_last_pmenu_sig = 0xFFFFu;
 static u16 g_last_atlas_sig = 0xFFFFu;
 static char g_last_hud_line[40];
 
+static u8  g_gen_title_phase = 255u;
+static u8  g_gen_title_glyphs_baked = 0u; /* 0=none, 1=Stage0 Press Start, 2=Stage1 arrow+version */
+
+static void bgb_fill_box(u16 x, u16 y, u16 w, u16 h) {
+    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), x, y, w, h);
+    if (w < 2u || h < 2u) return;
+    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_TOP),   (u16)(x + 1u), y, (u16)(w - 2u), 1u);
+    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BOT),   (u16)(x + 1u), (u16)(y + h - 1u), (u16)(w - 2u), 1u);
+    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_LEFT),  x, (u16)(y + 1u), 1u, (u16)(h - 2u));
+    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_RIGHT), (u16)(x + w - 1u), (u16)(y + 1u), 1u, (u16)(h - 2u));
+    VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_TL), x, y);
+    VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_TR), (u16)(x + w - 1u), y);
+    VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BL), x, (u16)(y + h - 1u));
+    VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BR), (u16)(x + w - 1u), (u16)(y + h - 1u));
+}
+
+static void bgb_text_n(u16 x, u16 y, u16 pal, const char *s, u16 max_chars) {
+    if (!s) return;
+    for (u16 i = 0u; i < max_chars && s[i] != '\0' && (x + i) < 40u; i++) {
+        u8 c = (u8)s[i];
+        u16 tid;
+        if (c < 32u || c > 126u) c = 32u;
+        if (c < 96u) tid = (u16)(VRAM_FONT_BASE + (u16)(c - 32u));
+        else if (c < 116u) tid = (u16)(VRAM_FONT_EXT_A + (u16)(c - 96u));
+        else tid = (u16)(VRAM_FONT_EXT_B + (u16)(c - 116u));
+        VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(pal, 1, 0, 0, tid), (u16)(x + i), y);
+    }
+}
+
+static void bgb_text(u16 x, u16 y, u16 pal, const char *s) {
+    bgb_text_n(x, y, pal, s, 40u);
+}
+
+static void upload_genesis_title_pal2(u8 is_menu) {
+    static u16 cram2[16];
+    for (u16 c = 0u; c < 16u; c++) {
+        cram2[c] = hearth_rgb_to_genesis_bgr333(HEARTH_PALETTES_RGB[2][c]);
+    }
+    if (is_menu) {
+        cram2[1]  = 0x0242u; /* Grandia mossy pine fill (matches Pause Menu) */
+        cram2[5]  = 0x0AA8u; /* Subtle muted slate-cream for corner version string */
+        cram2[7]  = 0x04CEu; /* Antique gilded brass trim & active cursor arrow */
+        cram2[15] = 0x0CEEu; /* Warm storybook cream text */
+    } else {
+        cram2[1]  = 0x0202u; /* Deep ink drop-shadow for floating Press Start */
+        cram2[7]  = 0x04CEu; /* Radiant gold bright pulse beat */
+        cram2[15] = 0x0CEEu; /* Warm cream soft pulse beat */
+    }
+    gen_set_cram_target(32, cram2, 16, (g_vdp_bulk_depth > 0u) ? CPU : DMA_QUEUE);
+}
+
+static void pack_gen_glyph_tile(u32 out_tile[8], u8 ch, u8 fg, u8 bg, u8 shadow_col) {
+    u8 pix[64];
+    u8 fi = (ch >= 32u && ch <= 126u) ? (u8)(ch - 32u) : 0u;
+    for (u8 i = 0u; i < 64u; i++) pix[i] = bg;
+    if (shadow_col != 0u) {
+        for (u8 gy = 0u; gy < 8u; gy++) {
+            u8 b5 = (u8)(GEN_FONT_5X8[fi][gy] & 0x1Fu);
+            for (u8 gx = 0u; gx < 5u; gx++) {
+                if (b5 & (u8)(16u >> gx)) {
+                    u8 px = (u8)(gx + 1u);
+                    if (px + 1u < 8u) pix[(u8)((gy << 3) + px + 1u)] = shadow_col;
+                    if (gy + 1u < 8u) {
+                        pix[(u8)(((gy + 1u) << 3) + px)] = shadow_col;
+                        if (px + 1u < 8u) pix[(u8)(((gy + 1u) << 3) + px + 1u)] = shadow_col;
+                    }
+                }
+            }
+        }
+    }
+    for (u8 gy = 0u; gy < 8u; gy++) {
+        u8 b5 = (u8)(GEN_FONT_5X8[fi][gy] & 0x1Fu);
+        for (u8 gx = 0u; gx < 5u; gx++) {
+            if (b5 & (u8)(16u >> gx)) {
+                pix[(u8)((gy << 3) + gx + 1u)] = fg;
+            }
+        }
+    }
+    for (u8 gy = 0u; gy < 8u; gy++) {
+        u32 row = 0u;
+        for (u8 gx = 0u; gx < 8u; gx++) {
+            row = (row << 4) | (u32)(pix[(u8)((gy << 3) + gx)] & 0x0Fu);
+        }
+        out_tile[gy] = row;
+    }
+}
+
+static void bake_genesis_title_glyphs(u8 stage) {
+    static const u8 PS_GLYPHS[7] = { 'P', 'r', 'e', 's', 'S', 't', 'a' };
+    static u32 tiles[14][8];
+    if (g_gen_title_glyphs_baked == stage) return;
+    g_last_portrait_id = 0u; /* Invalidate dialogue portrait tile cache at VRAM_PORTRAIT_BASE */
+    if (g_vdp_bulk_depth == 0u) VDP_waitDMACompletion();
+    if (stage == 1u) {
+        for (u8 gi = 0u; gi < 7u; gi++) {
+            pack_gen_glyph_tile(tiles[gi],      PS_GLYPHS[gi],  7u, 0u, 1u); /* Gold + ink shadow */
+            pack_gen_glyph_tile(tiles[gi + 7u], PS_GLYPHS[gi], 15u, 0u, 1u); /* Cream + ink shadow */
+        }
+        VDP_loadTileData(&tiles[0][0], VRAM_PORTRAIT_BASE, 14u, CPU);
+    } else {
+        /* Tiles 0..7: transparent-bg version string; Tile 8: gilded brass '>' pointer on mossy pine */
+        const char *ver = HEARTH_VERSION_STR;
+        u8 ended = 0u;
+        for (u8 i = 0u; i < 8u; i++) {
+            if (!ended && ver[i] == '\0') ended = 1u;
+            pack_gen_glyph_tile(tiles[i], ended ? (u8)' ' : (u8)ver[i], 5u, 0u, 0u);
+        }
+        pack_gen_glyph_tile(tiles[8], (u8)'>', 7u, 1u, 0u);
+        VDP_loadTileData(&tiles[0][0], VRAM_PORTRAIT_BASE, 9u, CPU);
+    }
+    if (g_vdp_bulk_depth == 0u) VDP_setAutoInc(2);
+    g_gen_title_glyphs_baked = stage;
+}
+
 static void draw_genesis_title_cursor(void) {
 #if HEARTH_DESIGNER_MODE
     static const char * const opts[4] = {
@@ -2827,32 +2944,56 @@ static void draw_genesis_title_cursor(void) {
     };
     u8 cnt = 3u;
 #endif
-    VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
-    if (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) {
-        u8 pulse = (u8)((g_hearth.frame_count >> 4) & 1u);
-        win_text(13, 21, PAL2, "PROJECT HEARTH");
-        win_text(32, 21, PAL2, HEARTH_VERSION_STR);
-        win_text(5,  23, PAL2, "Tales of Alderbrook & Evertale");
-        if (pulse == 0u) {
-            win_text(9, 25, PAL2, ">>>  PRESS START  <<<");
+    static const u8 PS_SEQ[11] = { 0u, 1u, 2u, 3u, 3u, 255u, 4u, 5u, 6u, 1u, 5u };
+    u8 phase = g_hearth.title_phase;
+
+    if (phase != g_gen_title_phase) {
+        gen_clear_plane(BG_B);
+        g_gen_title_phase = phase;
+        if (phase == (u8)TITLE_PHASE_PRESS_START) {
+            upload_genesis_title_pal2(0u);
+            bake_genesis_title_glyphs(1u);
         } else {
-            win_text(9, 25, PAL2, "     PRESS START     ");
+            upload_genesis_title_pal2(1u);
+            bake_genesis_title_glyphs(2u);
+            bgb_fill_box(9u, 19u, 22u, (u16)(cnt + 2u));
+#if HEARTH_SHOW_VERSION
+            {
+                const char *ver = HEARTH_VERSION_STR;
+                u16 vlen = 0u;
+                while (ver[vlen] != '\0' && vlen < 8u) vlen++;
+                for (u16 k = 0u; k < vlen; k++) {
+                    VDP_setTileMapXY(BG_B,
+                                     TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + k)),
+                                     (u16)(39u - vlen + k), 26u);
+                }
+            }
+#endif
+        }
+    }
+
+    if (phase == (u8)TITLE_PHASE_PRESS_START) {
+        u8 pulse = (u8)((g_hearth.frame_count >> 4) & 1u);
+        u16 base_t = (u16)(VRAM_PORTRAIT_BASE + (pulse ? 7u : 0u));
+        for (u16 i = 0u; i < 11u; i++) {
+            u8 gi = PS_SEQ[i];
+            u16 attr = (gi == 255u) ? 0u : TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(base_t + gi));
+            VDP_setTileMapXY(BG_B, attr, (u16)(14u + i), 14u);
         }
     } else {
-        win_text(2,  21, PAL2, "PROJECT HEARTH  -  Select Mode");
-        win_text(33, 21, PAL2, HEARTH_VERSION_STR);
         for (u8 i = 0u; i < cnt; i++) {
-            u16 y = (u16)(22u + i);
+            u16 y = (u16)(20u + i);
             u8 sel = (i == g_hearth.title_cursor) ? 1u : 0u;
-            win_text(7,  y, PAL2, sel ? "> [" : "   ");
-            win_text(10, y, PAL2, opts[i]);
-            win_text(26, y, PAL2, sel ? "]" : " ");
+            VDP_setTileMapXY(BG_B,
+                             TILE_ATTR_FULL(PAL2, 1, 0, 0,
+                                            sel ? (u16)(VRAM_PORTRAIT_BASE + 8u) : (u16)(VRAM_UI_BASE + GUI_FILL)),
+                             11u, y);
+            bgb_text(13u, y, PAL2, opts[i]);
         }
-        win_text(4,  26, PAL2, "D-Pad:Pick  A/Start:Go  B:Back");
     }
-    g_last_title_sig = (u16)(((u16)g_hearth.title_phase << 8) |
+    g_last_title_sig = (u16)(((u16)phase << 8) |
                              ((u16)g_hearth.title_cursor << 4) |
-                             ((g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? ((g_hearth.frame_count >> 4) & 1u) : 0u));
+                             ((phase == (u8)TITLE_PHASE_PRESS_START) ? ((g_hearth.frame_count >> 4) & 1u) : 0u));
 }
 
 static void draw_genesis_save_menu(void) {
@@ -2861,17 +3002,17 @@ static void draw_genesis_save_menu(void) {
     u16 hi_pal = g_cinema_pals_active ? PAL2 : PAL3;
 
     VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
-    win_text(9, 21, hi_pal,
-             g_hearth.save_menu_is_load ? "LOAD ADVENTURE (SRAM)" : "SAVE PROGRESS (SRAM)");
+    win_text(15, 21, hi_pal,
+             g_hearth.save_menu_is_load ? "Load Game" : "Save Game");
 
     for (u8 s = 0u; s < (u8)HEARTH_SAVE_SLOTS; s++) {
         const HearthSaveSummary *sm = &g_hearth.save_slots[s];
         u8 sel = (s == g_hearth.save_menu_cursor) ? 1u : 0u;
         u16 pal = sel ? hi_pal : PAL2;
         pos = 0u;
-        append_str(line, &pos, sizeof(line), sel ? ">[" : " [");
+        append_str(line, &pos, sizeof(line), sel ? "> " : "  ");
         append_int(line, &pos, sizeof(line), (s16)(s + 1u));
-        append_str(line, &pos, sizeof(line), "] ");
+        append_str(line, &pos, sizeof(line), ". ");
         if (sm->valid) {
             const char *zname = HEARTH_ZONE_NAMES[(sm->zone_id < ZONE_COUNT) ? sm->zone_id : 0u];
             u8 k = 0u;
@@ -2910,18 +3051,13 @@ static void draw_genesis_save_menu(void) {
             append_str(line, &pos, sizeof(line), "Saved to Slot ");
             append_int(line, &pos, sizeof(line), (s16)(g_hearth.save_menu_cursor + 1u));
             append_str(line, &pos, sizeof(line), "!");
-            win_text_n(11, 25, hi_pal, line, 24u);
+            win_text_n(11, 26, hi_pal, line, 24u);
         } else if (g_hearth.save_menu_msg_kind == 2u) {
-            win_text(12, 25, hi_pal, "Slot is empty!");
+            win_text(12, 26, hi_pal, "Slot is empty!");
         } else {
-            win_text(10, 25, hi_pal, "Save data invalid!");
+            win_text(10, 26, hi_pal, "Save data invalid!");
         }
-    } else {
-        win_text(3, 25, PAL2,
-                 g_hearth.save_menu_is_load ? "U/D:Slot  A/Start:Load   B:Back"
-                                            : "U/D:Slot  A/Start:Save   B:Back");
     }
-    win_text(10, 26, PAL2, "3-Slot Battery SRAM");
     g_last_save_sig = (u16)(((u16)g_hearth.save_menu_cursor << 8) ^
                             ((u16)(g_hearth.save_menu_is_load ? 1u : 0u) << 10) ^
                             ((u16)g_hearth.save_menu_msg_kind << 12) ^
@@ -2933,7 +3069,7 @@ static void draw_genesis_save_menu(void) {
 
 static void draw_genesis_credits(void) {
     static const char * const CREDITS_LINES[18] = {
-        "         PROJECT HEARTH             ",
+        "         Project Hearth             ",
         "      Tales of Two Worlds           ",
         "                                    ",
         "   Engine & Portable ANSI C Core    ",
@@ -2954,12 +3090,11 @@ static void draw_genesis_credits(void) {
     };
     u16 base = (u16)((g_hearth.credits_scroll >> 5) % 18u);
     VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
-    win_text(7, 21, PAL2, "~ PROJECT HEARTH CREDITS ~");
+    win_text(9, 21, PAL2, "Project Hearth Credits");
     for (u8 r = 0u; r < 4u; r++) {
         u16 idx = (u16)((base + r) % 18u);
         win_text_n(2, (u16)(22u + r), PAL2, CREDITS_LINES[idx], 36u);
     }
-    win_text(7, 26, PAL2, "B / Start : Return to Title");
     g_last_credits_sig = base;
 }
 
@@ -3492,18 +3627,28 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         } else if (masked) {
             VDP_waitDMACompletion();
         }
+        if (prev_layout == 1u) {
+            gen_clear_plane(BG_B);
+            if (want_layout != 9u && want_layout != 10u) {
+                upload_genesis_menu_pals(0u);
+            }
+        }
         gen_clear_plane(WINDOW);
         VDP_setWindowHPos(FALSE, 0);
         if (want_layout == 1) {
-            /* Bottom 8-row WINDOW leaves full-bleed 320x160 45-color Plate 23 Title Art completely unobstructed! */
-            VDP_setWindowOnBottom(8);
-            win_fill_box(0, 20, 40, 8);
+            /* Disable bottom WINDOW completely; floating Press Start & Grandia menu draw cleanly on BG_B! */
+            VDP_setWindowVPos(FALSE, 0);
+            g_gen_title_phase = 255u;
             draw_genesis_title_cursor();
         } else if (want_layout == 9) {
+            if (g_hearth.save_menu_return_mode == (u8)MODE_TITLE) {
+                upload_genesis_title_pal2(1u);
+            }
             VDP_setWindowOnBottom(8);
             win_fill_box(0, 20, 40, 8);
             draw_genesis_save_menu();
         } else if (want_layout == 10) {
+            upload_genesis_title_pal2(1u);
             VDP_setWindowOnBottom(8);
             win_fill_box(0, 20, 40, 8);
             draw_genesis_credits();
@@ -3672,6 +3817,7 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         if (has_port) {
             if (pid != g_last_portrait_id) {
                 g_last_portrait_id = pid;
+                g_gen_title_glyphs_baked = 0u;
                 if (g_vdp_bulk_depth > 0u) {
                     VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
                 } else {
@@ -5394,12 +5540,12 @@ int main(bool hard_reset) {
             update_window_ui(boot_ppu);
             gen_vdp_end_bulk();
         } else if (g_hearth.mode == MODE_TITLE) {
-            /* Full-bleed 320x160 45-color Split-World Title Key Art (Plate 23) + bottom Press Start WINDOW! */
+            /* Centered 320x160 45-color Split-World Title Key Art (Plate 23) + floating BG_B Press Start! */
             g_last_scene_mode = 3u;
             g_last_intro_scene = 255u;
             gen_vdp_begin_bulk();
             upload_palettes_to_cram();
-            VDP_setBackgroundColor(33); /* PAL2[1] warm slate backdrop */
+            VDP_setBackgroundColor(0); /* PAL0[0] matte dark slate letterbox (independent of PAL2!) */
             gen_vdp_end_bulk();
             draw_intro_backdrop((u8)CG_TITLE_ROM_PLATE);
             gen_vdp_begin_bulk();
@@ -5550,6 +5696,8 @@ int main(bool hard_reset) {
                 gen_vdp_begin_bulk();
                 if (is_anime_cel_swap) {
                     VDP_setBackgroundColor(32); /* Restore matte navy backdrop after white-gold cel-swap flash */
+                } else {
+                    VDP_setBackgroundColor(33);
                 }
                 VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
                 VDP_updateSprites(1, CPU);
@@ -5561,7 +5709,7 @@ int main(bool hard_reset) {
                 g_prev_cram_valid = 0u;
                 draw_intro_backdrop((u8)CG_TITLE_ROM_PLATE);
                 gen_vdp_begin_bulk();
-                VDP_setBackgroundColor(33);
+                VDP_setBackgroundColor(0); /* PAL0[0] matte dark slate letterbox (independent of PAL2!) */
                 VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
                 VDP_updateSprites(1, CPU);
                 update_window_ui(ppu);
@@ -5577,6 +5725,7 @@ int main(bool hard_reset) {
                 }
                 draw_battle_backdrop(g_hearth.battle.biome, g_hearth.time_of_day);
                 gen_vdp_begin_bulk();
+                VDP_setBackgroundColor(33);
                 VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
                 VDP_updateSprites(1, CPU);
                 update_window_ui(ppu);
@@ -5606,6 +5755,7 @@ int main(bool hard_reset) {
                     upload_palettes_to_cram();
                     g_cinema_pals_active = 0u;
                 }
+                VDP_setBackgroundColor(33);
                 upload_zone_pal0_to_cram(ppu->terrain_pal_id, want_tpal3, ppu->tod_phase,
                                          ppu->has_outdoor_tod ? 1u : 0u, CPU);
                 if (prev_scene != 0u) {
@@ -5697,6 +5847,8 @@ int main(bool hard_reset) {
         } else {
             VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
             VDP_setVerticalScrollVSync(BG_A,   (s16)ppu->shake_y);
+            VDP_setHorizontalScrollVSync(BG_B, 0);
+            VDP_setVerticalScrollVSync(BG_B,   0);
         }
 
         if (!did_scene_transition) {

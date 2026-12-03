@@ -19,6 +19,11 @@
     #define HEARTH_DESIGNER_MODE 1
 #endif
 
+/* Optional Title Menu version string (override via SHOW_VERSION=0 in Makefile / -DHEARTH_SHOW_VERSION=0) */
+#ifndef HEARTH_SHOW_VERSION
+    #define HEARTH_SHOW_VERSION 1
+#endif
+
 /* Unified Build Version String (injected by Makefile from VERSION file via HEARTH_VERSION_RAW) */
 #define HEARTH_STR_IMPL(x) #x
 #define HEARTH_STR(x)      HEARTH_STR_IMPL(x)
@@ -1139,6 +1144,7 @@ typedef struct {
     uint8_t  vehicle_unlocked_mask;
     bool     atlas_open;
     bool     designer_mode_enabled;
+    bool     show_version_enabled;
     uint8_t  terrain_pal_id;
     uint8_t  bgm_id;
     uint8_t  time_of_day;
