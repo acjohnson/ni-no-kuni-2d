@@ -10,7 +10,7 @@
 
 #define WASM_EXPORT(name) __attribute__((export_name(#name)))
 
-#define SCALAR_LEN       196
+#define SCALAR_LEN       197
 #define OAM_STRIDE       12
 #define PARTY_STRIDE     22
 #define ENEMY_STRIDE     31
@@ -430,6 +430,7 @@ static void sync_snapshot(void) {
     g_scalars[193] = g_state.save_req_kind;
     g_scalars[194] = g_state.save_req_slot;
     g_scalars[195] = hearth_can_save_here(&g_state) ? 1 : 0;
+    g_scalars[196] = g_state.spirit_gauge;
 
     for (i = 0; i < HEARTH_SAVE_SLOTS; i++) {
         const HearthSaveSummary *sm = &g_state.save_slots[i];

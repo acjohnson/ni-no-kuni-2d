@@ -741,11 +741,13 @@ typedef struct {
     int16_t  scale_x_fp, scale_y_fp;
     uint8_t  flash_frames;
     uint8_t  hurt_frames;
+    uint8_t  dying_frames;
     uint8_t  charge_turns;
     uint8_t  max_charge_turns;
     uint8_t  lock_count;
     uint8_t  locks[HEARTH_MAX_LOCKS];
     bool     broken_locks[HEARTH_MAX_LOCKS];
+    bool     rallied_ally;
     uint16_t anim_frame;
 } HearthBattleEnemy;
 
@@ -765,7 +767,9 @@ typedef enum {
     BPHASE_ENEMY_RETURN    = 12,
     BPHASE_VICTORY_POSE    = 13,
     BPHASE_DEFEAT_POSE     = 14,
-    BPHASE_SERENADE        = 15
+    BPHASE_SERENADE        = 15,
+    BPHASE_PARRY_COUNTER   = 16,
+    BPHASE_HEARTBURST      = 17
 } HearthBattlePhase;
 
 typedef struct {
@@ -808,6 +812,12 @@ typedef struct {
     int16_t  hero_scale_x_fp, hero_scale_y_fp;
     uint8_t  hero_flash_frames;
     bool     hero_guarding;
+    uint8_t  guard_momentum;
+    uint8_t  turn_pause_frames;
+    uint8_t  serenade_beats;
+    uint8_t  serenade_beat_stage;
+    uint8_t  serenade_used_snack;
+    bool     parry_counter_pending;
     int16_t  wizard_back_x, wizard_back_y;
     uint8_t  selected_cmd;
     uint8_t  selected_enemy;

@@ -302,6 +302,8 @@ const BPHASE_MAP: readonly BattlePhase[] = [
   'VICTORY_POSE',
   'DEFEAT_POSE',
   'SERENADE',
+  'PARRY_COUNTER',
+  'HEARTBURST',
 ];
 
 const PARTICLE_MAP: readonly ParticleKind[] = [
@@ -1432,6 +1434,7 @@ export class WasmHearthEngine {
       battleSelectedCommand: i32[s + 62],
       battleSelectedEnemy: i32[s + 63],
       battleBanner: i32[s + 74] > 0 ? this.readCString(i32[s + 73]) : '',
+      spiritGauge: i32[s + 196],
       battleEnemies: enemies.map((e) => ({
         id: e.id,
         name: e.name,

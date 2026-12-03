@@ -4514,7 +4514,7 @@ static void draw_battle_ui(void) {
     const HearthPartyMember *pm;
     const HearthBattleEnemy *e;
     u16 pos, cx, cy, pal;
-    u8 l, c, pcnt, aslot, cmd_cnt, can_ser;
+    u8 l, c, pcnt, aslot, cmd_cnt, can_ser, can_hb;
 
     pcnt = g_hearth.party_count;
     if (pcnt == 0u) pcnt = 1u;
@@ -4622,7 +4622,9 @@ static void draw_battle_ui(void) {
     if (b->ring.active) {
         pal = (b->ring.progress_fp >= b->ring.sweet_start_fp) ? PAL_UI_GOLD : PAL_UI_CYAN;
         if (b->ring.is_serenade) {
-            bg0_text(3u, 23u, pal, ">> Press A HEART SYNC! <<");
+            bg0_text(2u, 23u, pal, (b->serenade_beat_stage == 0u)
+                ? ">> Beat 1: A HARMONIZE! <<"
+                : ">> Beat 2: A ECHO HEART! <<");
         } else if (b->ring.is_parry) {
             bg0_text(3u, 23u, pal, ">> Press A to parry! <<");
         } else {
@@ -4631,11 +4633,12 @@ static void draw_battle_ui(void) {
     } else if (b->banner_frames > 0u && b->banner[0] != '\0') {
         bg0_text_n(2u, 23u, PAL_UI_CYAN, b->banner, 28u);
     } else {
-        cmd_cnt = can_ser ? 6u : 5u;
+        can_hb = (u8)((!can_ser && g_hearth.spirit_gauge >= 100u) ? 1u : 0u);
+        cmd_cnt = (can_ser || can_hb) ? 6u : 5u;
         for (c = 0u; c < cmd_cnt; c++) {
             cx = (c & 1u) ? 16u : 1u;
             cy = (u16)(22u + (u16)(c >> 1));
-            pal = (c == b->selected_cmd) ? PAL_UI_GOLD : ((c == 5u) ? PAL_UI_CYAN : PAL_UI_TEXT);
+            pal = (c == b->selected_cmd) ? PAL_UI_GOLD : ((c == 5u) ? (can_hb ? PAL_UI_GOLD : PAL_UI_CYAN) : PAL_UI_TEXT);
             line_reset(&pos);
             if (c == 0u) {
                 line_str(&pos, pm->basic_name);
@@ -4654,6 +4657,8 @@ static void draw_battle_ui(void) {
             } else if (c == 4u) {
                 line_str(&pos, "Tonic x");
                 line_int(&pos, (s16)g_hearth.potions);
+            } else if (can_hb) {
+                line_str(&pos, "Heartburst!");
             } else {
                 line_str(&pos, "Serenade!");
             }
@@ -4664,8 +4669,17 @@ static void draw_battle_ui(void) {
     line_reset(&pos);
     line_str(&pos, "Lv");
     line_int(&pos, (s16)g_hearth.hero_level);
-    line_str(&pos, " L/R:Swap U/D:Tgt A:Act");
-    bg0_text_n(1u, 26u, PAL_UI_CYAN, g_line, 30u);
+    if (g_hearth.spirit_gauge >= 100u) {
+        line_str(&pos, " SP:MAX! L/R:Swp A:Act");
+        bg0_text_n(1u, 26u, PAL_UI_GOLD, g_line, 30u);
+    } else {
+        line_str(&pos, " SP:");
+        line_str(&pos, (g_hearth.spirit_gauge >= 33u) ? "*" : ".");
+        line_str(&pos, (g_hearth.spirit_gauge >= 66u) ? "*" : ".");
+        line_str(&pos, ".");
+        line_str(&pos, " L/R:Swp U/D:Tgt");
+        bg0_text_n(1u, 26u, PAL_UI_CYAN, g_line, 30u);
+    }
 }
 
 static void draw_shop_ui(void) {
@@ -4908,7 +4922,7 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
         const HearthBattleState *b = &g_hearth.battle;
         u8 aslot = (b->active_slot < HEARTH_MAX_PARTY) ? b->active_slot : 0u;
         const HearthPartyMember *pm = &g_hearth.party[aslot];
-        sig = (u16)(sig + (u16)pm->hp + ((u16)pm->mp << 4) + b->exp_earned + b->guilders_earned);
+        sig = (u16)(sig + (u16)pm->hp + ((u16)pm->mp << 4) + b->exp_earned + b->guilders_earned + (u16)g_hearth.spirit_gauge);
         sig ^= (u16)(((u16)aslot << 8) ^ ((u16)b->selected_cmd << 2) ^
                      ((u16)b->selected_enemy << 5) ^ ((u16)g_hearth.hero_level << 10) ^
                      ((u16)g_hearth.party_count << 12));
@@ -4916,7 +4930,9 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
         if (b->tamed_name != NULL) sig ^= 0x0800u;
         if (b->ring.active) {
             sig ^= 0x4000u;
-            if (b->ring.is_serenade) sig ^= 0x0100u;
+            if (b->ring.is_serenade) {
+                sig ^= (u16)(0x0100u ^ ((u16)b->serenade_beat_stage << 9));
+            }
             if (b->ring.progress_fp >= b->ring.sweet_start_fp) sig ^= 0x2000u;
         }
         if (b->banner_frames > 0u) sig ^= 0x8000u;
@@ -5125,13 +5141,14 @@ static void prepare_snes_battle_fx(void) {
     if (g_hearth.mode != MODE_BATTLE) return;
     fc16 = (u16)g_hearth.frame_count;
 
-    /* Emit Converging Timed-Hit Ring FIRST so it renders at highest OAM priority (in front of VFX & actors) */
+    /* Emit Timed-Hit Ring OR Expanding Musical Serenade Wave FIRST at highest OAM priority */
     if (g_hearth.battle.ring.active) {
         s16 spread;
         rtile = g_hearth.battle.ring.is_serenade ? 0x2Eu : 0xC2u;
         prog = g_hearth.battle.ring.progress_fp;
         rem = (prog < 256u) ? (u16)(256u - prog) : 0u;
-        spread = (s16)(rem >> 3);
+        /* Serenade expands outward like a musical ripple; combat rings converge inward! */
+        spread = g_hearth.battle.ring.is_serenade ? (s16)(4 + (s16)(prog >> 3)) : (s16)(rem >> 3);
         rpal = 0x36u;
         if (prog >= g_hearth.battle.ring.sweet_start_fp) {
             rpal = ((fc16 & 2u) != 0u) ? 0x32u : 0x34u;
@@ -5142,16 +5159,19 @@ static void prepare_snes_battle_fx(void) {
         sy = (s16)(g_hearth.battle.ring.y - 16);
         push_snes_bfx(sx, sy, rtile, rpal, 1u);
         if (spread > 2) {
-            push_snes_bfx((s16)(sx - spread), sy, 0xCEu, rpal, 1u);
-            push_snes_bfx((s16)(sx + spread), sy, 0xCEu, (u8)(rpal | 0x40u), 1u);
+            u8 wing = g_hearth.battle.ring.is_serenade ? 0x2Eu : 0xCEu;
+            push_snes_bfx((s16)(sx - spread), sy, wing, rpal, 1u);
+            push_snes_bfx((s16)(sx + spread), sy, wing, (u8)(rpal | 0x40u), 1u);
         }
     }
 
     if (g_hearth.battle.vfx_kind != BVFX_NONE) {
         vk = g_hearth.battle.vfx_kind;
         rem = g_hearth.battle.vfx_dur;
-        /* Power-of-2 zero-division progress [0..16] */
-        if (rem >= 32u) prog = (u16)(g_hearth.battle.vfx_timer >> 1);
+        /* Zero-division progress [0..16] supporting 16f, 32f, 48f & 68f choreography */
+        if (rem >= 64u) prog = (u16)(g_hearth.battle.vfx_timer >> 2);
+        else if (rem >= 44u) prog = (u16)((g_hearth.battle.vfx_timer * 11u) >> 5);
+        else if (rem >= 32u) prog = (u16)(g_hearth.battle.vfx_timer >> 1);
         else if (rem >= 16u) prog = g_hearth.battle.vfx_timer;
         else prog = (u16)(g_hearth.battle.vfx_timer << 1);
         if (prog > 16u) prog = 16u;

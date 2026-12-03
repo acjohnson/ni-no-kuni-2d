@@ -3430,8 +3430,10 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         /* Rows 23-25: Timed-Hit/Parry/Serenade Callout, Banner, or 5/6-Move Menu */
         if (b->ring.active) {
             u16 rpal = ((g_hearth.frame_count & 4u) != 0u) ? PAL3 : PAL2;
-            win_text(5, 24, rpal, b->ring.is_serenade
-                ? ">>> Press A for HEART SYNC! <<<"
+            win_text(4, 24, rpal, b->ring.is_serenade
+                ? ((b->serenade_beat_stage == 0u)
+                    ? ">>> Beat 1: Press A HARMONIZE! <<<"
+                    : ">>> Beat 2: Press A ECHO HEART! <<<")
                 : (b->ring.is_parry
                     ? ">>> Press A now to parry! <<<"
                     : ">>> Press A for timed hit! <<<"));
@@ -3439,7 +3441,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             win_text_n(3, 24, PAL3, b->banner, 34u);
         } else {
             char opt[20];
-            u8 cmd_cnt = can_ser ? 6u : 5u;
+            u8 can_hb = (u8)((!can_ser && g_hearth.spirit_gauge >= 100u) ? 1u : 0u);
+            u8 cmd_cnt = (can_ser || can_hb) ? 6u : 5u;
             for (u8 c = 0; c < cmd_cnt; c++) {
                 u16 cx = (u16)(2u + (c & 1u) * 19u);
                 u16 cy = (u16)(23u + (c >> 1));
@@ -3462,6 +3465,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                 } else if (c == 4u) {
                     append_str(opt, &pos, sizeof(opt), "Tonic x");
                     append_int(opt, &pos, sizeof(opt), (s16)g_hearth.potions);
+                } else if (can_hb) {
+                    append_str(opt, &pos, sizeof(opt), "Heartburst!");
                 } else {
                     append_str(opt, &pos, sizeof(opt), "Serenade!");
                 }
@@ -3469,7 +3474,17 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                 win_text_n((u16)(cx + 1u), cy, cpal, opt, 17u);
             }
         }
-        win_text(2, 26, PAL2, "D-Pad:Pick  A/C:Act  B/X/Z:Swap");
+        pos = 0;
+        if (g_hearth.spirit_gauge >= 100u) {
+            append_str(line, &pos, sizeof(line), "SP:MAX!  A/C:Act  B/X:Swap");
+            win_text_n(2, 26, PAL3, line, 36u);
+        } else {
+            append_str(line, &pos, sizeof(line), "SP:");
+            append_str(line, &pos, sizeof(line), (g_hearth.spirit_gauge >= 33u) ? "*" : ".");
+            append_str(line, &pos, sizeof(line), (g_hearth.spirit_gauge >= 66u) ? "*" : ".");
+            append_str(line, &pos, sizeof(line), ".  A/C:Act  B/X/Z:Swap");
+            win_text_n(2, 26, PAL2, line, 36u);
+        }
     } else if (want_layout == 5) {
         /* Interactive Merchant Shop (Buy Supplies / Sell Caught Fish) */
         const HearthShopState *sh = &g_hearth.shop;
@@ -3847,7 +3862,9 @@ static void render_sprites(const HearthPpuPacket *ppu) {
                      vk == BVFX_FROST_SHARD || vk == BVFX_LASER_BEAM ||
                      vk == BVFX_GUARD_SHIELD) ? PAL2 : PAL3);
 
-        if (dur >= 32u) prog = (u16)(b->vfx_timer >> 1);
+        if (dur >= 64u) prog = (u16)(b->vfx_timer >> 2);
+        else if (dur >= 44u) prog = (u16)((b->vfx_timer * 11u) >> 5);
+        else if (dur >= 32u) prog = (u16)(b->vfx_timer >> 1);
         else if (dur >= 16u) prog = b->vfx_timer;
         else prog = (u16)(b->vfx_timer << 1);
         if (prog > 16u) prog = 16u;
@@ -3969,32 +3986,35 @@ static void render_sprites(const HearthPpuPacket *ppu) {
         #undef PUSH_GEN_BFX
     }
 
-    /* Battle Converging Timed-Hit / Parry / Heart-Sync Indicator Sprites */
+    /* Battle Converging Timed-Hit / Parry Ring OR Expanding Serenade Musical Heart Wave */
     if (g_hearth.mode == MODE_BATTLE && g_hearth.battle.ring.active && count < 60u) {
         u16 prog = g_hearth.battle.ring.progress_fp;
         u16 rem = (prog < 256u) ? (u16)(256u - prog) : 0u;
-        s16 spread = (s16)(rem >> 3);
+        s16 spread = g_hearth.battle.ring.is_serenade ? (s16)(4 + (s16)(prog >> 3)) : (s16)(rem >> 3);
         s16 rx = (s16)(g_hearth.battle.ring.x - 8);
         s16 ry = (s16)(g_hearth.battle.ring.y - 16);
         u8 in_sweet = (prog >= g_hearth.battle.ring.sweet_start_fp) ? 1u : 0u;
-        u16 rpal = g_hearth.battle.ring.is_serenade ? PAL1
+        u16 rpal = g_hearth.battle.ring.is_serenade ? (in_sweet ? PAL3 : PAL1)
                  : (in_sweet ? (((g_hearth.frame_count & 2u) != 0u) ? PAL3 : PAL1)
                              : (g_hearth.battle.ring.is_parry ? PAL2 : PAL3));
         u16 rtile = g_hearth.battle.ring.is_serenade
                   ? (u16)(VRAM_SPR_BASE + SPR_EMOTE_HEART * 4u)
                   : (u16)(VRAM_SPR_BASE + SPR_TIMED_RING_SLOT * 4u);
+        u16 wtile = g_hearth.battle.ring.is_serenade
+                  ? (u16)(VRAM_SPR_BASE + SPR_EMOTE_HEART * 4u)
+                  : (u16)(VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u);
         VDP_setSpriteFull(count, rx, ry, SPRITE_SIZE(2, 2),
             TILE_ATTR_FULL(rpal, 1, 0, 0, rtile),
             (u8)(count + 1u));
         count++;
         if (spread > 2 && count < 61u) {
             VDP_setSpriteFull(count, (s16)(rx - spread), ry, SPRITE_SIZE(2, 2),
-                TILE_ATTR_FULL(rpal, 1, 0, 0, VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u),
+                TILE_ATTR_FULL(rpal, 1, 0, 0, wtile),
                 (u8)(count + 1u));
             count++;
             if (count < 62u) {
                 VDP_setSpriteFull(count, (s16)(rx + spread), ry, SPRITE_SIZE(2, 2),
-                    TILE_ATTR_FULL(rpal, 1, 0, 1, VRAM_SPR_BASE + SPR_BATTLE_VFX_SLOT * 4u),
+                    TILE_ATTR_FULL(rpal, 1, 0, 1, wtile),
                     (u8)(count + 1u));
                 count++;
             }

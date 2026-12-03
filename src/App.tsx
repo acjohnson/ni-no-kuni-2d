@@ -1396,6 +1396,7 @@ export default function App() {
               activeSlot={ui.activeSlot}
               heroLevel={ui.heroLevel}
               potions={ui.potions}
+              spiritGauge={ui.spiritGauge}
               phase={ui.battlePhase}
               selectedCommand={ui.battleSelectedCommand}
               timedRingActive={ui.timedRingActive}

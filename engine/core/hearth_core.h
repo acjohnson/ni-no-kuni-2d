@@ -134,6 +134,7 @@ typedef struct {
     uint16_t hero_exp;
     uint16_t exp_to_next;
     uint8_t  tamed_count;
+    uint8_t  spirit_gauge;     /* 0..100 persistent FFVII-style Spirit Limit Break gauge */
     uint16_t guilders;
     uint8_t  potions;
     uint8_t  star_drops;

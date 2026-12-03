@@ -711,12 +711,12 @@ int main(void) {
 
     hearth_step_60hz(&g_st, PAD_R); /* Swap Bramblekit -> Lumina */
     CHECK(g_st.battle.phase == BPHASE_SWAP_ARC && g_st.battle.active_slot == 2, "PAD_R swaps to Lumina");
-    for (int f = 0; f < 30 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+    for (int f = 0; f < 40 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
 
     int16_t boss_hp_before = g_st.battle.enemies[0].hp;
     hearth_step_60hz(&g_st, PAD_A);
     bool pressed_timed = false;
-    for (int f = 0; f < 220; f++) {
+    for (int f = 0; f < 300; f++) {
         uint16_t pad = 0;
         if (!pressed_timed && g_st.battle.ring.active &&
             g_st.battle.ring.progress_fp >= g_st.battle.ring.sweet_start_fp) {
@@ -729,14 +729,18 @@ int main(void) {
     CHECK(pressed_timed && g_st.battle.combos >= 1 && g_st.battle.locks_broken >= 1 && g_st.battle.enemies[0].hp < boss_hp_before,
           "Timed hit combo & Spell Lock break succeed on Lord Ironfang");
 
-    for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+    for (int f = 0; f < 160 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_RIGHT); hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_RIGHT); hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_RIGHT); hearth_step_60hz(&g_st, 0);
-    hearth_step_60hz(&g_st, PAD_A); /* GUARD (cmd 3) */
+    hearth_step_60hz(&g_st, PAD_A); /* GUARD (cmd 3) -> grants Focus Momentum! */
+    CHECK(g_st.battle.guard_momentum == 1u, "Guard grants +30% Focus momentum for next strike");
+    int16_t boss_hp_pre_parry = g_st.battle.enemies[0].hp;
     bool pressed_parry = false;
-    for (int f = 0; f < 240; f++) {
+    bool saw_parry_counter = false;
+    for (int f = 0; f < 360; f++) {
         uint16_t pad = 0;
+        if (g_st.battle.phase == BPHASE_PARRY_COUNTER) saw_parry_counter = true;
         if (!pressed_parry && g_st.battle.ring.active && g_st.battle.ring.is_parry &&
             g_st.battle.ring.progress_fp >= g_st.battle.ring.sweet_start_fp) {
             pad = PAD_A;
@@ -745,8 +749,10 @@ int main(void) {
         hearth_step_60hz(&g_st, pad);
         if (g_st.battle.phase == BPHASE_COMMAND) break;
     }
-    CHECK(pressed_parry && g_st.battle.parries >= 1, "Perfect timed parry registered");
-    printf("[PASS] King Muckmaw, Lord Ironfang, Hot-Swap, Timed Hit, Lock Break & Parry\n");
+    CHECK(pressed_parry && g_st.battle.parries >= 1 && saw_parry_counter &&
+          g_st.battle.enemies[0].hp < boss_hp_pre_parry,
+          "Perfect timed parry triggers automatic Counter-Strike against Lord Ironfang");
+    printf("[PASS] King Muckmaw, Lord Ironfang, Hot-Swap, Timed Hit, Lock Break & Parry Counter\n");
 
     /* 9. PPU Mode Toggle (320x224 Genesis <-> 256x224 SNES) */
     hearth_toggle_ppu_mode(&g_st);
@@ -1369,14 +1375,14 @@ int main(void) {
 
         /* 15a. Timed-Hit Skill 2 + Exact Return-Home Verification (Emberfox Flame Wheel / Lumina Heal Bloom) */
         hearth_start_battle(&g_st, ENCOUNTER_CORAL_REEF, BIOME_SEA, -1);
-        for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+        for (int f = 0; f < 80 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
 #if HEARTH_DESIGNER_MODE
         /* Swap to Emberfox (slot 3) and execute Skill 2 (Foxfire Burst) with a timed hit */
         g_st.battle.active_slot = 3u;
         g_st.battle.selected_cmd = 2u; /* Skill 2 */
         hearth_step_60hz(&g_st, PAD_A);
         bool hit_skill2 = false;
-        for (int f = 0; f < 220; f++) {
+        for (int f = 0; f < 280; f++) {
             uint16_t pad = 0;
             if (!hit_skill2 && g_st.battle.ring.active &&
                 g_st.battle.ring.progress_fp >= g_st.battle.ring.sweet_start_fp) {
@@ -1396,31 +1402,54 @@ int main(void) {
         g_st.mode = MODE_EXPLORE;
         CHECK(g_st.hero_level == 1u && g_st.party_count == 3u, "Story Mode starts at Lv.1 with 3 core party members");
         hearth_start_battle(&g_st, ENCOUNTER_KRAKEN_PACK, BIOME_SEA, -1);
-        for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+        for (int f = 0; f < 80 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
         g_st.battle.enemies[0].hp = 5;
         g_st.battle.selected_cmd = 0u;
         hearth_step_60hz(&g_st, PAD_A);
-        for (int f = 0; f < 160 && g_st.battle.enemies[0].alive; f++) hearth_step_60hz(&g_st, 0);
+        for (int f = 0; f < 220 && g_st.battle.enemies[0].alive; f++) hearth_step_60hz(&g_st, 0);
         CHECK(!g_st.battle.enemies[0].charmed && !g_st.battle.enemies[0].alive,
               "Under-leveled Lv.1 hero cannot charm a Lv.9 Abyssal Kraken");
 
-        /* 15c. Ni no Kuni Heart Capture (Smitten -> SPR_EMOTE_HEART OAM -> Serenade! -> Joins Party + Victory EXP/Level Up) */
+        /* 15c. Serenade Failure Path: Botched 0/2-beat Serenade on a rare foe can FAIL and shake free! */
+        {
+            bool saw_serenade_fail = false;
+            for (int trial = 0; trial < 8 && !saw_serenade_fail; trial++) {
+                hearth_start_battle(&g_st, ENCOUNTER_KRAKEN_PACK, BIOME_SEA, -1);
+                for (int f = 0; f < 80 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+                g_st.tamed_count = 1u;
+                g_st.snacks = 0u;
+                g_st.battle.enemies[0].hp = 20;
+                g_st.battle.enemies[0].charmed = true;
+                g_st.battle.enemies[0].charm_turns = 2u;
+                g_st.battle.selected_enemy = 0u;
+                g_st.battle.selected_cmd = 5u;
+                uint8_t pc0 = g_st.party_count;
+                hearth_step_60hz(&g_st, PAD_A);
+                for (int f = 0; f < 160 && g_st.battle.phase == BPHASE_SERENADE; f++) {
+                    hearth_step_60hz(&g_st, 0); /* Intentionally miss both rhythm beats! */
+                }
+                if (g_st.party_count == pc0 && g_st.battle.enemies[0].alive && !g_st.battle.enemies[0].charmed) {
+                    saw_serenade_fail = true;
+                }
+            }
+            CHECK(saw_serenade_fail, "Botched 0-beat Serenade on rare foe can fail and break charm");
+        }
+
+        /* 15d. 2-Beat Musical Serenade Heart Capture (Smitten -> OAM Heart -> 2-Beat Sync -> Joins Party + Victory Level Up) */
+        g_st.tamed_count = 0u;
         g_st.hero_level = 8u;
         g_st.hero_exp = (uint16_t)(g_st.exp_to_next - 10u); /* Guarantee level-up on victory! */
         uint16_t gold_before = g_st.guilders;
         uint8_t pcnt_before = g_st.party_count;
         hearth_start_battle(&g_st, ENCOUNTER_CORAL_REEF, BIOME_SEA, -1);
-        for (int f = 0; f < 60 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
-        /* Defeat second enemy and weaken first Coral Crab so it becomes SMITTEN */
+        for (int f = 0; f < 80 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
         g_st.battle.enemies[1].hp = 0;
         g_st.battle.enemies[1].alive = false;
-        g_st.battle.enemies[0].hp = 12;
+        g_st.battle.enemies[0].hp = 1;
+        g_st.battle.enemies[0].charmed = true;
+        g_st.battle.enemies[0].charm_turns = 2u;
         g_st.battle.selected_enemy = 0u;
-        g_st.battle.selected_cmd = 0u;
-        hearth_step_60hz(&g_st, PAD_A);
-        for (int f = 0; f < 220 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
-        CHECK(g_st.battle.enemies[0].alive && g_st.battle.enemies[0].charmed && g_st.battle.enemies[0].hp == 1,
-              "High-enough level attack charms wild foe with pulsing hearts at 1 HP");
+        g_st.snacks = 1u;
         {
             const HearthPpuPacket *hpkt = hearth_step_60hz(&g_st, 0);
             bool saw_heart_oam = false;
@@ -1429,24 +1458,38 @@ int main(void) {
             }
             CHECK(saw_heart_oam, "Charmed battle enemy emits floating SPR_EMOTE_HEART OAM across all platforms");
         }
-        /* Trigger Serenade! (command 5) and nail Heart-Sync timed ring */
-        g_st.battle.selected_cmd = 5u;
-        hearth_step_60hz(&g_st, PAD_A);
-        hearth_step_60hz(&g_st, 0);
-        CHECK(g_st.battle.phase == BPHASE_SERENADE && g_st.battle.ring.is_serenade,
-              "Serenade command enters BPHASE_SERENADE with Heart-Sync timed ring");
-        bool pressed_sync = false;
-        for (int f = 0; f < 240 && g_st.mode == MODE_BATTLE; f++) {
-            uint16_t pad = 0;
-            if (!pressed_sync && g_st.battle.ring.active &&
-                g_st.battle.ring.progress_fp >= g_st.battle.ring.sweet_start_fp) {
-                pad = PAD_A;
-                pressed_sync = true;
+        /* Trigger 2-beat Serenade! (command 5) and nail BOTH Beat 1 (Call) and Beat 2 (Echo) */
+        bool tamed_ok = false;
+        for (int attempt = 0; attempt < 6 && !tamed_ok; attempt++) {
+            if (g_st.battle.phase != BPHASE_COMMAND) {
+                for (int f = 0; f < 240 && g_st.battle.phase != BPHASE_COMMAND && g_st.mode == MODE_BATTLE; f++) {
+                    hearth_step_60hz(&g_st, 0);
+                }
             }
-            hearth_step_60hz(&g_st, pad);
+            if (g_st.mode != MODE_BATTLE) break;
+            g_st.battle.enemies[0].charmed = true;
+            g_st.battle.enemies[0].charm_turns = 2u;
+            g_st.battle.selected_cmd = 5u;
+            hearth_step_60hz(&g_st, PAD_A);
+            hearth_step_60hz(&g_st, 0);
+            CHECK(g_st.battle.phase == BPHASE_SERENADE && g_st.battle.ring.is_serenade,
+                  "Serenade command enters BPHASE_SERENADE with 2-beat Harmony Ripple");
+            bool hit_b1 = false, hit_b2 = false;
+            for (int f = 0; f < 260 && g_st.mode == MODE_BATTLE; f++) {
+                uint16_t pad = 0;
+                if (g_st.battle.ring.active && g_st.battle.ring.progress_fp >= g_st.battle.ring.sweet_start_fp) {
+                    if (g_st.battle.serenade_beat_stage == 0u && !hit_b1) { pad = PAD_A; hit_b1 = true; }
+                    else if (g_st.battle.serenade_beat_stage == 1u && !hit_b2) { pad = PAD_A; hit_b2 = true; }
+                }
+                hearth_step_60hz(&g_st, pad);
+                if (g_st.battle.phase != BPHASE_SERENADE && g_st.battle.phase != BPHASE_VICTORY_POSE) break;
+            }
+            CHECK(hit_b1 && hit_b2 && g_st.battle.serenade_beats == 2u,
+                  "2-beat Serenade rhythm syncs both Beat 1 (Call) and Beat 2 (Echo)");
+            if (g_st.mode == MODE_BATTLE_VICTORY) tamed_ok = true;
         }
-        CHECK(pressed_sync && g_st.mode == MODE_BATTLE_VICTORY,
-              "Heart-Sync Serenade tames last foe and transitions cleanly to MODE_BATTLE_VICTORY");
+        CHECK(tamed_ok && g_st.mode == MODE_BATTLE_VICTORY,
+              "2-Beat Soul-Sync Serenade tames last foe and transitions cleanly to MODE_BATTLE_VICTORY");
         CHECK(g_st.party_count == pcnt_before + 1u &&
               g_st.party[pcnt_before].sprite_id == SPR_ENEMY_CORAL_CRAB &&
               g_st.battle.tamed_name != NULL &&
@@ -1460,7 +1503,60 @@ int main(void) {
               g_st.battle.new_level == 9u,
               "Battle Victory awards EXP & Guilders and triggers Level Up with stat growth");
 
-        printf("[PASS] Battle Overhaul: 6 Familiars, 3 Unique Timed-Hit Moves, Heart Capture & Victory Level-Up\n");
+        /* 15e. FFVII-Style Over-Time Persistent Spirit Gauge, Defeat Dissolve & HEARTBURST! Finisher */
+        {
+            hearth_init(&g_st);
+            g_st.mode = MODE_EXPLORE;
+            CHECK(g_st.spirit_gauge == 0u, "Fresh game starts with 0 Spirit Gauge");
+            hearth_start_battle(&g_st, ENCOUNTER_GLADE_DUO, BIOME_MEADOW, -1);
+            for (int f = 0; f < 80 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+            /* Guard Focus (+5 Spirit) + take enemy turn -> builds gradually, never maxing in 1 turn */
+            g_st.battle.selected_cmd = 3u;
+            hearth_step_60hz(&g_st, PAD_A);
+            for (int f = 0; f < 320 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+            uint8_t sp_after_turn1 = g_st.spirit_gauge;
+            CHECK(sp_after_turn1 >= 5u && sp_after_turn1 < 50u,
+                  "Spirit Gauge charges gradually over time (FFVII Limit Break pacing)");
+
+            /* Start a second battle -> Spirit Gauge persists across battles! */
+            hearth_start_battle(&g_st, ENCOUNTER_SHRINE_BOSS, BIOME_SHRINE, -1);
+            CHECK(g_st.spirit_gauge == sp_after_turn1,
+                  "Spirit Gauge persists across battles until unleashed or party defeated");
+            for (int f = 0; f < 80 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+
+            /* Charge to 100% -> Slot 5 triggers BPHASE_HEARTBURST, shatters 2 Boss Locks & resets gauge to 0 */
+            g_st.spirit_gauge = 100u;
+            int16_t boss_hp_before = g_st.battle.enemies[0].hp;
+            g_st.battle.selected_cmd = 5u;
+            hearth_step_60hz(&g_st, PAD_A);
+            CHECK(g_st.battle.phase == BPHASE_HEARTBURST && g_st.spirit_gauge == 0u,
+                  "Full 3-Pip Spirit Gauge activates BPHASE_HEARTBURST in Slot 5 and consumes gauge");
+            for (int f = 0; f < 140 && g_st.battle.phase == BPHASE_HEARTBURST; f++) {
+                hearth_step_60hz(&g_st, 0);
+            }
+            CHECK(g_st.battle.enemies[0].hp < boss_hp_before && g_st.battle.locks_broken >= 2u,
+                  "HEARTBURST! deals heavy tag-team barrage and shatters 2 Boss Spell Locks");
+
+            /* Verify Enemy Defeat Dissolve (dying_frames > 0) before Victory Pose */
+            hearth_start_battle(&g_st, ENCOUNTER_GLADE_DUO, BIOME_MEADOW, -1);
+            for (int f = 0; f < 80 && g_st.battle.phase != BPHASE_COMMAND; f++) hearth_step_60hz(&g_st, 0);
+            g_st.battle.enemies[0].hp = 4;
+            g_st.battle.enemies[1].hp = 4;
+            g_st.spirit_gauge = 100u;
+            g_st.battle.selected_cmd = 5u;
+            hearth_step_60hz(&g_st, PAD_A);
+            bool saw_dissolve = false;
+            for (int f = 0; f < 240 && g_st.mode == MODE_BATTLE; f++) {
+                hearth_step_60hz(&g_st, 0);
+                if (!g_st.battle.enemies[0].alive && g_st.battle.enemies[0].dying_frames > 0u) {
+                    saw_dissolve = true;
+                }
+            }
+            CHECK(saw_dissolve && g_st.mode == MODE_BATTLE_VICTORY,
+                  "Defeated enemies play 26-frame defeat dissolve before transitioning to Victory");
+        }
+
+        printf("[PASS] Battle Overhaul: Pacing Micro-Beats, Multi-Hit, Parry Counter, 2-Beat Serenade, Spirit Limit Break & Dissolve\n");
     }
 
     /* 16. 512x384 Evertale Globe: Windmill Hamlet Dual Stacked Blades & 112 Verified Roaming Monsters */

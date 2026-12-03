@@ -559,9 +559,11 @@ export type BattlePhase =
   | 'ENEMY_RETURN'
   | 'VICTORY_POSE'
   | 'DEFEAT_POSE'
-  | 'SERENADE';
+  | 'SERENADE'
+  | 'PARRY_COUNTER'
+  | 'HEARTBURST';
 
-export type BattleCommand = 'STRIKE' | 'SKILL' | 'SKILL2' | 'GUARD' | 'ITEM' | 'SERENADE';
+export type BattleCommand = 'STRIKE' | 'SKILL' | 'SKILL2' | 'GUARD' | 'ITEM' | 'SERENADE' | 'HEARTBURST';
 
 export interface TimedRingVisual {
   active: boolean;
@@ -817,6 +819,7 @@ export interface UiSnapshot {
   battleSelectedCommand: number;
   battleSelectedEnemy: number;
   battleBanner: string;
+  spiritGauge: number;
   battleEnemies: {
     id: string;
     name: string;

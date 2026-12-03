@@ -7,6 +7,7 @@ interface BattleHudOverlayProps {
   activeSlot: FamiliarSlot;
   heroLevel: number;
   potions: number;
+  spiritGauge: number;
   phase: BattlePhase;
   selectedCommand: number;
   timedRingActive: boolean;
@@ -37,6 +38,7 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
   activeSlot,
   heroLevel,
   potions,
+  spiritGauge,
   phase,
   selectedCommand,
   timedRingActive,
@@ -52,6 +54,7 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
   const isCommandReady = phase === 'COMMAND';
   const targetEnemy = enemies[selectedEnemy];
   const canSerenade = Boolean(targetEnemy && targetEnemy.alive && targetEnemy.charmed);
+  const canHeartburst = !canSerenade && spiritGauge >= 100;
   const compactParty = party.length > 3;
 
   const commands: {
@@ -60,6 +63,7 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
     icon: React.ComponentType<{ className?: string }>;
     disabled: boolean;
     serenade?: boolean;
+    heartburst?: boolean;
   }[] = [
     {
       label: active.basicName,
@@ -100,6 +104,14 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
       icon: Heart,
       disabled: false,
       serenade: true,
+    });
+  } else if (canHeartburst) {
+    commands.push({
+      label: 'Heartburst!',
+      sub: 'LIMIT · All + 2 Locks',
+      icon: Sparkles,
+      disabled: false,
+      heartburst: true,
     });
   }
 
@@ -176,11 +188,41 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
 
         {/* 5-6 Tactile Battle Commands (overlays Timed Strike/Parry/Serenade prompt in-place with zero height shift) */}
         <div className="relative lg:col-span-5">
-          <div className="mb-1 flex items-center justify-between font-pixel text-[11px] text-[#A89E8A]">
-            <span>
+          <div className="mb-1 flex items-center justify-between gap-2 font-pixel text-[11px] text-[#A89E8A]">
+            <span className="truncate">
               Command · <span className="text-[#F3C86A]">{active.name}</span>
             </span>
-            <span>Arrows + Space</span>
+            <div className="flex items-center gap-1.5 shrink-0" title={`Spirit Limit Gauge: ${spiritGauge}%`}>
+              <span
+                className={`text-[9px] font-bold tracking-wide ${
+                  spiritGauge >= 100 ? 'animate-pulse text-[#FFE37A]' : 'text-[#C8B88A]'
+                }`}
+              >
+                {spiritGauge >= 100 ? 'LIMIT!' : 'SPIRIT'}
+              </span>
+              <div className="flex items-center gap-0.5">
+                {[0, 1, 2].map((pip) => {
+                  const start = pip * 33;
+                  const span = pip === 2 ? 34 : 33;
+                  const fill = Math.max(0, Math.min(100, Math.round(((spiritGauge - start) / span) * 100)));
+                  return (
+                    <div
+                      key={pip}
+                      className={`h-2 w-5 border bg-[#0C0E14] p-[0.5px] ${
+                        spiritGauge >= 100 ? 'border-[#FFE37A]' : 'border-[#6E5A36]'
+                      }`}
+                    >
+                      <div
+                        className={`h-full transition-all ${
+                          spiritGauge >= 100 ? 'bg-[#FFE37A]' : fill >= 100 ? 'bg-[#F5B841]' : 'bg-[#C48A28]'
+                        }`}
+                        style={{ width: `${fill}%` }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {commands.map((cmd, idx) => {
@@ -197,18 +239,24 @@ export const BattleHudOverlay: React.FC<BattleHudOverlayProps> = ({
                       ? isSelected
                         ? 'rpg-slot-active !border-[#FF6B9D] !bg-[#3A192D] text-[#FFE4EE]'
                         : 'rpg-slot !border-[#D45082] !bg-[#2A1424] text-[#FFB8D2] hover:!border-[#FF8CB6]'
-                      : isSelected
-                        ? 'rpg-slot-active text-[#FFF6DC]'
-                        : 'rpg-slot text-[#D6CEBC] hover:border-[#8D7144]'
+                      : cmd.heartburst
+                        ? isSelected
+                          ? 'rpg-slot-active !border-[#FFE37A] !bg-[#4A3614] text-[#FFF8DC]'
+                          : 'rpg-slot !border-[#E6B85C] !bg-[#33240E] text-[#FFE37A] hover:!border-[#FFF0A8]'
+                        : isSelected
+                          ? 'rpg-slot-active text-[#FFF6DC]'
+                          : 'rpg-slot text-[#D6CEBC] hover:border-[#8D7144]'
                   } disabled:cursor-not-allowed disabled:opacity-45`}
                 >
                   <Icon
                     className={`h-3.5 w-3.5 shrink-0 ${
                       cmd.serenade
                         ? 'text-[#FF6B9D]'
-                        : isSelected
-                          ? 'text-[#F3C86A]'
-                          : 'text-[#8C8474]'
+                        : cmd.heartburst
+                          ? 'text-[#FFE37A]'
+                          : isSelected
+                            ? 'text-[#F3C86A]'
+                            : 'text-[#8C8474]'
                     }`}
                   />
                   <div className="min-w-0">

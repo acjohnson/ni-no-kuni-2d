@@ -1052,59 +1052,107 @@ export class SoftwarePpuRenderer {
     // 7. Battle Screen-Space Particles
     this.renderParticles(ctx, packet, true);
 
-    // 8. Diegetic Sea of Stars-Style Timed Hit / Parry / Heart Sync Ring!
+    // 8. Diegetic Sea of Stars-Style Timed Hit / Parry Ring OR Expanding Serenade Harmony Ripple!
     if (battle.timedRing.active) {
       const tr = battle.timedRing;
       const isParry = tr.kind === 'PARRY';
       const isSerenade = tr.kind === 'SERENADE';
       const inSweet = tr.progress >= tr.sweetStart && tr.progress <= tr.sweetEnd;
-      const baseR = 10;
-      const shrinkR = Math.max(baseR - 2, Math.round(baseR + (1 - Math.min(1.06, tr.progress)) * 26));
-      const accentColor = isSerenade ? '#FF6B9D' : isParry ? '#5AD2F4' : '#F5B841';
-      const sweetColor = isSerenade ? '#FFC2D8' : isParry ? '#5AD2F4' : '#FFF1A8';
-      const dimColor = isSerenade ? '#B8426E' : isParry ? '#3B82B8' : '#D4942A';
 
       ctx.save();
-      if (inSweet || tr.result === 'PERFECT') {
-        ctx.fillStyle =
-          tr.result === 'PERFECT'
-            ? 'rgba(255, 255, 255, 0.42)'
-            : isSerenade
-              ? 'rgba(255, 107, 157, 0.28)'
+      if (isSerenade) {
+        /* Expanding rose-gold Harmony Ripple + orbiting musical sparkles (distinct from combat rings!) */
+        const targetR = 23;
+        const waveR = Math.max(5, Math.round(5 + Math.min(1.05, tr.progress) * (targetR - 4)));
+        if (inSweet || tr.result === 'PERFECT') {
+          ctx.fillStyle = tr.result === 'PERFECT' ? 'rgba(255, 244, 196, 0.34)' : 'rgba(255, 107, 157, 0.22)';
+          ctx.beginPath();
+          ctx.arc(tr.x, tr.y, targetR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = inSweet ? '#FFE478' : '#FF8CB6';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, targetR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = tr.result === 'PERFECT' ? '#FFFFFF' : inSweet ? '#FFF4C8' : '#FF6B9D';
+        ctx.lineWidth = inSweet || tr.result === 'PERFECT' ? 2.5 : 1.75;
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, waveR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const ang = frameCount * 0.16;
+        const sx1 = tr.x + Math.cos(ang) * waveR;
+        const sy1 = tr.y + Math.sin(ang) * waveR;
+        const sx2 = tr.x - Math.cos(ang) * waveR;
+        const sy2 = tr.y - Math.sin(ang) * waveR;
+        ctx.fillStyle = '#FFF4B8';
+        ctx.fillRect(Math.round(sx1 - 1.5), Math.round(sy1 - 1.5), 3, 3);
+        ctx.fillStyle = '#FFC2D8';
+        ctx.fillRect(Math.round(sx2 - 1.5), Math.round(sy2 - 1.5), 3, 3);
+
+        if (inSweet && tr.result === 'NONE') {
+          ctx.font = 'bold 8px monospace';
+          const cue = battle.bannerText.includes('Beat 2') ? 'ECHO HEART!' : 'HARMONIZE!';
+          const cw = ctx.measureText(cue).width;
+          ctx.fillStyle = '#141824';
+          ctx.fillRect(Math.round(tr.x - cw / 2 - 4), Math.round(tr.y - 32), Math.ceil(cw + 8), 11);
+          ctx.strokeStyle = '#FFE478';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(Math.round(tr.x - cw / 2 - 4) + 0.5, Math.round(tr.y - 32) + 0.5, Math.ceil(cw + 7), 10);
+          ctx.fillStyle = '#FFF4C8';
+          ctx.textBaseline = 'top';
+          ctx.fillText(cue, Math.round(tr.x - cw / 2), Math.round(tr.y - 30));
+        }
+      } else {
+        const baseR = 10;
+        const shrinkR = Math.max(baseR - 2, Math.round(baseR + (1 - Math.min(1.06, tr.progress)) * 26));
+        const accentColor = isParry ? '#5AD2F4' : '#F5B841';
+        const sweetColor = isParry ? '#5AD2F4' : '#FFF1A8';
+        const dimColor = isParry ? '#3B82B8' : '#D4942A';
+
+        if (inSweet || tr.result === 'PERFECT') {
+          ctx.fillStyle =
+            tr.result === 'PERFECT'
+              ? 'rgba(255, 255, 255, 0.42)'
               : isParry
                 ? 'rgba(90, 210, 244, 0.25)'
                 : 'rgba(245, 184, 65, 0.28)';
+          ctx.beginPath();
+          ctx.arc(tr.x, tr.y, baseR + (tr.result === 'PERFECT' ? 5 : 2), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Target inner anchor circle
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(tr.x, tr.y, baseR + (tr.result === 'PERFECT' ? 5 : 2), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Target inner anchor circle
-      ctx.strokeStyle = accentColor;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(tr.x, tr.y, baseR, 0, Math.PI * 2);
-      ctx.stroke();
+        ctx.arc(tr.x, tr.y, baseR, 0, Math.PI * 2);
+        ctx.stroke();
 
-      // Contracting timing ring (blazes bright inside sweet spot!)
-      ctx.strokeStyle = tr.result === 'PERFECT' ? '#FFFFFF' : inSweet ? sweetColor : dimColor;
-      ctx.lineWidth = inSweet || tr.result === 'PERFECT' ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.arc(tr.x, tr.y, shrinkR, 0, Math.PI * 2);
-      ctx.stroke();
+        // Contracting timing ring (blazes bright inside sweet spot!)
+        ctx.strokeStyle = tr.result === 'PERFECT' ? '#FFFFFF' : inSweet ? sweetColor : dimColor;
+        ctx.lineWidth = inSweet || tr.result === 'PERFECT' ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, shrinkR, 0, Math.PI * 2);
+        ctx.stroke();
 
-      // Micro cue prompt when inside sweet spot
-      if (inSweet && tr.result === 'NONE') {
-        ctx.font = 'bold 8px monospace';
-        const cue = isSerenade ? 'HEART SYNC!' : isParry ? 'PARRY!' : 'STRIKE!';
-        const cw = ctx.measureText(cue).width;
-        ctx.fillStyle = '#141824';
-        ctx.fillRect(Math.round(tr.x - cw / 2 - 4), Math.round(tr.y - 24), Math.ceil(cw + 8), 11);
-        ctx.strokeStyle = sweetColor;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(Math.round(tr.x - cw / 2 - 4) + 0.5, Math.round(tr.y - 24) + 0.5, Math.ceil(cw + 7), 10);
-        ctx.fillStyle = sweetColor;
-        ctx.textBaseline = 'top';
-        ctx.fillText(cue, Math.round(tr.x - cw / 2), Math.round(tr.y - 22));
+        // Micro cue prompt when inside sweet spot
+        if (inSweet && tr.result === 'NONE') {
+          ctx.font = 'bold 8px monospace';
+          const cue = isParry ? 'PARRY!' : 'STRIKE!';
+          const cw = ctx.measureText(cue).width;
+          ctx.fillStyle = '#141824';
+          ctx.fillRect(Math.round(tr.x - cw / 2 - 4), Math.round(tr.y - 24), Math.ceil(cw + 8), 11);
+          ctx.strokeStyle = sweetColor;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(Math.round(tr.x - cw / 2 - 4) + 0.5, Math.round(tr.y - 24) + 0.5, Math.ceil(cw + 7), 10);
+          ctx.fillStyle = sweetColor;
+          ctx.textBaseline = 'top';
+          ctx.fillText(cue, Math.round(tr.x - cw / 2), Math.round(tr.y - 22));
+        }
       }
       ctx.restore();
     }

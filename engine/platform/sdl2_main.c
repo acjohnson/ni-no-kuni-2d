@@ -3867,34 +3867,63 @@ static void render_battle_scene(const HearthState *st, const HearthPpuPacket *pp
         }
     }
 
-    /* Timed Hit / Parry / Heart Sync Converging Timing Ring */
+    /* Timed Hit / Parry Converging Ring  OR  Expanding Musical Serenade Harmony Ripple! */
     if (st->battle.ring.active) {
         int rx = st->battle.ring.x + ppu->shake_x;
         int ry = st->battle.ring.y + ppu->shake_y;
-        int rem = 256 - (int)st->battle.ring.progress_fp;
-        if (rem < 0) rem = 0;
-        int outer_r = 10 + (rem * 28) / 256;
         bool is_serenade = st->battle.ring.is_serenade;
         bool is_parry = st->battle.ring.is_parry;
         bool in_sweet = st->battle.ring.progress_fp >= st->battle.ring.sweet_start_fp;
-        uint32_t base_col = is_serenade ? 0xFFFF6B9Du : (is_parry ? 0xFF5AD2F4u : 0xFFF5B841u);
-        uint32_t ring_col = in_sweet ? (is_serenade ? 0xFFFFC2D8u : 0xFFFFF1A8u) : base_col;
-        if (in_sweet) {
-            fill_ellipse_alpha(rx, ry, 12, 12, base_col, 85);
-        }
-        draw_circle_outline(rx, ry, 10, in_sweet ? 0xFFFFFFFFu : base_col);
-        draw_circle_outline(rx, ry, outer_r, ring_col);
-        draw_circle_outline(rx, ry, outer_r - 1, ring_col);
-        if (in_sweet) {
-            const char *cue = is_serenade ? ">> [Space] HEART SYNC! <<"
-                            : (is_parry   ? ">> [Space] Parry! <<"
-                                          : ">> [Space] Strike! <<");
-            draw_text_centered(rx, ry - 22, cue, is_serenade ? 0xFFFFC2D8u : 0xFFFFF1A8u, true);
+
+        if (is_serenade) {
+            /* Expanding musical rose-gold Harmony Ripple (distinct from shrinking combat rings!) */
+            int wave_r = 6 + ((int)st->battle.ring.progress_fp * 20) / 256;
+            uint32_t halo_col = in_sweet ? 0xFFFFE478u : 0xFFFF8CB6u;
+            uint32_t wave_col = (st->battle.ring.result == 1u) ? 0xFFFFFFFFu : (in_sweet ? 0xFFFFF4C8u : 0xFFFF6B9Du);
+            if (in_sweet) {
+                fill_ellipse_alpha(rx, ry, 24, 24, 0xFFFF6B9Du, 52);
+            }
+            draw_circle_outline(rx, ry, 24, halo_col);
+            draw_circle_outline(rx, ry, wave_r, wave_col);
+            if (wave_r > 4) draw_circle_outline(rx, ry, wave_r - 2, 0xFFFFC2D8u);
+            /* Twin orbiting musical sparkles on the expanding wave */
+            {
+                uint32_t ang = (st->frame_count * 3u) & 63u;
+                int sx1 = rx + ((HEARTH_SIN64[(ang + 16u) & 63u] * wave_r) >> 7);
+                int sy1 = ry + ((HEARTH_SIN64[ang] * wave_r) >> 7);
+                int sx2 = rx - ((HEARTH_SIN64[(ang + 16u) & 63u] * wave_r) >> 7);
+                int sy2 = ry - ((HEARTH_SIN64[ang] * wave_r) >> 7);
+                fill_rect_px(sx1 - 1, sy1 - 1, 3, 3, 0xFFFFF4B8u);
+                fill_rect_px(sx2 - 1, sy2 - 1, 3, 3, 0xFFFFC2D8u);
+            }
+            if (in_sweet && st->battle.ring.result == 0u) {
+                const char *scue = (st->battle.serenade_beat_stage == 0u)
+                    ? ">> [Space] HARMONIZE! <<"
+                    : ">> [Space] ECHO HEART! <<";
+                draw_text_centered(rx, ry - 30, scue, 0xFFFFE884u, true);
+            } else if (st->battle.ring.result == 0u) {
+                const char *swait = (st->battle.serenade_beat_stage == 0u) ? "Beat 1: Call..." : "Beat 2: Echo...";
+                draw_text_centered(rx, ry - 30, swait, 0xFFFFC2D8u, true);
+            }
         } else {
-            const char *wait_cue = is_serenade ? "Sync Heart..."
-                                 : (is_parry   ? "Wait to Parry..."
-                                               : "Time [Space]...");
-            draw_text_centered(rx, ry - 22, wait_cue, is_serenade ? 0xFFFF8CB6u : 0xFF9AD8F4u, true);
+            int rem = 256 - (int)st->battle.ring.progress_fp;
+            if (rem < 0) rem = 0;
+            int outer_r = 10 + (rem * 28) / 256;
+            uint32_t base_col = is_parry ? 0xFF5AD2F4u : 0xFFF5B841u;
+            uint32_t ring_col = in_sweet ? 0xFFFFF1A8u : base_col;
+            if (in_sweet) {
+                fill_ellipse_alpha(rx, ry, 12, 12, base_col, 85);
+            }
+            draw_circle_outline(rx, ry, 10, in_sweet ? 0xFFFFFFFFu : base_col);
+            draw_circle_outline(rx, ry, outer_r, ring_col);
+            draw_circle_outline(rx, ry, outer_r - 1, ring_col);
+            if (in_sweet) {
+                const char *cue = is_parry ? ">> [Space] Parry! <<" : ">> [Space] Strike! <<";
+                draw_text_centered(rx, ry - 22, cue, 0xFFFFF1A8u, true);
+            } else {
+                const char *wait_cue = is_parry ? "Wait to Parry..." : "Time [Space]...";
+                draw_text_centered(rx, ry - 22, wait_cue, 0xFF9AD8F4u, true);
+            }
         }
     }
 
@@ -3919,15 +3948,38 @@ static void render_battle_scene(const HearthState *st, const HearthPpuPacket *pp
     bool can_serenade = (st->battle.selected_enemy < st->battle.enemy_count &&
                          st->battle.enemies[st->battle.selected_enemy].alive &&
                          st->battle.enemies[st->battle.selected_enemy].charmed);
+    bool can_heartburst = (!can_serenade && st->spirit_gauge >= 100u);
 
     char hdr_left[36];
     snprintf(hdr_left, sizeof(hdr_left), "Lv.%u [Q/E] Swap (%u/%u)",
              (unsigned)st->hero_level, (unsigned)(aslot + 1u), (unsigned)pcnt);
     draw_text(8, hud_y + 3, hdr_left, 0xFF9AD8F4u, false);
-    draw_text(w - 118, hud_y + 3, "[W/S] Target [Space] Act", 0xFFD0C4A8u, false);
 
-    /* 2x3 Command Grid: Basic, Skill 1, Skill 2 / Guard, Tonic, Serenade! */
-    int cmd_count = can_serenade ? 6 : 5;
+    /* 3-Pip FFVII-Style Spirit Limit Break Bar (persists across battles!) */
+    {
+        int spx = w - 102;
+        int spy = hud_y + 3;
+        bool sp_full = (st->spirit_gauge >= 100u);
+        draw_text(spx, spy, sp_full ? "LIMIT!" : "SP", sp_full ? 0xFFFFE878u : 0xFFE8B852u, false);
+        int bar_x = spx + (sp_full ? 34 : 16);
+        for (int pip = 0; pip < 3; pip++) {
+            int px = bar_x + pip * 19;
+            int p_start = pip * 33;
+            int p_span = (pip == 2) ? 34 : 33;
+            int rem = (int)st->spirit_gauge - p_start;
+            int pw = (rem <= 0) ? 0 : ((rem >= p_span) ? 15 : (rem * 15) / p_span);
+            fill_rect_px(px, spy, 17, 7, 0xFF0C0E16u);
+            draw_rect_outline(px, spy, 17, 7, sp_full ? 0xFFFFF1A8u : 0xFF7A6338u);
+            if (pw > 0) {
+                uint32_t col = sp_full ? (((st->frame_count & 8u) != 0u) ? 0xFFFFFFFFu : 0xFFFFE36Eu)
+                             : ((pw >= 15) ? 0xFFF5B841u : 0xFFC48A28u);
+                fill_rect_px(px + 1, spy + 1, pw, 5, col);
+            }
+        }
+    }
+
+    /* 2x3 Command Grid: Basic, Skill 1, Skill 2 / Guard, Tonic, Serenade! or Heartburst! */
+    int cmd_count = (can_serenade || can_heartburst) ? 6 : 5;
     int tab_w = (w - 16) / 3;
     for (int i = 0; i < cmd_count; i++) {
         int col = i % 3;
@@ -3935,13 +3987,14 @@ static void render_battle_scene(const HearthState *st, const HearthPpuPacket *pp
         int tx = 8 + col * tab_w;
         int ty = hud_y + 12 + row * 12;
         bool sel = (st->battle.selected_cmd == (uint8_t)i);
-        bool is_ser = (i == 5);
+        bool is_ser = (i == 5 && can_serenade);
+        bool is_hb  = (i == 5 && can_heartburst);
         uint32_t bg = (sel && st->battle.phase == BPHASE_COMMAND)
-                    ? (is_ser ? 0xFF5A2244u : 0xFF3A2E58u)
-                    : (is_ser ? 0xFF3A182Cu : 0xFF211C31u);
+                    ? (is_ser ? 0xFF5A2244u : (is_hb ? 0xFF5A4218u : 0xFF3A2E58u))
+                    : (is_ser ? 0xFF3A182Cu : (is_hb ? 0xFF3A2A10u : 0xFF211C31u));
         uint32_t bd = (sel && st->battle.phase == BPHASE_COMMAND)
-                    ? (is_ser ? 0xFFFF8CB6u : 0xFFFFF1A8u)
-                    : (is_ser ? 0xFFD45082u : 0xFF4A4262u);
+                    ? (is_ser ? 0xFFFF8CB6u : (is_hb ? 0xFFFFF49Cu : 0xFFFFF1A8u))
+                    : (is_ser ? 0xFFD45082u : (is_hb ? 0xFFE8B852u : 0xFF4A4262u));
         fill_rect_px(tx, ty, tab_w - 3, 11, bg);
         draw_rect_outline(tx, ty, tab_w - 3, 11, bd);
 
@@ -3956,11 +4009,13 @@ static void render_battle_scene(const HearthState *st, const HearthPpuPacket *pp
             snprintf(label, sizeof(label), "%sGUARD", sel ? ">" : "");
         } else if (i == 4) {
             snprintf(label, sizeof(label), "%sTONIC:%u", sel ? ">" : "", (unsigned)st->potions);
+        } else if (is_hb) {
+            snprintf(label, sizeof(label), "%sHEARTBURST!", sel ? ">" : "");
         } else {
             snprintf(label, sizeof(label), "%sSERENADE!", sel ? ">" : "");
         }
         draw_text_centered(tx + (tab_w - 3) / 2, ty + 2, label,
-                           is_ser ? 0xFFFFC2D8u : (sel ? 0xFFFFF1A8u : 0xFFD0CCC4u), false);
+                           is_ser ? 0xFFFFC2D8u : (is_hb ? 0xFFFFF09Cu : (sel ? 0xFFFFF1A8u : 0xFFD0CCC4u)), false);
     }
 
     /* Bottom Row inside HUD: Active 3-card page of Party / Familiars (supports all 6!) */
