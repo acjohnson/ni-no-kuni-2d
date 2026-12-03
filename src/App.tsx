@@ -1,21 +1,25 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Award,
   ChevronRight,
   Coins,
   Compass,
-  Film,
   Fish,
+  FolderOpen,
   Heart,
   Map as MapIcon,
   Play,
   RotateCcw,
+  Save,
   Ship,
   ShoppingBag,
   Sliders,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import titleKeyArt from './assets/images/title_key_art.jpg';
 import { BattleHudOverlay } from './components/BattleHudOverlay';
 import { CinemaTheater } from './components/CinemaTheater';
 import { ControlsModal } from './components/ControlsModal';
@@ -150,8 +154,47 @@ export default function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [crtEnabled, setCrtEnabled] = useState(true);
   const [muted, setMuted] = useState(false);
+  const [splashStage, setSplashStage] = useState<0 | 1 | 2>(0);
+  const [splashVisible, setSplashVisible] = useState(false);
+  const splashStageRef = useRef<0 | 1 | 2>(0);
   const prevFishPosRef = useRef<number>(50);
   const fishFacingLeftRef = useRef<boolean>(false);
+
+  const skipSplash = useCallback(() => {
+    if (splashStageRef.current < 2) {
+      splashStageRef.current = 2;
+      setSplashStage(2);
+      audioRef.current?.setBgmSuspended(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (splashStage === 2) {
+      audio?.setBgmSuspended(false);
+      return;
+    }
+    const stage: 0 | 1 = splashStage;
+    audio?.setBgmSuspended(true);
+    setSplashVisible(false);
+    const fadeIn = window.setTimeout(() => {
+      setSplashVisible(true);
+      audio?.playBootChime(stage);
+    }, 80);
+    const fadeOut = window.setTimeout(() => {
+      setSplashVisible(false);
+    }, 2850);
+    const nextCard = window.setTimeout(() => {
+      const next = (splashStage + 1) as 1 | 2;
+      splashStageRef.current = next;
+      setSplashStage(next);
+    }, 3450);
+    return () => {
+      window.clearTimeout(fadeIn);
+      window.clearTimeout(fadeOut);
+      window.clearTimeout(nextCard);
+    };
+  }, [splashStage]);
 
   const unlockAudio = useCallback(() => {
     audioRef.current?.unlock();
@@ -186,6 +229,11 @@ export default function App() {
         e.preventDefault();
         setWorkbenchOpen((prev) => !prev);
       }
+      if (splashStageRef.current < 2) {
+        splashStageRef.current = 2;
+        setSplashStage(2);
+        audio.setBgmSuspended(false);
+      }
       audio.unlock();
     };
     window.addEventListener('keydown', onGlobalKey);
@@ -212,9 +260,11 @@ export default function App() {
           let latestPacket = null;
           let steps = 0;
           while (accumulator >= STEP_MS && steps < 4) {
-            const padBits = input.poll();
+            const padBits = splashStageRef.current < 2 ? 0 : input.poll();
             latestPacket = engine.step(padBits);
-            audio.setTrack(latestPacket.bgmId);
+            if (splashStageRef.current >= 2) {
+              audio.setTrack(latestPacket.bgmId);
+            }
             if (latestPacket.sfxQueue.length > 0) {
               audio.processQueue(latestPacket.sfxQueue);
             }
@@ -235,7 +285,12 @@ export default function App() {
           frameSinceSync += steps;
           if (
             frameSinceSync >= 3 ||
-            (latestPacket && (latestPacket.mode === 'INTRO' || latestPacket.mode === 'FISHING'))
+            (latestPacket &&
+              (latestPacket.mode === 'INTRO' ||
+                latestPacket.mode === 'FISHING' ||
+                latestPacket.mode === 'TITLE' ||
+                latestPacket.mode === 'SAVE_MENU' ||
+                latestPacket.mode === 'CREDITS'))
           ) {
             frameSinceSync = 0;
             const snap = engine.getUiSnapshot();
@@ -415,6 +470,54 @@ export default function App() {
     syncAfterUiAction();
   };
 
+  const handlePressStart = () => {
+    if (!engineRef.current) return;
+    blurFocus();
+    unlockAudio();
+    engineRef.current.uiPressStart();
+    syncAfterUiAction();
+  };
+
+  const handleOpenLoadMenu = () => {
+    if (!engineRef.current) return;
+    blurFocus();
+    unlockAudio();
+    engineRef.current.uiOpenSaveMenu(true, 0);
+    syncAfterUiAction();
+  };
+
+  const handleOpenSaveMenu = () => {
+    if (!engineRef.current) return;
+    blurFocus();
+    unlockAudio();
+    engineRef.current.uiOpenSaveMenu(false, 1);
+    syncAfterUiAction();
+  };
+
+  const handleOpenCredits = () => {
+    if (!engineRef.current) return;
+    blurFocus();
+    unlockAudio();
+    engineRef.current.uiOpenCredits();
+    syncAfterUiAction();
+  };
+
+  const handleSaveSlotAction = (slot: number) => {
+    if (!engineRef.current) return;
+    blurFocus();
+    unlockAudio();
+    engineRef.current.uiSaveSlotAction(slot);
+    syncAfterUiAction();
+  };
+
+  const handleSaveMenuClose = () => {
+    if (!engineRef.current) return;
+    blurFocus();
+    unlockAudio();
+    engineRef.current.uiSaveMenuClose();
+    syncAfterUiAction();
+  };
+
   const isSnes = ui?.tuning.ppuMode === 'SNES_256x224';
   const activeMember = ui ? ui.party[ui.activeSlot] : null;
   const designerAllowed =
@@ -558,62 +661,309 @@ export default function App() {
                 />
               )}
 
-              {/* TITLE SCREEN OVERLAY */}
-              {ui?.mode === 'TITLE' && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-t from-[#0E1018]/88 via-[#0E1018]/48 to-[#0E1018]/30 px-5 text-center">
-                  <div className="rpg-window max-w-md px-6 py-5">
-                    <p className="font-pixel text-xs tracking-wider text-[#E5B85B]">
-                      Alderbrook &amp; Evertale
-                    </p>
-                    <h1
-                      className="mt-2.5 font-pixel-title text-xl leading-snug tracking-tight text-[#FFF6DC] sm:text-2xl"
-                      style={{ textWrap: 'balance' }}
-                    >
-                      Project Hearth
-                    </h1>
-                    <p className="mt-2.5 font-pixel text-xs leading-relaxed text-[#CFC8B8]">
-                      A Storybook RPG of Two Worlds · Alderbrook &amp; the Continent of Evertale
-                    </p>
+              {/* ANIMATED BOOT SPLASH LEAD-IN (Stately 3.45s/card with smooth fades, skippable by click or any key) */}
+              {ui && splashStage < 2 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    skipSplash();
+                  }}
+                  className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#06050C] px-6 text-center"
+                >
+                  <div
+                    className={`absolute inset-0 flex flex-col items-center justify-center px-6 transition-opacity duration-500 ${
+                      splashVisible ? 'opacity-100' : 'opacity-0'
+                    }`}
+                    style={{
+                      background:
+                        splashStage === 0
+                          ? 'radial-gradient(circle at 50% 42%, #2B1F3A 0%, #141020 68%, #0B0812 100%)'
+                          : 'radial-gradient(circle at 50% 42%, #193832 0%, #0E1D1C 68%, #081210 100%)',
+                    }}
+                  >
+                    {splashStage === 0 ? (
+                      <div className="flex flex-col items-center">
+                        <div className="relative flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#F0C060] bg-[#221A30] shadow-[0_0_28px_rgba(255,180,56,0.45)]">
+                          <Sparkles className="h-8 w-8 animate-pulse text-[#FFE478]" />
+                        </div>
+                        <p className="mt-4 font-pixel-title text-sm tracking-widest text-[#FFE078] sm:text-base">
+                          HEARTHWORKS INTERACTIVE
+                        </p>
+                        <div className="my-2.5 h-px w-44 bg-gradient-to-r from-transparent via-[#F0C060] to-transparent" />
+                        <p className="font-pixel text-[11px] text-[#F6ECD4]">
+                          16-Bit Storybook RPG Engine
+                        </p>
+                        <p className="mt-1 font-pixel text-[10px] text-[#7CE0F8]">
+                          Build {HEARTH_VERSION}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center">
+                        <div className="relative flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#E8B854] bg-[#162C28] shadow-[0_0_28px_rgba(232,68,82,0.45)]">
+                          <Heart className="h-8 w-8 animate-pulse fill-[#E84452] text-[#FF9468]" />
+                        </div>
+                        <p className="mt-4 font-pixel-title text-base tracking-wider text-[#FFE884] sm:text-lg">
+                          PROJECT HEARTH
+                        </p>
+                        <div className="my-2.5 h-px w-48 bg-gradient-to-r from-transparent via-[#E8B854] to-transparent" />
+                        <p className="font-pixel text-[11px] text-[#F8EED8]">
+                          Tales of Alderbrook &amp; Evertale
+                        </p>
+                        <p className="mt-1 font-pixel text-[10px] text-[#7CE4F8]">
+                          A Handcrafted 16-Bit Journey
+                        </p>
+                      </div>
+                    )}
+                    <span className="absolute bottom-3 font-pixel text-[9px] tracking-wider text-[#ABA494]/75">
+                      Click or Press Any Key to Skip
+                    </span>
+                  </div>
+                </button>
+              )}
 
-                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN */}
+              {ui?.mode === 'TITLE' && splashStage >= 2 && (
+                <div className="absolute inset-0 overflow-hidden select-none">
+                  {/* Painted Emerald-Dragon-Style Split-World Key Art Backdrop (gilded PROJECT HEARTH emblem built in!) */}
+                  <img
+                    src={titleKeyArt}
+                    alt="Alderbrook autumn valley meeting Evertale's emerald islands"
+                    className="pixelated absolute inset-0 h-full w-full object-cover object-center transition-transform duration-1000"
+                  />
+                  {/* Subtle Lower Vignette Scrim (keeps the painted gilded logo bright & unobstructed!) */}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-transparent via-50% to-[#0A0916]/88" />
+
+                  {/* Animated Drifting Autumn Leaves (Left) & Glowing Portal Motes (Right) */}
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                      <span
+                        key={`title-mote-${i}`}
+                        className="absolute rounded-full animate-pulse"
+                        style={{
+                          left: i < 3 ? `${10 + i * 13}%` : `${58 + (i - 3) * 14}%`,
+                          top: `${22 + ((i * 19) % 44)}%`,
+                          width: i < 3 ? '5px' : '6px',
+                          height: i < 3 ? '4px' : '6px',
+                          backgroundColor: i < 3 ? (i % 2 === 0 ? '#F5A838' : '#E86234') : '#7CF8C8',
+                          boxShadow:
+                            i < 3
+                              ? '0 0 6px rgba(245,168,56,0.75)'
+                              : '0 0 10px rgba(124,248,200,0.9)',
+                          animationDelay: `${i * 0.35}s`,
+                        }}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Two-Stage Lower Prompt: Stage 0 = Pulsing PRESS START, Stage 1 = 4-Option Menu */}
+                  <div className="relative z-10 flex h-full flex-col items-center justify-end px-4 pb-4 text-center sm:pb-5">
+                    {ui.titlePhase === 0 ? (
                       <button
                         type="button"
-                        onClick={handleStartStory}
-                        className="font-pixel flex items-center gap-2 border-2 border-[#F5D07A] bg-[#C98E32] px-4 py-2 text-xs font-bold text-[#14121A] whitespace-nowrap transition-colors hover:bg-[#E2A84A]"
+                        onClick={handlePressStart}
+                        className="font-pixel animate-pulse border-2 border-[#FFE478] bg-[#141022]/85 px-6 py-2 text-xs font-bold tracking-[0.22em] text-[#FFF6C8] shadow-[0_0_24px_rgba(245,184,65,0.45)] transition-transform hover:scale-105 hover:bg-[#231B3A] sm:text-sm"
                       >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        New Story
+                        PRESS START
                       </button>
-                      {designerAllowed && (
-                        <button
-                          type="button"
-                          onClick={handleStartSandbox}
-                          className="rpg-slot font-pixel flex items-center gap-1.5 px-3.5 py-2 text-xs text-[#F2E9D4] whitespace-nowrap transition-colors hover:border-[#D4A454]"
+                    ) : (
+                      <div className="rpg-window w-full max-w-[260px] px-3 py-2.5 shadow-2xl sm:max-w-[290px] sm:px-4 sm:py-3">
+                        <div className="flex flex-col gap-1.5">
+                          {(
+                            [
+                              {
+                                label: 'Start New Game',
+                                icon: <Play className="h-3.5 w-3.5 fill-current" />,
+                                action: handleStartStory,
+                              },
+                              {
+                                label: 'Load Game',
+                                icon: <FolderOpen className="h-3.5 w-3.5 text-[#6CC8E8]" />,
+                                action: handleOpenLoadMenu,
+                              },
+                              ...(designerAllowed
+                                ? [
+                                    {
+                                      label: 'Explore Evertale',
+                                      icon: <Compass className="h-3.5 w-3.5 text-[#F5B841]" />,
+                                      action: handleStartSandbox,
+                                    },
+                                  ]
+                                : []),
+                              {
+                                label: 'Credits',
+                                icon: <Award className="h-3.5 w-3.5 text-[#A8E88C]" />,
+                                action: handleOpenCredits,
+                              },
+                            ] as const
+                          ).map((item, idx) => {
+                            const selected = ui.titleCursor === idx;
+                            return (
+                              <button
+                                key={item.label}
+                                type="button"
+                                onClick={item.action}
+                                className={`font-pixel flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors ${
+                                  selected
+                                    ? 'border-2 border-[#F5D07A] bg-[#C98E32] font-bold text-[#14121A]'
+                                    : 'rpg-slot text-[#F2E9D4] hover:border-[#D4A454]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2">
+                                  {item.icon}
+                                  {item.label}
+                                </span>
+                                {selected && <ChevronRight className="h-3.5 w-3.5" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <span className="pointer-events-none absolute right-2.5 bottom-1.5 z-10 font-pixel text-[9px] tracking-wider text-[#E6E0D4]/80">
+                    {HEARTH_VERSION}
+                  </span>
+                </div>
+              )}
+
+              {/* 3-SLOT SAVE / LOAD GAME OVERLAY */}
+              {ui?.mode === 'SAVE_MENU' && (
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A0914]/82 px-4 py-3">
+                  {ui.saveMenu.returnMode === 'TITLE' && (
+                    <img
+                      src={titleKeyArt}
+                      alt=""
+                      className="pixelated pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+                    />
+                  )}
+                  <div className="rpg-window relative z-10 w-full max-w-md px-4 py-3.5 text-left shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-[#3F3528] pb-2">
+                      <div className="flex items-center gap-2">
+                        {ui.saveMenu.isLoad ? (
+                          <FolderOpen className="h-4 w-4 text-[#6CC8E8]" />
+                        ) : (
+                          <Save className="h-4 w-4 text-[#F5C45A]" />
+                        )}
+                        <h2 className="font-pixel-title text-xs text-[#FFF4CC] sm:text-sm">
+                          {ui.saveMenu.isLoad ? 'Load Adventure' : 'Save Progress'}
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSaveMenuClose}
+                        className="rpg-slot p-1 text-[#CFC8B8] hover:text-[#FFF6DC]"
+                        aria-label="Close Save Menu"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex flex-col gap-2">
+                      {ui.saveSlots.map((slot, idx) => {
+                        const selected = ui.saveMenu.cursor === idx;
+                        const hrs = Math.floor(slot.playMinutes / 60);
+                        const mins = slot.playMinutes % 60;
+                        const timeStr = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+                        return (
+                          <button
+                            key={`save-slot-${idx}`}
+                            type="button"
+                            onClick={() => handleSaveSlotAction(idx)}
+                            className={`flex w-full items-center justify-between px-3 py-2 text-left transition-colors ${
+                              selected
+                                ? 'rpg-slot-active border-2 border-[#F5D07A] bg-[#2D2442]'
+                                : 'rpg-slot hover:border-[#D4A454]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 font-pixel text-xs font-bold text-[#FFF6DC]">
+                                <span className="text-[#F5C45A]">SLOT {idx + 1}</span>
+                                <span className="truncate">
+                                  {slot.valid ? slot.zoneName : '--- Empty Slot ---'}
+                                </span>
+                              </div>
+                              {slot.valid && (
+                                <div className="mt-1 flex items-center gap-3 font-pixel text-[10px] text-[#9AD8F4] tabular-nums">
+                                  <span className="text-[#7BC472]">Lv.{slot.heroLevel}</span>
+                                  <span className="text-[#F5C45A]">{slot.guilders}G</span>
+                                  <span>Time {timeStr}</span>
+                                </div>
+                              )}
+                            </div>
+                            <span className="shrink-0 font-pixel text-[10px] font-bold text-[#F5D07A]">
+                              {ui.saveMenu.isLoad ? (slot.valid ? 'LOAD' : 'EMPTY') : 'SAVE'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between border-t border-[#3F3528] pt-2 font-pixel text-[10px]">
+                      {ui.saveMenu.msgFrames > 0 ? (
+                        <span
+                          className={
+                            ui.saveMenu.msgKind === 1 ? 'font-bold text-[#7BC472]' : 'text-[#FFB488]'
+                          }
                         >
-                          <Compass className="h-3.5 w-3.5 text-[#F5B841]" />
-                          Explore Evertale
-                        </button>
+                          {ui.saveMenu.msgKind === 1
+                            ? `Saved to Slot ${ui.saveMenu.cursor + 1}!`
+                            : ui.saveMenu.msgKind === 2
+                              ? 'That slot is empty!'
+                              : 'Save data could not be loaded.'}
+                        </span>
+                      ) : (
+                        <span className="text-[#ABA494]">
+                          Up/Down: Slot · Space/Click: {ui.saveMenu.isLoad ? 'Load' : 'Save'}
+                        </span>
                       )}
                       <button
                         type="button"
-                        onClick={handleStartIntro}
-                        className="rpg-slot font-pixel flex items-center gap-1.5 px-3.5 py-2 text-xs text-[#F2E9D4] whitespace-nowrap transition-colors hover:border-[#6CC8E8]"
+                        onClick={handleSaveMenuClose}
+                        className="text-[#8EC8E8] hover:text-[#FFF4CC]"
                       >
-                        <Film className="h-3.5 w-3.5 text-[#6CC8E8]" />
-                        Replay Cinema
+                        [Esc] Back
                       </button>
                     </div>
-
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-pixel text-[11px] text-[#ABA494]">
-                      <span>WASD/Arrows: Move</span>
-                      <span>Shift / 2×B: Dash / Auto-Run</span>
-                      <span>Space: Act / Next</span>
-                      <span>Q/E: Swap Familiar</span>
-                    </div>
                   </div>
-                  <span className="pointer-events-none absolute right-3 bottom-2 font-pixel text-[9px] tracking-wider text-[#CFC8B8]/65 select-none">
-                    {HEARTH_VERSION}
-                  </span>
+                </div>
+              )}
+
+              {/* SCROLLING CREDITS SCREEN */}
+              {ui?.mode === 'CREDITS' && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#0A0914]/88 px-5 py-4 text-center">
+                  <img
+                    src={titleKeyArt}
+                    alt=""
+                    className="pixelated pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
+                  />
+                  <div className="rpg-window relative z-10 flex h-full max-h-[88%] w-full max-w-md flex-col items-center justify-between px-5 py-4">
+                    <h2 className="font-pixel-title text-sm text-[#FFF4CC]">
+                      ~ PROJECT HEARTH CREDITS ~
+                    </h2>
+                    <div className="my-3 flex flex-1 flex-col items-center justify-center gap-2 overflow-hidden font-pixel text-xs text-[#ECE4D2]">
+                      <p className="font-bold text-[#F5C45A]">Hearthworks Interactive</p>
+                      <p className="text-[11px] text-[#CFC8B8]">
+                        Portable Zero-Allocation ANSI C Core
+                      </p>
+                      <p className="mt-1 font-bold text-[#6CC8E8]">Multi-Platform 16-Bit Hosts</p>
+                      <p className="text-[10px] text-[#CFC8B8]">
+                        Super Nintendo · Sega Genesis · Native SDL2 · WebAssembly
+                      </p>
+                      <p className="mt-1 font-bold text-[#A8E88C]">Original 21-Track Soundtrack</p>
+                      <p className="text-[10px] text-[#CFC8B8]">
+                        &ldquo;Overture of Two Worlds&rdquo; · Emerald Dragon Inspired Cinema
+                      </p>
+                      <p className="mt-2 font-bold text-[#FFF4CC]">Thank you for playing!</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveMenuClose}
+                      className="rpg-slot font-pixel px-4 py-1.5 text-xs text-[#FFF4CC] hover:border-[#F5D07A]"
+                    >
+                      Return to Title [Esc]
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1029,9 +1379,11 @@ export default function App() {
                   globeH={ui.globeH}
                   designerAllowed={designerAllowed}
                   designerSandbox={ui.designerSandbox}
+                  canSaveHere={ui.canSaveHere}
                   onClose={handleToggleAtlas}
                   onCycleVehicle={handleDesignerCycleVehicle}
                   onWarpRegion={handleDesignerWarpRegion}
+                  onOpenSaveMenu={handleOpenSaveMenu}
                 />
               )}
             </div>

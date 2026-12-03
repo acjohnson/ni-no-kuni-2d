@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Compass, Navigation, Ship, X } from 'lucide-react';
+import { Compass, Navigation, Save, Ship, X } from 'lucide-react';
 import { ATLAS_H, ATLAS_W, GlobeLandmark, VEHICLE_NAMES } from '../core/types';
 
 interface WorldAtlasModalProps {
@@ -18,9 +18,11 @@ interface WorldAtlasModalProps {
   globeH: number;
   designerAllowed: boolean;
   designerSandbox: boolean;
+  canSaveHere?: boolean;
   onClose: () => void;
   onCycleVehicle: () => void;
   onWarpRegion: (regionId: number) => void;
+  onOpenSaveMenu?: () => void;
 }
 
 const ALDERBROOK_ZONES = new Set([0, 5, 6, 7, 16, 17, 24, 25, 26, 27, 28, 29]);
@@ -187,9 +189,11 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
   globeH,
   designerAllowed,
   designerSandbox,
+  canSaveHere = false,
   onClose,
   onCycleVehicle,
   onWarpRegion,
+  onOpenSaveMenu,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isAlderbrook = ALDERBROOK_ZONES.has(zoneId);
@@ -416,13 +420,25 @@ export const WorldAtlasModal: React.FC<WorldAtlasModalProps> = ({
           </div>
         )}
 
-        <div className="mt-2.5 flex items-center justify-between border-t border-[#3F3528] pt-1.5 font-pixel text-[10px] text-[#8EC8E8]">
+        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#3F3528] pt-1.5 font-pixel text-[10px] text-[#8EC8E8]">
           <span>
             {isAlderbrook
               ? 'North: Hollow Glade · West: Memorial Hill · East: Woods → Silverfall → Briarmire'
               : 'Wrap-around globe · Sail shallows on raft to reach Suncrest & Babana'}
           </span>
-          <span className="shrink-0 text-[#ABA494]">[M / Esc]: Close</span>
+          <div className="flex shrink-0 items-center gap-2">
+            {!isAlderbrook && !designerSandbox && canSaveHere && onOpenSaveMenu && (
+              <button
+                type="button"
+                onClick={onOpenSaveMenu}
+                className="font-pixel flex items-center gap-1 border border-[#F5D07A] bg-[#C98E32] px-2.5 py-0.5 text-[10px] font-bold text-[#14121A] whitespace-nowrap hover:bg-[#E2A84A]"
+              >
+                <Save className="h-3 w-3" />
+                Save Game (A)
+              </button>
+            )}
+            <span className="shrink-0 text-[#ABA494]">[M / Esc]: Close</span>
+          </div>
         </div>
       </div>
     </div>

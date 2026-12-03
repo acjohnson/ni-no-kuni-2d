@@ -42,6 +42,7 @@ import {
   PpuFramePacket,
   PpuMode,
   PpuParticle,
+  SaveSlotSummary,
   SfxId,
   ShopItemInfo,
   ShopSnapshot,
@@ -129,6 +130,18 @@ interface WasmExports {
   wasm_get_fish_price(i: number): number;
   wasm_get_cutscene_intro_count(): number;
   wasm_read_cutscene_intro_op(idx: number): number;
+  wasm_get_save_slots_ptr(): number;
+  wasm_get_save_io_ptr(): number;
+  wasm_get_save_io_size(): number;
+  wasm_save_pack_io(): void;
+  wasm_save_unpack_io(): number;
+  wasm_save_apply_io_summary(slot: number): void;
+  wasm_clear_save_req(): void;
+  wasm_ui_press_start(): void;
+  wasm_ui_open_save_menu(isLoad: number, returnMode: number): void;
+  wasm_ui_open_credits(): void;
+  wasm_ui_save_slot_action(slot: number): void;
+  wasm_ui_save_menu_close(): void;
 }
 
 const MODE_MAP: readonly GameMode[] = [
@@ -141,6 +154,8 @@ const MODE_MAP: readonly GameMode[] = [
   'INTRO',
   'SHOP',
   'FISHING',
+  'SAVE_MENU',
+  'CREDITS',
 ];
 
 const BIOME_MAP: readonly BattleBiome[] = [
@@ -179,6 +194,7 @@ const BGM_MAP: readonly BgmTrackId[] = [
   'HEARTLAND',
   'PROLOGUE',
   'VORTEX',
+  'TITLE',
 ];
 
 const BVFX_MAP: readonly BattleVfxKind[] = [
@@ -397,9 +413,14 @@ export class WasmHearthEngine {
   private readonly colPtr: number;
   private readonly viewBg1Ptr: number;
   private readonly viewBg2Ptr: number;
+  private readonly saveSlotsIdx: number;
+  private readonly saveIoPtr: number;
+  private readonly saveIoSize: number;
   private readonly viewBg1Buf = new Uint8Array(VIEW_TILE_W * VIEW_TILE_H);
   private readonly viewBg2Buf = new Uint8Array(VIEW_TILE_W * VIEW_TILE_H);
   private lastMapRevision = -1;
+
+  private static readonly SAVE_STORAGE_KEY = 'project_hearth_saves_v1';
 
   private constructor(wasm: WasmExports) {
     this.wasm = wasm;
@@ -418,6 +439,9 @@ export class WasmHearthEngine {
     this.colPtr = wasm.wasm_get_col_ptr() >>> 0;
     this.viewBg1Ptr = wasm.wasm_get_view_bg1_ptr() >>> 0;
     this.viewBg2Ptr = wasm.wasm_get_view_bg2_ptr() >>> 0;
+    this.saveSlotsIdx = (wasm.wasm_get_save_slots_ptr() >>> 0) >> 2;
+    this.saveIoPtr = wasm.wasm_get_save_io_ptr() >>> 0;
+    this.saveIoSize = wasm.wasm_get_save_io_size() >>> 0;
 
     // Load exact 4 x 16-color palettes directly from C ROM table HEARTH_PALETTES_RGB
     const u32 = new Uint32Array(wasm.memory.buffer);
@@ -500,7 +524,102 @@ export class WasmHearthEngine {
       bg2: new Uint8Array(MAX_MAP_CELLS),
       col: new Uint8Array(MAX_MAP_CELLS),
     };
+    this.loadSaveSummariesFromStorage();
     this.syncMapIfChanged();
+  }
+
+  private readStoredSlots(): (string | null)[] {
+    try {
+      if (typeof localStorage === 'undefined') return [null, null, null];
+      const raw = localStorage.getItem(WasmHearthEngine.SAVE_STORAGE_KEY);
+      if (!raw) return [null, null, null];
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return [
+          typeof parsed[0] === 'string' ? parsed[0] : null,
+          typeof parsed[1] === 'string' ? parsed[1] : null,
+          typeof parsed[2] === 'string' ? parsed[2] : null,
+        ];
+      }
+    } catch {
+      // Ignore storage access errors in private browsing / headless contexts
+    }
+    return [null, null, null];
+  }
+
+  private writeStoredSlots(slots: (string | null)[]): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(WasmHearthEngine.SAVE_STORAGE_KEY, JSON.stringify(slots));
+    } catch {
+      // Ignore storage quota/access errors
+    }
+  }
+
+  private encodeBase64(bytes: Uint8Array): string {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  private decodeBase64(b64: string): Uint8Array | null {
+    try {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  private loadSaveSummariesFromStorage(): void {
+    const stored = this.readStoredSlots();
+    const u8 = new Uint8Array(this.wasm.memory.buffer);
+    for (let slot = 0; slot < 3; slot++) {
+      u8.fill(0, this.saveIoPtr, this.saveIoPtr + this.saveIoSize);
+      const b64 = stored[slot];
+      if (b64) {
+        const bytes = this.decodeBase64(b64);
+        if (bytes && bytes.length <= this.saveIoSize) {
+          u8.set(bytes, this.saveIoPtr);
+        }
+      }
+      this.wasm.wasm_save_apply_io_summary(slot);
+    }
+  }
+
+  private serviceSaveRequest(): void {
+    const i32 = new Int32Array(this.wasm.memory.buffer);
+    const req = i32[this.scalarsIdx + 193];
+    const slot = i32[this.scalarsIdx + 194];
+    if (req === 0) return;
+    this.wasm.wasm_clear_save_req();
+    if (slot < 0 || slot >= 3) return;
+    const u8 = new Uint8Array(this.wasm.memory.buffer);
+    if (req === 1) {
+      // SAVE_REQ_WRITE
+      this.wasm.wasm_save_pack_io();
+      const copy = new Uint8Array(this.saveIoSize);
+      copy.set(u8.subarray(this.saveIoPtr, this.saveIoPtr + this.saveIoSize));
+      const stored = this.readStoredSlots();
+      stored[slot] = this.encodeBase64(copy);
+      this.writeStoredSlots(stored);
+      this.wasm.wasm_save_apply_io_summary(slot);
+    } else if (req === 2) {
+      // SAVE_REQ_LOAD
+      const stored = this.readStoredSlots();
+      const b64 = stored[slot];
+      u8.fill(0, this.saveIoPtr, this.saveIoPtr + this.saveIoSize);
+      if (b64) {
+        const bytes = this.decodeBase64(b64);
+        if (bytes && bytes.length <= this.saveIoSize) {
+          u8.set(bytes, this.saveIoPtr);
+        }
+      }
+      this.wasm.wasm_save_unpack_io();
+      this.syncMapIfChanged();
+    }
   }
 
   private syncMapIfChanged(): void {
@@ -569,6 +688,7 @@ export class WasmHearthEngine {
 
   public step(padBits: number): PpuFramePacket {
     this.wasm.wasm_step(padBits);
+    this.serviceSaveRequest();
     this.syncMapIfChanged();
     return this.buildFramePacket();
   }
@@ -692,6 +812,47 @@ export class WasmHearthEngine {
 
   public uiShopClose(): void {
     this.wasm.wasm_ui_shop_close();
+  }
+
+  public uiPressStart(): void {
+    this.wasm.wasm_ui_press_start();
+  }
+
+  public uiOpenSaveMenu(isLoad: boolean, returnModeCode?: number): void {
+    const ret = returnModeCode ?? (isLoad ? 0 : 1);
+    this.wasm.wasm_ui_open_save_menu(isLoad ? 1 : 0, ret);
+  }
+
+  public uiOpenCredits(): void {
+    this.wasm.wasm_ui_open_credits();
+  }
+
+  public uiSaveSlotAction(slot: number): void {
+    this.wasm.wasm_ui_save_slot_action(slot);
+    this.serviceSaveRequest();
+    this.syncMapIfChanged();
+  }
+
+  public uiSaveMenuClose(): void {
+    this.wasm.wasm_ui_save_menu_close();
+  }
+
+  private readSaveSlots(): SaveSlotSummary[] {
+    const i32 = new Int32Array(this.wasm.memory.buffer);
+    const out: SaveSlotSummary[] = [];
+    for (let i = 0; i < 3; i++) {
+      const p = this.saveSlotsIdx + i * 7;
+      out.push({
+        valid: i32[p + 0] !== 0,
+        zoneId: (i32[p + 1] as ZoneId) ?? 0,
+        zoneName: this.readCString(i32[p + 6]) || 'Alderbrook',
+        heroLevel: i32[p + 2] || 1,
+        storyStage: i32[p + 3],
+        guilders: i32[p + 4],
+        playMinutes: i32[p + 5],
+      });
+    }
+    return out;
   }
 
   public getCutsceneIntroOps(): CutsceneOpExport[] {
@@ -1303,6 +1464,18 @@ export class WasmHearthEngine {
       tuning: this.readTuning(),
       playerTileX: tx,
       playerTileY: ty,
+      titlePhase: i32[s + 185],
+      titleCursor: i32[s + 186],
+      creditsScroll: i32[s + 187],
+      canSaveHere: i32[s + 195] !== 0,
+      saveSlots: this.readSaveSlots(),
+      saveMenu: {
+        isLoad: i32[s + 188] !== 0,
+        cursor: i32[s + 189],
+        returnMode: MODE_MAP[i32[s + 190]] ?? 'TITLE',
+        msgFrames: i32[s + 191],
+        msgKind: i32[s + 192],
+      },
     };
   }
 }

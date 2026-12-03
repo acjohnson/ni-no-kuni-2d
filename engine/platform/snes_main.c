@@ -134,6 +134,40 @@ static u16 g_snes_pal7_atlas[16];
 static u16 g_snes_pal7_fallback[16];
 static char g_line[36];
 static char g_intro_buf[128];
+static HearthSaveSlot g_snes_save_buf;
+static HearthSaveSummary g_snes_save_sum;
+
+#define SNES_SRAM_SLOT_STRIDE 256u
+
+static void snes_sram_load_all(void) {
+    u8 slot;
+    for (slot = 0u; slot < (u8)HEARTH_SAVE_SLOTS; slot++) {
+        consoleLoadSramWithOffset((u8 *)&g_snes_save_buf, (u16)sizeof(HearthSaveSlot), (u16)((u16)slot * SNES_SRAM_SLOT_STRIDE));
+        hearth_save_peek_summary(&g_snes_save_buf, &g_snes_save_sum);
+        hearth_save_set_summary(&g_hearth, slot, &g_snes_save_sum);
+    }
+}
+
+static void snes_service_save_req(void) {
+    u8 req, slot;
+    if (g_hearth.save_req_kind == (u8)SAVE_REQ_NONE) return;
+    req  = g_hearth.save_req_kind;
+    slot = g_hearth.save_req_slot;
+    g_hearth.save_req_kind = (u8)SAVE_REQ_NONE;
+    if (slot >= (u8)HEARTH_SAVE_SLOTS) return;
+    if (req == (u8)SAVE_REQ_WRITE) {
+        hearth_save_pack(&g_hearth, &g_snes_save_buf);
+        consoleCopySramWithOffset((u8 *)&g_snes_save_buf, (u16)sizeof(HearthSaveSlot), (u16)((u16)slot * SNES_SRAM_SLOT_STRIDE));
+        hearth_save_peek_summary(&g_snes_save_buf, &g_snes_save_sum);
+        hearth_save_set_summary(&g_hearth, slot, &g_snes_save_sum);
+    } else if (req == (u8)SAVE_REQ_LOAD) {
+        consoleLoadSramWithOffset((u8 *)&g_snes_save_buf, (u16)sizeof(HearthSaveSlot), (u16)((u16)slot * SNES_SRAM_SLOT_STRIDE));
+        if (!hearth_save_unpack(&g_hearth, &g_snes_save_buf)) {
+            g_hearth.save_menu_msg_kind   = 4u;
+            g_hearth.save_menu_msg_frames = 90u;
+        }
+    }
+}
 
 /* Rowan 16x24 zero-CPU ROM VBlank DMA state (33 pre-baked 6-tile poses in rowan_snes_tiles):
  *   +0..+63 = top row (0x00, 0x01), +64..+127 = mid row (0x10, 0x11), +128..+191 = boot strip (0xC4, 0xC5) */
@@ -3702,6 +3736,7 @@ static u8 *snes_cg_tiles_ptr(u8 p) {
         case 20u: return (u8 *)&cg_plate20_tiles;
         case 21u: return (u8 *)&cg_plate21_tiles;
         case 22u: return (u8 *)&cg_plate22_tiles;
+        case 23u: return (u8 *)&cg_plate23_tiles;
         default:  return (u8 *)&cg_plate0_tiles;
     }
 }
@@ -3730,6 +3765,7 @@ static const u16 *snes_cg_map_ptr(u8 p) {
         case 20u: return (const u16 *)&cg_plate20_map;
         case 21u: return (const u16 *)&cg_plate21_map;
         case 22u: return (const u16 *)&cg_plate22_map;
+        case 23u: return (const u16 *)&cg_plate23_map;
         default:  return (const u16 *)&cg_plate0_map;
     }
 }
@@ -3758,6 +3794,7 @@ static u8 *snes_cg_pal_ptr(u8 p) {
         case 20u: return (u8 *)&cg_plate20_pal;
         case 21u: return (u8 *)&cg_plate21_pal;
         case 22u: return (u8 *)&cg_plate22_pal;
+        case 23u: return (u8 *)&cg_plate23_pal;
         default:  return (u8 *)&cg_plate0_pal;
     }
 }
@@ -4133,42 +4170,160 @@ static void line_int(u16 *pos, s16 val) {
 
 static void draw_title_cursor(void) {
 #if HEARTH_DESIGNER_MODE
+    static const char *opts[4] = {
+        "Start New Game  ",
+        "Load Game       ",
+        "Explore Evertale",
+        "Credits         "
+    };
+    u8 cnt = 4u;
+#else
     static const char *opts[3] = {
-        "New Story            ",
-        "Explore Evertale     ",
-        "Replay Opening Cinema"
+        "Start New Game  ",
+        "Load Game       ",
+        "Credits         "
     };
     u8 cnt = 3u;
-#else
-    static const char *opts[2] = {
-        "New Story            ",
-        "Replay Opening Cinema"
-    };
-    u8 cnt = 2u;
 #endif
     u8 i;
     u16 pal, y;
 
-    for (i = 0; i < cnt; i++) {
-        pal = (i == g_hearth.title_cursor) ? PAL_UI_GOLD : PAL_UI_TEXT;
-        y = (u16)(16u + ((u16)i << 1));
-        bg0_text(4u, y, pal, (i == g_hearth.title_cursor) ? ">" : " ");
-        bg0_text(6u, y, pal, opts[i]);
+    bg0_fill_rect(1u, 19u, 30u, 8u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
+    if (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) {
+        u8 pulse = (u8)((((u16)g_hearth.frame_count) >> 4) & 1u);
+        bg0_text(1u, 21u, PAL_UI_CYAN, "Tales of Alderbrook & Evertale");
+        if (pulse == 0u) {
+            bg0_text(8u, 24u, PAL_UI_GOLD, "- PRESS START -");
+        } else {
+            bg0_text(8u, 24u, PAL_UI_TEXT, "  PRESS START  ");
+        }
+    } else {
+        bg0_text(8u, 19u, PAL_UI_CYAN, "Select Adventure");
+        for (i = 0u; i < cnt; i++) {
+            pal = (i == g_hearth.title_cursor) ? PAL_UI_GOLD : PAL_UI_TEXT;
+            y = (u16)(20u + (u16)i);
+            bg0_text(6u, y, pal, (i == g_hearth.title_cursor) ? ">" : " ");
+            bg0_text(8u, y, pal, opts[i]);
+        }
+        bg0_text(2u, 25u, PAL_UI_CYAN, "U/D:Pick  A/St:Go  B:Back");
     }
     g_bg0_dirty = 3u;
 }
 
 static void draw_title_ui(void) {
     bg0_clear_all();
-    bg0_draw_box(1u, 2u, 30u, 24u);
-    bg0_text(9u,  4u,  PAL_UI_GOLD, "Project Hearth");
-    bg0_text(5u,  6u,  PAL_UI_CYAN, "16-Bit JRPG Core (SNES)");
-    bg0_text(3u,  9u,  PAL_UI_TEXT, "D-Pad: Move   B : Dash");
-    bg0_text(3u,  11u, PAL_UI_TEXT, "A    : Act / Timed Hit");
-    bg0_text(3u,  13u, PAL_UI_TEXT, "Sel/St: Atlas L/R:Swap");
+    /* Header band (rows 0..1) + bottom frame (rows 18..27) leave rows 2..16 clear for Plate 23 Key Art! */
+    bg0_fill_rect(0u, 0u, 32u, 2u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
+    bg0_text(2u,  1u, PAL_UI_GOLD, "TALES OF TWO WORLDS");
+    bg0_text(25u, 1u, PAL_UI_TEXT, HEARTH_VERSION_STR);
+    bg0_draw_box(0u, 18u, 32u, 10u);
     draw_title_cursor();
-    bg0_text(4u,  23u, PAL_UI_CYAN, "D-Pad:Pick  Start/A:Go");
-    bg0_text(24u, 24u, PAL_UI_TEXT, HEARTH_VERSION_STR);
+}
+
+static void draw_save_menu_ui(void) {
+    u8 s;
+    u16 pos, pal, mins, hrs, mrem;
+    const HearthSaveSummary *sm;
+    const char *zname;
+
+    bg0_fill_rect(1u, 18u, 30u, 9u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
+    bg0_text(5u, 18u, PAL_UI_GOLD,
+             g_hearth.save_menu_is_load ? "Load Adventure (SRAM)" : "Save Progress (SRAM)");
+
+    for (s = 0u; s < (u8)HEARTH_SAVE_SLOTS; s++) {
+        sm = &g_hearth.save_slots[s];
+        pal = (s == g_hearth.save_menu_cursor) ? PAL_UI_GOLD : PAL_UI_TEXT;
+        line_reset(&pos);
+        line_str(&pos, (s == g_hearth.save_menu_cursor) ? ">" : " ");
+        line_int(&pos, (s16)(s + 1u));
+        line_str(&pos, ".");
+        if (sm->valid) {
+            zname = HEARTH_ZONE_NAMES[(sm->zone_id < ZONE_COUNT) ? sm->zone_id : 0u];
+            /* Copy up to 11 chars of zone name */
+            {
+                u8 k = 0u;
+                while (zname[k] != '\0' && k < 11u && (u16)(pos + 1u) < 35u) {
+                    g_line[pos++] = zname[k++];
+                }
+                while (k < 11u && (u16)(pos + 1u) < 35u) {
+                    g_line[pos++] = ' ';
+                    k++;
+                }
+                g_line[pos] = '\0';
+            }
+            line_str(&pos, "L");
+            line_int(&pos, (s16)sm->hero_level);
+            line_str(&pos, " ");
+            line_int(&pos, (s16)sm->guilders);
+            line_str(&pos, "G ");
+            mins = sm->play_minutes;
+            hrs = 0u;
+            while (mins >= 60u) { mins = (u16)(mins - 60u); hrs++; }
+            mrem = mins;
+            if (hrs < 10u) line_str(&pos, "0");
+            line_int(&pos, (s16)hrs);
+            line_str(&pos, ":");
+            if (mrem < 10u) line_str(&pos, "0");
+            line_int(&pos, (s16)mrem);
+        } else {
+            line_str(&pos, " --- Empty Slot ---");
+        }
+        bg0_text_n(1u, (u16)(20u + (u16)s), pal, g_line, 30u);
+    }
+
+    if (g_hearth.save_menu_msg_frames > 0u) {
+        if (g_hearth.save_menu_msg_kind == 1u) {
+            line_reset(&pos);
+            line_str(&pos, "Saved to Slot ");
+            line_int(&pos, (s16)(g_hearth.save_menu_cursor + 1u));
+            line_str(&pos, "!");
+            bg0_text_n(7u, 24u, PAL_UI_GOLD, g_line, 24u);
+        } else if (g_hearth.save_menu_msg_kind == 2u) {
+            bg0_text(8u, 24u, PAL_UI_CYAN, "Slot is empty!");
+        } else {
+            bg0_text(6u, 24u, PAL_UI_CYAN, "Save data invalid!");
+        }
+    } else {
+        bg0_text(3u, 24u, PAL_UI_CYAN,
+                 g_hearth.save_menu_is_load ? "A/St:Load Slot   B:Back"
+                                            : "A/St:Save Slot   B:Back");
+    }
+    bg0_text(5u, 25u, PAL_UI_TEXT, "Up/Down: Choose Slot");
+    g_bg0_dirty = 3u;
+}
+
+static void draw_credits_ui(void) {
+    static const char * const CREDITS_LINES[18] = {
+        "      PROJECT HEARTH        ",
+        "   Tales of Two Worlds      ",
+        "                            ",
+        "  Engine & Portable C Core  ",
+        "   Hearthworks Interactive  ",
+        "                            ",
+        "  SNES Mode 1 / SPC700 Host ",
+        "  Sega Genesis YM2612 Host  ",
+        "  Desktop SDL2 & Web WASM   ",
+        "                            ",
+        "    16-Bit Art & Cinema     ",
+        "  Emerald Dragon Inspired   ",
+        "                            ",
+        "   Original 21-Track OST    ",
+        "  Overture of Two Worlds    ",
+        "                            ",
+        "  Thank you for playing!    ",
+        "                            "
+    };
+    u8 base, r, idx;
+    bg0_fill_rect(1u, 19u, 30u, 8u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
+    bg0_text(4u, 19u, PAL_UI_GOLD, "~ PROJECT HEARTH CREDITS ~");
+    base = (u8)((g_hearth.credits_scroll >> 5) % 18u);
+    for (r = 0u; r < 4u; r++) {
+        idx = (u8)((base + r) % 18u);
+        bg0_text_n(2u, (u16)(21u + (u16)r), (idx == 0u || idx == 16u) ? PAL_UI_GOLD : PAL_UI_TEXT,
+                   CREDITS_LINES[idx], 28u);
+    }
+    bg0_text(3u, 26u, PAL_UI_CYAN, "B / Start: Return to Title");
+    g_bg0_dirty = 3u;
 }
 
 static u16 put_hud_u16(u16 col, u16 v) {
@@ -4686,7 +4841,7 @@ static void draw_atlas_ui(void) {
         line_str(&pos, VEH_LBL[g_hearth.active_vehicle < 6u ? g_hearth.active_vehicle : 0u]);
         bg0_text_n(2u, 22u, PAL_UI_CYAN, g_line, 28u);
 
-        bg0_text(2u, 24u, PAL_UI_TEXT, "Gold:Port/Town  Cyan:Vista");
+        bg0_text(2u, 24u, PAL_UI_GOLD, g_hearth.is_world_map ? "A/Y:Save Game  Gold:Town" : "Gold:Port/Town  Cyan:Vista");
         bg0_text(2u, 25u, PAL_UI_CYAN, "Start/Sel/B: Close Atlas");
     }
     g_bg0_dirty = 3u;
@@ -4701,6 +4856,18 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
                      ((u16)g_hearth.atlas_cursor << 8) ^
                      ((u16)g_hearth.active_vehicle << 12));
     }
+    if (want == 8u) {
+        return (u16)(sig ^ ((u16)g_hearth.save_menu_cursor << 8) ^
+                     ((u16)(g_hearth.save_menu_is_load ? 1u : 0u) << 10) ^
+                     ((u16)g_hearth.save_menu_msg_kind << 12) ^
+                     (u16)((g_hearth.save_menu_msg_frames > 0u) ? 0x4000u : 0u) ^
+                     (u16)g_hearth.save_slots[0].guilders ^
+                     (u16)(g_hearth.save_slots[1].guilders << 1) ^
+                     (u16)(g_hearth.save_slots[2].guilders << 2));
+    }
+    if (want == 9u) {
+        return (u16)(sig ^ ((u16)(g_hearth.credits_scroll >> 5) << 6));
+    }
     if (want == 0u) {
         const HearthPartyMember *m = &g_hearth.party[g_hearth.active_slot];
         sig = (u16)(sig + (u16)m->hp + (u16)(m->mp << 5) + g_hearth.guilders);
@@ -4713,7 +4880,8 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
         return sig;
     }
     if (want == 1u) {
-        return (u16)(sig ^ ((u16)g_hearth.title_cursor << 8));
+        u16 pulse = (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? (u16)((((u16)g_hearth.frame_count) >> 4) & 1u) : 0u;
+        return (u16)(sig ^ ((u16)g_hearth.title_phase << 6) ^ ((u16)g_hearth.title_cursor << 8) ^ (pulse << 12));
     }
     if (want == 4u) {
         return (u16)(sig ^ ((u16)g_hearth.intro.beat << 9) ^ (g_hearth.intro.chars << 1) ^ (u16)(g_hearth.intro.auto_play ? 0x8000u : 0u));
@@ -4772,6 +4940,10 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
         want = 4;
     } else if (g_hearth.mode == MODE_TITLE) {
         want = 1;
+    } else if (g_hearth.mode == MODE_SAVE_MENU) {
+        want = 8;
+    } else if (g_hearth.mode == MODE_CREDITS) {
+        want = 9;
     } else if (g_hearth.mode == MODE_SHOP) {
         want = 5;
     } else if (g_hearth.mode == MODE_FISHING) {
@@ -4818,6 +4990,26 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
         } else if (want == 1u) {
             draw_title_ui();
             g_last_hud_sig = compute_hud_sig(want, ppu);
+        } else if (want == 8u) {
+            bg0_clear_all();
+            if (g_hearth.save_menu_return_mode == (u8)MODE_TITLE) {
+                bg0_fill_rect(0u, 0u, 32u, 2u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
+                bg0_text(2u,  1u, PAL_UI_GOLD, "TALES OF TWO WORLDS");
+                bg0_text(25u, 1u, PAL_UI_TEXT, HEARTH_VERSION_STR);
+            }
+            bg0_draw_box(0u, 17u, 32u, 11u);
+            draw_save_menu_ui();
+            g_last_hud_sig = compute_hud_sig(want, ppu);
+            return;
+        } else if (want == 9u) {
+            bg0_clear_all();
+            bg0_fill_rect(0u, 0u, 32u, 2u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
+            bg0_text(2u,  1u, PAL_UI_GOLD, "TALES OF TWO WORLDS");
+            bg0_text(25u, 1u, PAL_UI_TEXT, HEARTH_VERSION_STR);
+            bg0_draw_box(0u, 18u, 32u, 10u);
+            draw_credits_ui();
+            g_last_hud_sig = compute_hud_sig(want, ppu);
+            return;
         } else if (want == 0u) {
             bg0_clear_all();
             bg0_fill_rect(0u, 0u, 32u, 2u, SNES_TILE(SUI_FILL, PAL_UI_TEXT, 1u));
@@ -4849,6 +5041,8 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
 
     if (want == 7u)      draw_atlas_ui();
     else if (want == 1u) draw_title_cursor();
+    else if (want == 8u) draw_save_menu_ui();
+    else if (want == 9u) draw_credits_ui();
     else if (want == 0u) draw_explore_hud(ppu);
     else if (want == 2u) draw_dialogue_ui();
     else if (want == 4u) draw_intro_ui();
@@ -5100,7 +5294,10 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
     hi_byte = 0u;
     hi_mask = 1u;
 
-    if (g_hearth.mode != MODE_TITLE && g_hearth.mode != MODE_INTRO && !g_hearth.atlas_open) {
+    if (g_hearth.mode != MODE_TITLE && g_hearth.mode != MODE_INTRO &&
+        g_hearth.mode != MODE_CREDITS &&
+        !(g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE) &&
+        !g_hearth.atlas_open) {
         shx = (s16)g_hearth.ppu.shake_x;
         shy = (s16)g_hearth.ppu.shake_y;
         min_y      = (g_ui_layout == 0u) ? 10 : -15;
@@ -5362,6 +5559,24 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
             }
 #endif
         }
+    } else if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_CREDITS ||
+               (g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE)) {
+        /* Gentle drifting autumn leaves (left) & glowing emerald portal sparkles (right) over Title Art! */
+        static const u8 T_SEED_X[6] = { 18u, 62u, 108u, 152u, 196u, 228u };
+        static const u8 T_SEED_Y[6] = { 24u, 76u, 42u,  92u,  34u,  80u };
+        u8 tp;
+        u16 fc16 = (u16)g_hearth.frame_count;
+        for (tp = 0u; tp < 6u; tp++) {
+            s16 ax, ay;
+            u8 tile = (tp < 3u) ? (u8)OBJ_TILE_AMBIENT_LEAF : (u8)OBJ_TILE_AMBIENT_MOTE;
+            u8 attr = (tp < 3u) ? 0x32u : 0x36u;
+            if (tp >= 3u && ((fc16 + (u16)(tp * 19u)) & 31u) >= 24u) continue;
+            ax = (s16)(((u16)T_SEED_X[tp] + (u16)((tp < 3u) ? (fc16 >> 1) : (fc16 >> 2))) & 255u);
+            ay = (s16)(18 + (s16)(((u16)T_SEED_Y[tp] + ((tp & 1u) ? (fc16 >> 2) : (fc16 >> 1))) % 110u));
+            if (ax < 248 && ay >= 18 && ay < 130) {
+                EMIT_SNES_OAM(ax, ay, tile, attr, 0u);
+            }
+        }
     }
 
     /* Delta OAM hide: clear previously used slots (x=255, y=240, x8=1, size=0 -> 8x8 offscreen) */
@@ -5392,6 +5607,7 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
  * 8b. SONY SPC700 MUSIC & SOUND EFFECTS DRIVER (SNESMod Soundbank)
  * ============================================================================ */
 static u16 resolve_snes_bgm_mod(u8 bgm_id) {
+    if (bgm_id == BGM_TITLE)          return (u16)MOD_HEARTH_TITLE;
     if (bgm_id == BGM_VORTEX)         return (u16)MOD_HEARTH_VORTEX;
     if (bgm_id == BGM_ALDERBROOK || bgm_id == BGM_JUNGLE) return (u16)MOD_HEARTH_ALDERBROOK;
     if (bgm_id == BGM_CINEMA_WONDER || bgm_id == BGM_DESERT || bgm_id == BGM_PARADISE) return (u16)MOD_HEARTH_WONDER;
@@ -5996,9 +6212,9 @@ static void snes_run_boot_stage(u8 target_stage) {
             g_spc_booted = 1u;
         }
         if (g_cur_bgm_mod == 0xFFFFu) {
-            g_cur_bgm_mod = (u16)MOD_HEARTH_ALDERBROOK;
+            g_cur_bgm_mod = (u16)MOD_HEARTH_TITLE;
             spcStop();
-            spcLoad((u16)MOD_HEARTH_ALDERBROOK);
+            spcLoad((u16)MOD_HEARTH_TITLE);
             for (j = 0u; j < 10u; j++) {
                 spcLoadEffect(j);
             }
@@ -6154,9 +6370,10 @@ int main(void) {
     upload_all_palettes();
     bgSetEnable(1);
 
-    /* 4. Boot Portable Engine Core in Native SNES 256x224 Mode */
+    /* 4. Boot Portable Engine Core in Native SNES 256x224 Mode + Load 3 SRAM Save Summaries */
     hearth_init(&g_hearth);
-    g_hearth.prev_pad = read_snes_pad(); /* Prevent skip button from skipping Opening Cinema! */
+    snes_sram_load_all();
+    g_hearth.prev_pad = read_snes_pad(); /* Prevent skip button from skipping Title/Cinema! */
     bake_world_tile_cache();
     g_last_map_rev = g_hearth.map_revision;
     g_last_zone_id = g_hearth.zone_id;
@@ -6176,6 +6393,13 @@ int main(void) {
         g_last_intro_scene = g_hearth.intro.scene;
         upload_cinema_cg_force_blank(g_hearth.intro.scene);
         build_intro_bg1(g_hearth.intro.scene);
+        bgSetScroll(1, 0u, 0u);
+    } else if (g_hearth.mode == MODE_TITLE) {
+        /* BG1 immediately displays the 60-color Split-World Title Key Art (Plate 23)! */
+        g_last_scene_kind = 3u;
+        g_last_intro_scene = 255u;
+        upload_cinema_cg_force_blank((u8)CG_TITLE_ROM_PLATE);
+        build_intro_bg1((u8)CG_TITLE_ROM_PLATE);
         bgSetScroll(1, 0u, 0u);
     } else {
         upload_chrono_terrain_vram();
@@ -6209,9 +6433,16 @@ int main(void) {
     while (1) {
         pad = read_snes_pad();
         ppu = hearth_step_60hz(&g_hearth, pad);
+        if (g_hearth.save_req_kind != (u8)SAVE_REQ_NONE) {
+            snes_service_save_req();
+            ppu = &g_hearth.ppu;
+        }
 
         if (g_hearth.mode == MODE_INTRO) {
             scene_kind = 2u;
+        } else if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_CREDITS ||
+                   (g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE)) {
+            scene_kind = 3u;
         } else if (g_hearth.mode == MODE_BATTLE ||
                    g_hearth.mode == MODE_BATTLE_VICTORY ||
                    g_hearth.mode == MODE_BATTLE_DEFEAT) {
@@ -6272,7 +6503,7 @@ int main(void) {
             (scene_kind == 2u && g_hearth.intro.scene != g_last_intro_scene) ||
             (scene_kind == 1u && (g_hearth.battle.biome != g_last_battle_biome ||
                                   g_hearth.time_of_day != g_last_battle_tod))) {
-            if ((g_last_scene_kind == 2u || g_last_scene_kind == 1u) && scene_kind == 0u) {
+            if ((g_last_scene_kind == 3u || g_last_scene_kind == 2u || g_last_scene_kind == 1u) && scene_kind == 0u) {
                 g_last_pal_id = ppu->terrain_pal_id;
                 g_last_tod_phase = ppu->tod_phase;
                 g_last_outdoor_tod = ppu->has_outdoor_tod ? 1u : 0u;
@@ -6291,6 +6522,8 @@ int main(void) {
                 if (g_hearth.intro.scene != (u8)CG_PORTAL_VORTEX) {
                     build_intro_bg1(g_hearth.intro.scene);
                 }
+            } else if (scene_kind == 3u) {
+                build_intro_bg1((u8)CG_TITLE_ROM_PLATE);
             } else if (scene_kind == 1u) {
                 build_battle_bg1(g_hearth.battle.biome);
             } else {
@@ -6368,6 +6601,12 @@ int main(void) {
             }
             if (scene_kind == 2u) {
                 upload_cinema_cg_force_blank(g_hearth.intro.scene);
+                g_pal_dirty = 0u;
+                g_full_pal_dirty = 0u;
+                g_pal_grade_step = 32u;
+                g_pal_cgram_mask = 0u;
+            } else if (scene_kind == 3u) {
+                upload_cinema_cg_force_blank((u8)CG_TITLE_ROM_PLATE);
                 g_pal_dirty = 0u;
                 g_full_pal_dirty = 0u;
                 g_pal_grade_step = 32u;

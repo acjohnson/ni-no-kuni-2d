@@ -1221,11 +1221,69 @@ int main(int argc, char **argv) {
     write_it_module(path, "Astral Rift", 6, 136, 4, vortex_specs, 6, pat_vortex.data, (uint16_t)pat_vortex.len, 64);
     free(pat_vortex.data);
 
+    /* 2i. Overture of Two Worlds — Majestic Whimsical & Epic Title Overture (D Major, 96 rows, 245ms/step -> IS=12, IT=122; T0=163 <= 255!) */
+    static const uint8_t TITLE_LEAD[96] = {
+        N_A4, HOLD, N_D5, HOLD, N_Fs5, HOLD, HOLD, N_E5,
+        N_D5, HOLD, HOLD, N_A4, N_B4,  HOLD, N_Cs5, N_D5,
+        N_G5, HOLD, HOLD, N_Fs5, N_E5, N_D5, N_Fs5, HOLD,
+        N_E5, HOLD, HOLD, N_D5, N_Cs5, HOLD, N_A4,  HOLD,
+        N_A4, HOLD, N_D5, HOLD, N_A5,  HOLD, HOLD,  N_G5,
+        N_Fs5, HOLD, N_G5, N_A5, N_B5, HOLD, N_A5,  N_G5,
+        N_Fs5, HOLD, HOLD, N_D5, N_E5, N_Fs5, N_G5, HOLD,
+        N_A5,  HOLD, N_G5, N_Fs5, N_E5, HOLD, HOLD, HOLD,
+        N_Bb5, HOLD, HOLD, N_A5,  N_G5, HOLD, N_F5, N_G5,
+        N_A5,  HOLD, HOLD, N_Fs5, N_D6, HOLD, HOLD, HOLD,
+        N_B5,  HOLD, N_A5, N_G5, N_Bb5, HOLD, N_A5, N_G5,
+        N_Fs5, HOLD, N_E5, HOLD, N_D5,  HOLD, HOLD, HOLD
+    };
+    static const uint8_t TITLE_ARP[96] = {
+        N_D3,  N_A3,  N_D4,  N_Fs4, N_A4,  N_Fs4, N_D4,  N_A3,
+        N_Cs3, N_A3,  N_E4,  N_A4,  N_B3,  N_D4,  N_Fs4, N_B4,
+        N_G3,  N_B3,  N_D4,  N_G4,  N_D3,  N_Fs3, N_A3,  N_D4,
+        N_E3,  N_G3,  N_B3,  N_E4,  N_A3,  N_Cs4, N_E4,  N_A4,
+        N_D3,  N_Fs3, N_A3,  N_D4,  N_Fs3, N_A3,  N_Cs4, N_Fs4,
+        N_G3,  N_B3,  N_D4,  N_G4,  N_A3,  N_Cs4, N_E4,  N_A4,
+        N_B3,  N_D4,  N_Fs4, N_B4,  N_Fs3, N_A3,  N_Cs4, N_Fs4,
+        N_G3,  N_B3,  N_D4,  N_G4,  N_A3,  N_Cs4, N_E4,  N_G4,
+        N_Bb3, N_D4,  N_F4,  N_Bb4, N_C4,  N_E4,  N_G4,  N_C5,
+        N_D4,  N_Fs4, N_A4,  N_D5,  N_B3,  N_D4,  N_Fs4, N_B4,
+        N_G3,  N_B3,  N_D4,  N_G4,  N_G3,  N_Bb3, N_D4,  N_G4,
+        N_D3,  N_A3,  N_A3,  N_Cs4, N_D3,  N_Fs3, N_A3,  N_D4
+    };
+    static const uint8_t TITLE_BASS[96] = {
+        N_D2,  HOLD, HOLD,  HOLD,  N_A2,  HOLD, HOLD,  HOLD,
+        N_Cs2, HOLD, HOLD,  HOLD,  N_B2,  HOLD, HOLD,  HOLD,
+        N_G2,  HOLD, HOLD,  HOLD,  N_Fs2, HOLD, HOLD,  HOLD,
+        N_E2,  HOLD, HOLD,  HOLD,  N_A2,  HOLD, N_E2,  HOLD,
+        N_D2,  HOLD, N_A2,  N_D2,  N_Fs2, HOLD, N_Cs3, N_Fs2,
+        N_G2,  HOLD, N_D3,  N_G2,  N_A2,  HOLD, N_E3,  N_A2,
+        N_B2,  HOLD, N_Fs2, N_B2,  N_Fs2, HOLD, N_Cs3, N_Fs2,
+        N_G2,  HOLD, N_D3,  N_G2,  N_A2,  HOLD, N_E2,  N_A2,
+        N_Bb2, HOLD, N_F2,  N_Bb2, N_C3,  HOLD, N_G2,  N_C3,
+        N_D2,  HOLD, N_A2,  N_D2,  N_B2,  HOLD, N_Fs2, N_B2,
+        N_G2,  HOLD, N_D3,  N_G2,  N_G2,  HOLD, N_D3,  N_G2,
+        N_A2,  HOLD, N_E3,  N_A2,  N_D2,  HOLD, HOLD,  HOLD
+    };
+    static const uint8_t TITLE_DRUM[96] = {
+        3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 2, 0, 1, 0,
+        3, 0, 0, 1, 2, 0, 1, 0,  3, 0, 0, 1, 2, 0, 2, 1,
+        3, 0, 1, 0, 2, 0, 1, 3,  3, 0, 1, 0, 2, 0, 3, 2,
+        3, 0, 1, 0, 2, 0, 1, 0,  3, 0, 1, 3, 2, 2, 3, 2,
+        3, 0, 3, 1, 2, 0, 3, 1,  3, 0, 3, 1, 2, 0, 2, 1,
+        3, 0, 1, 0, 2, 0, 1, 0,  3, 0, 2, 0, 3, 0, 0, 0
+    };
+    Buf pat_title;
+    buf_init(&pat_title);
+    pack_music_pattern(&pat_title, 96, TITLE_LEAD, TITLE_ARP, TITLE_BASS, TITLE_DRUM, 60, 40, 56, 48);
+    snprintf(path, sizeof(path), "%s/hearth_title.it", outdir);
+    write_it_module(path, "Overture Two Worlds", 12, 122, 4, wonder_specs, 6, pat_title.data, (uint16_t)pat_title.len, 96);
+    free(pat_title.data);
+
     free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm); free(p_vtx);
     free(p_sp0); free(p_sp1); free(p_sp2);
     free(w_flute); free(w_harp); free(w_brass); free(w_guitar); free(w_vortex); free(w_bass);
     free(w_kick); free(w_snare); free(w_hat); free(w_whoosh);
 
-    printf("Generated 9 SNES SPC700 Impulse Tracker modules in %s/\n", outdir);
+    printf("Generated 10 SNES SPC700 Impulse Tracker modules in %s/\n", outdir);
     return 0;
 }

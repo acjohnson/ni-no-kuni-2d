@@ -40,12 +40,15 @@ int main(void) {
     hearth_init(&g_st);
     CHECK(g_st.ppu.width == 320 && g_st.ppu.height == 224, "hearth_init populates valid PPU dimensions");
     CHECK(g_st.mode == MODE_TITLE && g_st.zone_id == ZONE_ALDERBROOK, "Game boots cleanly to MODE_TITLE in Alderbrook");
-    CHECK(g_st.ppu.has_mountain_vista && g_st.ppu.bgm_id == BGM_ALDERBROOK, "Title screen shows Autumn Mountain vista & Alderbrook Overture");
+    CHECK(g_st.ppu.has_mountain_vista && g_st.ppu.bgm_id == BGM_TITLE, "Title screen plays BGM_TITLE over Split-World vista");
 
-    /* Option 0: NEW STORY launches the 7-Act Illustrated Opening Cinema */
+    /* Stage 1 (PRESS START) -> Stage 2 (Menu) -> Option 0: Start New Game launches Opening Cinema */
+    hearth_step_60hz(&g_st, PAD_START);
+    CHECK(g_st.mode == MODE_TITLE && g_st.title_phase == TITLE_PHASE_MENU, "PRESS START opens Title Menu");
+    hearth_step_60hz(&g_st, 0);
     hearth_step_60hz(&g_st, PAD_A);
     CHECK(g_st.mode == MODE_INTRO && g_st.intro.beat == 0u && g_st.intro.launch_story,
-          "NEW STORY launches 7-Act Opening Cinema at beat 0");
+          "Start New Game launches 7-Act Opening Cinema at beat 0");
     CHECK(g_st.ppu.oam_count == 0u, "Opening cinema emits clean OAM over painted CG plates");
 
     bool saw_prologue_bgm = false;
@@ -1506,6 +1509,75 @@ int main(void) {
         printf("[PASS] 512x384 Globe Integrity: Windmill Hamlet Stacked Blades & 112 Roaming Land/Sea Monsters\n");
     }
 #endif
+
+    /* Verify 3-Slot Save/Load Serialization, Checksum Validation, 2-Stage Title & Credits */
+    {
+        HearthSaveSlot slot;
+        HearthSaveSummary sum;
+        hearth_init(&g_st);
+        CHECK(sizeof(HearthSaveSlot) <= 256u, "HearthSaveSlot fits cleanly inside 256-byte SRAM stride");
+        CHECK(g_st.mode == MODE_TITLE && g_st.title_phase == TITLE_PHASE_PRESS_START,
+              "Engine boots onto Title Screen PRESS START phase");
+        CHECK(g_st.ppu.bgm_id == BGM_TITLE, "Title Screen plays BGM_TITLE");
+
+        /* Press Start -> reveals 4-option Menu; navigate to Credits -> B returns to Title Menu */
+        hearth_step_60hz(&g_st, PAD_START);
+        CHECK(g_st.title_phase == TITLE_PHASE_MENU && g_st.title_cursor == 0u, "Start opens Title Menu");
+        hearth_step_60hz(&g_st, 0);
+        hearth_open_credits(&g_st);
+        CHECK(g_st.mode == MODE_CREDITS && g_st.ppu.bgm_id == BGM_TITLE, "Credits screen active with BGM_TITLE");
+        hearth_step_60hz(&g_st, PAD_B);
+        CHECK(g_st.mode == MODE_TITLE && g_st.title_phase == TITLE_PHASE_MENU, "B returns from Credits to Title Menu");
+
+        /* Mutate story state & pack into Slot 1 -> verify checksum + summary -> corrupt test -> unpack */
+        hearth_start_story(&g_st);
+        hearth_skip_intro(&g_st);
+        hearth_enter_zone(&g_st, ZONE_ALDERBROOK, 16u, 15u);
+        g_st.guilders = 321u;
+        g_st.hero_level = 7u;
+        g_st.play_minutes = 42u;
+        g_st.ch1_step = 4u;
+        g_st.flag_has_familiar = true;
+        g_st.potions = 9u;
+        hearth_save_pack(&g_st, &slot);
+        CHECK(hearth_save_peek_summary(&slot, &sum) && sum.valid == 1u &&
+              sum.zone_id == ZONE_ALDERBROOK && sum.hero_level == 7u &&
+              sum.guilders == 321u && sum.play_minutes == 42u,
+              "hearth_save_pack/peek_summary produces valid checksummed slot summary");
+
+        /* Corrupt 1 byte -> checksum rejects corrupted SRAM cleanly */
+        slot.guilders ^= 0x00FFu;
+        CHECK(!hearth_save_peek_summary(&slot, &sum), "Checksum rejects corrupted save slot");
+        slot.guilders ^= 0x00FFu;
+        CHECK(hearth_save_peek_summary(&slot, &sum), "Checksum accepts intact save slot");
+
+        /* Reset engine and restore from Slot -> verify exact state restoration */
+        hearth_init(&g_st);
+        CHECK(hearth_save_unpack(&g_st, &slot), "hearth_save_unpack succeeds on intact slot");
+        CHECK(g_st.mode == MODE_EXPLORE && g_st.zone_id == ZONE_ALDERBROOK &&
+              g_st.guilders == 321u && g_st.hero_level == 7u &&
+              g_st.play_minutes == 42u && g_st.ch1_step == 4u &&
+              g_st.flag_has_familiar && g_st.potions == 9u,
+              "hearth_save_unpack restores zone, level, gold, playtime, story flags & items");
+
+        /* Verify Save Menu request handshake & World Map vs Town save permissions */
+        CHECK(hearth_can_save_here(&g_st), "Alderbrook Waystone zone allows Waystone saving");
+        hearth_enter_zone(&g_st, ZONE_ROWAN_HOME, 16u, 15u);
+        CHECK(!hearth_can_save_here(&g_st), "Interior without Waystone disables saving");
+        hearth_enter_zone(&g_st, ZONE_EVERTALE_WORLD, 208u, 170u);
+        CHECK(hearth_can_save_here(&g_st), "Evertale World Map (Story Mode) allows Atlas saving");
+
+        hearth_open_save_menu(&g_st, false, MODE_EXPLORE);
+        CHECK(g_st.mode == MODE_SAVE_MENU && !g_st.save_menu_is_load, "Save Menu opened in Save mode");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_DOWN);
+        CHECK(g_st.save_menu_cursor == 1u, "Down moves Save Menu cursor to Slot 2");
+        hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_A);
+        CHECK(g_st.save_req_kind == SAVE_REQ_WRITE && g_st.save_req_slot == 1u && g_st.save_slots[1].valid == 1u,
+              "Confirming Slot 2 emits SAVE_REQ_WRITE handshake and updates slot summary");
+        printf("[PASS] 3-Slot Persistent Save/Load, Checksum Integrity, 2-Stage Title & Credits\n");
+    }
 
     printf("ALL PURE C99 CORE TESTS PASSED!\n");
     return 0;

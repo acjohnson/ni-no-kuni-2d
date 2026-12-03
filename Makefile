@@ -46,6 +46,7 @@ HERO24_HDR      := $(PLAT_DIR)/hearth_hero24.h
 ROWAN_GEN_HDR   := $(PLAT_DIR)/rowan_gen_rom.h
 ATLAS_GEN_HDR   := $(PLAT_DIR)/atlas_gen_rom.h
 GENESIS_AUDIO_HDR := $(PLAT_DIR)/genesis_audio.h
+GENESIS_ROM_HEAD := $(PLAT_DIR)/genesis_rom_head.c
 ATLAS_SNES_HDR  := $(PLAT_DIR)/atlas_snes_rom.h
 TERRAIN_ROM_HDR := $(PLAT_DIR)/hearth_terrain_rom.h
 BATTLE_BG_ROM_HDR := $(PLAT_DIR)/battle_bg_rom.h
@@ -298,10 +299,11 @@ test-full:
 # ------------------------------------------------------------------------------
 # 5. SEGA GENESIS / MEGA DRIVE ROM (Implicit Docker SGDK — Zero Manual Setup!)
 # ------------------------------------------------------------------------------
-genesis-stage: $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_SRC) $(GENESIS_AUDIO_HDR) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR)
+genesis-stage: $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_SRC) $(GENESIS_AUDIO_HDR) $(GENESIS_ROM_HEAD) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR)
 	@rm -rf $(BUILD_DIR)/genesis/src $(BUILD_DIR)/genesis/out
-	@mkdir -p $(BUILD_DIR)/genesis/src $(BUILD_DIR)/genesis/res $(BUILD_DIR)/genesis/inc
+	@mkdir -p $(BUILD_DIR)/genesis/src/boot $(BUILD_DIR)/genesis/res $(BUILD_DIR)/genesis/inc
 	@cp $(CORE_SRCS) $(CORE_HDRS) $(GENESIS_AUDIO_HDR) $(ROM_CG_HDR) $(HERO24_HDR) $(ROWAN_GEN_HDR) $(ATLAS_GEN_HDR) $(TERRAIN_ROM_HDR) $(BATTLE_BG_ROM_HDR) $(BUILD_DIR)/genesis/src/
+	@cp $(GENESIS_ROM_HEAD) $(BUILD_DIR)/genesis/src/boot/rom_head.c
 	@cp $(GENESIS_SRC) $(BUILD_DIR)/genesis/src/main.c
 
 genesis: genesis-stage
@@ -378,9 +380,10 @@ snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_
 		'export ROMTITLE := PROJECT HEARTH' \
 		'export ROMSIZE := 0B' \
 		'export ROMBANKS := 64' \
-		'export SRAMSIZE := 00' \
+		'export CARTRIDGETYPE := 02' \
+		'export SRAMSIZE := 03' \
 		'export COUNTRY := 01' \
-		'AUDIOFILES := res/hearth_sfx.it res/hearth_alderbrook.it res/hearth_wonder.it res/hearth_shadow.it res/hearth_lullaby.it res/hearth_hamlet.it res/hearth_battle.it res/hearth_boss.it res/hearth_vortex.it' \
+		'AUDIOFILES := res/hearth_sfx.it res/hearth_alderbrook.it res/hearth_wonder.it res/hearth_shadow.it res/hearth_lullaby.it res/hearth_hamlet.it res/hearth_battle.it res/hearth_boss.it res/hearth_vortex.it res/hearth_title.it' \
 		'export SOUNDBANK := res/soundbank' \
 		'SRC := src' \
 		'CFLAGS += -DHEARTH_TARGET_SNES -DHEARTH_DESIGNER_MODE=$(DESIGNER_MODE) $(CFLAGS_VERSION) -Isrc -I.' \
@@ -408,9 +411,9 @@ snes: $(CORE_SRCS) $(CORE_HDRS) $(SNES_SRC) $(ROM_CG_HDR) $(HERO24_HDR) $(ATLAS_
 			'  NAME "PROJECT HEARTH       "' \
 			'  FASTROM' \
 			'  LOROM' \
-			'  CARTRIDGETYPE $$00' \
+			'  CARTRIDGETYPE $$02' \
 			'  ROMSIZE $$0B' \
-			'  SRAMSIZE $$00' \
+			'  SRAMSIZE $$03' \
 			'  COUNTRY $$01' \
 			'  LICENSEECODE $$00' \
 			'  VERSION $$00' \

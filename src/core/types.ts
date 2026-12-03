@@ -57,7 +57,9 @@ export type GameMode =
   | 'BATTLE_VICTORY'
   | 'BATTLE_DEFEAT'
   | 'SHOP'
-  | 'FISHING';
+  | 'FISHING'
+  | 'SAVE_MENU'
+  | 'CREDITS';
 
 export type ZoneId =
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12
@@ -85,7 +87,18 @@ export type BgmTrackId =
   | 'TECH'
   | 'HEARTLAND'
   | 'PROLOGUE'
-  | 'VORTEX';
+  | 'VORTEX'
+  | 'TITLE';
+
+export interface SaveSlotSummary {
+  valid: boolean;
+  zoneId: number;
+  zoneName: string;
+  heroLevel: number;
+  storyStage: number;
+  guilders: number;
+  playMinutes: number;
+}
 
 export type BattleBiome =
   | 'MEADOW'
@@ -836,4 +849,16 @@ export interface UiSnapshot {
   tuning: EngineTuning;
   playerTileX: number;
   playerTileY: number;
+  titlePhase: number;
+  titleCursor: number;
+  creditsScroll: number;
+  canSaveHere: boolean;
+  saveSlots: SaveSlotSummary[];
+  saveMenu: {
+    isLoad: boolean;
+    cursor: number;
+    returnMode: GameMode;
+    msgFrames: number;
+    msgKind: number;
+  };
 }

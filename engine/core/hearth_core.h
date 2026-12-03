@@ -180,8 +180,21 @@ typedef struct {
     /* Combat State */
     HearthBattleState battle;
 
-    /* Title Menu Cursor: 0=New Story, 1=Explore Evertale, 2=Replay Intro */
-    uint8_t title_cursor;
+    /* Title, Credits & 3-Slot Persistent Save/Load State */
+    uint8_t           title_phase;           /* 0=PRESS START, 1=Main Menu */
+    uint8_t           title_cursor;          /* 0=Start New Game, 1=Load Game, 2=Explore Evertale, 3=Credits */
+    uint16_t          credits_scroll;        /* Smooth 60Hz credits scroll tick */
+    uint16_t          play_frame_acc;        /* 0..59 frame counter */
+    uint8_t           play_secs_rem;         /* 0..59 seconds within current minute */
+    uint16_t          play_minutes;          /* Total story play time in minutes */
+    HearthSaveSummary save_slots[HEARTH_SAVE_SLOTS];
+    bool              save_menu_is_load;     /* true=Load Game, false=Save Game */
+    uint8_t           save_menu_cursor;      /* 0..2 active slot cursor */
+    uint8_t           save_menu_return_mode; /* MODE_TITLE or MODE_EXPLORE */
+    uint8_t           save_menu_msg_frames;  /* Feedback toast timer */
+    uint8_t           save_menu_msg_kind;    /* 0=none, 1=saved, 2=empty, 3=loaded, 4=error */
+    uint8_t           save_req_kind;         /* One-shot host I/O handshake (SAVE_REQ_*) */
+    uint8_t           save_req_slot;         /* Target slot 0..2 for host I/O */
 
     /* Fixed-Capacity FX Pools */
     HearthParticle  particles[HEARTH_MAX_PARTICLES];
@@ -215,6 +228,14 @@ void hearth_skip_intro(HearthState *st);
 void hearth_toggle_cinema_auto(HearthState *st);
 void hearth_start_story(HearthState *st);
 void hearth_start_sandbox(HearthState *st);
+void hearth_open_save_menu(HearthState *st, bool is_load, uint8_t return_mode);
+void hearth_open_credits(HearthState *st);
+void hearth_return_to_title(HearthState *st);
+bool hearth_can_save_here(const HearthState *st);
+void hearth_save_pack(const HearthState *st, HearthSaveSlot *out_slot);
+bool hearth_save_unpack(HearthState *st, const HearthSaveSlot *slot);
+bool hearth_save_peek_summary(const HearthSaveSlot *slot, HearthSaveSummary *out_sum);
+void hearth_save_set_summary(HearthState *st, uint8_t slot_idx, const HearthSaveSummary *sum);
 const char *hearth_get_objective_text(const HearthState *st);
 void hearth_enter_zone(HearthState *st, uint8_t zone_id, uint16_t tx, uint16_t ty);
 void hearth_toggle_atlas(HearthState *st);

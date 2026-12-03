@@ -139,7 +139,9 @@ typedef enum {
     MODE_BATTLE_DEFEAT  = 5,
     MODE_INTRO          = 6,
     MODE_SHOP           = 7,
-    MODE_FISHING        = 8
+    MODE_FISHING        = 8,
+    MODE_SAVE_MENU      = 9,
+    MODE_CREDITS        = 10
 } HearthMode;
 
 /* 16 Connected World Regions (4 Real-World Mountain Maps + Evertale Globe & Landmarks) */
@@ -268,7 +270,8 @@ typedef enum {
     BGM_HEARTLAND      = 17,
     BGM_PROLOGUE       = 18,
     BGM_VORTEX         = 19,
-    BGM_COUNT          = 20
+    BGM_TITLE          = 20,
+    BGM_COUNT          = 21
 } HearthBgmId;
 
 /* Opening Cinema & Mid-Chapter Story CG Plates, Camera Motions & Atmospheric Moods */
@@ -299,6 +302,90 @@ typedef enum {
     CG_PORTAL_VORTEX        = 23, /* Real-time 60Hz First-Person Mode 7 Portal Teleport Vortex */
     CG_PLATE_COUNT          = 24
 } HearthCinemaPlate;
+
+#define CG_TITLE_ROM_PLATE 23u /* Baked 60-color SNES / 45-color Genesis / RGB565 SDL2 Title Key Art */
+
+/* 3-Slot Persistent Save System & Title Screen Phases */
+#define HEARTH_SAVE_SLOTS   3u
+#define HEARTH_SAVE_MAGIC   0x48525448u /* "HRTH" */
+#define HEARTH_SAVE_VERSION 1u
+
+typedef enum {
+    TITLE_PHASE_PRESS_START = 0,
+    TITLE_PHASE_MENU        = 1
+} HearthTitlePhase;
+
+typedef enum {
+    SAVE_REQ_NONE   = 0,
+    SAVE_REQ_WRITE  = 1,
+    SAVE_REQ_LOAD   = 2,
+    SAVE_REQ_DELETE = 3
+} HearthSaveReqKind;
+
+typedef struct {
+    uint8_t  valid;
+    uint8_t  zone_id;
+    uint8_t  hero_level;
+    uint8_t  story_stage;
+    uint16_t guilders;
+    uint16_t play_minutes;
+} HearthSaveSummary;
+
+typedef struct {
+    uint8_t sprite_id;
+    uint8_t pad0;
+    int16_t hp, max_hp;
+    int16_t mp, max_mp;
+    int16_t atk, def;
+} HearthSavePartyMember;
+
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t payload_bytes;
+    uint32_t checksum;
+    uint8_t  zone_id;
+    uint8_t  hero_dir;
+    uint16_t hero_tx;
+    uint16_t hero_ty;
+    uint8_t  world_region_id;
+    uint8_t  active_vehicle;
+    uint8_t  vehicle_unlocked_mask;
+    uint8_t  time_of_day;
+    uint16_t tod_phase;
+    uint8_t  tod_locked;
+    uint8_t  story_stage;
+    uint8_t  ch1_step;
+    uint8_t  ch2_step;
+    uint8_t  ch1_errands_mask;
+    uint8_t  woods_shrines_mask;
+    uint8_t  alder_cg_seen_mask;
+    uint8_t  swamp_herbs_mask;
+    uint8_t  mido_chase_stage;
+    uint8_t  has_milo_bell;
+    uint8_t  flashback_triggered;
+    uint8_t  has_master_lure;
+    uint16_t flags_bitmask;
+    uint16_t chests_opened_mask;
+    uint8_t  side_quests[6];
+    uint16_t guilders;
+    uint16_t hero_exp;
+    uint16_t exp_to_next;
+    uint16_t play_minutes;
+    uint16_t fish_total_caught;
+    uint8_t  hero_level;
+    uint8_t  party_count;
+    uint8_t  active_slot;
+    uint8_t  tamed_count;
+    uint8_t  potions;
+    uint8_t  star_drops;
+    uint8_t  snacks;
+    uint8_t  babanas;
+    uint8_t  lure_tier;
+    uint8_t  play_secs_rem;
+    uint8_t  fish_bag[HEARTH_FISH_SPECIES];
+    HearthSavePartyMember party[HEARTH_MAX_PARTY];
+} HearthSaveSlot;
 
 /* Expressive Character Dialogue Portraits (1:1 Painted Busts on Web/PC) */
 typedef enum {

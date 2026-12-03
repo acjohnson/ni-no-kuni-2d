@@ -688,6 +688,58 @@ static const u8 GFM_VORTEX_DRUM[64] = {
     3, 1, 2, 1, 3, 1, 2, 1,  3, 2, 1, 2, 3, 2, 2, 1
 };
 
+/* 20: BGM_TITLE — "Overture of Two Worlds" Majestic Whimsical & Epic Overture (D Major, 96 steps, 245ms) */
+static const u8 GFM_TITLE_LEAD[96] = {
+    GN_A4,  GFM_HOLD, GN_D5,  GFM_HOLD, GN_Fs5, GFM_HOLD, GFM_HOLD, GN_E5,
+    GN_D5,  GFM_HOLD, GFM_HOLD, GN_A4,  GN_B4,  GFM_HOLD, GN_Cs5,   GN_D5,
+    GN_G5,  GFM_HOLD, GFM_HOLD, GN_Fs5, GN_E5,  GN_D5,    GN_Fs5,   GFM_HOLD,
+    GN_E5,  GFM_HOLD, GFM_HOLD, GN_D5,  GN_Cs5, GFM_HOLD, GN_A4,    GFM_HOLD,
+    GN_A4,  GFM_HOLD, GN_D5,  GFM_HOLD, GN_A5,  GFM_HOLD, GFM_HOLD, GN_G5,
+    GN_Fs5, GFM_HOLD, GN_G5,  GN_A5,    GN_B5,  GFM_HOLD, GN_A5,    GN_G5,
+    GN_Fs5, GFM_HOLD, GFM_HOLD, GN_D5,  GN_E5,  GN_Fs5,   GN_G5,    GFM_HOLD,
+    GN_A5,  GFM_HOLD, GN_G5,  GN_Fs5,   GN_E5,  GFM_HOLD, GFM_HOLD, GFM_HOLD,
+    GN_Bb5, GFM_HOLD, GFM_HOLD, GN_A5,  GN_G5,  GFM_HOLD, GN_F5,    GN_G5,
+    GN_A5,  GFM_HOLD, GFM_HOLD, GN_Fs5, GN_D6,  GFM_HOLD, GFM_HOLD, GFM_HOLD,
+    GN_B5,  GFM_HOLD, GN_A5,  GN_G5,    GN_Bb5, GFM_HOLD, GN_A5,    GN_G5,
+    GN_Fs5, GFM_HOLD, GN_E5,  GFM_HOLD, GN_D5,  GFM_HOLD, GFM_HOLD, GFM_HOLD
+};
+static const u8 GFM_TITLE_ARP[96] = {
+    GN_D3,  GN_A3,  GN_D4,  GN_Fs4, GN_A4,  GN_Fs4, GN_D4,  GN_A3,
+    GN_Cs3, GN_A3,  GN_E4,  GN_A4,  GN_B3,  GN_D4,  GN_Fs4, GN_B4,
+    GN_G3,  GN_B3,  GN_D4,  GN_G4,  GN_D3,  GN_Fs3, GN_A3,  GN_D4,
+    GN_E3,  GN_G3,  GN_B3,  GN_E4,  GN_A3,  GN_Cs4, GN_E4,  GN_A4,
+    GN_D3,  GN_Fs3, GN_A3,  GN_D4,  GN_Fs3, GN_A3,  GN_Cs4, GN_Fs4,
+    GN_G3,  GN_B3,  GN_D4,  GN_G4,  GN_A3,  GN_Cs4, GN_E4,  GN_A4,
+    GN_B3,  GN_D4,  GN_Fs4, GN_B4,  GN_Fs3, GN_A3,  GN_Cs4, GN_Fs4,
+    GN_G3,  GN_B3,  GN_D4,  GN_G4,  GN_A3,  GN_Cs4, GN_E4,  GN_G4,
+    GN_Bb3, GN_D4,  GN_F4,  GN_Bb4, GN_C4,  GN_E4,  GN_G4,  GN_C5,
+    GN_D4,  GN_Fs4, GN_A4,  GN_D5,  GN_B3,  GN_D4,  GN_Fs4, GN_B4,
+    GN_G3,  GN_B3,  GN_D4,  GN_G4,  GN_G3,  GN_Bb3, GN_D4,  GN_G4,
+    GN_D3,  GN_A3,  GN_A3,  GN_Cs4, GN_D3,  GN_Fs3, GN_A3,  GN_D4
+};
+static const u8 GFM_TITLE_BASS[96] = {
+    GN_D2,  GFM_HOLD, GFM_HOLD, GFM_HOLD, GN_A2,  GFM_HOLD, GFM_HOLD, GFM_HOLD,
+    GN_Cs2, GFM_HOLD, GFM_HOLD, GFM_HOLD, GN_B2,  GFM_HOLD, GFM_HOLD, GFM_HOLD,
+    GN_G2,  GFM_HOLD, GFM_HOLD, GFM_HOLD, GN_Fs2, GFM_HOLD, GFM_HOLD, GFM_HOLD,
+    GN_E2,  GFM_HOLD, GFM_HOLD, GFM_HOLD, GN_A2,  GFM_HOLD, GN_E2,    GFM_HOLD,
+    GN_D2,  GFM_HOLD, GN_A2,    GN_D2,    GN_Fs2, GFM_HOLD, GN_Cs3,   GN_Fs2,
+    GN_G2,  GFM_HOLD, GN_D3,    GN_G2,    GN_A2,  GFM_HOLD, GN_E3,    GN_A2,
+    GN_B2,  GFM_HOLD, GN_Fs2,   GN_B2,    GN_Fs2, GFM_HOLD, GN_Cs3,   GN_Fs2,
+    GN_G2,  GFM_HOLD, GN_D3,    GN_G2,    GN_A2,  GFM_HOLD, GN_E2,    GN_A2,
+    GN_Bb2, GFM_HOLD, GN_F2,    GN_Bb2,   GN_C3,  GFM_HOLD, GN_G2,    GN_C3,
+    GN_D2,  GFM_HOLD, GN_A2,    GN_D2,    GN_B2,  GFM_HOLD, GN_Fs2,   GN_B2,
+    GN_G2,  GFM_HOLD, GN_D3,    GN_G2,    GN_G2,  GFM_HOLD, GN_D3,    GN_G2,
+    GN_A2,  GFM_HOLD, GN_E3,    GN_A2,    GN_D2,  GFM_HOLD, GFM_HOLD, GFM_HOLD
+};
+static const u8 GFM_TITLE_DRUM[96] = {
+    3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 2, 0, 1, 0,
+    3, 0, 0, 1, 2, 0, 1, 0,  3, 0, 0, 1, 2, 0, 2, 1,
+    3, 0, 1, 0, 2, 0, 1, 3,  3, 0, 1, 0, 2, 0, 3, 2,
+    3, 0, 1, 0, 2, 0, 1, 0,  3, 0, 1, 3, 2, 2, 3, 2,
+    3, 0, 3, 1, 2, 0, 3, 1,  3, 0, 3, 1, 2, 0, 2, 1,
+    3, 0, 1, 0, 2, 0, 1, 0,  3, 0, 2, 0, 3, 0, 0, 0
+};
+
 static const GenBgmTrack GFM_TRACKS[BGM_COUNT] = {
     /* 0: BGM_HAMLET         */ { 48u, 240u, GFM_HAMLET_LEAD,    GFM_HAMLET_ARP,    GFM_HAMLET_BASS,    GFM_HAMLET_DRUM    },
     /* 1: BGM_ALDERBROOK     */ { 96u, 245u, GFM_ALDER_LEAD,     GFM_ALDER_ARP,     GFM_ALDER_BASS,     GFM_ALDER_DRUM     },
@@ -708,7 +760,8 @@ static const GenBgmTrack GFM_TRACKS[BGM_COUNT] = {
     /* 16: BGM_TECH          */ { 32u, 160u, GFM_TECH_LEAD,      GFM_TECH_ARP,      GFM_TECH_BASS,      GFM_TECH_DRUM      },
     /* 17: BGM_HEARTLAND     */ { 64u, 225u, GFM_HEARTLAND_LEAD, GFM_HEARTLAND_ARP, GFM_HEARTLAND_BASS, GFM_HEARTLAND_DRUM },
     /* 18: BGM_PROLOGUE      */ { 64u, 285u, GFM_PROLOGUE_LEAD,  GFM_PROLOGUE_ARP,  GFM_PROLOGUE_BASS,  GFM_PROLOGUE_DRUM  },
-    /* 19: BGM_VORTEX        */ { 64u, 110u, GFM_VORTEX_LEAD,    GFM_VORTEX_ARP,    GFM_VORTEX_BASS,    GFM_VORTEX_DRUM    }
+    /* 19: BGM_VORTEX        */ { 64u, 110u, GFM_VORTEX_LEAD,    GFM_VORTEX_ARP,    GFM_VORTEX_BASS,    GFM_VORTEX_DRUM    },
+    /* 20: BGM_TITLE         */ { 96u, 245u, GFM_TITLE_LEAD,     GFM_TITLE_ARP,     GFM_TITLE_BASS,     GFM_TITLE_DRUM     }
 };
 
 /* ============================================================================
@@ -1120,6 +1173,10 @@ static void gfm_apply_track_ensemble_bus(u8 track_id) {
             break;
         case BGM_VORTEX:
             lead_p = GFM_PATCH_CELESTA; arp_p = GFM_PATCH_HARP;    chorus = 1u; bar_len = 8u; pastoral = 0u;
+            break;
+        case BGM_TITLE:
+            lead_p = GFM_PATCH_BRASS;   arp_p = GFM_PATCH_HARP;    pad_p = GFM_PATCH_STRINGS_PAD;
+            chorus = 1u; bar_len = 8u; pastoral = 0u;
             break;
         default:
             break;

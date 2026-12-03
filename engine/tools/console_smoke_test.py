@@ -181,28 +181,30 @@ def save_debug_png(dump_dir, name, rgb):
 
 
 def wait_for_title(sess, platform):
-    """Advance past boot splashes until the Title Screen is visible and ready."""
+    """Advance past boot splashes until the Illustrated Split-World Title Screen is visible."""
     max_f = 1500 if platform == "SNES" else 900
     for f in range(0, max_f, 15):
         sess.step(15)
         img = sess.grab_rgb()
-        if platform == "SNES":
-            # SNES Title displays alpine sky above the bordered menu box
-            top = img[2:12, 80:180]
-            sky = ((top[:, :, 2] > 120) & (top[:, :, 1] > 80) & (top[:, :, 0] < 130)).mean()
-            if sky > 0.25:
-                sess.step(20)
-                return f + 15
-        else:
-            # Genesis Title displays alpine sky at top + navy menu box in center
-            top = img[2:12, 80:240]
-            c = img[60:170, 60:260]
-            sky = ((top[:, :, 2] > 110) & (top[:, :, 1] > 70) & (top[:, :, 0] < 130)).mean()
-            navy = ((c[:, :, 0] < 35) & (c[:, :, 1] < 45) & (c[:, :, 2] > 40) & (c[:, :, 2] < 140)).mean()
-            if sky > 0.20 and navy > 0.55:
-                sess.step(20)
-                return f + 15
+        # Both SNES (rows 16..135) and Genesis (rows 0..159) display rich Plate 23 Split-World Key Art
+        # above the bottom slate UI box (rows 165..215), whereas boot splashes have low-luma flat backdrops.
+        art = img[24:128, 16:-16]
+        bot = img[168:214, 24:-24]
+        art_luma = float(art.mean())
+        art_std = float(art.std())
+        bot_navy = float(((bot[:, :, 0] < 45) & (bot[:, :, 1] < 50) & (bot[:, :, 2] > 20) & (bot[:, :, 2] < 130)).mean())
+        if art_luma > 55.0 and art_std > 35.0 and bot_navy > 0.45:
+            sess.step(20)
+            return f + 15
     return -1
+
+
+def select_title_option(sess, opt_index, wait_after=60):
+    """Advance 2-stage Title Screen: PRESS START -> move cursor to opt_index -> confirm."""
+    sess.tap(BTN_START, 4, 18)  # Stage 0 (PRESS START) -> Stage 1 (4-Option Menu)
+    for _ in range(opt_index):
+        sess.tap(BTN_DOWN, 4, 14)
+    sess.tap(BTN_START, 4, wait_after)
 
 
 def test_platform(platform, core_path, rom_path, dump_dir):
@@ -218,9 +220,8 @@ def test_platform(platform, core_path, rom_path, dump_dir):
             failures.append(f"{platform}: failed to reach Title Screen within timeout")
             return failures, 0.0
 
-        # Select EXPLORE EVERTALE and enter World Map
-        sess.tap(BTN_DOWN, 4, 14)
-        sess.tap(BTN_START, 4, 120)
+        # Select EXPLORE EVERTALE (index 2: 0=Start New Game, 1=Load Game, 2=Explore Evertale, 3=Credits)
+        select_title_option(sess, 2, wait_after=120)
 
         # 60fps World-Map scroll & windmill rotation smoothness check (both SNES & Genesis!)
         # Verifies staggered VBlank DMA (Chrono 1024B vs Windmill 256B), VInt audio, and split viewport streaming
@@ -321,8 +322,7 @@ def test_platform(platform, core_path, rom_path, dump_dir):
                 save_debug_png(dump_dir, "genesis_fail_softreset_title.png", sess.grab_rgb())
                 failures.append("Genesis: failed to reach Title Screen after soft reset")
             else:
-                sess.tap(BTN_DOWN, 4, 14)
-                sess.tap(BTN_START, 4, 65)
+                select_title_option(sess, 2, wait_after=65)
                 rst_exp = sess.grab_rgb()
                 exp_play = rst_exp[24:]
                 # Dark slate VDP backdrop (PAL2[1] ~ rgb(22,19,34)) dominates if BG1 terrain wasn't re-baked
@@ -383,7 +383,7 @@ def test_platform(platform, core_path, rom_path, dump_dir):
             failures.append(f"{platform}: Story Mode failed to reach Title Screen")
             return failures, time.perf_counter() - t_start
 
-        sess.tap(BTN_START, 4, 50)   # NEW STORY -> opening cinema
+        select_title_option(sess, 0, wait_after=50)   # START NEW GAME -> opening cinema
         sess.tap(BTN_START, 4, 30)   # skip opening cinema -> Rowan's Cottage
 
         # Wait until Rowan's Cottage finishes fading in & loading BGM (wood floor visible)
@@ -476,7 +476,7 @@ def test_platform(platform, core_path, rom_path, dump_dir):
             failures.append(f"{platform}: Post-Cinema Mode 7 test failed to reach Title Screen")
             return failures, time.perf_counter() - t_start
 
-        sess.tap(BTN_START, 4, 40)  # NEW STORY -> opening cinema (do NOT skip with START!)
+        select_title_option(sess, 0, wait_after=40)  # START NEW GAME -> opening cinema (do NOT skip with START!)
         post_m7_img = None
         post_wood = 0.0
         cinema_steps = 0

@@ -37,6 +37,8 @@ static uint8_t     g_atlas_buf[HEARTH_ATLAS_W * HEARTH_ATLAS_H];
 static int32_t     g_cs_op_buf[6];
 static uint8_t     g_sfx_out[MAX_SFX_OUT];
 static uint8_t     g_sfx_out_count = 0;
+static HearthSaveSlot g_save_io_buf;
+static int32_t     g_save_slots_buf[HEARTH_SAVE_SLOTS * 7];
 
 static void append_ppu_sfx(void) {
     uint8_t i;
@@ -415,6 +417,32 @@ static void sync_snapshot(void) {
     g_scalars[182] = b->leveled_up ? 1 : 0;
     g_scalars[183] = b->new_level;
     g_scalars[184] = (int32_t)(uintptr_t)b->tamed_name;
+
+    /* Title Phase, Credits & 3-Slot Persistent Save/Load Handshake */
+    g_scalars[185] = g_state.title_phase;
+    g_scalars[186] = g_state.title_cursor;
+    g_scalars[187] = g_state.credits_scroll;
+    g_scalars[188] = g_state.save_menu_is_load ? 1 : 0;
+    g_scalars[189] = g_state.save_menu_cursor;
+    g_scalars[190] = g_state.save_menu_return_mode;
+    g_scalars[191] = g_state.save_menu_msg_frames;
+    g_scalars[192] = g_state.save_menu_msg_kind;
+    g_scalars[193] = g_state.save_req_kind;
+    g_scalars[194] = g_state.save_req_slot;
+    g_scalars[195] = hearth_can_save_here(&g_state) ? 1 : 0;
+
+    for (i = 0; i < HEARTH_SAVE_SLOTS; i++) {
+        const HearthSaveSummary *sm = &g_state.save_slots[i];
+        int32_t *out = &g_save_slots_buf[i * 7u];
+        const char *zn = (sm->zone_id < ZONE_COUNT) ? HEARTH_ZONE_NAMES[sm->zone_id] : "Alderbrook";
+        out[0] = sm->valid ? 1 : 0;
+        out[1] = sm->zone_id;
+        out[2] = sm->hero_level;
+        out[3] = sm->story_stage;
+        out[4] = sm->guilders;
+        out[5] = sm->play_minutes;
+        out[6] = (int32_t)(uintptr_t)zn;
+    }
 }
 
 static void inject_ui_pad(uint16_t mask) {
@@ -866,4 +894,86 @@ const int32_t *wasm_read_cutscene_intro_op(uint32_t idx) {
     g_cs_op_buf[4] = (int32_t)(uintptr_t)op->speaker;
     g_cs_op_buf[5] = (int32_t)(uintptr_t)op->text;
     return g_cs_op_buf;
+}
+
+/* ============================================================================
+ * 3-SLOT PERSISTENT SAVE/LOAD, TITLE & CREDITS WASM HOOKS
+ * ============================================================================ */
+WASM_EXPORT(wasm_get_save_slots_ptr)
+const int32_t *wasm_get_save_slots_ptr(void) { return g_save_slots_buf; }
+
+WASM_EXPORT(wasm_get_save_io_ptr)
+uint8_t *wasm_get_save_io_ptr(void) { return (uint8_t *)&g_save_io_buf; }
+
+WASM_EXPORT(wasm_get_save_io_size)
+uint32_t wasm_get_save_io_size(void) { return (uint32_t)sizeof(HearthSaveSlot); }
+
+WASM_EXPORT(wasm_save_pack_io)
+void wasm_save_pack_io(void) {
+    hearth_save_pack(&g_state, &g_save_io_buf);
+}
+
+WASM_EXPORT(wasm_save_unpack_io)
+uint32_t wasm_save_unpack_io(void) {
+    bool ok = hearth_save_unpack(&g_state, &g_save_io_buf);
+    if (!ok) {
+        g_state.save_menu_msg_kind = 4u;
+        g_state.save_menu_msg_frames = 90u;
+    }
+    append_ppu_sfx();
+    sync_snapshot();
+    return ok ? 1u : 0u;
+}
+
+WASM_EXPORT(wasm_save_apply_io_summary)
+void wasm_save_apply_io_summary(uint32_t slot) {
+    HearthSaveSummary sum;
+    if (slot >= (uint32_t)HEARTH_SAVE_SLOTS) return;
+    hearth_save_peek_summary(&g_save_io_buf, &sum);
+    hearth_save_set_summary(&g_state, (uint8_t)slot, &sum);
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_clear_save_req)
+void wasm_clear_save_req(void) {
+    g_state.save_req_kind = SAVE_REQ_NONE;
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_ui_press_start)
+void wasm_ui_press_start(void) {
+    if (g_state.mode == MODE_TITLE && g_state.title_phase == TITLE_PHASE_PRESS_START) {
+        g_state.title_phase = TITLE_PHASE_MENU;
+        push_bridge_sfx(SFX_CONFIRM);
+        sync_snapshot();
+    }
+}
+
+WASM_EXPORT(wasm_ui_open_save_menu)
+void wasm_ui_open_save_menu(uint32_t is_load, uint32_t return_mode) {
+    hearth_open_save_menu(&g_state, is_load != 0u, (uint8_t)return_mode);
+    append_ppu_sfx();
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_ui_open_credits)
+void wasm_ui_open_credits(void) {
+    hearth_open_credits(&g_state);
+    append_ppu_sfx();
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_ui_save_slot_action)
+void wasm_ui_save_slot_action(uint32_t slot) {
+    if (g_state.mode != MODE_SAVE_MENU || slot >= (uint32_t)HEARTH_SAVE_SLOTS) return;
+    g_state.save_menu_cursor = (uint8_t)slot;
+    inject_ui_pad(PAD_A);
+    sync_snapshot();
+}
+
+WASM_EXPORT(wasm_ui_save_menu_close)
+void wasm_ui_save_menu_close(void) {
+    if (g_state.mode != MODE_SAVE_MENU && g_state.mode != MODE_CREDITS) return;
+    inject_ui_pad(PAD_B);
+    sync_snapshot();
 }

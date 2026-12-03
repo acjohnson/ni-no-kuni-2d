@@ -22,7 +22,7 @@ const N = {
   C3: 48, Cs3: 49, D3: 50, Eb3: 51, E3: 52, F3: 53, Fs3: 54, G3: 55, Gs3: 56, A3: 57, Bb3: 58, B3: 59,
   C4: 60, Cs4: 61, D4: 62, Eb4: 63, E4: 64, F4: 65, Fs4: 66, G4: 67, Gs4: 68, A4: 69, Bb4: 70, B4: 71,
   C5: 72, Cs5: 73, D5: 74, Eb5: 75, E5: 76, F5: 77, Fs5: 78, G5: 79, Gs5: 80, A5: 81, Bb5: 82, B5: 83,
-  C6: 84, D6: 86, E6: 88,
+  C6: 84, D6: 86, E6: 88, F6: 89,
 } as const;
 
 type LeadInstrument =
@@ -1108,6 +1108,101 @@ const BGM_TRACKS: Record<BgmTrackId, BgmTrackData> = {
       3, 1, 2, 1, 3, 1, 2, 1,  3, 2, 1, 2, 3, 2, 2, 1,
     ],
   },
+
+  /* ==========================================================================
+   * "OVERTURE OF TWO WORLDS" — Majestic Whimsical & Epic Main Title Overture (D Major)
+   * Stately 245ms/step (~61 BPM half / 122 BPM quarter) Studio Ghibli / 16-bit JRPG anthem:
+   * soaring brass/violin melody, warm counter-melody, sweeping harp, deep brass bass,
+   * bVI -> bVII -> I heroic climax (Bb -> C -> D6), & bittersweet G -> Gm -> D resolution
+   * ========================================================================== */
+  TITLE: {
+    stepMs: 245,
+    orch: {
+      leadInst: 'HEROIC_VIOLIN_BRASS',
+      arpInst: 'HARP',
+      bassInst: 'ORCH_LOW_BRASS',
+      drumKit: 'ORCH_EPIC',
+      meterSteps: 8,
+      reverbWet: 0.44,
+      autoPad: true,
+    },
+    lead: [
+      /* Bars 1-2: Awakening Fanfare (D -> A/C# -> Bm7) */
+      N.A4, HOLD, N.D5, HOLD, N.Fs5, HOLD, HOLD, N.E5,
+      N.D5, HOLD, HOLD, N.A4, N.B4,  HOLD, N.Cs5, N.D5,
+      /* Bars 3-4: Whimsical Storybook Wonder (G -> D/F# -> Em7 -> A7) */
+      N.G5, HOLD, HOLD, N.Fs5, N.E5,  N.D5, N.Fs5, HOLD,
+      N.E5, HOLD, HOLD, N.D5,  N.Cs5, HOLD, N.A4,  HOLD,
+      /* Bars 5-6: Main Theme Soars an Octave Higher (D -> F#m -> G -> A) */
+      N.A4,  HOLD, N.D5, HOLD, N.A5, HOLD, HOLD, N.G5,
+      N.Fs5, HOLD, N.G5, N.A5, N.B5, HOLD, N.A5, N.G5,
+      /* Bars 7-8: Playful Lyrical Turn & Dominant Swell (Bm -> F#m -> G -> A7) */
+      N.Fs5, HOLD, HOLD, N.D5,  N.E5, N.Fs5, N.G5, HOLD,
+      N.A5,  HOLD, N.G5, N.Fs5, N.E5, HOLD,  HOLD, HOLD,
+      /* Bars 9-10: Epic Heroic Climax bVI -> bVII -> I (Bb -> C -> D -> Bm) */
+      N.Bb5, HOLD, HOLD, N.A5,  N.G5, HOLD, N.F5, N.G5,
+      N.A5,  HOLD, HOLD, N.Fs5, N.D6, HOLD, HOLD, HOLD,
+      /* Bars 11-12: Ghibli IV -> iv -> I Resolution (G -> Gm -> D/A -> A7 -> D) */
+      N.B5,  HOLD, N.A5, N.G5, N.Bb5, HOLD, N.A5, N.G5,
+      N.Fs5, HOLD, N.E5, HOLD, N.D5,  HOLD, HOLD, HOLD,
+    ],
+    counter: [
+      N.Fs4, HOLD, N.A4,  HOLD,  N.D5,  HOLD, HOLD,  N.Cs5,
+      N.B4,  HOLD, HOLD,  N.Fs4, N.G4,  HOLD, N.A4,  N.B4,
+      N.D5,  HOLD, HOLD,  N.D5,  N.Cs5, N.B4, N.D5,  HOLD,
+      N.B4,  HOLD, HOLD,  N.B4,  N.A4,  HOLD, N.E4,  HOLD,
+
+      N.Fs4, HOLD, N.A4,  HOLD,  N.Fs5, HOLD, HOLD,  N.E5,
+      N.D5,  HOLD, N.E5,  N.Fs5, N.G5,  HOLD, N.Fs5, N.E5,
+      N.D5,  HOLD, HOLD,  N.B4,  N.Cs5, N.D5, N.E5,  HOLD,
+      N.Fs5, HOLD, N.E5,  N.D5,  N.Cs5, HOLD, HOLD,  HOLD,
+
+      N.F5,  HOLD, HOLD,  N.F5,  N.E5,  HOLD, N.D5,  N.E5,
+      N.Fs5, HOLD, HOLD,  N.D5,  N.A5,  HOLD, HOLD,  HOLD,
+      N.G5,  HOLD, N.Fs5, N.D5,  N.G5,  HOLD, N.F5,  N.D5,
+      N.D5,  HOLD, N.Cs5, HOLD,  N.A4,  HOLD, HOLD,  HOLD,
+    ],
+    arp: [
+      N.D3,  N.A3,  N.D4,  N.Fs4, N.A4,  N.Fs4, N.D4,  N.A3,
+      N.Cs3, N.A3,  N.E4,  N.A4,  N.B3,  N.D4,  N.Fs4, N.B4,
+      N.G3,  N.B3,  N.D4,  N.G4,  N.D3,  N.Fs3, N.A3,  N.D4,
+      N.E3,  N.G3,  N.B3,  N.E4,  N.A3,  N.Cs4, N.E4,  N.A4,
+
+      N.D3,  N.Fs3, N.A3,  N.D4,  N.Fs3, N.A3,  N.Cs4, N.Fs4,
+      N.G3,  N.B3,  N.D4,  N.G4,  N.A3,  N.Cs4, N.E4,  N.A4,
+      N.B3,  N.D4,  N.Fs4, N.B4,  N.Fs3, N.A3,  N.Cs4, N.Fs4,
+      N.G3,  N.B3,  N.D4,  N.G4,  N.A3,  N.Cs4, N.E4,  N.G4,
+
+      N.Bb3, N.D4,  N.F4,  N.Bb4, N.C4,  N.E4,  N.G4,  N.C5,
+      N.D4,  N.Fs4, N.A4,  N.D5,  N.B3,  N.D4,  N.Fs4, N.B4,
+      N.G3,  N.B3,  N.D4,  N.G4,  N.G3,  N.Bb3, N.D4,  N.G4,
+      N.D3,  N.A3,  N.A3,  N.Cs4, N.D3,  N.Fs3, N.A3,  N.D4,
+    ],
+    bass: [
+      N.D2,  HOLD, HOLD,  HOLD,  N.A2,  HOLD, HOLD,  HOLD,
+      N.Cs2, HOLD, HOLD,  HOLD,  N.B2,  HOLD, HOLD,  HOLD,
+      N.G2,  HOLD, HOLD,  HOLD,  N.Fs2, HOLD, HOLD,  HOLD,
+      N.E2,  HOLD, HOLD,  HOLD,  N.A2,  HOLD, N.E2,  HOLD,
+
+      N.D2,  HOLD, N.A2,  N.D2,  N.Fs2, HOLD, N.Cs3, N.Fs2,
+      N.G2,  HOLD, N.D3,  N.G2,  N.A2,  HOLD, N.E3,  N.A2,
+      N.B2,  HOLD, N.Fs2, N.B2,  N.Fs2, HOLD, N.Cs3, N.Fs2,
+      N.G2,  HOLD, N.D3,  N.G2,  N.A2,  HOLD, N.E2,  N.A2,
+
+      N.Bb2, HOLD, N.F2,  N.Bb2, N.C3,  HOLD, N.G2,  N.C3,
+      N.D2,  HOLD, N.A2,  N.D2,  N.B2,  HOLD, N.Fs2, N.B2,
+      N.G2,  HOLD, N.D3,  N.G2,  N.G2,  HOLD, N.D3,  N.G2,
+      N.A2,  HOLD, N.E3,  N.A2,  N.D2,  HOLD, HOLD,  HOLD,
+    ],
+    drum: [
+      3, 0, 0, 0, 0, 0, 1, 0,  3, 0, 0, 0, 2, 0, 1, 0,
+      3, 0, 0, 1, 2, 0, 1, 0,  3, 0, 0, 1, 2, 0, 2, 1,
+      3, 0, 1, 0, 2, 0, 1, 3,  3, 0, 1, 0, 2, 0, 3, 2,
+      3, 0, 1, 0, 2, 0, 1, 0,  3, 0, 1, 3, 2, 2, 3, 2,
+      3, 0, 3, 1, 2, 0, 3, 1,  3, 0, 3, 1, 2, 0, 2, 1,
+      3, 0, 1, 0, 2, 0, 1, 0,  3, 0, 2, 0, 3, 0, 0, 0,
+    ],
+  },
 };
 
 function midiToHz(midi: number): number {
@@ -1138,11 +1233,12 @@ export class RetroSynthAudio {
 
   private muted = false;
   private bgmEnabled = true;
+  private bgmSuspended = true;
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private nextStepTime = 0;
-  private lastBassHz = 87.3;
-  private currentTrack: BgmTrackId = 'ALDERBROOK';
+  private lastBassHz = 73.4;
+  private currentTrack: BgmTrackId = 'TITLE';
   private guitarDriveCurve: Float32Array<ArrayBuffer> | null = null;
 
   public isMuted(): boolean {
@@ -1323,6 +1419,70 @@ export class RetroSynthAudio {
     this.reverbSend = revSend;
   }
 
+  public setBgmSuspended(suspended: boolean): void {
+    this.bgmSuspended = suspended;
+    if (!suspended && this.ctx && this.ctx.state === 'running' && !this.muted && this.bgmEnabled) {
+      this.nextStepTime = this.ctx.currentTime + 0.04;
+      if (this.bgmTimer === null) {
+        this.startBgmLoop();
+      }
+    }
+  }
+
+  public playBootChime(stage: 0 | 1): void {
+    if (this.muted || !this.ctx || !this.waves || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    const waves = this.waves;
+    const t0 = ctx.currentTime + 0.03;
+
+    const chimeNote = (
+      midi: number,
+      delay: number,
+      dur: number,
+      vol: number,
+      wave: PeriodicWave,
+      pan: number
+    ) => {
+      const start = t0 + delay;
+      const osc = ctx.createOscillator();
+      osc.setPeriodicWave(wave);
+      osc.frequency.setValueAtTime(midiToHz(midi), start);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(4800, start);
+      lp.frequency.exponentialRampToValueAtTime(1600, start + dur);
+      const out = this.createVoiceOutput(ctx, pan, 0.52);
+      out.input.gain.setValueAtTime(0.0001, start);
+      out.input.gain.linearRampToValueAtTime(vol, start + 0.018);
+      out.input.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(lp);
+      lp.connect(out.input);
+      osc.start(start);
+      osc.stop(start + dur + 0.05);
+    };
+
+    if (stage === 0) {
+      /* Splash 1: Hearthworks Interactive — Sparkling celesta/harp cascade + warm pad bloom */
+      chimeNote(N.F3, 0.0, 1.5, 0.09, waves.strings, -0.15);
+      chimeNote(N.C4, 0.04, 1.45, 0.08, waves.strings, 0.15);
+      chimeNote(N.F5, 0.0, 0.9, 0.12, waves.celesta, -0.25);
+      chimeNote(N.A5, 0.16, 0.95, 0.12, waves.celesta, 0.0);
+      chimeNote(N.C6, 0.32, 1.05, 0.13, waves.celesta, 0.25);
+      chimeNote(N.F6, 0.5, 1.4, 0.13, waves.celesta, 0.0);
+      chimeNote(N.A4, 0.5, 1.25, 0.08, waves.harp, -0.1);
+    } else {
+      /* Splash 2: Project Hearth — Resonant D-Major Hearth-Ember chord segueing into Title Overture */
+      chimeNote(N.D3, 0.0, 1.9, 0.12, waves.strings, -0.2);
+      chimeNote(N.A3, 0.06, 1.85, 0.10, waves.strings, 0.2);
+      chimeNote(N.D4, 0.04, 1.2, 0.11, waves.harp, -0.3);
+      chimeNote(N.Fs4, 0.18, 1.2, 0.11, waves.harp, -0.1);
+      chimeNote(N.A4, 0.32, 1.3, 0.12, waves.harp, 0.1);
+      chimeNote(N.D5, 0.46, 1.45, 0.13, waves.celesta, 0.25);
+      chimeNote(N.Fs5, 0.62, 1.6, 0.13, waves.celesta, -0.1);
+      chimeNote(N.A5, 0.78, 1.75, 0.12, waves.celesta, 0.15);
+    }
+  }
+
   public unlock(): void {
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx =
@@ -1336,7 +1496,7 @@ export class RetroSynthAudio {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    if (!this.muted && this.bgmEnabled && this.bgmTimer === null) {
+    if (!this.muted && this.bgmEnabled && !this.bgmSuspended && this.bgmTimer === null) {
       this.startBgmLoop();
     }
   }
@@ -2536,7 +2696,7 @@ export class RetroSynthAudio {
     /* High-precision Web Audio lookahead scheduler (eliminates setInterval jitter) */
     const LOOKAHEAD_SEC = 0.11;
     this.bgmTimer = window.setInterval(() => {
-      if (this.muted || !this.bgmEnabled || !this.ctx || this.ctx.state !== 'running') return;
+      if (this.muted || !this.bgmEnabled || this.bgmSuspended || !this.ctx || this.ctx.state !== 'running') return;
       const now = this.ctx.currentTime;
       if (this.nextStepTime < now - 0.15) {
         this.nextStepTime = now + 0.02;

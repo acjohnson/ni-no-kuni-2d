@@ -47,6 +47,7 @@ SDL_PLATES = [
     ("PROLOGUE_BAKERY",      "cinema_ed_bakery_1796175499719.jpg"),
     ("PROLOGUE_STREAM",      "cinema_ed_stream_1796175503150.jpg"),
     ("PROLOGUE_STATION",     "cinema_ed_grand_terminal_1796177194168.jpg"),
+    ("TITLE_KEY_ART",        "title_key_art.jpg"),
 ]
 
 # Dedicated Pier Solar-style crisp 16-bit pixel-art plates for SNES (60-color) & Genesis (45-color)
@@ -74,6 +75,7 @@ ROM_PLATES = [
     ("PROLOGUE_BAKERY",      "cinema_ed_bakery_1796175499719.jpg"),
     ("PROLOGUE_STREAM",      "cinema_ed_stream_1796175503150.jpg"),
     ("PROLOGUE_STATION",     "cinema_ed_grand_terminal_1796177194168.jpg"),
+    ("TITLE_KEY_ART",        "title_key_art.jpg"),
 ]
 
 PORTRAITS = [
@@ -93,6 +95,7 @@ PORTRAITS = [
 ]
 
 SDL_W, SDL_H = 340, 156
+TITLE_SDL_W, TITLE_SDL_H = 340, 224
 PORT_W, PORT_H = 40, 40
 ROM_W, ROM_H = 256, 120   # SNES: 32 x 15 tiles of 8x8 = 480 map entries
 ROM_TW, ROM_TH = ROM_W // 8, ROM_H // 8
@@ -566,6 +569,15 @@ def build_sdl2_header():
                 f.write("        " + ",".join(f"0x{v:04X}" for v in vals[row:row + 16]) + ",\n")
             f.write("    },\n")
         f.write("};\n\n")
+        f.write(f"/* Aspect-accurate full-height {TITLE_SDL_W}x{TITLE_SDL_H} RGB565 Title Key Art (zero vertical stretch!) */\n")
+        f.write(f"#define CINEMA_SDL_TITLE_W {TITLE_SDL_W}\n")
+        f.write(f"#define CINEMA_SDL_TITLE_H {TITLE_SDL_H}\n")
+        f.write(f"static const uint16_t CINEMA_SDL_TITLE_BG[{TITLE_SDL_W * TITLE_SDL_H}] = {{\n")
+        title_raw = read_rgb(os.path.join(IMG_DIR, "title_key_art.jpg"), TITLE_SDL_W, TITLE_SDL_H, crisp_16bit=False)
+        title_vals = [rgb888_to_rgb565(title_raw[i], title_raw[i + 1], title_raw[i + 2]) for i in range(0, len(title_raw), 3)]
+        for row in range(0, len(title_vals), 16):
+            f.write("    " + ",".join(f"0x{v:04X}" for v in title_vals[row:row + 16]) + ",\n")
+        f.write("};\n\n")
         f.write(f"#define CINEMA_SDL_PORTRAIT_COUNT {len(PORTRAITS)}\n")
         f.write(f"#define CINEMA_SDL_PORT_W {PORT_W}\n")
         f.write(f"#define CINEMA_SDL_PORT_H {PORT_H}\n\n")
@@ -587,7 +599,17 @@ def build_rom_headers():
 
     for idx, (name, fname) in enumerate(ROM_PLATES):
         img_path = os.path.join(IMG_DIR, fname)
-        raw_snes = read_rgb(img_path, ROM_W, ROM_H, crisp_16bit=True)
+        if name == "TITLE_KEY_ART":
+            # Frame SNES 256x120 (8:7 PAR) so the full gilded PROJECT HEARTH crest AND Rowan/Pip fit cleanly!
+            raw_snes = subprocess.check_output([
+                "convert", img_path,
+                "-filter", "Lanczos", "-resize", f"{ROM_W}x{ROM_H + 6}!",
+                "-gravity", "north", "-crop", f"{ROM_W}x{ROM_H}+0+1", "+repage",
+                "-modulate", "102,112,100", "-unsharp", "0x0.7+0.6+0.02",
+                "-depth", "8", "rgb:-",
+            ])
+        else:
+            raw_snes = read_rgb(img_path, ROM_W, ROM_H, crisp_16bit=True)
         # SNES: 256x120 (32x15), 4 independent palettes (60 colors, BGR555)
         s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(raw_snes, ROM_W, ROM_H, num_pals=4, bits=5, max_tiles=MAX_SNES_TILES)
         s_pals_bgr = [[rgb888_to_bgr555(*c) for c in pal] for pal in s_pals]
@@ -926,5 +948,6 @@ def build_rom_headers():
 if __name__ == "__main__":
     if "--rom-only" not in sys.argv:
         build_sdl2_header()
-    build_rom_headers()
-    print("Done baking all Pier Solar-style multi-palette cinema CG & portrait assets!")
+    if "--sdl-only" not in sys.argv:
+        build_rom_headers()
+    print("Done baking cinema CG & portrait assets!")
