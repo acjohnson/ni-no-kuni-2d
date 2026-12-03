@@ -694,115 +694,90 @@ def build_rom_headers():
         return tiles16, pal_bgr555
 
     def bake_gen_portrait_32x32(raw):
-        snapped_p1 = [snap_rgb(*c, 3) for c in ROM_PORTRAIT_PAL1]
-        snapped_p2 = [snap_rgb(*c, 3) for c in ROM_PORTRAIT_PAL2]
+        """Dedicated per-character 15-color 9-bit BGR333 portrait palette + 4x4 tiles for Genesis H-INT PAL0 split!
+        Uses the exact same face-weighted median-cut + 3-round k-means quantizer as SNES portraits,
+        snapped cleanly to Genesis BGR333 hardware levels (0..7 -> 0..255) so every character keeps
+        vivid hair, skin tones, clothing, and crisp dark outlines instead of collapsing into PAL2 brown."""
+        counts = {}
+        for y in range(2, ROM_PORT_H - 2):
+            for x in range(2, ROM_PORT_W - 2):
+                o = (y * ROM_PORT_W + x) * 3
+                rgb = snap_rgb(raw[o], raw[o + 1], raw[o + 2], 3)
+                w = 3 if (6 <= x < 26 and 5 <= y < 25) else 1
+                counts[rgb] = counts.get(rgb, 0) + w
+        # Reserve 0=transparent, 1=dark frame (#1D1B22 -> deep slate), 2=bronze frame, 3=gold frame
+        mc = median_cut_palette(counts, 12, 3)[1:13]
+        pal = [
+            (0x00, 0x00, 0x00),
+            snap_rgb(0x1D, 0x1B, 0x22, 3),
+            snap_rgb(0xC4, 0x85, 0x2D, 3),
+            snap_rgb(0xE8, 0xB8, 0x52, 3),
+        ] + mc
+        while len(pal) < 16:
+            pal.append(pal[-1])
 
-        # Detect whether this portrait sits on a dark neutral studio backdrop
-        # (most story character portraits) vs. a bright colored outdoor background.
-        dark_corners = 0
-        for cy, cx in ((2, 2), (2, ROM_PORT_W - 3), (ROM_PORT_H - 3, 2), (ROM_PORT_H - 3, ROM_PORT_W - 3)):
-            co = (cy * ROM_PORT_W + cx) * 3
-            cr, cg, cb = raw[co], raw[co + 1], raw[co + 2]
-            if max(cr, cg, cb) < 64 and (max(cr, cg, cb) - min(cr, cg, cb)) < 28:
-                dark_corners += 1
-        has_dark_studio_bg = (dark_corners >= 3)
+        pts = []
+        for y in range(2, ROM_PORT_H - 2):
+            for x in range(2, ROM_PORT_W - 2):
+                o = (y * ROM_PORT_W + x) * 3
+                w = 3 if (6 <= x < 26 and 5 <= y < 25) else 1
+                pts.append(((raw[o], raw[o + 1], raw[o + 2]), w))
+        for _ in range(3):
+            sums = [[0, 0, 0, 0] for _ in range(16)]
+            for rgb, w in pts:
+                best_i = 1
+                best_d = 1 << 30
+                for ci in range(1, 16):
+                    d = portrait_color_dist2(rgb, pal[ci])
+                    if d < best_d:
+                        best_d = d
+                        best_i = ci
+                sums[best_i][0] += rgb[0] * w
+                sums[best_i][1] += rgb[1] * w
+                sums[best_i][2] += rgb[2] * w
+                sums[best_i][3] += w
+            for ci in range(4, 16):
+                if sums[ci][3] > 0:
+                    wt = sums[ci][3]
+                    pal[ci] = snap_rgb(int(round(sums[ci][0] / wt)),
+                                       int(round(sums[ci][1] / wt)),
+                                       int(round(sums[ci][2] / wt)), 3)
 
-        def gen_pix_dist(rgb, cand, ci, is_p1):
-            d = portrait_color_dist2(rgb, cand)
-            r, g, b = rgb
-            mx = max(r, g, b)
-            mn = min(r, g, b)
-            sat = mx - mn
-            if not is_p1:
-                # Never map non-purple pixels onto PAL2[13]/[14] violet/lavender
-                if ci in (13, 14) and not (b >= g + 16 and r >= g + 8):
-                    d += 55000
-                # PAL2[5] snaps to greenish (144,180,144) in BGR333 — avoid on warm skin/hair
-                if ci == 5 and (r > g + 8):
-                    d += 38000
-                # PAL2[6]/[7] are strong gold/yellow — avoid on pale low-saturation peach cheeks
-                if ci in (6, 7) and r > 180 and g > 140 and b > 105 and (r - b) < 70:
-                    d += 28000
-            else:
-                # Avoid PAL1[13]/[14] bright cyan/white on warm non-blue tones
-                if ci in (13, 14) and (r > b + 15):
-                    d += 35000
-            return d
+        idx_img = [1] * (ROM_PORT_W * ROM_PORT_H)
+        for y in range(ROM_PORT_H):
+            for x in range(ROM_PORT_W):
+                if x == 0 or x == ROM_PORT_W - 1 or y == 0 or y == ROM_PORT_H - 1:
+                    idx_img[y * ROM_PORT_W + x] = 2 if ((x + y) & 1) == 0 else 3
+                    continue
+                if x == 1 or x == ROM_PORT_W - 2 or y == 1 or y == ROM_PORT_H - 2:
+                    idx_img[y * ROM_PORT_W + x] = 1
+                    continue
+                o = (y * ROM_PORT_W + x) * 3
+                d = PORT_BAYER_GEN[y & 1][x & 1]
+                rgb = (
+                    max(0, min(255, raw[o] + d)),
+                    max(0, min(255, raw[o + 1] + d)),
+                    max(0, min(255, raw[o + 2] + d)),
+                )
+                best_i = 1
+                best_d = 1 << 30
+                for ci in range(1, 16):
+                    dist = portrait_color_dist2(rgb, pal[ci])
+                    if dist < best_d:
+                        best_d = dist
+                        best_i = ci
+                idx_img[y * ROM_PORT_W + x] = best_i
 
         tiles16 = []
-        pal_mask = 0
         for ty in range(4):
             for tx in range(4):
-                # Check if this 8x8 tile genuinely needs PAL1 emerald green or interior crimson/scarlet
-                green_px = 0
-                scarlet_px = 0
+                t = bytearray(64)
                 for py in range(8):
-                    y = ty * 8 + py
-                    for px in range(8):
-                        x = tx * 8 + px
-                        if x <= 1 or x >= ROM_PORT_W - 2 or y <= 1 or y >= ROM_PORT_H - 2:
-                            continue
-                        o = (y * ROM_PORT_W + x) * 3
-                        r, g, b = raw[o], raw[o + 1], raw[o + 2]
-                        if g > r + 10 and g > b + 6 and g > 48:
-                            green_px += 1
-                        if r > 145 and r > g + 50 and r > b + 50 and g < 115:
-                            scarlet_px += 1
-
-                # Prefer cohesive PAL2 (uniform deep-navy backdrop matching the dialogue box + uniform gold frame).
-                # Only permit PAL1 when the tile genuinely has emerald green (Pip/Morwen) or vivid scarlet (Mido).
-                allow_p1 = (green_px >= 8) or (scarlet_px >= 8 and not has_dark_studio_bg) or (scarlet_px >= 12)
-                cands = [(0, snapped_p2, 1, 6, 7)]
-                if allow_p1:
-                    cands.append((1, snapped_p1, 1, 5, 10))
-
-                best_choice = None
-                for use_p1, spal, f_dark, f_b, f_g in cands:
-                    t = bytearray(64)
-                    err = 0
-                    for py in range(8):
-                        y = ty * 8 + py
-                        for px in range(8):
-                            x = tx * 8 + px
-                            if x == 0 or x == ROM_PORT_W - 1 or y == 0 or y == ROM_PORT_H - 1:
-                                t[py * 8 + px] = f_b if ((x + y) & 1) == 0 else f_g
-                                continue
-                            if x == 1 or x == ROM_PORT_W - 2 or y == 1 or y == ROM_PORT_H - 2:
-                                t[py * 8 + px] = f_dark
-                                continue
-                            o = (y * ROM_PORT_W + x) * 3
-                            src_rgb = (raw[o], raw[o + 1], raw[o + 2])
-                            sr, sg, sb = src_rgb
-                            # Snap dark neutral studio backdrop cleanly to index 1 so no vertical bars appear
-                            if has_dark_studio_bg and max(sr, sg, sb) < 58 and (max(sr, sg, sb) - min(sr, sg, sb)) < 26:
-                                t[py * 8 + px] = 1
-                                err += portrait_color_dist2(src_rgb, spal[1])
-                                continue
-                            d = PORT_BAYER_GEN[y & 1][x & 1]
-                            rgb = (
-                                max(0, min(255, sr + d)),
-                                max(0, min(255, sg + d)),
-                                max(0, min(255, sb + d)),
-                            )
-                            best_i = 1
-                            best_d = 1 << 30
-                            for ci in range(1, 16):
-                                dist = gen_pix_dist(rgb, spal[ci], ci, bool(use_p1))
-                                if dist < best_d:
-                                    best_d = dist
-                                    best_i = ci
-                            t[py * 8 + px] = best_i
-                            err += gen_pix_dist(src_rgb, spal[best_i], best_i, bool(use_p1))
-                    # Slight cohesion bias toward PAL2 so PAL1 only wins when clearly superior
-                    p1_bias = 35000 if (green_px >= 12) else 110000
-                    score = err + (p1_bias if use_p1 else 0)
-                    if best_choice is None or score < best_choice[0]:
-                        best_choice = (score, use_p1, bytes(t))
-                _, use_p1, best_t = best_choice
-                if use_p1:
-                    pal_mask |= (1 << (ty * 4 + tx))
-                tiles16.append(best_t)
-        return tiles16, pal_mask
+                    ro = (ty * 8 + py) * ROM_PORT_W + tx * 8
+                    t[py * 8:py * 8 + 8] = idx_img[ro:ro + 8]
+                tiles16.append(bytes(t))
+        pal_bgr333 = [rgb888_to_bgr333(*c) for c in pal]
+        return tiles16, pal_bgr333
 
     snes_portraits = []
     gen_portraits = []
@@ -810,9 +785,9 @@ def build_rom_headers():
         # Clean Lanczos portrait downsample (no oversaturated unsharp halos on faces!)
         raw = read_rgb(os.path.join(IMG_DIR, fname), ROM_PORT_W, ROM_PORT_H, crisp_16bit=False)
         s_tiles16, s_pal_bgr = bake_snes_portrait_32x32(raw)
-        g_tiles16, g_pmask = bake_gen_portrait_32x32(raw)
+        g_tiles16, g_pal_bgr = bake_gen_portrait_32x32(raw)
         snes_portraits.append((idx, name, s_tiles16, s_pal_bgr))
-        gen_portraits.append((idx, name, g_tiles16, g_pmask))
+        gen_portraits.append((idx, name, g_tiles16, g_pal_bgr))
     print(f"  Baked {len(PORTRAITS)} 32x32 dialogue portraits (SNES per-char BGR555 PAL7 + Genesis dual PAL1/PAL2)!")
 
     # 1. Write C header: SNES externs + tile counts; Genesis 3-palette arrays + pre-encoded map attr words
@@ -884,12 +859,13 @@ def build_rom_headers():
         for idx in range(len(ROM_PLATES)):
             f.write(f"    CINEMA_ROM_MAP_{idx},\n")
         f.write("};\n\n")
-        f.write(f"/* {len(gen_portraits)} x 32x32 (16 8x8 tiles = 128 u32s) dual-palette (PAL1/PAL2) character portraits for Genesis */\n")
-        f.write("static const uint16_t GEN_PORTRAIT_PAL_MASK[ROM_PORTRAIT_COUNT] = {\n    ")
-        f.write(", ".join(f"0x{pmask:04X}u" for _idx, _name, _tiles16, pmask in gen_portraits))
-        f.write("\n};\n")
+        f.write(f"/* {len(gen_portraits)} x 32x32 (16 8x8 tiles = 128 u32s) dedicated 15-color BGR333 portraits for Genesis H-INT PAL0 split */\n")
+        f.write("static const uint16_t GEN_PORTRAIT_PALS[ROM_PORTRAIT_COUNT][16] = {\n")
+        for idx, name, _tiles16, pal_bgr in gen_portraits:
+            f.write(f"    /* {idx}: {name} */ {{" + ",".join(f"0x{v:04X}u" for v in pal_bgr) + "},\n")
+        f.write("};\n")
         f.write("static const uint32_t GEN_PORTRAIT_TILES[ROM_PORTRAIT_COUNT][128] = {\n")
-        for idx, name, tiles16, _pmask in gen_portraits:
+        for idx, name, tiles16, _pal_bgr in gen_portraits:
             f.write(f"    /* {idx}: {name} */\n    {{\n")
             for t in tiles16:
                 packed = pack_genesis_tile(t)
