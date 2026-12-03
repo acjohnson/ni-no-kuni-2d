@@ -63,6 +63,93 @@
   background-size: 100% 4px;
 }
 
+/* Title Screen Animations matching Native PC SDL2 Ken Burns pan & split-world atmosphere */
+@keyframes title-ken-burns {
+  0% {
+    transform: scale(1.08) translate3d(-2.6%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.095) translate3d(2.6%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1.08) translate3d(-2.6%, 0%, 0);
+  }
+}
+
+@keyframes title-leaf-drift {
+  0% {
+    transform: translate3d(-24px, -16px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  38% {
+    transform: translate3d(38px, 46px, 0) rotate(68deg);
+  }
+  68% {
+    transform: translate3d(72px, 112px, 0) rotate(-32deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(126px, 185px, 0) rotate(115deg);
+    opacity: 0;
+  }
+}
+
+@keyframes title-mote-float {
+  0% {
+    transform: translate3d(0px, 24px, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(14px, -26px, 0) scale(1.15);
+    opacity: 0.65;
+  }
+  80% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-8px, -78px, 0) scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes title-portal-glow {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.46;
+    transform: scale(1.04);
+  }
+}
+
+.title-ken-burns {
+  animation: title-ken-burns 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.title-leaf-drift {
+  animation: title-leaf-drift linear infinite;
+  will-change: transform, opacity;
+}
+
+.title-mote-float {
+  animation: title-mote-float ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.title-portal-glow {
+  animation: title-portal-glow 4.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

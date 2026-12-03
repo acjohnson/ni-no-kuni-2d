@@ -1419,19 +1419,57 @@ export class RetroSynthAudio {
     this.reverbSend = revSend;
   }
 
+  private ensureContext(): AudioContext | null {
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        this.ctx = ctx;
+        this.initAudioGraph(ctx);
+        ctx.addEventListener('statechange', () => {
+          if (
+            this.ctx === ctx &&
+            ctx.state === 'running' &&
+            !this.muted &&
+            this.bgmEnabled &&
+            !this.bgmSuspended
+          ) {
+            this.nextStepTime = ctx.currentTime + 0.03;
+            this.startBgmLoop();
+          }
+        });
+      }
+    }
+    return this.ctx;
+  }
+
   public setBgmSuspended(suspended: boolean): void {
     this.bgmSuspended = suspended;
-    if (!suspended && this.ctx && this.ctx.state === 'running' && !this.muted && this.bgmEnabled) {
-      this.nextStepTime = this.ctx.currentTime + 0.04;
-      if (this.bgmTimer === null) {
+    if (!suspended && !this.muted && this.bgmEnabled) {
+      const ctx = this.ensureContext();
+      if (ctx) {
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        if (ctx.state === 'running') {
+          this.nextStepTime = ctx.currentTime + 0.03;
+        }
         this.startBgmLoop();
       }
     }
   }
 
   public playBootChime(stage: 0 | 1): void {
-    if (this.muted || !this.ctx || !this.waves || this.ctx.state !== 'running') return;
-    const ctx = this.ctx;
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.waves) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+      return;
+    }
+    if (ctx.state !== 'running') return;
     const waves = this.waves;
     const t0 = ctx.currentTime + 0.03;
 
@@ -1484,19 +1522,20 @@ export class RetroSynthAudio {
   }
 
   public unlock(): void {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        this.initAudioGraph(this.ctx);
-      }
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx
+        .resume()
+        .then(() => {
+          if (!this.muted && this.bgmEnabled && !this.bgmSuspended && ctx.state === 'running') {
+            this.nextStepTime = ctx.currentTime + 0.03;
+            this.startBgmLoop();
+          }
+        })
+        .catch(() => {});
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    if (!this.muted && this.bgmEnabled && !this.bgmSuspended && this.bgmTimer === null) {
+    if (!this.muted && this.bgmEnabled && !this.bgmSuspended) {
       this.startBgmLoop();
     }
   }

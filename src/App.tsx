@@ -157,6 +157,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [splashStage, setSplashStage] = useState<0 | 1 | 2>(0);
   const [splashVisible, setSplashVisible] = useState(false);
+  const [titleVisible, setTitleVisible] = useState(false);
   const splashStageRef = useRef<0 | 1 | 2>(0);
   const prevFishPosRef = useRef<number>(50);
   const fishFacingLeftRef = useRef<boolean>(false);
@@ -165,15 +166,30 @@ export default function App() {
     if (splashStageRef.current < 2) {
       splashStageRef.current = 2;
       setSplashStage(2);
-      audioRef.current?.setBgmSuspended(false);
+      const audio = audioRef.current;
+      if (audio) {
+        audio.setTrack('TITLE');
+        audio.setBgmSuspended(false);
+        audio.unlock();
+      }
     }
   }, []);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (splashStage === 2) {
-      audio?.setBgmSuspended(false);
-      return;
+      setTitleVisible(false);
+      if (audio) {
+        audio.setTrack('TITLE');
+        audio.setBgmSuspended(false);
+        audio.unlock();
+      }
+      const revealId = window.setTimeout(() => {
+        setTitleVisible(true);
+      }, 45);
+      return () => {
+        window.clearTimeout(revealId);
+      };
     }
     const stage: 0 | 1 = splashStage;
     audio?.setBgmSuspended(true);
@@ -233,11 +249,17 @@ export default function App() {
       if (splashStageRef.current < 2) {
         splashStageRef.current = 2;
         setSplashStage(2);
+        audio.setTrack('TITLE');
         audio.setBgmSuspended(false);
       }
       audio.unlock();
     };
+    const onGlobalGesture = () => {
+      audio.unlock();
+    };
     window.addEventListener('keydown', onGlobalKey);
+    window.addEventListener('pointerdown', onGlobalGesture, { passive: true });
+    window.addEventListener('touchstart', onGlobalGesture, { passive: true });
 
     WasmHearthEngine.create('/hearth_core.wasm')
       .then((engine) => {
@@ -322,6 +344,8 @@ export default function App() {
       cancelled = true;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onGlobalKey);
+      window.removeEventListener('pointerdown', onGlobalGesture);
+      window.removeEventListener('touchstart', onGlobalGesture);
       input.detach();
       audio.dispose();
     };
@@ -726,41 +750,87 @@ export default function App() {
                 </button>
               )}
 
-              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN */}
+              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN (Matches Native PC Fade-In, Ken Burns & Split-World Particles) */}
               {ui?.mode === 'TITLE' && splashStage >= 2 && (
-                <div className="absolute inset-0 overflow-hidden select-none">
-                  {/* Painted Emerald-Dragon-Style Split-World Key Art Backdrop (gilded PROJECT HEARTH emblem built in!) */}
-                  <img
-                    src={titleKeyArt}
-                    alt="Alderbrook autumn valley meeting Evertale's emerald islands"
-                    referrerPolicy="no-referrer"
-                    className="pixelated absolute inset-0 h-full w-full object-cover object-center transition-transform duration-1000"
-                  />
+                <div className="absolute inset-0 overflow-hidden bg-[#06050C] select-none">
+                  <div
+                    className={`absolute inset-0 transition-opacity duration-700 ${
+                      titleVisible ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  >
+                    {/* Painted Split-World Key Art Backdrop with Native-PC-Matched Sinusoidal Ken Burns Pan */}
+                    <img
+                      src={titleKeyArt}
+                      alt="Alderbrook autumn valley meeting Evertale's emerald islands"
+                      referrerPolicy="no-referrer"
+                      className="pixelated title-ken-burns absolute inset-0 h-full w-full object-cover object-center"
+                    />
 
-                  {/* Animated Drifting Autumn Leaves (Left) & Glowing Portal Motes (Right) */}
-                  <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                    {[0, 1, 2, 3, 4, 5].map((i) => (
-                      <span
-                        key={`title-mote-${i}`}
-                        className="absolute rounded-full animate-pulse"
+                    {/* Soft Breathing Emerald-Gold Glow along the Central Oak Portal Fissure */}
+                    <div
+                      className="title-portal-glow pointer-events-none absolute left-1/2 top-[44%] h-[42%] w-[18%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl"
+                      style={{
+                        background:
+                          'radial-gradient(ellipse at center, rgba(164, 255, 198, 0.72) 0%, rgba(248, 224, 134, 0.32) 48%, transparent 78%)',
+                      }}
+                    />
+
+                    {/* Subtle bottom vignette scrim only on Stage 1 Menu (Stage 0 Press Start keeps artwork 100% pure!) */}
+                    {ui.titlePhase !== 0 && (
+                      <div
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%]"
                         style={{
-                          left: i < 3 ? `${10 + i * 13}%` : `${58 + (i - 3) * 14}%`,
-                          top: `${22 + ((i * 19) % 44)}%`,
-                          width: i < 3 ? '5px' : '6px',
-                          height: i < 3 ? '4px' : '6px',
-                          backgroundColor: i < 3 ? (i % 2 === 0 ? '#F5A838' : '#E86234') : '#7CF8C8',
-                          boxShadow:
-                            i < 3
-                              ? '0 0 6px rgba(245,168,56,0.75)'
-                              : '0 0 10px rgba(124,248,200,0.9)',
-                          animationDelay: `${i * 0.35}s`,
+                          background:
+                            'linear-gradient(to top, rgba(16, 24, 18, 0.56) 0%, rgba(16, 24, 18, 0.18) 60%, transparent 100%)',
                         }}
                       />
-                    ))}
-                  </div>
+                    )}
 
-                  {/* Two-Stage Title Overlay: Stage 0 = Unboxed Iconic Pulsating "Press Start", Stage 1 = Cohesive Grandia Menu */}
-                  {ui.titlePhase === 0 ? (
+                    {/* 14 Animated Split-World Particles: 7 Drifting Autumn Leaves (Left) & 7 Floating Spirit Motes (Right) */}
+                    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                        <span
+                          key={`title-leaf-${i}`}
+                          className="title-leaf-drift absolute"
+                          style={{
+                            left: `${-2 + i * 7.2}%`,
+                            top: `${6 + ((i * 17) % 48)}%`,
+                            width: i % 2 === 0 ? '8px' : '7px',
+                            height: i % 2 === 0 ? '5px' : '4px',
+                            borderRadius: '65% 25% 65% 25%',
+                            background:
+                              i % 2 === 0
+                                ? 'linear-gradient(135deg, #FFE48A 0%, #F5B841 48%, #C96A1E 100%)'
+                                : 'linear-gradient(135deg, #FFBE78 0%, #E86A38 52%, #A6331C 100%)',
+                            boxShadow: '0 0 6px rgba(245, 168, 56, 0.55)',
+                            animationDuration: `${7.2 + (i % 4) * 1.4}s`,
+                            animationDelay: `${-(i * 1.35)}s`,
+                          }}
+                        />
+                      ))}
+                      {[0, 1, 2, 3, 4, 5, 6].map((k) => (
+                        <span
+                          key={`title-mote-${k}`}
+                          className="title-mote-float absolute rounded-full"
+                          style={{
+                            left: `${48 + k * 7.4}%`,
+                            top: `${32 + ((k * 13) % 52)}%`,
+                            width: k % 2 === 0 ? '6px' : '5px',
+                            height: k % 2 === 0 ? '6px' : '5px',
+                            backgroundColor: k % 2 === 0 ? '#7CF8C8' : '#FFF1A8',
+                            boxShadow:
+                              k % 2 === 0
+                                ? '0 0 10px 3px rgba(124, 248, 200, 0.85), inset 0 0 2px #FFFFFF'
+                                : '0 0 10px 3px rgba(255, 241, 168, 0.85), inset 0 0 2px #FFFFFF',
+                            animationDuration: `${5.4 + (k % 3) * 1.5}s`,
+                            animationDelay: `${-(k * 1.1)}s`,
+                          }}
+                        />
+                      ))}
+                    </div>
+
+                    {/* Two-Stage Title Overlay: Stage 0 = Unboxed Iconic Pulsating "Press Start", Stage 1 = Cohesive Grandia Menu */}
+                    {ui.titlePhase === 0 ? (
                     <div className="relative z-10 flex h-full flex-col items-center justify-center px-4 pt-[12%] text-center">
                       <button
                         type="button"
@@ -868,6 +938,7 @@ export default function App() {
                       )}
                     </>
                   )}
+                  </div>
                 </div>
               )}
 
@@ -878,7 +949,7 @@ export default function App() {
                     <img
                       src={titleKeyArt}
                       alt=""
-                      className="pixelated pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+                      className="pixelated title-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
                     />
                   )}
                   <div className="rpg-window relative z-10 w-full max-w-md px-4 py-3.5 text-left shadow-2xl">
@@ -979,7 +1050,7 @@ export default function App() {
                   <img
                     src={titleKeyArt}
                     alt=""
-                    className="pixelated pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
+                    className="pixelated title-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
                   />
                   <div className="rpg-window relative z-10 flex h-full max-h-[88%] w-full max-w-md flex-col items-center justify-between px-5 py-4">
                     <h2 className="font-pixel-title text-sm text-[#FFF4CC]">

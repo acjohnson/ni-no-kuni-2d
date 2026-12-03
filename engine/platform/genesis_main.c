@@ -2977,7 +2977,7 @@ static void draw_genesis_title_cursor(void) {
         u16 base_t = (u16)(VRAM_PORTRAIT_BASE + (pulse ? 7u : 0u));
         for (u16 i = 0u; i < 11u; i++) {
             u8 gi = PS_SEQ[i];
-            u16 attr = (gi == 255u) ? 0u : TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(base_t + gi));
+            u16 attr = (gi == 255u) ? (u16)0u : (u16)TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(base_t + gi));
             VDP_setTileMapXY(BG_B, attr, (u16)(14u + i), 14u);
         }
     } else {
