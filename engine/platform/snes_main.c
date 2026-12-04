@@ -233,8 +233,8 @@ static s16 g_title_bg1_vofs    = 0;    /* Subtle vertical reveal lift / ambient 
 static s16 g_title_cur_y       = 159;  /* Smoothly gliding Stage 1 hardware OAM selector Y (px) */
 static u8  g_title_vram_expanded = 0u; /* 1 while BG1 uses 0x3000..0x5FFF for lossless 759-tile Title Art */
 static u8  g_title_hdma_tbl[12];       /* Direct HDMA table in Bank $7E WRAM (9 bytes used) */
-static u16 g_title_base_pal[64];       /* Cached Plate 23 BGR555 PAL0..3 for smooth reveal pop */
-static u16 g_title_work_pal[64];       /* Scratch BGR555 PAL0..3 for reveal pop VBlank DMA */
+static u16 g_title_base_pal[80];       /* Cached Plate 23 BGR555 PAL0..3 + PAL7 (75 colors!) for smooth reveal pop */
+static u16 g_title_work_pal[80];       /* Scratch BGR555 PAL0..3 + PAL7 for reveal pop VBlank DMA */
 static u16 g_snes_ui_pals_norm[48];
 static u16 g_snes_ui_pals_menu[48];
 static u16 g_snes_ui_pals_title[48];
@@ -469,12 +469,13 @@ static void upload_bg0_tile(u16 tile_idx) {
     encode_and_upload_tile8((u16)(VRAM_BG0_GFX + (tile_idx << 4)));
 }
 
-/* Restore standard BG1 VRAM base (0x4000) & Grandia Pause Menu tiles after leaving lossless Title Art */
+/* Restore standard BG1 VRAM base (0x4000), Grandia Pause Menu tiles & BG PAL7 after leaving Title Art */
 static void snes_restore_bg1_gfx_base(void) {
     if (!g_title_vram_expanded) return;
     bgSetGfxPtr(1, VRAM_BG1_GFX);
     dmaCopyVram((u8 *)&snes_menu_art_tiles, (u16)(VRAM_BG0_GFX + (SUI_MENU_BASE << 4)), SNES_MENU_ART_TILE_BYTES);
     g_atlas_baked = 0u;
+    g_pal7_dma_dirty = 1u;
     g_title_vram_expanded = 0u;
 }
 
@@ -4207,10 +4208,11 @@ static void upload_cinema_cg_force_blank(u8 scene) {
         hearth_memset(g_tile32, 0u, 32u);
         dmaCopyVram(g_tile32, (u16)(VRAM_BG1_GFX + ((u16)VRAM_CG_EMPTY_TILE << 4)), 32u);
     }
-    /* Pier Solar-style 4-palette = 60-color CGRAM upload (BG PAL0..PAL3, leaving PAL4..PAL7 for BG0 UI!) */
+    /* Pier Solar-style multi-palette CGRAM upload (PAL0..3 = 60 colors; Title also uses idle PAL7 = 75 colors!) */
     dmaCopyCGram(pal_ptr, 0u, 128u);
     if (p == (u8)CG_TITLE_ROM_PLATE) {
-        for (k = 0u; k < 64u; k++) {
+        dmaCopyCGram(pal_ptr + 128u, (u16)(PAL_UI_ATLAS * 16u), 32u);
+        for (k = 0u; k < 80u; k++) {
             g_title_base_pal[k] = (u16)((u16)pal_ptr[(u16)(k << 1)] |
                                         ((u16)pal_ptr[(u16)((k << 1) + 1u)] << 8));
         }
@@ -4295,7 +4297,7 @@ static void snes_apply_title_curtain_vblank(void) {
 static void snes_stage_title_bloom(u8 boost) {
     u16 k, c, r, g, b;
     g_title_work_pal[0] = 0u; /* Keep backdrop pure black */
-    for (k = 1u; k < 64u; k++) {
+    for (k = 1u; k < 80u; k++) {
         c = g_title_base_pal[k];
         if (boost == 0u) {
             g_title_work_pal[k] = c;
@@ -6718,6 +6720,7 @@ static void flush_one_vblank_dma(void) {
      * and never stack with BG1 map halves, BG1 row strips, Portraits, Dialogue/Battle boxes, or minor DMAs! */
     if (g_title_bloom_dirty) {
         dmaCopyCGram((u8 *)g_title_work_pal, 0u, 128u);
+        dmaCopyCGram((u8 *)(g_title_work_pal + 64u), (u16)(PAL_UI_ATLAS * 16u), 32u);
         g_title_bloom_dirty = 0u;
         did_minor = 1u;
     }

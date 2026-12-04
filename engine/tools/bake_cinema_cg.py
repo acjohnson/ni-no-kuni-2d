@@ -128,10 +128,11 @@ TITLE_GEN_W, TITLE_GEN_H = 320, 224    # Genesis Title: full-screen 40 x 28 = 11
 TITLE_GEN_TW, TITLE_GEN_TH = TITLE_GEN_W // 8, TITLE_GEN_H // 8
 ROM_PORT_W, ROM_PORT_H = 32, 32  # 4 x 4 tiles of 8x8 = 16 tiles per character portrait!
 MAX_SNES_TILES = 480      # Zero lossy tile merging for cinema plates! Fits cleanly in SNES BG1 (512 slots)
-MAX_SNES_TITLE_TILES = 896  # 100% LOSSLESS full-screen 256x224 SNES Title Art (BG1 at 0x3000..0x67FF = 896 tiles!)
+MAX_SNES_TITLE_TILES = 768  # Full-screen 256x224 SNES Title Art (BG1 at 0x3000..0x5FFF = 768 tiles, 5 palettes = 75 colors!)
 MAX_GEN_TILES = 880       # Fits in Genesis VRAM_BG_BASE(536) + VRAM_CG_BASE(360) = 896 slots
-MAX_GEN_TITLE_TILES = 1120  # 100% LOSSLESS full-screen 320x224 Genesis Title Art (4 non-font VRAM banks = 1189 slots!)
+MAX_GEN_TITLE_TILES = 896   # Full-screen 320x224 Genesis Title Art (fits 100% in VRAM_BG_BASE + VRAM_CG_BASE = 896 slots!)
 SNES_CG_TILE_BASE = 0     # Loaded at VRAM_BG1_GFX + 0 (0x3000 for Title, 0x4000 for Cinema)
+SNES_TITLE_PAL_SLOTS = (0, 1, 2, 3, 7)  # 5 palettes (75 colors!): PAL0..3 + idle PAL7 (PAL4..6 stay BG0 UI!)
 
 # Exact HEARTH_PALETTES_RGB[1] (Hero/Warm palette — permanently in GEN PAL1)
 ROM_PORTRAIT_PAL1 = [
@@ -160,6 +161,16 @@ BAYER_2X2_SNES = (
 BAYER_2X2_GEN = (
     (-5,  2),
     ( 4, -3),
+)
+# Classic 8x8-tile-periodic 4x4 Bayer matrix normalized to [-0.47, +0.47] for silky-smooth Title Art gradients
+BAYER_4X4 = tuple(
+    tuple((v / 16.0 - 0.46875) for v in row)
+    for row in (
+        ( 0,  8,  2, 10),
+        (12,  4, 14,  6),
+        ( 3, 11,  1,  9),
+        (15,  7, 13,  5),
+    )
 )
 
 
@@ -864,38 +875,27 @@ def compose_fullscreen_title_rgb(img_path, out_w, out_h=224):
             nx = x / float(out_w)
             r, g, b = bl[x]
             # Target painterly sky color along the split-world horizon (Alderbrook twilight -> Mystic teal -> Evertale sky)
-            if nx < 0.40:
+            if nx < 0.36:
                 # Deep Alderbrook twilight indigo-violet sky
-                u = nx / 0.40
+                u = nx / 0.36
                 tr = 30.0 + 10.0 * u - 12.0 * t
                 tg = 26.0 + 10.0 * u - 10.0 * t
                 tb = 84.0 + 12.0 * u - 26.0 * t
-            elif nx < 0.66:
+            elif nx < 0.70:
                 # Smooth twilight-indigo to mystic emerald-teal bridge above the Hollow Oak crest
-                u = (nx - 0.40) / 0.26
+                u = (nx - 0.36) / 0.34
                 us = u * u * (3.0 - 2.0 * u)
-                tr = (40.0 - 12.0 * t) * (1.0 - us) + (42.0 - 8.0 * t) * us
-                tg = (36.0 - 10.0 * t) * (1.0 - us) + (116.0 - 14.0 * t) * us
-                tb = (96.0 - 26.0 * t) * (1.0 - us) + (148.0 - 18.0 * t) * us
+                tr = (40.0 - 12.0 * t) * (1.0 - us) + (44.0 - 8.0 * t) * us
+                tg = (36.0 - 10.0 * t) * (1.0 - us) + (120.0 - 14.0 * t) * us
+                tb = (96.0 - 26.0 * t) * (1.0 - us) + (168.0 - 18.0 * t) * us
             else:
-                # Vivid Evertale cerulean sky; cumulus peak at nx=0.88 domes off cleanly into blue sky
-                u = (nx - 0.66) / 0.34
+                # Vivid Evertale cerulean daytime sky (clean open sky above the right cumulus peak)
+                u = (nx - 0.70) / 0.30
                 us = u * u * (3.0 - 2.0 * u)
-                sky_r = (42.0 - 8.0 * t) * (1.0 - us) + (68.0 - 18.0 * t) * us
-                sky_g = (116.0 - 14.0 * t) * (1.0 - us) + (168.0 - 22.0 * t) * us
-                sky_b = (148.0 - 18.0 * t) * (1.0 - us) + (236.0 - 14.0 * t) * us
-                # Soft rounded cumulus cloud cap near nx=0.88..0.96 fading gently into blue sky by t=0.65
-                cdx = (nx - 0.89) / 0.09
-                cdy = t / 0.58
-                cd2 = cdx * cdx + cdy * cdy
-                if cd2 < 1.0:
-                    cw = (1.0 - cd2) * (1.0 - cd2) * 0.85
-                    tr = sky_r * (1.0 - cw) + 246.0 * cw
-                    tg = sky_g * (1.0 - cw) + 242.0 * cw
-                    tb = sky_b * (1.0 - cw) + 230.0 * cw
-                else:
-                    tr, tg, tb = sky_r, sky_g, sky_b
-            # Blend rapidly away from raw seam edge (sm^0.75) to kill vertical chimneys while keeping seam 100% smooth
+                tr = (44.0 - 8.0 * t) * (1.0 - us) + (68.0 - 16.0 * t) * us
+                tg = (120.0 - 14.0 * t) * (1.0 - us) + (170.0 - 20.0 * t) * us
+                tb = (168.0 - 18.0 * t) * (1.0 - us) + (236.0 - 14.0 * t) * us
+            # Blend rapidly away from raw seam edge (sm^0.72) to kill vertical chimneys while keeping seam 100% smooth
             mix = min(1.0, (sm ** 0.72) * 0.96 + 0.08 * t)
             r = r * (1.0 - mix) + tr * mix
             g = g * (1.0 - mix) + tg * mix
@@ -926,29 +926,19 @@ def compose_fullscreen_title_rgb(img_path, out_w, out_h=224):
         for x in range(out_w):
             nx = x / float(out_w)
             r, g, b = bl[x]
-            # Lush deep shadowed emerald/autumn hillside framing the bottom Grandia menu cleanly
-            if nx < 0.28:
-                u = nx / 0.28
-                tr = 38.0 - 12.0 * t - 8.0 * u
-                tg = 46.0 - 14.0 * t + 10.0 * u
-                tb = 28.0 - 8.0 * t + 4.0 * u
-            elif nx < 0.65:
-                tr = 28.0 - 10.0 * t
-                tg = 58.0 - 20.0 * t
-                tb = 34.0 - 10.0 * t
-            else:
-                tr = 20.0 - 6.0 * t
-                tg = 54.0 - 18.0 * t
-                tb = 38.0 - 12.0 * t
+            # Unified lush deep forest emerald hillside framing the bottom Grandia menu with zero palette seams
+            tr = 24.0 - 8.0 * t
+            tg = 58.0 - 20.0 * t
+            tb = 30.0 - 10.0 * t
             mix = min(1.0, (sm ** 0.80) * 0.88 + 0.06 * t)
             r = r * (1.0 - mix) + tr * mix
             g = g * (1.0 - mix) + tg * mix
             b = b * (1.0 - mix) + tb * mix
-            contour = math.sin(nx * 9.0 - t * 1.8) * 3.5 * (0.25 + 0.75 * t)
+            contour = math.sin(nx * 9.0 - t * 1.8) * 3.0 * (0.25 + 0.75 * t)
             canvas[y][x] = (
-                max(0.0, min(255.0, r + contour * 0.6)),
+                max(0.0, min(255.0, r + contour * 0.5)),
                 max(0.0, min(255.0, g + contour)),
-                max(0.0, min(255.0, b + contour * 0.5)),
+                max(0.0, min(255.0, b + contour * 0.4)),
             )
 
     # Smooth 3px seam feather right at y=top_pad and y=top_pad+art_h-1 so the join is completely invisible
@@ -999,6 +989,449 @@ def build_title_tile_weights(tw, th):
     return weights
 
 
+def quantize_title_seamless(raw, w, h, num_pals, bits, max_tiles, tile_weights):
+    """
+    Seam-free 16-bit multi-palette quantizer for the split-world Title Key Art:
+      1. Spatial + color-family initialization aligns palettes to the natural split-world zones.
+      2. Boundary-seam-aware MRF/ICM assignment penalizes artificial 8px discontinuities across smooth
+         clouds, sky gradients, swirls, and meadow grass so palette borders hug natural silhouettes.
+      3. Automatic shared bridge-color pinning guarantees identical transition tones on both sides of
+         smooth inter-palette borders (eliminating 8x8 patchwork squares on SNES & Genesis!).
+      4. Tile-periodic 4x4 Bayer ordered dithering blends smooth gradients cleanly across 8x8 tiles
+         while preserving exact H/V-flip deduplication and importance-weighted merging to VRAM budget.
+    """
+    tw, th = w // 8, h // 8
+    ntiles = tw * th
+    dither_amp = 14.0 if bits == 5 else 28.0
+    edge_lambda = 4.2 if bits == 5 else 4.0
+    rgb_tiles = extract_rgb_tiles(raw, w, h)
+    snapped_tiles = [[snap_rgb(r, g, b, bits) for (r, g, b) in t] for t in rgb_tiles]
+
+    # 1. Spatial + color-family initialization & hero/castle k-means weighting
+    assign = [0] * ntiles
+    km_tile_w = [1] * ntiles
+    for ty in range(th):
+        ny = (ty + 0.5) / float(th)
+        for tx in range(tw):
+            nx = (tx + 0.5) / float(tw)
+            ti = ty * tw + tx
+            t = rgb_tiles[ti]
+            ar = sum(c[0] for c in t) / 64.0
+            ag = sum(c[1] for c in t) / 64.0
+            ab = sum(c[2] for c in t) / 64.0
+            if num_pals == 5:
+                # SNES 5-palette (PAL0..3 + idle PAL7 = 75 colors!):
+                # 0: Twilight sky, mountains, viaduct | 1: Autumn village, gilded logo, Rowan/Pip
+                # 2: Hollow Oak emerald & meadow grass | 3: Evertale cerulean sky, clouds & azure bay
+                # 4 (-> PAL7): Castle Aurelia warm gold spires, stone towers & golden cliffs
+                if 0.28 <= nx <= 0.72 and 0.14 <= ny <= 0.42:
+                    p = 1
+                    km_tile_w[ti] = 3
+                elif nx >= 0.76 and 0.30 <= ny <= 0.74:
+                    p = 4
+                    km_tile_w[ti] = 3
+                elif nx >= 0.60 and ny < 0.74:
+                    p = 3
+                elif ny >= 0.74 or (0.48 <= nx <= 0.68 and ny < 0.32) or (ag > ar + 8 and ag > ab + 5):
+                    p = 2
+                elif nx < 0.50 and ny < 0.44 and ab >= ar - 12:
+                    p = 0
+                else:
+                    p = 1
+            else:
+                # Genesis 3-palette (PAL0, PAL1, PAL3 = 45 colors; PAL2 stays UI):
+                # 0: Twilight sky, snowy mountains, viaduct, warm dusk swirls
+                # 1: Evertale cerulean sky, clouds, Castle Aurelia (with gold roof), azure bay & teal bridge
+                # 2: Autumn village, gilded logo, Rowan/Pip, Hollow Oak & entire shadowed emerald meadow
+                if 0.28 <= nx <= 0.72 and 0.14 <= ny <= 0.42:
+                    p = 2
+                    km_tile_w[ti] = 3
+                elif nx >= 0.54 and ny < 0.74:
+                    p = 1
+                    if nx >= 0.80 and 0.32 <= ny <= 0.68:
+                        km_tile_w[ti] = 3
+                elif nx < 0.54 and ny < 0.42:
+                    p = 0
+                else:
+                    p = 2
+            assign[ti] = p
+
+    # Precompute 4-neighbor adjacencies with true source RGB boundary differences
+    nbrs = [[] for _ in range(ntiles)]
+    for ty in range(th):
+        for tx in range(tw):
+            ti = ty * tw + tx
+            if tx + 1 < tw:
+                rj = ti + 1
+                tl, tr = rgb_tiles[ti], rgb_tiles[rj]
+                pairs_lr = [(py * 8 + 7, py * 8, color_dist2(tl[py * 8 + 7], tr[py * 8])) for py in range(8)]
+                nbrs[ti].append((rj, pairs_lr))
+                nbrs[rj].append((ti, [(ir, il, d2) for (il, ir, d2) in pairs_lr]))
+            if ty + 1 < th:
+                bj = ti + tw
+                tt, tb = rgb_tiles[ti], rgb_tiles[bj]
+                pairs_tb = [(56 + px, px, color_dist2(tt[56 + px], tb[px])) for px in range(8)]
+                nbrs[ti].append((bj, pairs_tb))
+                nbrs[bj].append((ti, [(ib, it, d2) for (it, ib, d2) in pairs_tb]))
+
+    def build_palettes(cur_assign, shared_anchors=None):
+        pals_out = []
+        for p in range(num_pals):
+            anchors = list(shared_anchors.get(p, [])) if shared_anchors else []
+            n_free = 15 - len(anchors)
+            counts = {}
+            for ti, a in enumerate(cur_assign):
+                if a == p:
+                    wt = 4 * km_tile_w[ti]
+                    for rgb in snapped_tiles[ti]:
+                        counts[rgb] = counts.get(rgb, 0) + wt
+                else:
+                    for nb_ti, pairs in nbrs[ti]:
+                        if cur_assign[nb_ti] == p:
+                            for my_i, _nb_i, true_d2 in pairs:
+                                if true_d2 < 3500:
+                                    rgb = snapped_tiles[ti][my_i]
+                                    counts[rgb] = counts.get(rgb, 0) + 6
+                            break
+            pal_free = median_cut_palette(counts, n_free, bits)[1:1 + n_free]
+            centers = anchors + pal_free
+            while len(centers) < 15:
+                centers.append((16, 16, 24))
+            if len(counts) > 15:
+                for _km in range(4):
+                    sums = [[0, 0, 0, 0] for _ in range(15)]
+                    for rgb, cnt in counts.items():
+                        bi = 0
+                        bd = color_dist2(rgb, centers[0])
+                        for ci in range(1, 15):
+                            d = color_dist2(rgb, centers[ci])
+                            if d < bd:
+                                bd = d
+                                bi = ci
+                        s = sums[bi]
+                        s[0] += rgb[0] * cnt
+                        s[1] += rgb[1] * cnt
+                        s[2] += rgb[2] * cnt
+                        s[3] += cnt
+                    for ci in range(len(anchors), 15):
+                        s = sums[ci]
+                        if s[3] > 0:
+                            centers[ci] = snap_rgb(
+                                int(round(s[0] / s[3])),
+                                int(round(s[1] / s[3])),
+                                int(round(s[2] / s[3])),
+                                bits,
+                            )
+            pals_out.append([(0, 0, 0)] + centers)
+        return pals_out
+
+    shared_anchors = {}
+    pals = None
+    for it in range(11):
+        if it == 4:
+            # Discover smooth cross-palette borders and pin shared bridge colors on BOTH sides
+            pair_samples = {}
+            top_sky_samples = {}
+            for ti in range(ntiles):
+                pa = assign[ti]
+                ty_i = ti // tw
+                for nb_ti, pairs in nbrs[ti]:
+                    pb = assign[nb_ti]
+                    if pa < pb:
+                        for my_i, nb_i, true_d2 in pairs:
+                            if true_d2 < 2400:
+                                c1 = rgb_tiles[ti][my_i]
+                                c2 = rgb_tiles[nb_ti][nb_i]
+                                mid = ((c1[0] + c2[0]) >> 1, (c1[1] + c2[1]) >> 1, (c1[2] + c2[2]) >> 1)
+                                pair_samples.setdefault((pa, pb), []).append(mid)
+                                if ty_i <= 3:
+                                    top_sky_samples.setdefault((pa, pb), []).append(mid)
+            shared_anchors = {p: [] for p in range(num_pals)}
+            max_anc = 4 if num_pals == 5 else 3
+            # Prioritize top-sky split seams FIRST on 5-palette SNES so upper twilight-to-teal transition has zero seam!
+            if num_pals == 5:
+                for (pa, pb), pts in sorted(top_sky_samples.items(), key=lambda kv: -len(kv[1])):
+                    if len(pts) < 8:
+                        continue
+                    if len(shared_anchors[pa]) >= max_anc or len(shared_anchors[pb]) >= max_anc:
+                        continue
+                    bridge = snap_rgb(
+                        int(round(sum(c[0] for c in pts) / len(pts))),
+                        int(round(sum(c[1] for c in pts) / len(pts))),
+                        int(round(sum(c[2] for c in pts) / len(pts))),
+                        bits,
+                    )
+                    if bridge not in shared_anchors[pa]:
+                        shared_anchors[pa].append(bridge)
+                    if bridge not in shared_anchors[pb]:
+                        shared_anchors[pb].append(bridge)
+            # Then bridge every major smooth interior border (splitting dark/bright clusters when spread is wide)
+            for (pa, pb), pts in sorted(pair_samples.items(), key=lambda kv: -len(kv[1])):
+                if len(pts) < 12:
+                    continue
+                lums = [c[0] * 3 + c[1] * 6 + c[2] * 2 for c in pts]
+                if max(lums) - min(lums) > 1000 and len(pts) >= 24 and num_pals == 5:
+                    med = sorted(lums)[len(lums) // 2]
+                    groups = [[c for c, l in zip(pts, lums) if l <= med], [c for c, l in zip(pts, lums) if l > med]]
+                else:
+                    groups = [pts]
+                for grp in groups:
+                    if len(grp) < 10:
+                        continue
+                    if len(shared_anchors[pa]) >= max_anc or len(shared_anchors[pb]) >= max_anc:
+                        continue
+                    bridge = snap_rgb(
+                        int(round(sum(c[0] for c in grp) / len(grp))),
+                        int(round(sum(c[1] for c in grp) / len(grp))),
+                        int(round(sum(c[2] for c in grp) / len(grp))),
+                        bits,
+                    )
+                    if bridge not in shared_anchors[pa]:
+                        shared_anchors[pa].append(bridge)
+                    if bridge not in shared_anchors[pb]:
+                        shared_anchors[pb].append(bridge)
+            if num_pals == 3:
+                # Guarantee Castle Aurelia retains crisp warm golden spires on 3-palette Genesis!
+                gold = snap_rgb(236, 196, 68, bits)
+                if gold not in shared_anchors[1]:
+                    shared_anchors[1].append(gold)
+
+        pals = build_palettes(assign, shared_anchors if it >= 4 else None)
+        q_rgbs = [[None] * ntiles for _ in range(num_pals)]
+        t_mse = [[0] * ntiles for _ in range(num_pals)]
+        for p in range(num_pals):
+            pal = pals[p]
+            cache = {}
+            for ti in range(ntiles):
+                qt = []
+                mse = 0
+                for rgb in snapped_tiles[ti]:
+                    hit = cache.get(rgb)
+                    if hit is None:
+                        bi = 1
+                        bd = color_dist2(rgb, pal[1])
+                        for pi in range(2, 16):
+                            d = color_dist2(rgb, pal[pi])
+                            if d < bd:
+                                bd = d
+                                bi = pi
+                        hit = (pal[bi], bd)
+                        cache[rgb] = hit
+                    qt.append(hit[0])
+                    mse += hit[1]
+                q_rgbs[p][ti] = qt
+                t_mse[p][ti] = mse
+
+        lam = edge_lambda * (0.45 if it < 2 else 1.0)
+        changed = 0
+        for _icm in range(3):
+            for ti in range(ntiles):
+                best_p = assign[ti]
+                best_cost = 1e30
+                for p in range(num_pals):
+                    cost = float(t_mse[p][ti])
+                    my_q = q_rgbs[p][ti]
+                    for nb_ti, pairs in nbrs[ti]:
+                        nb_p = assign[nb_ti]
+                        if nb_p == p:
+                            continue
+                        nb_q = q_rgbs[nb_p][nb_ti]
+                        seam = 0.0
+                        for my_i, nb_i, true_d2 in pairs:
+                            qd2 = color_dist2(my_q[my_i], nb_q[nb_i])
+                            excess = qd2 - true_d2
+                            if excess > 0:
+                                seam += excess * (3.0 if true_d2 < 2500 else 1.0)
+                        cost += lam * seam
+                    if cost < best_cost:
+                        best_cost = cost
+                        best_p = p
+                if best_p != assign[ti]:
+                    assign[ti] = best_p
+                    changed += 1
+        if changed == 0 and it >= 6:
+            break
+
+    # Encode with 8x8-tile-periodic 4x4 Bayer dithering
+    encoded_tiles = []
+    total_mse = 0
+    for ti, t in enumerate(rgb_tiles):
+        p = assign[ti]
+        pal = pals[p]
+        buf = bytearray(64)
+        for py in range(8):
+            brow = BAYER_4X4[py & 3]
+            ro = py * 8
+            for px in range(8):
+                r, g, b = t[ro + px]
+                off = int(round(brow[px & 3] * dither_amp))
+                target = (max(0, min(255, r + off)), max(0, min(255, g + off)), max(0, min(255, b + off)))
+                bi = 1
+                bd = color_dist2(target, pal[1])
+                for pi in range(2, 16):
+                    d = color_dist2(target, pal[pi])
+                    if d < bd:
+                        bd = d
+                        bi = pi
+                buf[ro + px] = bi
+                total_mse += color_dist2((r, g, b), pal[bi])
+        encoded_tiles.append(bytes(buf))
+
+    # Exact + H/V-flip deduplication
+    unique_tiles = []
+    unique_pals = []
+    unique_weights = []
+    tile_lookup = {}
+    tilemap = []
+    for ti, raw_t in enumerate(encoded_tiles):
+        p = assign[ti]
+        wt = tile_weights[ti] if tile_weights is not None else 1.0
+        hit = tile_lookup.get((raw_t, p))
+        if hit is not None:
+            tid, hf, vf = hit
+            unique_weights[tid] += wt
+            tilemap.append((tid, p, hf, vf))
+        else:
+            tid = len(unique_tiles)
+            unique_tiles.append(raw_t)
+            unique_pals.append(p)
+            unique_weights.append(wt)
+            th_t = flip_tile_h(raw_t)
+            tv_t = flip_tile_v(raw_t)
+            thv_t = flip_tile_v(th_t)
+            tile_lookup[(raw_t, p)] = (tid, 0, 0)
+            tile_lookup.setdefault((th_t, p), (tid, 1, 0))
+            tile_lookup.setdefault((tv_t, p), (tid, 0, 1))
+            tile_lookup.setdefault((thv_t, p), (tid, 1, 1))
+            tilemap.append((tid, p, 0, 0))
+
+    # Gentle importance-weighted perceptual merge ONLY for the small surplus above VRAM budget
+    if len(unique_tiles) > max_tiles:
+        n_orig = len(unique_tiles)
+        rgb_cache = []
+        quad_cache = []
+        for tid in range(n_orig):
+            pal = pals[unique_pals[tid]]
+            t = unique_tiles[tid]
+            pxs = [pal[c] for c in t]
+            rgb_cache.append(pxs)
+            q = []
+            for qy in (0, 4):
+                for qx in (0, 4):
+                    sr = sg = sb = 0
+                    for py in range(qy, qy + 4):
+                        ro = py * 8 + qx
+                        for px in range(4):
+                            r, g, b = pxs[ro + px]
+                            sr += r
+                            sg += g
+                            sb += b
+                    q.extend((sr >> 4, sg >> 4, sb >> 4))
+            quad_cache.append(tuple(q))
+
+        def tile_pair_best_err(i, j):
+            pi, pj = rgb_cache[i], rgb_cache[j]
+            best_e = 1 << 60
+            best_f = (0, 0)
+            for vf in (0, 1):
+                for hf in (0, 1):
+                    e = 0
+                    for y in range(8):
+                        sy = (7 - y) if vf else y
+                        ro_i = y * 8
+                        ro_j = sy * 8
+                        for x in range(8):
+                            sx = (7 - x) if hf else x
+                            r1, g1, b1 = pi[ro_i + x]
+                            r2, g2, b2 = pj[ro_j + sx]
+                            dr = r1 - r2
+                            dg = g1 - g2
+                            db = b1 - b2
+                            e += dr * dr * 3 + dg * dg * 6 + db * db * 2
+                        if e >= best_e:
+                            break
+                    if e < best_e:
+                        best_e = e
+                        best_f = (hf, vf)
+            return best_e, best_f[0], best_f[1]
+
+        def quad_dist(qa, qb):
+            best = 1 << 60
+            for perm in ((0, 1, 2, 3), (1, 0, 3, 2), (2, 3, 0, 1), (3, 2, 1, 0)):
+                s = 0
+                for k in range(4):
+                    a0 = k * 3
+                    b0 = perm[k] * 3
+                    dr = qa[a0] - qb[b0]
+                    dg = qa[a0 + 1] - qb[b0 + 1]
+                    db = qa[a0 + 2] - qb[b0 + 2]
+                    s += dr * dr * 3 + dg * dg * 6 + db * db * 2
+                if s < best:
+                    best = s
+            return best
+
+        by_pal = {}
+        for tid, p in enumerate(unique_pals):
+            by_pal.setdefault(p, []).append(tid)
+
+        heap = []
+        for _p, tids in by_pal.items():
+            m = len(tids)
+            for a in range(m):
+                ti = tids[a]
+                qa = quad_cache[ti]
+                cands = []
+                for b_idx in range(a + 1, m):
+                    tj = tids[b_idx]
+                    cands.append((quad_dist(qa, quad_cache[tj]), tj))
+                cands.sort()
+                for _, tj in cands[:18]:
+                    err, hf, vf = tile_pair_best_err(ti, tj)
+                    wt = min(unique_weights[ti], unique_weights[tj])
+                    heapq.heappush(heap, (err * wt, ti, tj, hf, vf))
+
+        alive = [True] * n_orig
+        parent = [(i, 0, 0) for i in range(n_orig)]
+        cur_alive = n_orig
+        while cur_alive > max_tiles and heap:
+            _cost, i, j, hf, vf = heapq.heappop(heap)
+            if not alive[i] or not alive[j]:
+                continue
+            if unique_weights[i] < unique_weights[j]:
+                i, j = j, i
+            alive[j] = False
+            parent[j] = (i, hf, vf)
+            unique_weights[i] += unique_weights[j]
+            cur_alive -= 1
+
+        def resolve(tid):
+            hf = 0
+            vf = 0
+            cur = tid
+            while parent[cur][0] != cur:
+                nxt, eh, ev = parent[cur]
+                hf ^= eh
+                vf ^= ev
+                cur = nxt
+            return cur, hf, vf
+
+        new_tiles = []
+        remap = {}
+        for tid in range(n_orig):
+            if alive[tid]:
+                remap[tid] = len(new_tiles)
+                new_tiles.append(unique_tiles[tid])
+        new_map = []
+        for tid, p, hf, vf in tilemap:
+            root, rh, rv = resolve(tid)
+            new_map.append((remap[root], p, hf ^ rh, vf ^ rv))
+        unique_tiles = new_tiles
+        tilemap = new_map
+
+    rms = math.sqrt(total_mse / (w * h * 11.0))
+    return pals, unique_tiles, tilemap, rms
+
+
 def build_rom_headers():
     print(f"Baking {len(ROM_PLATES)} Pier Solar-style multi-palette ROM plates (SNES {ROM_W}x{ROM_H} / GEN {GEN_W}x{GEN_H}; Title full 224px!)")
     snes_baked = []
@@ -1007,23 +1440,23 @@ def build_rom_headers():
     for idx, (name, fname) in enumerate(ROM_PLATES):
         img_path = os.path.join(IMG_DIR, fname)
         if name == "TITLE_KEY_ART":
-            # Full-screen 224px 100% LOSSLESS unsquished Title Key Art on BOTH SNES (256x224) & Genesis (320x224)!
+            # Full-screen 224px seam-free Title Key Art: SNES 5 palettes (75c) & Genesis 3 palettes (45c)!
             raw_snes = compose_fullscreen_title_rgb(img_path, TITLE_SNES_W, TITLE_SNES_H)
             s_weights = build_title_tile_weights(TITLE_SNES_TW, TITLE_SNES_TH)
-            s_pals, s_tiles, s_map, s_err = quantize_plate_multipal(
+            s_pals, s_tiles, s_map, s_err = quantize_title_seamless(
                 raw_snes, TITLE_SNES_W, TITLE_SNES_H,
-                num_pals=4, bits=5, max_tiles=MAX_SNES_TITLE_TILES,
-                tile_weights=s_weights, black_backdrop=True, hue_aware=True,
+                num_pals=5, bits=5, max_tiles=MAX_SNES_TITLE_TILES,
+                tile_weights=s_weights,
             )
             s_pals_bgr = [[rgb888_to_bgr555(*c) for c in pal] for pal in s_pals]
             snes_baked.append((idx, name, s_tiles, s_map, s_pals_bgr))
 
             raw_gen = compose_fullscreen_title_rgb(img_path, TITLE_GEN_W, TITLE_GEN_H)
             g_weights = build_title_tile_weights(TITLE_GEN_TW, TITLE_GEN_TH)
-            g_pals, g_tiles, g_map, g_err = quantize_plate_multipal(
+            g_pals, g_tiles, g_map, g_err = quantize_title_seamless(
                 raw_gen, TITLE_GEN_W, TITLE_GEN_H,
                 num_pals=3, bits=3, max_tiles=MAX_GEN_TITLE_TILES,
-                tile_weights=g_weights, black_backdrop=True, hue_aware=True,
+                tile_weights=g_weights,
             )
             g_pals_bgr = [[rgb888_to_bgr333(*c) for c in pal] for pal in g_pals]
             gen_baked.append((idx, name, g_tiles, g_map, g_pals_bgr))
@@ -1040,7 +1473,8 @@ def build_rom_headers():
             g_pals_bgr = [[rgb888_to_bgr333(*c) for c in pal] for pal in g_pals]
             gen_baked.append((idx, name, g_tiles, g_map, g_pals_bgr))
 
-        print(f"  Plate {idx:2d} ({name:20s}): SNES={len(s_tiles):3d}t/60c (rms={s_err:.1f}) | GEN={len(g_tiles):3d}t/45c (rms={g_err:.1f})")
+        s_cols = len(s_pals_bgr) * 15
+        print(f"  Plate {idx:2d} ({name:20s}): SNES={len(s_tiles):3d}t/{s_cols}c (rms={s_err:.1f}) | GEN={len(g_tiles):3d}t/45c (rms={g_err:.1f})")
 
     # Quantize all character dialogue portraits at 32x32 (16 8x8 tiles each):
     #  - SNES:    Dedicated per-character 15-color 15-bit BGR555 palette in CGRAM PAL7!
@@ -1330,8 +1764,10 @@ def build_rom_headers():
         f.write("; Pier Solar-style 60-color (4-palette) SNES 4bpp Cinema CG plates in SUPERFREE LoROM banks\n\n")
         f.write('.include "hdr.asm"\n\n')
         for idx, name, tiles, tilemap, pals_bgr in snes_baked:
-            total_bytes = len(tiles) * 32 + len(tilemap) * 2 + 128
-            f.write(f'; --- Plate {idx}: {name} ({len(tiles)} tiles, 4 palettes = 60 colors, {total_bytes} bytes) ---\n')
+            n_pals = len(pals_bgr)
+            pal_bytes = n_pals * 32
+            total_bytes = len(tiles) * 32 + len(tilemap) * 2 + pal_bytes
+            f.write(f'; --- Plate {idx}: {name} ({len(tiles)} tiles, {n_pals} palettes = {n_pals * 15} colors, {total_bytes} bytes) ---\n')
             f.write(f'.section ".rodata_cg{idx}" superfree\n\n')
             f.write(f'cg_plate{idx}_tiles:\n')
             for t in tiles:
@@ -1339,16 +1775,17 @@ def build_rom_headers():
                 f.write('.db ' + ','.join(f'${b:02X}' for b in packed[:16]) + '\n')
                 f.write('.db ' + ','.join(f'${b:02X}' for b in packed[16:]) + '\n')
             f.write(f'\ncg_plate{idx}_map:\n')
-            # Pre-encoded SNES BG1 tilemap words: bit15=VFLIP, bit14=HFLIP, bit12..10=PAL(0..3), bit9..0=TILE
+            # Pre-encoded SNES BG1 tilemap words: bit15=VFLIP, bit14=HFLIP, bit12..10=PAL, bit9..0=TILE
+            # Title plate (5 palettes) maps logical PAL4 -> hardware PAL7 (idle during MODE_TITLE)!
             snes_words = [
-                (vf << 15) | (hf << 14) | (p << 10) | ((SNES_CG_TILE_BASE + tid) & 0x03FF)
+                (vf << 15) | (hf << 14) | ((SNES_TITLE_PAL_SLOTS[p] if n_pals == 5 else p) << 10) | ((SNES_CG_TILE_BASE + tid) & 0x03FF)
                 for (tid, p, hf, vf) in tilemap
             ]
             for r in range(0, len(snes_words), 8):
                 chunk = snes_words[r:r + 8]
                 f.write('.dw ' + ','.join(f'${w:04X}' for w in chunk) + '\n')
             f.write(f'\ncg_plate{idx}_pal:\n')
-            for p in range(4):
+            for p in range(n_pals):
                 f.write('.dw ' + ','.join(f'${v:04X}' for v in pals_bgr[p][:8]) + '\n')
                 f.write('.dw ' + ','.join(f'${v:04X}' for v in pals_bgr[p][8:]) + '\n')
             f.write('.ends\n\n')
