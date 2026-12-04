@@ -4480,17 +4480,10 @@ static void render_sprites(const HearthPpuPacket *ppu) {
 
         if (show_menu) {
             s16 bob = (s16)((HEARTH_SIN64[(fc * 3u) & 63u] * 2) >> 7);
-            s16 target_y = (s16)(160 + (s16)g_hearth.title_cursor * 8);
             VDP_setSpriteFull(count, (s16)(88 + bob), g_gen_title_cur_y, SPRITE_SIZE(1, 1),
                               TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + 8u)),
                               (u8)(count + 1u));
             count++;
-            if (g_gen_title_cur_y != target_y) {
-                VDP_setSpriteFull(count, (s16)(81 + bob), g_gen_title_cur_y, SPRITE_SIZE(1, 1),
-                                  TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(VRAM_PORTRAIT_BASE + 15u)),
-                                  (u8)(count + 1u));
-                count++;
-            }
         }
 
         /* 1. Alderbrook Left: 5 fluttering autumn leaves */

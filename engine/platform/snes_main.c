@@ -6156,9 +6156,6 @@ static void render_snes_title_sprites(void) {
         }
         bob_x = (s16)((HEARTH_SIN64[(u16)((fc16 * 3u) & 63u)] * 2) >> 7);
         EMIT_SNES_OAM((s16)(58 + bob_x), g_title_cur_y, (u8)OBJ_TILE_TITLE_CURSOR, 0x32u, 0u);
-        if (g_title_cur_y != target_y) {
-            EMIT_SNES_OAM((s16)(52 + bob_x), g_title_cur_y, (u8)OBJ_TILE_AMBIENT_MOTE, 0x36u, 0u);
-        }
     }
 
     /* 2. Left Alderbrook: Drifting autumn leaves */
