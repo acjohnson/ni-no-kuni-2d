@@ -669,6 +669,77 @@ static int16_t *make_sfx_vortex(uint32_t *out_len) {
     return p;
 }
 
+/* Dramatic 0.80s Title Logo Zoom Whoosh @ 8kHz (spcEffect pitch=2):
+ * Sweeping resonant air/energy rush (130 -> 1900 -> 420 Hz) + rising golden crest shimmer! */
+static int16_t *make_sfx_title_whoosh(uint32_t *out_len) {
+    const uint32_t N = 6400; /* 800ms @ 8kHz (multiple of 16 for clean BRR) */
+    const double TWO_PI = 6.28318530717958647692;
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    double ph1 = 0.0, ph2 = 0.0, ph3 = 0.0;
+    double lp = 0.0, bp = 0.0;
+    for (uint32_t i = 0; i < N; i++) {
+        double u = (double)i / (double)N;
+        double atk = (u < 0.14) ? (u / 0.14) : 1.0;
+        double rel = (u > 0.72) ? ((1.0 - u) / 0.28) : 1.0;
+        double surge = (u < 0.68) ? (u / 0.68) : (1.0 - (u - 0.68) / 0.32 * 0.65);
+        double env = atk * rel * (0.55 + 0.45 * surge);
+
+        /* Resonant wind rush sweeping up into the logo lock-in */
+        double fc = 140.0 + 1780.0 * (surge * surge);
+        double fcoef = TWO_PI * fc / 8000.0;
+        if (fcoef > 0.85) fcoef = 0.85;
+        double n = next_noise();
+        double hp = n - lp - 0.30 * bp;
+        bp += fcoef * hp;
+        lp += fcoef * bp;
+
+        /* Warm ascending harmonic sweep (G3 -> G5 + fifth shimmer) */
+        double f1 = 196.0 + 588.0 * (u * u);
+        double f2 = f1 * 1.5;
+        double f3 = 784.0 + 784.0 * u;
+        ph1 += TWO_PI * f1 / 8000.0;
+        ph2 += TWO_PI * f2 / 8000.0;
+        ph3 += TWO_PI * f3 / 8000.0;
+
+        double tone = 0.36 * fast_sin(ph1) + 0.22 * fast_sin(ph2) + 0.16 * surge * fast_sin(ph3);
+        double mix = (0.72 * bp + 0.50 * tone) * env;
+        p[i] = clamp_s16(mix * 25000.0);
+    }
+    *out_len = N;
+    return p;
+}
+
+/* Iconic Celestial Bell Chime @ 8kHz (spcEffect pitch=2, 960ms):
+ * Pure glassy G4-C5-G5-C6-G6 fifth/octave bell chord with crystalline shimmer tail! */
+static int16_t *make_sfx_title_chime(uint32_t *out_len) {
+    const uint32_t N = 7680; /* 960ms @ 8kHz (multiple of 16 for clean BRR) */
+    const double TWO_PI = 6.28318530717958647692;
+    static const double freqs[5] = { 392.00, 523.25, 783.99, 1046.50, 1567.98 };
+    static const double gains[5] = { 0.30,   0.34,   0.40,   0.34,    0.22 };
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    double ph[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+    double ph_ov[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+    for (uint32_t i = 0; i < N; i++) {
+        double u = (double)i / (double)N;
+        double atk = (i < 24u) ? ((double)i / 24.0) : 1.0;
+        double tail = 1.0 - u;
+        double env_body = atk * tail * tail;
+        double env_ping = atk * (u < 0.28 ? (1.0 - u / 0.28) * (1.0 - u / 0.28) : 0.0);
+        double mix = 0.0;
+        for (int k = 0; k < 5; k++) {
+            ph[k] += TWO_PI * freqs[k] / 8000.0;
+            /* Subtle bell-like 2.756x glassy attack overtone (kept below 4kHz Nyquist!) */
+            double ov_f = freqs[k] * ((k < 3) ? 2.756 : 2.0);
+            ph_ov[k] += TWO_PI * ov_f / 8000.0;
+            double v = 0.78 * fast_sin(ph[k]) + 0.22 * fast_sin(2.0 * ph[k]);
+            mix += gains[k] * (v * env_body + 0.38 * fast_sin(ph_ov[k]) * env_ping);
+        }
+        p[i] = clamp_s16(mix * 22000.0);
+    }
+    *out_len = N;
+    return p;
+}
+
 /* ============================================================================
  * 4. IDENTICAL 4-TRACK JRPG SCORES SHARED WITH NATIVE SDL2 & WEB STUDIO
  * ============================================================================ */
@@ -1022,11 +1093,11 @@ int main(int argc, char **argv) {
     const char *outdir = (argc > 1) ? argv[1] : ".";
     char path[512];
 
-    /* 1. Synthesize 10 SFX Samples (hearth_sfx.it: 0..6 gameplay incl. Portal Vortex + 7..9 splash chimes!) */
+    /* 1. Synthesize 12 SFX Samples (hearth_sfx.it: 0..6 gameplay + 7..9 splashes + 10..11 title intro!) */
     static const double SP0_NOTES[4] = { 523.25, 659.25, 783.99, 1046.50 }; /* C5-E5-G5-C6 (Super 16-Bit) */
     static const double SP1_NOTES[3] = { 440.00, 554.37, 659.25 };          /* A4-C#5-E5   (Hearthworks) */
     static const double SP2_NOTES[4] = { 392.00, 493.88, 587.33, 783.99 };  /* G4-B4-D5-G5 (Project Hearth) */
-    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm, l_vtx, l_sp0, l_sp1, l_sp2;
+    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm, l_vtx, l_sp0, l_sp1, l_sp2, l_twh, l_tch;
     int16_t *p_cur = make_sfx_cursor(&l_cur);
     int16_t *p_cfm = make_sfx_confirm(&l_cfm);
     int16_t *p_stp = make_sfx_step(&l_stp);
@@ -1037,8 +1108,10 @@ int main(int argc, char **argv) {
     int16_t *p_sp0 = make_sfx_splash_arp(SP0_NOTES, 4, 800u, 3840u, &l_sp0); /* 100ms steps, 480ms @ 8kHz */
     int16_t *p_sp1 = make_sfx_splash_arp(SP1_NOTES, 3, 1064u, 3840u, &l_sp1); /* 133ms steps, 480ms @ 8kHz */
     int16_t *p_sp2 = make_sfx_splash_arp(SP2_NOTES, 4, 928u, 4320u, &l_sp2); /* 116ms steps, 540ms @ 8kHz */
+    int16_t *p_twh = make_sfx_title_whoosh(&l_twh);                         /* 800ms title zoom whoosh @ 8kHz */
+    int16_t *p_tch = make_sfx_title_chime(&l_tch);                          /* 960ms celestial bell chime @ 8kHz */
 
-    ItSampleSpec sfx_specs[10] = {
+    ItSampleSpec sfx_specs[12] = {
         { "sfx_cursor",  p_cur, l_cur, 16000, 0, 56, 0, 64, 64, 0, 1, 2 },
         { "sfx_confirm", p_cfm, l_cfm, 16000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_step",    p_stp, l_stp, 16000, 0, 44, 0, 64, 64, 0, 1, 2 },
@@ -1048,13 +1121,15 @@ int main(int argc, char **argv) {
         { "sfx_vortex",  p_vtx, l_vtx,  8000, 0, 64, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp0",     p_sp0, l_sp0,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp1",     p_sp1, l_sp1,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
-        { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 0, 1, 2 }
+        { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
+        { "sfx_twhoosh", p_twh, l_twh,  8000, 0, 64, 0, 64, 64, 0, 1, 2 },
+        { "sfx_tchime",  p_tch, l_tch,  8000, 0, 64, 0, 64, 64, 0, 1, 2 }
     };
 
-    /* Minimal dummy 12-row pattern referencing all 10 SFX instruments so smconv keeps them */
+    /* Minimal dummy 16-row pattern referencing all 12 SFX instruments so smconv keeps them */
     Buf sfx_pat;
     buf_init(&sfx_pat);
-    for (uint8_t r = 0; r < 10; r++) {
+    for (uint8_t r = 0; r < 12; r++) {
         buf_u8(&sfx_pat, (uint8_t)(1u | 0x80u));
         buf_u8(&sfx_pat, 0x03u);
         buf_u8(&sfx_pat, 60u);
@@ -1063,9 +1138,11 @@ int main(int argc, char **argv) {
     }
     buf_u8(&sfx_pat, 0x00u);
     buf_u8(&sfx_pat, 0x00u);
+    buf_u8(&sfx_pat, 0x00u);
+    buf_u8(&sfx_pat, 0x00u);
 
     snprintf(path, sizeof(path), "%s/hearth_sfx.it", outdir);
-    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 10, sfx_pat.data, (uint16_t)sfx_pat.len, 12);
+    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 12, sfx_pat.data, (uint16_t)sfx_pat.len, 16);
     free(sfx_pat.data);
 
     /* 2. Synthesize shared compact Music Waveforms (32-sample single-cycle @ 8372 Hz = C4!) */
@@ -1280,7 +1357,7 @@ int main(int argc, char **argv) {
     free(pat_title.data);
 
     free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm); free(p_vtx);
-    free(p_sp0); free(p_sp1); free(p_sp2);
+    free(p_sp0); free(p_sp1); free(p_sp2); free(p_twh); free(p_tch);
     free(w_flute); free(w_harp); free(w_brass); free(w_guitar); free(w_vortex); free(w_bass);
     free(w_kick); free(w_snare); free(w_hat); free(w_whoosh);
 

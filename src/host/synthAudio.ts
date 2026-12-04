@@ -2630,6 +2630,12 @@ export class RetroSynthAudio {
       case SfxId.VORTEX:
         this.playPortalVortexSfx();
         break;
+      case SfxId.TITLE_WHOOSH:
+        this.playTitleWhooshSfx();
+        break;
+      case SfxId.TITLE_CHIME:
+        this.playTitleChimeSfx();
+        break;
     }
   }
 
@@ -2716,6 +2722,90 @@ export class RetroSynthAudio {
     /* 3. Sparkling astral crystal overtone bloom at vortex apex */
     this.tone(880, 1760, 0.42, 'sine', 0.055, 0.24);
     this.tone(1319, 1976, 0.38, 'sine', 0.04, 0.36);
+  }
+
+  /* Rayearth-inspired dramatic startup logo zoom whoosh (0.88s) */
+  private playTitleWhooshSfx(): void {
+    if (!this.ctx || !this.masterBus || this.muted) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const dur = 0.88;
+
+    if (this.noiseBuf) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 3.2;
+      bp.frequency.setValueAtTime(140, t0);
+      bp.frequency.exponentialRampToValueAtTime(1950, t0 + dur * 0.68);
+      bp.frequency.exponentialRampToValueAtTime(420, t0 + dur);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.18, t0 + 0.14);
+      g.gain.linearRampToValueAtTime(0.16, t0 + dur * 0.68);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterBus);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      src.start(t0, (t0 * 1.37) % 0.4);
+      src.stop(t0 + dur + 0.04);
+    }
+
+    /* Warm ascending harmonic sweep into crest lock-in */
+    this.tone(196, 784, 0.72, 'sine', 0.09, 0.02);
+    this.tone(294, 1175, 0.64, 'triangle', 0.055, 0.06);
+  }
+
+  /* Iconic celestial crystalline G4-C5-G5-C6-G6 bell chord on "Press Start" reveal */
+  private playTitleChimeSfx(): void {
+    if (!this.ctx || !this.masterBus || this.muted) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const notes: readonly { freq: number; vol: number; dur: number; pingRatio: number }[] = [
+      { freq: 392.00,  vol: 0.095, dur: 1.25, pingRatio: 2.756 }, /* G4 */
+      { freq: 523.25,  vol: 0.105, dur: 1.25, pingRatio: 2.756 }, /* C5 */
+      { freq: 783.99,  vol: 0.115, dur: 1.20, pingRatio: 2.756 }, /* G5 */
+      { freq: 1046.50, vol: 0.095, dur: 1.10, pingRatio: 2.0   }, /* C6 */
+      { freq: 1567.98, vol: 0.060, dur: 0.92, pingRatio: 2.0   }, /* G6 */
+    ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, t0);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(n.vol, t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur);
+
+      osc.connect(g);
+      g.connect(this.masterBus);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(t0);
+      osc.stop(t0 + n.dur + 0.05);
+
+      /* Glassy crystal bell attack shimmer */
+      const ov = ctx.createOscillator();
+      ov.type = 'sine';
+      ov.frequency.setValueAtTime(n.freq * n.pingRatio, t0);
+      const og = ctx.createGain();
+      og.gain.setValueAtTime(0.0001, t0);
+      og.gain.linearRampToValueAtTime(n.vol * 0.34, t0 + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+
+      ov.connect(og);
+      og.connect(this.masterBus);
+      if (this.reverbSend) og.connect(this.reverbSend);
+      ov.start(t0);
+      ov.stop(t0 + 0.36);
+    }
   }
 
   private countHold(seq: readonly number[], idx: number): number {

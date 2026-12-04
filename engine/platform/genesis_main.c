@@ -200,6 +200,7 @@ static u16 g_cram_out[64];
 static u8  g_fade_level = 15u;       /* 0 = full bright .. 15 = pure black */
 static u8  g_cram_dirty_black = 1u;  /* 1 = force CRAM flush even at fade 15 */
 static u8  g_gen_local_fade = 0u;    /* Host-side smooth fade-in for non-portal transitions */
+static u8  g_gen_cram_white_lock = 0u; /* 1 = hold live CRAM at pure white 0x0EEE during Title zoom handoff */
 
 static u8 gen_fade_to_bright8(u8 fade) {
     if (fade >= 15u) return 0u;
@@ -227,9 +228,9 @@ static void gen_set_cram_target(u16 start, const u16 *src, u16 count, TransferMe
     for (u16 i = 0u; i < count; i++) {
         u16 c = src[i];
         g_cram_target[start + i] = c;
-        g_cram_out[start + i] = gen_scale_bgr333(c, bright);
+        g_cram_out[start + i] = g_gen_cram_white_lock ? 0x0EEEu : gen_scale_bgr333(c, bright);
     }
-    if (bright == 0u && !g_cram_dirty_black && tm == DMA_QUEUE) {
+    if (!g_gen_cram_white_lock && bright == 0u && !g_cram_dirty_black && tm == DMA_QUEUE) {
         return;
     }
     PAL_setColors(start, &g_cram_out[start], count, tm);
@@ -3157,6 +3158,9 @@ static s16 g_gen_title_bga_vofs = 0;
 static s16 g_gen_title_cur_y = 160;
 static u8  g_gen_title_menu_drawn = 0u;
 static u8  g_gen_title_ps_drawn = 0u;
+static u8  g_gen_title_zoom_active = 0u; /* 1 = 30fps double-buffered BG_A crest zoom + white ramp active */
+static u8  g_gen_title_zoom_page = 0u;   /* 0 = Page 0 (rows 4..23), 1 = Page 1 (rows 36..55) */
+static u8  g_gen_title_flash_w = 0u;     /* 0..7 pure-white RGB333 additive flash intensity */
 
 static void bgb_fill_box(u16 x, u16 y, u16 w, u16 h) {
     VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), x, y, w, h);
@@ -3345,9 +3349,145 @@ static void gen_apply_title_bloom(u8 bloom) {
     g_gen_title_bloom_active = (bloom > 0u) ? 1u : 0u;
 }
 
+static void gen_apply_title_white_flash(u8 white_lvl, TransferMethod tm) {
+    static const u16 PAL_OFF[3] = { 0u, 16u, 48u };
+    static u16 pal_tmp[16];
+    u16 wcol = (u16)(((u16)white_lvl << 9) | ((u16)white_lvl << 5) | ((u16)white_lvl << 1));
+    for (u8 p = 0u; p < 3u; p++) {
+        const uint16_t *src = CINEMA_ROM_PALS[CG_TITLE_ROM_PLATE][p];
+        for (u16 i = 0u; i < 16u; i++) {
+            u16 c = src[i];
+            if (p == 0u && i == 0u) {
+                pal_tmp[i] = wcol; /* Backdrop & H-Int curtains flash pure white -> pure black! */
+            } else if (white_lvl == 0u) {
+                pal_tmp[i] = c;
+            } else {
+                u16 r = (u16)(((c >> 1) & 7u) + (u16)white_lvl);
+                u16 g = (u16)(((c >> 5) & 7u) + (u16)white_lvl);
+                u16 b = (u16)(((c >> 9) & 7u) + (u16)white_lvl);
+                if (r > 7u) r = 7u;
+                if (g > 7u) g = 7u;
+                if (b > 7u) b = 7u;
+                pal_tmp[i] = (u16)((b << 9) | (g << 5) | (r << 1));
+            }
+        }
+        gen_set_cram_target(PAL_OFF[p], pal_tmp, 16u, tm);
+    }
+}
+
+static void gen_write_tz_rows(const u16 *mp, u16 vram_base, u16 dst_row_start, u16 src_row_start, u16 num_rows) {
+    for (u16 r = 0u; r < num_rows; r++) {
+        u16 srow = (u16)((src_row_start + r) * (u16)GEN_TITLE_ZOOM_TW);
+        u16 drow = (u16)(dst_row_start + r);
+        for (u16 c = 0u; c < (u16)GEN_TITLE_ZOOM_TW; c++) {
+            VDP_setTileMapXY(BG_A, (u16)(mp[(u16)(srow + c)] + vram_base), c, drow);
+        }
+    }
+}
+
+static void gen_enter_title_zoom(void) {
+    const u32 *tp = GEN_TITLE_ZOOM_TILE_PTRS[0];
+    const u16 *mp = GEN_TITLE_ZOOM_MAP_PTRS[0];
+    u16 tcnt = GEN_TITLE_ZOOM_TCOUNTS[0];
+
+    g_gen_title_zoom_active = 1u;
+    g_gen_title_zoom_page = 0u;
+    g_gen_title_flash_w = 0u;
+    g_gen_title_curtain_px = 0u;
+    g_gen_title_reveal_bloom = 0u;
+    g_gen_title_bloom_active = 0u;
+    g_gen_title_bga_vofs = 0;
+    g_gen_title_cur_y = 160;
+    g_gen_title_menu_drawn = 0u;
+    g_gen_title_ps_drawn = 0u;
+    g_terrain_vram_dirty = 1u;
+    g_cinema_pals_active = 1u;
+    gen_set_title_curtain_hint(0u);
+    gen_audio_pause_bgm();
+
+    gen_vdp_begin_bulk();
+    upload_palettes_to_cram();
+    gen_clear_plane(BG_B);
+    gen_clear_plane(BG_A);
+    gen_clear_plane(WINDOW);
+    g_win_layout = 255u;
+    VDP_setBackgroundColor(0); /* PAL0[0] pure black letterbox backdrop */
+    VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+    VDP_updateSprites(1, CPU);
+    gen_vdp_end_bulk();
+
+    /* Stream Frame 0 into Page 0 (VRAM_BG_BASE..+159, BG_A rows 4..23) */
+    gen_upload_rom_tiles_dma(tp, VRAM_BG_BASE, tcnt);
+
+    gen_vdp_begin_bulk();
+    g_fade_level = 0u;
+    g_gen_local_fade = 0u;
+    g_cram_dirty_black = 0u;
+    gen_apply_title_white_flash(0u, CPU);
+    gen_write_tz_rows(mp, VRAM_BG_BASE, 4u, 0u, (u16)GEN_TITLE_ZOOM_TH);
+    VDP_setHorizontalScrollVSync(BG_A, 0);
+    VDP_setVerticalScrollVSync(BG_A, 0);
+    VDP_setHorizontalScrollVSync(BG_B, 0);
+    VDP_setVerticalScrollVSync(BG_B, 0);
+    gen_vdp_end_bulk();
+}
+
+static void gen_step_title_zoom_frame(u8 tick) {
+    if (tick >= 1u && tick < (u8)HEARTH_TITLE_INTRO_ZOOM_END) {
+        u8 zf = (u8)((tick + 1u) >> 1);
+        u8 sub = (u8)((tick + 1u) & 1u);
+        if (zf >= (u8)GEN_TITLE_ZOOM_FRAMES) zf = (u8)(GEN_TITLE_ZOOM_FRAMES - 1u);
+        {
+            u8 dst_page = (u8)(zf & 1u);
+            u16 vram_base = (u16)(VRAM_BG_BASE + (dst_page ? 160u : 0u));
+            u16 row_base = dst_page ? 36u : 4u;
+            u16 tcnt = GEN_TITLE_ZOOM_TCOUNTS[zf];
+            u16 half_t = (u16)(tcnt >> 1);
+            const u32 *tp = GEN_TITLE_ZOOM_TILE_PTRS[zf];
+            const u16 *mp = GEN_TITLE_ZOOM_MAP_PTRS[zf];
+            if (sub == 0u) {
+                /* First VBlank half: <= 80 tiles (2.5 KB DMA) + upper 10 rows into off-screen page */
+                gen_queue_rom_tiles_dma(tp, vram_base, half_t);
+                gen_write_tz_rows(mp, vram_base, row_base, 0u, 10u);
+            } else {
+                /* Second VBlank half: remaining tiles + lower 10 rows, then atomic page flip! */
+                gen_queue_rom_tiles_dma(tp + (u32)half_t * 8u, (u16)(vram_base + half_t), (u16)(tcnt - half_t));
+                gen_write_tz_rows(mp, vram_base, (u16)(row_base + 10u), 10u, 10u);
+                g_gen_title_zoom_page = dst_page;
+            }
+        }
+    }
+    VDP_setHorizontalScrollVSync(BG_A, 0);
+    VDP_setVerticalScrollVSync(BG_A, g_gen_title_zoom_page ? 256 : 0);
+    VDP_setHorizontalScrollVSync(BG_B, 0);
+    VDP_setVerticalScrollVSync(BG_B, 0);
+
+    if (tick >= (u8)HEARTH_TITLE_INTRO_FLASH_START) {
+        u8 wl = (tick >= 67u) ? 7u : (u8)((((u16)(tick - (u8)HEARTH_TITLE_INTRO_FLASH_START) * 7u) + 4u) / 9u);
+        if (wl != g_gen_title_flash_w) {
+            g_gen_title_flash_w = wl;
+            gen_apply_title_white_flash(wl, DMA_QUEUE);
+        }
+    }
+}
+
 static void gen_step_title_anim(void) {
     u8 want_curtain = (u8)((g_hearth.mode == MODE_TITLE &&
                             g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u);
+    if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_END) {
+        u8 wl = (g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_HOLD)
+              ? 7u
+              : (u8)((((u16)((u8)HEARTH_TITLE_INTRO_FLASH_END - g_hearth.title_intro_tick) * 7u) + 8u) >> 4);
+        if (wl > 7u) wl = 7u;
+        if (wl != g_gen_title_flash_w) {
+            g_gen_title_flash_w = wl;
+            gen_apply_title_white_flash(wl, DMA_QUEUE);
+        }
+    } else if (g_gen_title_flash_w != 0u) {
+        g_gen_title_flash_w = 0u;
+        gen_apply_title_white_flash(0u, DMA_QUEUE);
+    }
+
     if (g_gen_title_curtain_px > want_curtain) {
         u8 step = (g_gen_title_curtain_px > 16u) ? 3u : (g_gen_title_curtain_px > 4u ? 2u : 1u);
         g_gen_title_curtain_px = (g_gen_title_curtain_px > step)
@@ -3443,7 +3583,7 @@ static void draw_genesis_title_cursor(void) {
     }
 
     if (phase == (u8)TITLE_PHASE_PRESS_START) {
-        if (g_gen_title_curtain_px >= 24u) {
+        if (g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_CHIME && g_gen_title_curtain_px >= 24u) {
             u8 pulse = (u8)((g_hearth.frame_count >> 4) & 1u);
             u16 base_t = (u16)(VRAM_PORTRAIT_BASE + (pulse ? 7u : 0u));
             u8 lock = (u8)((g_title_hint_active && g_vdp_bulk_depth == 0u) ? 1u : 0u);
@@ -3484,6 +3624,7 @@ static void draw_genesis_title_cursor(void) {
     }
     g_last_title_sig = (u16)(((u16)phase << 8) |
                              ((u16)g_hearth.title_cursor << 4) |
+                             ((g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_CHIME) ? 8u : 0u) |
                              ((g_gen_title_curtain_px == 0u) ? 4u : 0u) |
                              ((g_gen_title_curtain_px >= 24u) ? 2u : 0u) |
                              ((phase == (u8)TITLE_PHASE_PRESS_START) ? ((g_hearth.frame_count >> 4) & 1u) : 0u));
@@ -5030,6 +5171,11 @@ static void render_sprites(const HearthPpuPacket *ppu) {
 
     if (g_hearth.mode == MODE_TITLE || g_hearth.mode == MODE_CREDITS ||
         (g_hearth.mode == MODE_SAVE_MENU && g_hearth.save_menu_return_mode == (u8)MODE_TITLE)) {
+        if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_CHIME) {
+            VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+            VDP_updateSprites(1, DMA_QUEUE);
+            return;
+        }
         /* 60fps Split-World Title Screen Hardware SAT Layer:
          *   - Smoothly gliding, horizontally bobbing gilded brass cursor on Stage 1
          *   - 5 fluttering autumn leaves (Alderbrook left)
@@ -6320,6 +6466,10 @@ static void gen_reset_host_state(void) {
     g_fade_level = 15u;
     g_cram_dirty_black = 1u;
     g_gen_local_fade = 0u;
+    g_gen_cram_white_lock = 0u;
+    g_gen_title_zoom_active = 0u;
+    g_gen_title_zoom_page = 0u;
+    g_gen_title_flash_w = 0u;
     g_win_layout = 255u;
     g_hud_tick = 0u;
     g_last_title_sig = 0xFFFFu;
@@ -6447,6 +6597,17 @@ int main(bool hard_reset) {
             gen_vdp_begin_bulk();
             update_window_ui(boot_ppu);
             gen_vdp_end_bulk();
+        } else if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_PEAK) {
+            /* Boot straight into 30fps double-buffered PROJECT HEARTH Crest Zoom-Back! */
+            g_last_scene_mode = 3u;
+            g_last_intro_scene = 255u;
+            gen_enter_title_zoom();
+            for (uint8_t si = 0u; si < boot_ppu->sfx_count; si++) {
+                play_genesis_sfx(boot_ppu->sfx_queue[si]);
+            }
+            g_psg_bgm_id = boot_ppu->bgm_id;
+            g_psg_vint_mode = 1u; /* Keep BGM silent until tick 120 while SFX decay runs at 60Hz! */
+            SYS_doVBlankProcess();
         } else if (g_hearth.mode == MODE_TITLE) {
             /* Full-screen 320x224 45-color Split-World Title Key Art (Plate 23) framed by 32px H-Int curtains! */
             g_last_scene_mode = 3u;
@@ -6490,12 +6651,14 @@ int main(bool hard_reset) {
             gen_vdp_end_bulk();
         }
 
-        render_sprites(boot_ppu);
-        gen_apply_fade_level(15u, DMA_QUEUE);
-        g_psg_bgm_id = boot_ppu->bgm_id;
-        g_psg_vint_mode = 2u; /* Enable hardware-locked 60.00Hz VInt BGM & SFX decay */
-        SYS_doVBlankProcess();
-        g_gen_local_fade = 13u; /* Smoothly fade Title/Intro in from pure black on frame 1 */
+        if (!g_gen_title_zoom_active) {
+            render_sprites(boot_ppu);
+            gen_apply_fade_level(15u, DMA_QUEUE);
+            g_psg_bgm_id = boot_ppu->bgm_id;
+            g_psg_vint_mode = 2u; /* Enable hardware-locked 60.00Hz VInt BGM & SFX decay */
+            SYS_doVBlankProcess();
+            g_gen_local_fade = 13u; /* Smoothly fade Title/Intro in from pure black on frame 1 */
+        }
     }
 
     while (TRUE) {
@@ -6779,19 +6942,64 @@ int main(bool hard_reset) {
                 VDP_setVerticalScrollVSync(BG_A,   (s16)ppu->shake_y);
             }
         } else if (scene_mode == 3u) {
-            if (!did_scene_transition) {
-                update_window_ui(ppu);
-                gen_step_title_anim();
-                if (g_gen_title_curtain_px == 0u && !g_gen_title_menu_drawn &&
-                    g_hearth.mode == MODE_TITLE &&
-                    g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START) {
+            if (g_gen_title_zoom_active) {
+                if (g_hearth.mode == MODE_TITLE &&
+                    g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_PEAK) {
+                    gen_step_title_zoom_frame(g_hearth.title_intro_tick);
+                } else {
+                    /* Seamless peak-white handoff from double-buffered zoom to 640-tile Title Key Art! */
+                    u8 keep_w = (u8)((g_hearth.mode == MODE_TITLE &&
+                                      g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_END) ? 1u : 0u);
+                    if (keep_w) {
+                        u16 white_pal[16];
+                        for (u8 wi = 0u; wi < 16u; wi++) white_pal[wi] = 0x0EEEu;
+                        g_gen_cram_white_lock = 1u;
+                        PAL_setColors(0,  white_pal, 16, DMA_QUEUE);
+                        PAL_setColors(16, white_pal, 16, DMA_QUEUE);
+                        PAL_setColors(32, white_pal, 16, DMA_QUEUE);
+                        PAL_setColors(48, white_pal, 16, DMA_QUEUE);
+                        SYS_doVBlankProcess();
+                    }
+                    g_gen_title_curtain_px = (u8)((g_hearth.mode == MODE_TITLE &&
+                                                   g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u);
+                    g_gen_title_reveal_bloom = 0u;
+                    g_gen_title_bloom_active = 0u;
+                    g_gen_title_bga_vofs = 0;
+                    g_gen_title_cur_y = (s16)(160 + (s16)g_hearth.title_cursor * 8);
+                    g_gen_title_menu_drawn = 0u;
+                    g_gen_title_ps_drawn = 0u;
+                    g_gen_title_phase = 255u;
+                    g_win_layout = 255u;
+                    draw_intro_backdrop((u8)CG_TITLE_ROM_PLATE);
+                    gen_vdp_begin_bulk();
+                    VDP_setBackgroundColor(0);
+                    VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
+                    VDP_updateSprites(1, CPU);
                     update_window_ui(ppu);
+                    gen_vdp_end_bulk();
+                    g_gen_cram_white_lock = 0u;
+                    g_gen_title_zoom_active = 0u;
+                    g_gen_title_flash_w = keep_w ? 7u : 0u;
+                    if (!keep_w) {
+                        gen_apply_title_white_flash(0u, DMA_QUEUE);
+                    }
+                    gen_set_title_curtain_hint(g_gen_title_curtain_px);
                 }
+            } else {
+                if (!did_scene_transition) {
+                    update_window_ui(ppu);
+                    gen_step_title_anim();
+                    if (g_gen_title_curtain_px == 0u && !g_gen_title_menu_drawn &&
+                        g_hearth.mode == MODE_TITLE &&
+                        g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START) {
+                        update_window_ui(ppu);
+                    }
+                }
+                VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
+                VDP_setVerticalScrollVSync(BG_A,   (s16)(ppu->shake_y + g_gen_title_bga_vofs));
+                VDP_setHorizontalScrollVSync(BG_B, 0);
+                VDP_setVerticalScrollVSync(BG_B,   0);
             }
-            VDP_setHorizontalScrollVSync(BG_A, (s16)ppu->shake_x);
-            VDP_setVerticalScrollVSync(BG_A,   (s16)(ppu->shake_y + g_gen_title_bga_vofs));
-            VDP_setHorizontalScrollVSync(BG_B, 0);
-            VDP_setVerticalScrollVSync(BG_B,   0);
         } else {
             if (g_title_hint_active) {
                 gen_set_title_curtain_hint(0u);
@@ -6805,7 +7013,9 @@ int main(bool hard_reset) {
         if (!did_scene_transition && scene_mode != 3u) {
             update_window_ui(ppu);
         }
-        render_sprites(ppu);
+        if (!g_gen_title_zoom_active) {
+            render_sprites(ppu);
+        }
 
         /* 5. Hardware CRAM Fade-to-Black / Fade-from-Black synchronization */
         if (did_full_transition) {
@@ -6815,7 +7025,7 @@ int main(bool hard_reset) {
                 g_gen_local_fade = 13u;
             }
             gen_apply_fade_level(15u, DMA_QUEUE);
-        } else {
+        } else if (!g_gen_title_zoom_active) {
             u8 eff_fade = (ppu->fade_level > g_gen_local_fade) ? ppu->fade_level : g_gen_local_fade;
             gen_apply_fade_level(eff_fade, DMA_QUEUE);
             if (g_gen_local_fade > 0u) {
@@ -6827,7 +7037,11 @@ int main(bool hard_reset) {
             play_genesis_sfx(ppu->sfx_queue[i]);
         }
         g_psg_bgm_id = ppu->bgm_id;
-        g_psg_vint_mode = 2u;
+        if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_DONE) {
+            g_psg_vint_mode = 1u; /* Keep Title BGM silent during Rayearth-style crest zoom & chime! */
+        } else {
+            g_psg_vint_mode = 2u;
+        }
 
         SYS_doVBlankProcess();
     }

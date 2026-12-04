@@ -144,6 +144,7 @@ interface WasmExports {
   wasm_save_apply_io_summary(slot: number): void;
   wasm_clear_save_req(): void;
   wasm_ui_press_start(): void;
+  wasm_reset_title_intro(): void;
   wasm_ui_open_save_menu(isLoad: number, returnMode: number): void;
   wasm_ui_open_credits(): void;
   wasm_ui_save_slot_action(slot: number): void;
@@ -925,6 +926,10 @@ export class WasmHearthEngine {
     this.wasm.wasm_ui_press_start();
   }
 
+  public resetTitleIntro(): void {
+    this.wasm.wasm_reset_title_intro();
+  }
+
   public uiOpenSaveMenu(isLoad: boolean, returnModeCode?: number): void {
     const ret = returnModeCode ?? (isLoad ? 0 : 1);
     this.wasm.wasm_ui_open_save_menu(isLoad ? 1 : 0, ret);
@@ -1593,6 +1598,7 @@ export class WasmHearthEngine {
       playerTileY: ty,
       titlePhase: i32[s + 185],
       titleCursor: i32[s + 186],
+      titleIntroTick: i32[s + 225],
       creditsScroll: i32[s + 187],
       canSaveHere: i32[s + 195] !== 0,
       saveSlots: this.readSaveSlots(),

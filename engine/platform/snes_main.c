@@ -197,10 +197,15 @@ static u8  g_full_pal_dirty   = 0;
 static u8  g_bg2_enabled      = 0;
 static u8  g_bg2_menu_wm      = 0u; /* 1 while Pause Menu scrolling diagonal watermark owns BG2 & CGRAM 0..3 */
 static u8  g_snes_bg2_castle  = 0u; /* 0 = Alpine peaks only, 1 = Distant Castle Aurelia spires (Sunhill/Castle Gate) */
-static u8  g_snes_mode7_active = 0u; /* 1 = Real Hardware PPU Mode 7 First-Person Portal Vortex active! */
+static u8  g_snes_mode7_active = 0u; /* 1 = Mode 7 Portal Vortex, 2 = Mode 7 Title Crest Zoom */
 static u16 g_m7_cgram[32];           /* 32-color cycling Golden-Emerald-Cyan Mode 7 CGRAM ramp */
+static u16 g_m7_title_pal[256];      /* 256-color Mode 7 Title Zoom CGRAM white-flash work buffer */
+static u8  g_m7_title_pal_dirty = 0u;
 static s16 g_m7_a = 256, g_m7_b = 0, g_m7_c = 0, g_m7_d = 256;
+static s16 g_m7_cx = 512, g_m7_cy = 512;
 static s16 g_m7_hofs = 384, g_m7_vofs = 400;
+static u8  g_title_flash_w = 0u;     /* 0..31 Mode 1 Title pure-white fade-down after Mode 7 handoff */
+static u8  g_snes_objs_need_rebake = 0u; /* 1 = defer full gameplay OBJ rebake to dark Title exit */
 static u8  g_bg1_dirty_r      = 0;
 static u8  g_bg1_row_dirty    = 0;
 static u16 g_bg1_dirty_row_off = 0u;
@@ -1703,6 +1708,31 @@ static void snes_upload_babana_stall(void) {
     upload_obj_sprite16(SPR_BABANA_STALL);
 }
 
+static void snes_bake_ambient_obj_tiles(void) {
+    /* Dedicated 8x8 Ambient Biome Particle OBJ Tiles (0xEE..0xEF, 0xFE..0xFF - zero collision!) */
+    /* 0xEE: OBJ_TILE_AMBIENT_LEAF (Delicate 4x3 autumn leaf / blossom petal, OBJ PAL1) */
+    p8_fill(0u);
+    g_pix8[27] = 9u;  g_pix8[28] = 10u; g_pix8[29] = 11u;
+    g_pix8[34] = 8u;  g_pix8[35] = 9u;  g_pix8[36] = 10u;
+    g_pix8[42] = 8u;  g_pix8[43] = 9u;
+    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_LEAF << 4)));
+
+    /* 0xEF: OBJ_TILE_AMBIENT_SNOW (Crisp 3x3 snowflake / sunlit meadow pollen, OBJ PAL1) */
+    p8_fill(0u);
+    g_pix8[28] = 11u; g_pix8[35] = 11u; g_pix8[36] = 14u; g_pix8[37] = 11u; g_pix8[44] = 11u;
+    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_SNOW << 4)));
+
+    /* 0xFE: OBJ_TILE_AMBIENT_MOTE (Soft 3x3 twilight firefly / woodland spore, OBJ PAL3) */
+    p8_fill(0u);
+    g_pix8[28] = 11u; g_pix8[35] = 11u; g_pix8[36] = 12u; g_pix8[37] = 11u; g_pix8[44] = 11u;
+    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_MOTE << 4)));
+
+    /* 0xFF: OBJ_TILE_AMBIENT_EMBER (Glowing 2x3 rising volcanic ember, OBJ PAL3) */
+    p8_fill(0u);
+    g_pix8[28] = 12u; g_pix8[35] = 11u; g_pix8[36] = 11u; g_pix8[44] = 10u;
+    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_EMBER << 4)));
+}
+
 static void bake_obj_sprites_hero_ext(void) {
     static const u8 TALL_NPCS[13] = {
         SPR_NPC_MARA, SPR_NPC_ELDER, SPR_NPC_CLARA, SPR_NPC_GUARD,
@@ -1769,27 +1799,7 @@ static void bake_obj_sprites_hero_ext(void) {
     flush_rowan_vblank_dma();
 
     /* Dedicated 8x8 Ambient Biome Particle OBJ Tiles (0xEE..0xEF, 0xFE..0xFF - zero collision!) */
-    /* 0xEE: OBJ_TILE_AMBIENT_LEAF (Delicate 4x3 autumn leaf / blossom petal, OBJ PAL1) */
-    p8_fill(0u);
-    g_pix8[27] = 9u;  g_pix8[28] = 10u; g_pix8[29] = 11u;
-    g_pix8[34] = 8u;  g_pix8[35] = 9u;  g_pix8[36] = 10u;
-    g_pix8[42] = 8u;  g_pix8[43] = 9u;
-    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_LEAF << 4)));
-
-    /* 0xEF: OBJ_TILE_AMBIENT_SNOW (Crisp 3x3 snowflake / sunlit meadow pollen, OBJ PAL1) */
-    p8_fill(0u);
-    g_pix8[28] = 11u; g_pix8[35] = 11u; g_pix8[36] = 14u; g_pix8[37] = 11u; g_pix8[44] = 11u;
-    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_SNOW << 4)));
-
-    /* 0xFE: OBJ_TILE_AMBIENT_MOTE (Soft 3x3 twilight firefly / woodland spore, OBJ PAL3) */
-    p8_fill(0u);
-    g_pix8[28] = 11u; g_pix8[35] = 11u; g_pix8[36] = 12u; g_pix8[37] = 11u; g_pix8[44] = 11u;
-    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_MOTE << 4)));
-
-    /* 0xFF: OBJ_TILE_AMBIENT_EMBER (Glowing 2x3 rising volcanic ember, OBJ PAL3) */
-    p8_fill(0u);
-    g_pix8[28] = 12u; g_pix8[35] = 11u; g_pix8[36] = 11u; g_pix8[44] = 10u;
-    encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_AMBIENT_EMBER << 4)));
+    snes_bake_ambient_obj_tiles();
 
     /* Tall 16x24 Adult NPCs: Grandma Mara + 12 key cast (upper 16x16 in own slot, lower 16x8 in boot strip) */
     for (idx = 0u; idx < 13u; idx++) {
@@ -4168,6 +4178,138 @@ static void snes_exit_mode7_vortex(void) {
     g_last_rowan_key = 0xFFu;
     g_last_portrait_id = 0u;
     g_full_pal_dirty = 1u;
+    g_snes_objs_need_rebake = 0u;
+}
+
+/* ============================================================================
+ * 6c. SNES HARDWARE MODE 7 TITLE CREST ZOOM-BACK & WHITE FLASH HANDOFF
+ * ============================================================================ */
+static void snes_prep_title_m7(u8 tick) {
+    /* Smooth cubic ease-out LUT (0..48 -> 0..256): matches Genesis, SDL2 & Web zoom curve! */
+    static const u8 EASE_LUT[49] = {
+          0u,  16u,  31u,  45u,  59u,  72u,  85u,  97u,
+        108u, 119u, 129u, 139u, 148u, 157u, 165u, 173u,
+        180u, 187u, 193u, 199u, 205u, 210u, 215u, 219u,
+        224u, 227u, 231u, 234u, 237u, 240u, 242u, 244u,
+        246u, 248u, 249u, 250u, 252u, 252u, 253u, 254u,
+        254u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
+        255u
+    };
+    u16 ease, k, c, r, g, b;
+    u8 u, w_add;
+    const u8 *pbytes;
+
+    u = (tick < (u8)HEARTH_TITLE_INTRO_ZOOM_END) ? tick : (u8)HEARTH_TITLE_INTRO_ZOOM_END;
+    ease = (u == (u8)HEARTH_TITLE_INTRO_ZOOM_END) ? 256u : (u16)EASE_LUT[u];
+
+    /* Zoom from 3.8x close-up on the gilded PROJECT HEARTH crest to exact 256x168 letterbox fit */
+    g_m7_a = (s16)(40 + (s16)((112u * ease) >> 8));
+    g_m7_d = (s16)(42 + (s16)((116u * ease) >> 8));
+    g_m7_b = 0;
+    g_m7_c = 0;
+    g_m7_cx = 76;
+    g_m7_cy = (s16)(26 + (s16)((26u * ease) >> 8));
+    g_m7_hofs = (s16)(g_m7_cx - 128);
+    g_m7_vofs = (s16)(g_m7_cy - 112);
+
+    /* Ramp all 256 BGR555 colors (incl. backdrop 0!) to blinding 0x7FFF white on ticks 58..67 */
+    if (tick >= (u8)HEARTH_TITLE_INTRO_FLASH_START) {
+        if (tick >= 67u) {
+            w_add = 31u;
+        } else {
+            w_add = (u8)((((u16)(tick - (u8)HEARTH_TITLE_INTRO_FLASH_START) * 31u) + 4u) / 9u);
+        }
+        pbytes = (const u8 *)&snes_title_m7_pal;
+        for (k = 0u; k < 256u; k++) {
+            c = (u16)((u16)pbytes[(u16)(k << 1)] | ((u16)pbytes[(u16)((k << 1) + 1u)] << 8));
+            r = (u16)((c & 31u) + (u16)w_add);
+            g = (u16)(((c >> 5) & 31u) + (u16)w_add);
+            b = (u16)(((c >> 10) & 31u) + (u16)w_add);
+            if (r > 31u) r = 31u;
+            if (g > 31u) g = 31u;
+            if (b > 31u) b = 31u;
+            g_m7_title_pal[k] = (u16)(r | (g << 5) | (b << 10));
+        }
+        g_m7_title_pal_dirty = 1u;
+    }
+}
+
+static void snes_latch_title_m7_vblank(void) {
+    REG_M7X    = (u8)((u16)g_m7_cx & 0xFFu);
+    REG_M7X    = (u8)((u16)g_m7_cx >> 8);
+    REG_M7Y    = (u8)((u16)g_m7_cy & 0xFFu);
+    REG_M7Y    = (u8)((u16)g_m7_cy >> 8);
+    REG_M7HOFS = (u8)((u16)g_m7_hofs & 0xFFu);
+    REG_M7HOFS = (u8)((u16)g_m7_hofs >> 8);
+    REG_M7VOFS = (u8)((u16)g_m7_vofs & 0xFFu);
+    REG_M7VOFS = (u8)((u16)g_m7_vofs >> 8);
+    REG_M7A    = (u8)((u16)g_m7_a & 0xFFu);
+    REG_M7A    = (u8)((u16)g_m7_a >> 8);
+    REG_M7B    = 0u; REG_M7B = 0u;
+    REG_M7C    = 0u; REG_M7C = 0u;
+    REG_M7D    = (u8)((u16)g_m7_d & 0xFFu);
+    REG_M7D    = (u8)((u16)g_m7_d >> 8);
+    if (g_m7_title_pal_dirty) {
+        dmaCopyCGram((u8 *)g_m7_title_pal, 0u, 512u);
+        g_m7_title_pal_dirty = 0u;
+    }
+}
+
+static void snes_enter_title_m7(void) {
+    u16 i, my, mx;
+    u8 tid;
+    union {
+        u8 *p;
+        u8  b[4];
+    } addr;
+
+    g_snes_mode7_active = 2u;
+    g_snes_objs_need_rebake = 1u;
+    g_title_flash_w = 0u;
+    g_m7_title_pal_dirty = 0u;
+    oamClear(0, 0);
+    g_prev_oam_cnt = 0u;
+
+    /* 1. Clear 128x128 Mode 7 tilemap (VRAM low bytes) to tile 0 (pure black) */
+    REG_VMAIN = 0x00u;
+    REG_VMADDLH = 0x0000u;
+    for (i = 0u; i < 16384u; i++) {
+        REG_VMDATAL = 0u;
+    }
+    /* Stamp 19x13 Title Zoom Plate tile indices 1..247 into top-left of 128x128 map */
+    tid = 1u;
+    for (my = 0u; my < (u16)SNES_TITLE_M7_TH; my++) {
+        REG_VMADDLH = (u16)(my << 7);
+        for (mx = 0u; mx < (u16)SNES_TITLE_M7_TW; mx++) {
+            REG_VMDATAL = tid++;
+        }
+    }
+
+    /* 2. Tile 0 = 64 zero bytes (pure black outside-map fill); Tiles 1..247 via <6ms HW DMA Ch0! */
+    REG_VMAIN = 0x80u;
+    REG_VMADDLH = 0x0000u;
+    for (i = 0u; i < 64u; i++) {
+        REG_VMDATAH = 0u;
+    }
+    REG_VMADDLH = 0x0040u;
+    addr.p = (u8 *)&snes_title_m7_tiles;
+    *(volatile u8 *)0x4300u = 0x00u; /* CPU->PPU, 1-byte increment, single reg */
+    *(volatile u8 *)0x4301u = 0x19u; /* $2119 = VMDATAH (Mode 7 8bpp pixel data) */
+    *(volatile u8 *)0x4302u = addr.b[0];
+    *(volatile u8 *)0x4303u = addr.b[1];
+    *(volatile u8 *)0x4304u = addr.b[2];
+    *(volatile u8 *)0x4305u = (u8)((u16)(SNES_TITLE_M7_TILES * 64u) & 0xFFu);
+    *(volatile u8 *)0x4306u = (u8)((u16)(SNES_TITLE_M7_TILES * 64u) >> 8);
+    *(volatile u8 *)0x420Bu = 0x01u; /* Fire DMA Channel 0 */
+
+    /* 3. Upload 256-color BGR555 palette and enable Hardware Mode 7 (M7SEL=0x80 -> black outside map) */
+    dmaCopyCGram((u8 *)&snes_title_m7_pal, 0u, 512u);
+    setMode7(0x80u);
+    REG_M7SEL = 0x80u;
+    videoMode = 0x01u;
+    REG_TM = 0x01u;
+    snes_prep_title_m7(0u);
+    snes_latch_title_m7_vblank();
 }
 
 /* Bake crisp 8x8 antique gilded brass Title cursor (OBJ 0xE4) & transparent-bg version tiles (BG0 128..135) */
@@ -4352,9 +4494,104 @@ static void snes_stage_title_bloom(u8 boost) {
     g_title_bloom_dirty = 1u;
 }
 
+static void snes_stage_title_flash(u8 white_amt) {
+    u16 k, c, r, g, b;
+    /* Blend backdrop CGRAM[0] too so the 32px HDMA curtains fade from pure white to pure black! */
+    g_title_work_pal[0] = (u16)((u16)white_amt | ((u16)white_amt << 5) | ((u16)white_amt << 10));
+    for (k = 1u; k < 80u; k++) {
+        c = g_title_base_pal[k];
+        if (white_amt == 0u) {
+            g_title_work_pal[k] = c;
+        } else {
+            r = (u16)((c & 31u) + (u16)white_amt);
+            g = (u16)(((c >> 5) & 31u) + (u16)white_amt);
+            b = (u16)(((c >> 10) & 31u) + (u16)white_amt);
+            if (r > 31u) r = 31u;
+            if (g > 31u) g = 31u;
+            if (b > 31u) b = 31u;
+            g_title_work_pal[k] = (u16)(r | (g << 5) | (b << 10));
+        }
+    }
+    g_title_bloom_dirty = 1u;
+}
+
+static void snes_exit_title_m7_to_plate(u8 keep_white) {
+    /* Ultra-fast Mode 7 -> Mode 1 Title Plate handoff (~18ms; full gameplay OBJ rebake defers to Title exit!) */
+    g_snes_mode7_active = 0u;
+    REG_VMAIN = 0x80u;
+    bgSetGfxPtr(0, VRAM_BG0_GFX);
+    bgSetMapPtr(0, VRAM_BG0_MAP, SC_32x32);
+    bgSetGfxPtr(1, VRAM_BG1_GFX);
+    bgSetMapPtr(1, VRAM_BG1_MAP, SC_64x32);
+    bgSetGfxPtr(2, VRAM_BG2_GFX);
+    bgSetMapPtr(2, VRAM_BG2_MAP, SC_64x32);
+    oamInitGfxAttr(VRAM_OBJ_GFX, OBJ_SIZE8_L16);
+    oamClear(0, 0);
+    g_prev_oam_cnt = 0u;
+    setMode(BG_MODE1, 0);
+    bgSetEnable(0);
+    bgSetEnable(1);
+    bgSetDisable(2);
+    g_bg2_enabled = 0u;
+
+    bake_bg0_ui_and_font();
+    snes_bake_ambient_obj_tiles();
+    upload_all_palettes();
+
+    g_title_curtain_px = (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u;
+    g_title_reveal_bloom = 0u;
+    g_title_bg1_vofs = 0;
+    g_title_cur_y = (s16)(159 + ((s16)g_hearth.title_cursor << 3));
+    upload_cinema_cg_force_blank((u8)CG_TITLE_ROM_PLATE);
+    build_intro_bg1((u8)CG_TITLE_ROM_PLATE);
+    hearth_memset(g_bg0_map, 0, 2048u);
+
+    g_ui_layout = 255u;
+    g_last_hud_sig = 0xFFFFu;
+    g_last_title_phase = 255u;
+    g_title_menu_drawn = 0u;
+    g_menu_pal_active = 2u;
+    g_menu_pal_dma_dirty = 0u;
+    dmaCopyCGram((u8 *)g_snes_ui_pals_title, (u16)(PAL_UI_TEXT * 16u), 96u);
+    dmaCopyVram((u8 *)g_bg1_map, VRAM_BG1_MAP, 4096u);
+    dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 2048u);
+    g_bg1_dirty_l   = 0;
+    g_bg1_dirty_r   = 0;
+    g_bg1_row_dirty = 0u;
+    g_bg0_dirty     = 0;
+    bgSetScroll(0, 0u, 0u);
+    bgSetScroll(1, 0u, 0u);
+
+    if (keep_white != 0u) {
+        g_title_flash_w = 31u;
+        snes_stage_title_flash(31u);
+        dmaCopyCGram((u8 *)g_title_work_pal, 0u, 128u);
+        dmaCopyCGram((u8 *)(g_title_work_pal + 64u), (u16)(PAL_UI_ATLAS * 16u), 32u);
+        g_title_bloom_dirty = 0u;
+    } else {
+        g_title_flash_w = 0u;
+    }
+}
+
 static void snes_step_title_anim(void) {
-    u8 target, step, prev_b, next_b;
+    u8 target, step, prev_b, next_b, w_amt;
     s16 lift, breath;
+
+    if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_END) {
+        if (g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_HOLD) {
+            w_amt = 31u;
+        } else {
+            w_amt = (u8)((((u16)((u8)HEARTH_TITLE_INTRO_FLASH_END - g_hearth.title_intro_tick) * 31u) + 8u) >> 4);
+            if (w_amt > 31u) w_amt = 31u;
+        }
+        if (w_amt != g_title_flash_w) {
+            g_title_flash_w = w_amt;
+            snes_stage_title_flash(w_amt);
+        }
+    } else if (g_title_flash_w != 0u) {
+        g_title_flash_w = 0u;
+        snes_stage_title_flash(0u);
+    }
 
     target = (g_hearth.mode == MODE_TITLE && g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u;
     if (g_title_curtain_px > target) {
@@ -4558,6 +4795,9 @@ static void draw_title_cursor(void) {
     }
 
     if (phase == (u8)TITLE_PHASE_PRESS_START) {
+        if (g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_CHIME) {
+            return;
+        }
         pulse = (u8)((((u16)g_hearth.frame_count) >> 4) & 3u);
         pal = PS_PALS[pulse];
         x0 = 10u;
@@ -5924,7 +6164,8 @@ static u16 compute_hud_sig(u8 want, const HearthPpuPacket *ppu) {
     if (want == 1u) {
         u16 pulse = (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? (u16)((((u16)g_hearth.frame_count) >> 4) & 3u) : 0u;
         u16 ready = (g_title_curtain_px <= 10u) ? 0x0400u : 0u;
-        return (u16)(sig ^ ((u16)g_hearth.title_phase << 6) ^ ((u16)g_hearth.title_cursor << 8) ^ ready ^ (pulse << 12));
+        u16 chime_ok = (g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_CHIME) ? 0x0200u : 0u;
+        return (u16)(sig ^ ((u16)g_hearth.title_phase << 6) ^ ((u16)g_hearth.title_cursor << 8) ^ ready ^ chime_ok ^ (pulse << 12));
     }
     if (want == 4u) {
         return (u16)(sig ^ ((u16)g_hearth.intro.beat << 9) ^ (g_hearth.intro.chars << 1) ^ (u16)(g_hearth.intro.auto_play ? 0x8000u : 0u));
@@ -6460,6 +6701,29 @@ static void render_snes_title_sprites(void) {
     hi_mask = 1u;
     fc16 = (u16)g_hearth.frame_count;
 
+    if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_CHIME) {
+        /* Keep Title Screen 100% pure & unobstructed during logo zoom + white flash until chime! */
+        prev_cnt = (u16)g_prev_oam_cnt;
+        for (i = 0u; i < prev_cnt; i++) {
+            op[0] = 0xFFu;
+            op[1] = 0xF0u;
+            op += 4;
+            hi_byte |= hi_mask;
+            hi_mask <<= 2;
+            if (hi_mask >= 0x0100u) {
+                *hp++ = (u8)hi_byte;
+                hi_byte = 0u;
+                hi_mask = 1u;
+            }
+        }
+        end_lane = (u16)(prev_cnt & 3u);
+        if (end_lane != 0u) {
+            *hp = (u8)(hi_byte | (u16)HI_TAIL_MASK[end_lane]);
+        }
+        g_prev_oam_cnt = 0u;
+        return;
+    }
+
     is_menu_stage = 0u;
     if (g_hearth.mode == MODE_TITLE && g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START) {
         is_menu_stage = 1u;
@@ -6987,6 +7251,14 @@ static void play_snes_sfx(uint8_t sfx) {
         case SFX_VORTEX:
             /* Dedicated 0.80s swirling bandpass wind-whoosh + Doppler LFO vortex SFX @ 8kHz (slot 6) */
             spcEffect(2u, 6u, 0xF8u);
+            break;
+        case SFX_TITLE_WHOOSH:
+            /* Dedicated 0.80s Rayearth-style airy crest zoom-back whoosh @ 8kHz (slot 10) */
+            spcEffect(2u, 10u, 0xF8u);
+            break;
+        case SFX_TITLE_CHIME:
+            /* Dedicated 0.96s celestial crystalline G4-C5-G5-C6-G6 bell chord @ 8kHz (slot 11) */
+            spcEffect(2u, 11u, 0xF8u);
             break;
         default:
             break;
@@ -7552,7 +7824,7 @@ static void snes_run_boot_stage(u8 target_stage) {
             g_cur_bgm_mod = (u16)MOD_HEARTH_TITLE;
             spcStop();
             spcLoad((u16)MOD_HEARTH_TITLE);
-            for (j = 0u; j < 10u; j++) {
+            for (j = 0u; j < 12u; j++) {
                 spcLoadEffect(j);
             }
             spcSetModuleVolume(168u);
@@ -7731,6 +8003,18 @@ int main(void) {
         upload_cinema_cg_force_blank(g_hearth.intro.scene);
         build_intro_bg1(g_hearth.intro.scene);
         bgSetScroll(1, 0u, 0u);
+    } else if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_PEAK) {
+        /* Boot straight into Real 60fps Hardware Mode 7 PROJECT HEARTH Crest Zoom-Back! */
+        g_last_scene_kind = 3u;
+        g_last_intro_scene = 255u;
+        snes_enter_title_m7();
+        WaitForVBlank();
+        setScreenOn();
+        g_last_bright = 15u;
+        for (i = 0u; i < ppu->sfx_count; i++) {
+            play_snes_sfx(ppu->sfx_queue[i]);
+        }
+        /* Keep Title BGM silent until tick 120 (MOD_HEARTH_TITLE + 12 SFX already preloaded!) */
     } else if (g_hearth.mode == MODE_TITLE) {
         /* BG1 immediately displays the full-screen 256x224 60-color Split-World Title Key Art (Plate 23)! */
         g_last_scene_kind = 3u;
@@ -7754,31 +8038,33 @@ int main(void) {
             bgSetScroll(2, (u16)(ppu->cam_x >> 2), (u16)(ppu->cam_y >> 3));
         }
     }
-    update_ui_layer(ppu);
-    if (g_menu_pal_dma_dirty) {
-        if (g_menu_pal_active == 2u) {
-            dmaCopyCGram((u8 *)g_snes_ui_pals_title, (u16)(PAL_UI_TEXT * 16u), 96u);
-        } else if (g_menu_pal_active == 1u) {
-            dmaCopyCGram((u8 *)&snes_menu_art_pal, (u16)(PAL_MENU_ART * 16u), 32u);
-            dmaCopyCGram((u8 *)g_snes_ui_pals_menu, (u16)(PAL_UI_TEXT * 16u), 96u);
-        } else {
-            dmaCopyCGram((u8 *)g_snes_ui_pals_norm, (u16)(PAL_UI_TEXT * 16u), 96u);
+    if (g_snes_mode7_active != 2u) {
+        update_ui_layer(ppu);
+        if (g_menu_pal_dma_dirty) {
+            if (g_menu_pal_active == 2u) {
+                dmaCopyCGram((u8 *)g_snes_ui_pals_title, (u16)(PAL_UI_TEXT * 16u), 96u);
+            } else if (g_menu_pal_active == 1u) {
+                dmaCopyCGram((u8 *)&snes_menu_art_pal, (u16)(PAL_MENU_ART * 16u), 32u);
+                dmaCopyCGram((u8 *)g_snes_ui_pals_menu, (u16)(PAL_UI_TEXT * 16u), 96u);
+            } else {
+                dmaCopyCGram((u8 *)g_snes_ui_pals_norm, (u16)(PAL_UI_TEXT * 16u), 96u);
+            }
+            g_menu_pal_dma_dirty = 0u;
         }
-        g_menu_pal_dma_dirty = 0u;
-    }
-    render_snes_sprites(ppu);
+        render_snes_sprites(ppu);
 
-    bgSetScroll(0, 0, 0);
-    flush_all_maps_force_blank();
-    g_last_bright = 15u;
+        bgSetScroll(0, 0, 0);
+        flush_all_maps_force_blank();
+        g_last_bright = 15u;
 
-    /* Start opening BGM immediately (already preloaded in SPC700 if splashes played!) */
-    want_mod = resolve_snes_bgm_mod(ppu->bgm_id);
-    if (want_mod != g_cur_bgm_mod) {
-        load_snes_music(want_mod);
-    } else if (g_spc_booted && !g_spc_playing) {
-        spcPlay(0u);
-        g_spc_playing = 1u;
+        /* Start opening BGM immediately unless holding silence for Title Intro */
+        want_mod = resolve_snes_bgm_mod(ppu->bgm_id);
+        if (want_mod != g_cur_bgm_mod) {
+            load_snes_music(want_mod);
+        } else if (g_spc_booted && !g_spc_playing) {
+            spcPlay(0u);
+            g_spc_playing = 1u;
+        }
     }
 
     /* 5. Real 60Hz SNES FastROM Main Loop */
@@ -7900,6 +8186,43 @@ int main(void) {
             }
         }
 
+        /* Real 60fps Hardware Mode 7 Title Crest Zoom-Back & Invisible Peak-White Handoff */
+        if (g_snes_mode7_active == 2u) {
+            for (i = 0u; i < ppu->sfx_count; i++) {
+                play_snes_sfx(ppu->sfx_queue[i]);
+            }
+            if (scene_kind == 3u && g_hearth.mode == MODE_TITLE &&
+                g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_PEAK) {
+                snes_prep_title_m7(g_hearth.title_intro_tick);
+                spcProcess();
+                WaitForVBlank();
+                snes_latch_title_m7_vblank();
+                continue;
+            }
+            if (scene_kind == 3u && g_hearth.mode == MODE_TITLE) {
+                u8 keep_w = (u8)((g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_END) ? 1u : 0u);
+                setScreenOff();
+                snes_exit_title_m7_to_plate(keep_w);
+                if (g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_CHIME) {
+                    update_ui_layer(ppu);
+                    render_snes_sprites(ppu);
+                    dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 2048u);
+                    g_bg0_dirty = 0u;
+                }
+                if (g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_DONE && g_spc_booted && !g_spc_playing) {
+                    spcPlay(0u);
+                    g_spc_playing = 1u;
+                }
+                spcProcess();
+                WaitForVBlank();
+                snes_apply_title_curtain_vblank();
+                setScreenOn();
+                g_last_bright = 15u;
+                continue;
+            }
+            scene_switched = 1;
+        }
+
         if (scene_kind == 3u && !scene_switched) {
             snes_step_title_anim();
         }
@@ -7939,6 +8262,23 @@ int main(void) {
                 }
                 update_ui_layer(ppu);
                 render_snes_sprites(ppu);
+            } else if (g_snes_objs_need_rebake && scene_kind != 3u) {
+                /* Restore full gameplay OBJ sprite banks seamlessly during dark Title exit! */
+                bake_obj_sprites_part1();
+                bake_obj_sprites_part2();
+                bake_obj_sprites_part3();
+                bake_obj_sprites_part4();
+                bake_obj_sprites_part5();
+                bake_obj_sprites_part6();
+                bake_obj_sprites_part7();
+                bake_obj_sprites_hero_ext();
+                g_snes_bg2_castle = 255u;
+                g_snes_alder_fauna = 0u;
+                g_snes_world_mons = 0u;
+                g_snes_emberfox_bank = 0u;
+                g_snes_wm_tr_active = 0u;
+                g_last_rowan_key = 0xFFu;
+                g_snes_objs_need_rebake = 0u;
             }
             if (want_m7) {
                 snes_enter_mode7_vortex();
@@ -8114,6 +8454,11 @@ int main(void) {
             }
         } else {
             u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
+            if (g_spc_booted && !g_spc_playing &&
+                !(g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_DONE)) {
+                spcPlay(0u);
+                g_spc_playing = 1u;
+            }
             if (ppu->fade_level == 0u && want_mod != g_cur_bgm_mod) {
                 /* On the World Map, defer 20-frame SPC700 BGM reload until the player briefly settles
                  * so sailing/flying across continent borders never stalls scrolling or tile streaming! */

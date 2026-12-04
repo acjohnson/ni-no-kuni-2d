@@ -1889,6 +1889,7 @@ static void finish_cinema_mode(HearthState *st, bool play_sfx) {
     } else {
         st->mode = MODE_TITLE;
         st->title_cursor = 0;
+        st->title_intro_tick = (uint8_t)HEARTH_TITLE_INTRO_DONE;
         frame_title_camera(st);
         if (play_sfx) push_sfx(st, SFX_CONFIRM);
         build_ppu_packet(st);
@@ -2165,6 +2166,7 @@ void hearth_init(HearthState *st) {
     st->mode = MODE_TITLE;
     st->title_phase = (uint8_t)TITLE_PHASE_PRESS_START;
     st->title_cursor = 0;
+    st->title_intro_tick = 0u;
     st->credits_scroll = 0;
     st->intro.fade = 0;
     st->intro.fade_dir = 0;
@@ -2563,6 +2565,7 @@ void hearth_open_credits(HearthState *st) {
 void hearth_return_to_title(HearthState *st) {
     st->mode = MODE_TITLE;
     st->title_phase = (uint8_t)TITLE_PHASE_MENU;
+    st->title_intro_tick = (uint8_t)HEARTH_TITLE_INTRO_DONE;
     st->atlas_open = false;
     st->dialogue.active = false;
     st->battle.active = false;
@@ -2571,6 +2574,14 @@ void hearth_return_to_title(HearthState *st) {
     frame_title_camera(st);
     push_sfx(st, SFX_CANCEL);
     build_ppu_packet(st);
+}
+
+void hearth_reset_title_intro(HearthState *st) {
+    if (st->mode == MODE_TITLE) {
+        st->title_phase = (uint8_t)TITLE_PHASE_PRESS_START;
+        st->title_intro_tick = 0u;
+        build_ppu_packet(st);
+    }
 }
 
 void hearth_heal_party(HearthState *st) {
@@ -9209,6 +9220,7 @@ static void build_ppu_packet(HearthState *st) {
     if (HS.mode == MODE_INTRO) HP.fade_level = HS.intro.fade;
     else HP.fade_level = HS.warp_fade;
     HP.flash_level = HS.flash_level;
+    HP.title_intro_tick = HS.title_intro_tick;
     HP.hitstop_active = (HS.hitstop_frames > 0);
     HP.oam_count = 0;
     HP.interact_active = false;
@@ -9293,6 +9305,21 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
 
         case MODE_TITLE: {
             frame_title_camera(st);
+
+            if (HS.title_intro_tick < (uint8_t)HEARTH_TITLE_INTRO_DONE) {
+                if (HS.title_intro_tick == 0u) {
+                    push_sfx(st, SFX_TITLE_WHOOSH);
+                }
+                HS.title_intro_tick++;
+                if (HS.title_intro_tick == (uint8_t)HEARTH_TITLE_INTRO_CHIME) {
+                    push_sfx(st, SFX_TITLE_CHIME);
+                }
+                if ((just_pressed & (PAD_A | PAD_START | PAD_B)) && HS.title_intro_tick >= 12u) {
+                    HS.title_intro_tick = (uint8_t)HEARTH_TITLE_INTRO_DONE;
+                    HS.title_phase = (uint8_t)TITLE_PHASE_PRESS_START;
+                }
+                break;
+            }
 
             if (HS.title_phase == (uint8_t)TITLE_PHASE_PRESS_START) {
                 if (just_pressed & (PAD_A | PAD_START)) {

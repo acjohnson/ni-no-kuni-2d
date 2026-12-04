@@ -193,7 +193,7 @@ def wait_for_title(sess, platform):
         art_luma = float(art.mean())
         art_std = float(art.std())
         if art_luma > 55.0 and art_std > 35.0:
-            sess.step(20)
+            sess.step(135)
             return f + 15
     return -1
 

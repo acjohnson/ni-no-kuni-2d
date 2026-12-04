@@ -36,11 +36,25 @@ int main(void) {
     CHECK(hearth_rgb_to_genesis_bgr333(0xFFFFFFu) == 0x0EEEu, "Genesis BGR333 white pack");
     CHECK(hearth_rgb_to_snes_bgr555(0xFFFFFFu) == 0x7FFFu, "SNES BGR555 white pack");
 
-    /* 3. Init -> Title Screen (Autumn Mountain Alderbrook) -> Opening Cinema -> Full Chapter 1 Arc */
+    /* 3. Init -> Title Screen (Startup Logo Zoom -> Flash -> Chime -> PRESS START -> Menu) */
     hearth_init(&g_st);
     CHECK(g_st.ppu.width == 320 && g_st.ppu.height == 224, "hearth_init populates valid PPU dimensions");
     CHECK(g_st.mode == MODE_TITLE && g_st.zone_id == ZONE_ALDERBROOK, "Game boots cleanly to MODE_TITLE in Alderbrook");
     CHECK(g_st.ppu.has_mountain_vista && g_st.ppu.bgm_id == BGM_TITLE, "Title screen plays BGM_TITLE over Split-World vista");
+    CHECK(g_st.title_intro_tick == 0u, "Title screen starts at startup logo intro tick 0");
+    {
+        bool saw_whoosh = false;
+        bool saw_chime = false;
+        for (int f = 0; f < (int)HEARTH_TITLE_INTRO_DONE; f++) {
+            const HearthPpuPacket *p = hearth_step_60hz(&g_st, 0);
+            for (uint8_t s = 0; s < p->sfx_count; s++) {
+                if (p->sfx_queue[s] == SFX_TITLE_WHOOSH) saw_whoosh = true;
+                if (p->sfx_queue[s] == SFX_TITLE_CHIME) saw_chime = true;
+            }
+        }
+        CHECK(saw_whoosh && saw_chime && g_st.title_intro_tick == HEARTH_TITLE_INTRO_DONE,
+              "Title startup animation fires SFX_TITLE_WHOOSH, SFX_TITLE_CHIME, and settles cleanly");
+    }
 
     /* Stage 1 (PRESS START) -> Stage 2 (Menu) -> Option 0: Start New Game launches Opening Cinema */
     hearth_step_60hz(&g_st, PAD_START);
@@ -1616,7 +1630,12 @@ int main(void) {
               "Engine boots onto Title Screen PRESS START phase");
         CHECK(g_st.ppu.bgm_id == BGM_TITLE, "Title Screen plays BGM_TITLE");
 
-        /* Press Start -> reveals 4-option Menu; navigate to Credits -> B returns to Title Menu */
+        /* Skip startup logo intro cleanly with Start -> then press Start to open 4-option Menu */
+        for (int f = 0; f < 14; f++) hearth_step_60hz(&g_st, 0);
+        hearth_step_60hz(&g_st, PAD_START);
+        CHECK(g_st.title_intro_tick == HEARTH_TITLE_INTRO_DONE && g_st.title_phase == TITLE_PHASE_PRESS_START,
+              "Start during title intro skips cleanly to settled PRESS START");
+        hearth_step_60hz(&g_st, 0);
         hearth_step_60hz(&g_st, PAD_START);
         CHECK(g_st.title_phase == TITLE_PHASE_MENU && g_st.title_cursor == 0u, "Start opens Title Menu");
         hearth_step_60hz(&g_st, 0);

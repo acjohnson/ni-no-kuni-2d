@@ -10,7 +10,7 @@
 
 #define WASM_EXPORT(name) __attribute__((export_name(#name)))
 
-#define SCALAR_LEN       225
+#define SCALAR_LEN       226
 #define OAM_STRIDE       12
 #define PARTY_STRIDE     22
 #define ENEMY_STRIDE     31
@@ -460,6 +460,7 @@ static void sync_snapshot(void) {
     g_scalars[222] = g_state.menu.tab_timer;
     g_scalars[223] = g_state.menu.anim_tick;
     g_scalars[224] = p->show_version_enabled ? 1 : 0;
+    g_scalars[225] = g_state.title_intro_tick;
 
     for (i = 0; i < HEARTH_SAVE_SLOTS; i++) {
         const HearthSaveSummary *sm = &g_state.save_slots[i];
@@ -972,11 +973,25 @@ void wasm_clear_save_req(void) {
 
 WASM_EXPORT(wasm_ui_press_start)
 void wasm_ui_press_start(void) {
-    if (g_state.mode == MODE_TITLE && g_state.title_phase == TITLE_PHASE_PRESS_START) {
-        g_state.title_phase = TITLE_PHASE_MENU;
-        push_bridge_sfx(SFX_CONFIRM);
-        sync_snapshot();
+    if (g_state.mode == MODE_TITLE) {
+        if (g_state.title_intro_tick < (uint8_t)HEARTH_TITLE_INTRO_DONE) {
+            g_state.title_intro_tick = (uint8_t)HEARTH_TITLE_INTRO_DONE;
+            g_state.title_phase = TITLE_PHASE_PRESS_START;
+            sync_snapshot();
+            return;
+        }
+        if (g_state.title_phase == TITLE_PHASE_PRESS_START) {
+            g_state.title_phase = TITLE_PHASE_MENU;
+            push_bridge_sfx(SFX_CONFIRM);
+            sync_snapshot();
+        }
     }
+}
+
+WASM_EXPORT(wasm_reset_title_intro)
+void wasm_reset_title_intro(void) {
+    hearth_reset_title_intro(&g_state);
+    sync_snapshot();
 }
 
 WASM_EXPORT(wasm_ui_open_save_menu)

@@ -309,7 +309,17 @@ export enum SfxId {
   FISH_CATCH = 30,
   PORTAL = 31,
   VORTEX = 32,
+  TITLE_WHOOSH = 33,
+  TITLE_CHIME = 34,
 }
+
+export const TITLE_INTRO_ZOOM_END = 48;
+export const TITLE_INTRO_FLASH_START = 58;
+export const TITLE_INTRO_FLASH_PEAK = 68;
+export const TITLE_INTRO_FLASH_HOLD = 76;
+export const TITLE_INTRO_FLASH_END = 92;
+export const TITLE_INTRO_CHIME = 104;
+export const TITLE_INTRO_DONE = 120;
 
 export type SpriteId =
   | 'hero'
@@ -922,6 +932,7 @@ export interface UiSnapshot {
   playerTileY: number;
   titlePhase: number;
   titleCursor: number;
+  titleIntroTick: number;
   creditsScroll: number;
   canSaveHere: boolean;
   saveSlots: SaveSlotSummary[];

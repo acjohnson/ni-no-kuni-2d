@@ -1945,6 +1945,20 @@ static void synth_play_sfx(uint8_t sfx) {
             synth_push_note(WAVE_VORTEX_SWIRL,  175,   740, 920, 2900);
             synth_push_note(WAVE_VORTEX_SWIRL,  262,  1120, 840, 2100);
             break;
+        case SFX_TITLE_WHOOSH:
+            /* Rayearth-inspired dramatic zooming wind/energy whoosh into logo lock-in */
+            synth_push_note(WAVE_VORTEX_WHOOSH, 180,  1950, 860, 3200);
+            synth_push_note(WAVE_SINE_SOFT,     196,   588, 720, 2100);
+            synth_push_note(WAVE_TRIANGLE,      392,   784, 620, 1400);
+            break;
+        case SFX_TITLE_CHIME:
+            /* Celestial crystalline G4-C5-G5-C6-G6 bell chord on "Press Start" reveal */
+            synth_push_note(WAVE_SINE_SOFT,     392,     0, 960, 2200);
+            synth_push_note(WAVE_SINE_SOFT,     523,     0, 960, 2500);
+            synth_push_note(WAVE_TRIANGLE,      784,     0, 920, 2400);
+            synth_push_note(WAVE_SINE_SOFT,    1047,     0, 880, 2100);
+            synth_push_note(WAVE_SINE_SOFT,    1568,     0, 740, 1450);
+            break;
         default:
             break;
     }
@@ -5297,19 +5311,50 @@ static void render_title_key_art_backdrop(const HearthState *st) {
     int h = (int)g_ppu_h;
     uint32_t fc = st->frame_count;
     const uint16_t *src = CINEMA_SDL_TITLE_BG;
-    /* Aspect-accurate 340x224 key art (zero vertical stretch!) with gentle sinusoidal Ken Burns pan */
-    int max_px = CINEMA_SDL_TITLE_W - w;
-    if (max_px < 0) max_px = 0;
-    int pan_x = (max_px / 2) + ((HEARTH_SIN64[(fc >> 3) & 63u] * (max_px / 2)) >> 7);
-    if (pan_x < 0) pan_x = 0;
-    if (pan_x > max_px) pan_x = max_px;
+    bool in_zoom = (st->mode == MODE_TITLE && st->title_intro_tick < HEARTH_TITLE_INTRO_FLASH_PEAK);
 
-    for (int y = 0; y < h; y++) {
-        int sy = (y < CINEMA_SDL_TITLE_H) ? y : (CINEMA_SDL_TITLE_H - 1);
-        const uint16_t *srow = &src[sy * CINEMA_SDL_TITLE_W + pan_x];
-        uint32_t *drow = &g_fb[y * FB_MAX_W];
-        for (int x = 0; x < w; x++) {
-            drow[x] = rgb565_to_argb(srow[x]);
+    if (in_zoom) {
+        /* 60fps Rayearth-style crest zoom-back (3.8x -> 1.0x, cubic ease-out, focus glides from logo crest to center) */
+        double u = (st->title_intro_tick < HEARTH_TITLE_INTRO_ZOOM_END)
+                 ? ((double)st->title_intro_tick / (double)HEARTH_TITLE_INTRO_ZOOM_END)
+                 : 1.0;
+        double inv = 1.0 - u;
+        double ease = 1.0 - (inv * inv * inv);
+        double zoom = 3.8 - 2.8 * ease; /* 3.8x -> 1.0x */
+        double inv_z = 1.0 / zoom;
+        double fcx = (double)CINEMA_SDL_TITLE_W * 0.5;
+        double fcy = 56.0 + 56.0 * ease; /* Glides from gilded PROJECT HEARTH crest to vertical center */
+        double half_w = (double)w * 0.5;
+        double half_h = (double)h * 0.5;
+
+        for (int y = 0; y < h; y++) {
+            int sy = (int)(fcy + ((double)y - half_h) * inv_z);
+            if (sy < 0) sy = 0;
+            if (sy >= CINEMA_SDL_TITLE_H) sy = CINEMA_SDL_TITLE_H - 1;
+            const uint16_t *srow = &src[sy * CINEMA_SDL_TITLE_W];
+            uint32_t *drow = &g_fb[y * FB_MAX_W];
+            for (int x = 0; x < w; x++) {
+                int sx = (int)(fcx + ((double)x - half_w) * inv_z);
+                if (sx < 0) sx = 0;
+                if (sx >= CINEMA_SDL_TITLE_W) sx = CINEMA_SDL_TITLE_W - 1;
+                drow[x] = rgb565_to_argb(srow[sx]);
+            }
+        }
+    } else {
+        /* Aspect-accurate 340x224 key art (zero vertical stretch!) with gentle sinusoidal Ken Burns pan */
+        int max_px = CINEMA_SDL_TITLE_W - w;
+        if (max_px < 0) max_px = 0;
+        int pan_x = (max_px / 2) + ((HEARTH_SIN64[(fc >> 3) & 63u] * (max_px / 2)) >> 7);
+        if (pan_x < 0) pan_x = 0;
+        if (pan_x > max_px) pan_x = max_px;
+
+        for (int y = 0; y < h; y++) {
+            int sy = (y < CINEMA_SDL_TITLE_H) ? y : (CINEMA_SDL_TITLE_H - 1);
+            const uint16_t *srow = &src[sy * CINEMA_SDL_TITLE_W + pan_x];
+            uint32_t *drow = &g_fb[y * FB_MAX_W];
+            for (int x = 0; x < w; x++) {
+                drow[x] = rgb565_to_argb(srow[x]);
+            }
         }
     }
 
@@ -5323,24 +5368,43 @@ static void render_title_key_art_backdrop(const HearthState *st) {
     }
 
     /* Animated autumn leaves (left / Alderbrook) & glowing emerald/gold motes (right / Evertale) */
-    for (int i = 0; i < 14; i++) {
-        if (i < 7) {
-            int lx = ((i * 29 + (int)(fc >> 1)) % (w / 2 + 24)) - 12;
-            int ly = ((i * 37 + (int)((fc >> 2) * (1 + (i & 1)))) % (h - 28)) + 14;
-            int sway = HEARTH_SIN64[((fc >> 2) + (uint32_t)(i * 11)) & 63u] >> 5;
-            uint32_t lcol = (i & 1) ? 0xFFE86A38u : 0xFFF5B841u;
-            fill_rect_px(lx + sway, ly, 3, 2, lcol);
-            put_px(lx + sway + 1, ly, 0xFFFFE898u);
-        } else {
-            int k = i - 7;
-            if (((fc + (uint32_t)(k * 19)) & 31u) >= 24u) continue;
-            int rx = (w / 2 - 12) + ((k * 31 + (int)(fc >> 2)) % (w / 2 + 12));
-            int ry = 18 + ((k * 29 + (int)(fc >> 3)) % (h - 46));
-            int bob = HEARTH_SIN64[((fc >> 2) + (uint32_t)(k * 9)) & 63u] >> 5;
-            uint32_t mcol = (k & 1) ? 0xFF7CF8C8u : 0xFFFFF1A8u;
-            fill_ellipse_alpha(rx, ry + bob, 3, 3, mcol, 90);
-            fill_rect_px(rx - 1, ry + bob - 1, 2, 2, mcol);
-            put_px(rx, ry + bob, 0xFFFFFFFFu);
+    if (st->mode != MODE_TITLE || st->title_intro_tick >= HEARTH_TITLE_INTRO_CHIME) {
+        for (int i = 0; i < 14; i++) {
+            if (i < 7) {
+                int lx = ((i * 29 + (int)(fc >> 1)) % (w / 2 + 24)) - 12;
+                int ly = ((i * 37 + (int)((fc >> 2) * (1 + (i & 1)))) % (h - 28)) + 14;
+                int sway = HEARTH_SIN64[((fc >> 2) + (uint32_t)(i * 11)) & 63u] >> 5;
+                uint32_t lcol = (i & 1) ? 0xFFE86A38u : 0xFFF5B841u;
+                fill_rect_px(lx + sway, ly, 3, 2, lcol);
+                put_px(lx + sway + 1, ly, 0xFFFFE898u);
+            } else {
+                int k = i - 7;
+                if (((fc + (uint32_t)(k * 19)) & 31u) >= 24u) continue;
+                int rx = (w / 2 - 12) + ((k * 31 + (int)(fc >> 2)) % (w / 2 + 12));
+                int ry = 18 + ((k * 29 + (int)(fc >> 3)) % (h - 46));
+                int bob = HEARTH_SIN64[((fc >> 2) + (uint32_t)(k * 9)) & 63u] >> 5;
+                uint32_t mcol = (k & 1) ? 0xFF7CF8C8u : 0xFFFFF1A8u;
+                fill_ellipse_alpha(rx, ry + bob, 3, 3, mcol, 90);
+                fill_rect_px(rx - 1, ry + bob - 1, 2, 2, mcol);
+                put_px(rx, ry + bob, 0xFFFFFFFFu);
+            }
+        }
+    }
+
+    /* Luminous pure-white flash peaking at ticks 68..75 and fading cleanly into vibrant painted artwork */
+    if (st->mode == MODE_TITLE &&
+        st->title_intro_tick >= HEARTH_TITLE_INTRO_FLASH_START &&
+        st->title_intro_tick < HEARTH_TITLE_INTRO_FLASH_END) {
+        uint8_t wa = 255u;
+        if (st->title_intro_tick < HEARTH_TITLE_INTRO_FLASH_PEAK) {
+            wa = (uint8_t)(((uint32_t)(st->title_intro_tick - HEARTH_TITLE_INTRO_FLASH_START) * 255u) /
+                           (uint32_t)(HEARTH_TITLE_INTRO_FLASH_PEAK - HEARTH_TITLE_INTRO_FLASH_START));
+        } else if (st->title_intro_tick >= HEARTH_TITLE_INTRO_FLASH_HOLD) {
+            wa = (uint8_t)(((uint32_t)(HEARTH_TITLE_INTRO_FLASH_END - st->title_intro_tick) * 255u) /
+                           (uint32_t)(HEARTH_TITLE_INTRO_FLASH_END - HEARTH_TITLE_INTRO_FLASH_HOLD));
+        }
+        if (wa > 0u) {
+            fill_rect_alpha(0, 0, w, h, 0xFFFFFFFFu, wa);
         }
     }
 }
@@ -5827,19 +5891,21 @@ static void render_frame(const HearthState *st, const HearthPpuPacket *ppu) {
     /* Title Overlay (Painted Split-World Key Art has the gilded PROJECT HEARTH logo built in!) */
     if (st->mode == MODE_TITLE) {
         if (st->title_phase == TITLE_PHASE_PRESS_START) {
-            /* Iconic unboxed pulsating "Press Start" floating cleanly at vertical middle over the artwork */
-            int wave = 128 + (int)HEARTH_SIN64[(st->frame_count >> 1) & 63u]; /* 1..255 */
-            uint32_t r = (uint32_t)(198 + ((57 * wave) >> 8));
-            uint32_t g = (uint32_t)(164 + ((82 * wave) >> 8));
-            uint32_t b = (uint32_t)(96  + ((108 * wave) >> 8));
-            uint32_t col = 0xFF000000u | (r << 16) | (g << 8) | b;
-            int py = h / 2 + 12;
-            /* Crisp 4-way dark ink outline so "Press Start" pops effortlessly with zero text box */
-            draw_text_centered(w / 2 - 1, py,     "Press Start", 0xFF14101Cu, false);
-            draw_text_centered(w / 2 + 1, py,     "Press Start", 0xFF14101Cu, false);
-            draw_text_centered(w / 2,     py - 1, "Press Start", 0xFF14101Cu, false);
-            draw_text_centered(w / 2,     py + 1, "Press Start", 0xFF14101Cu, false);
-            draw_text_centered(w / 2,     py,     "Press Start", col,         true);
+            if (st->title_intro_tick >= HEARTH_TITLE_INTRO_CHIME) {
+                /* Iconic unboxed pulsating "Press Start" floating cleanly at vertical middle over the artwork */
+                int wave = 128 + (int)HEARTH_SIN64[(st->frame_count >> 1) & 63u]; /* 1..255 */
+                uint32_t r = (uint32_t)(198 + ((57 * wave) >> 8));
+                uint32_t g = (uint32_t)(164 + ((82 * wave) >> 8));
+                uint32_t b = (uint32_t)(96  + ((108 * wave) >> 8));
+                uint32_t col = 0xFF000000u | (r << 16) | (g << 8) | b;
+                int py = h / 2 + 12;
+                /* Crisp 4-way dark ink outline so "Press Start" pops effortlessly with zero text box */
+                draw_text_centered(w / 2 - 1, py,     "Press Start", 0xFF14101Cu, false);
+                draw_text_centered(w / 2 + 1, py,     "Press Start", 0xFF14101Cu, false);
+                draw_text_centered(w / 2,     py - 1, "Press Start", 0xFF14101Cu, false);
+                draw_text_centered(w / 2,     py + 1, "Press Start", 0xFF14101Cu, false);
+                draw_text_centered(w / 2,     py,     "Press Start", col,         true);
+            }
         } else {
 #if HEARTH_DESIGNER_MODE
             static const char *OPTS[4] = {
@@ -6176,8 +6242,10 @@ int main(int argc, char **argv) {
                 }
                 splash_prev_pad = bits;
                 if (splash_frame >= SDL_SPLASH_TOTAL_FRAMES) {
+                    hearth_reset_title_intro(&g_state);
                     g_state.prev_pad = bits;
-                    g_bgm_paused = false;
+                    g_bgm_paused = (g_state.mode == MODE_TITLE &&
+                                    g_state.title_intro_tick < HEARTH_TITLE_INTRO_DONE);
                     bgm_set_track(ppu->bgm_id);
                 }
             } else {
@@ -6189,6 +6257,8 @@ int main(int argc, char **argv) {
                 for (uint8_t i = 0; i < ppu->sfx_count; i++) {
                     synth_play_sfx(ppu->sfx_queue[i]);
                 }
+                g_bgm_paused = (g_state.mode == MODE_TITLE &&
+                                g_state.title_intro_tick < HEARTH_TITLE_INTRO_DONE);
                 bgm_set_track(ppu->bgm_id);
             }
             acc_ticks -= step_ticks;

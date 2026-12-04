@@ -352,6 +352,15 @@ typedef enum {
     TITLE_PHASE_MENU        = 1
 } HearthTitlePhase;
 
+/* Magic Knight Rayearth-inspired Startup Logo Animation Timeline (60Hz frames) */
+#define HEARTH_TITLE_INTRO_ZOOM_END     48u  /* 0.80s rapid zoom-out from gilded crest */
+#define HEARTH_TITLE_INTRO_FLASH_START  58u  /* Brief lock-in beat -> pure white ramp */
+#define HEARTH_TITLE_INTRO_FLASH_PEAK   68u  /* 100% pure white (console Mode 7/zoom handoff!) */
+#define HEARTH_TITLE_INTRO_FLASH_HOLD   76u  /* Luminous pure white hold */
+#define HEARTH_TITLE_INTRO_FLASH_END    92u  /* Smooth fade-down to painted Title Key Art */
+#define HEARTH_TITLE_INTRO_CHIME        104u /* Celestial G-C bell chime + "Press Start" reveal */
+#define HEARTH_TITLE_INTRO_DONE         120u /* Intro complete -> launch Title BGM */
+
 typedef enum {
     SAVE_REQ_NONE   = 0,
     SAVE_REQ_WRITE  = 1,
@@ -654,7 +663,9 @@ typedef enum {
     SFX_FISH_REEL       = 29,
     SFX_FISH_CATCH      = 30,
     SFX_PORTAL          = 31,
-    SFX_VORTEX          = 32
+    SFX_VORTEX          = 32,
+    SFX_TITLE_WHOOSH    = 33,
+    SFX_TITLE_CHIME     = 34
 } HearthSfxId;
 
 #define HEARTH_MAX_SFX_QUEUE 16
@@ -1172,6 +1183,7 @@ typedef struct {
     const char *interact_label;
     uint8_t  sfx_count;
     uint8_t  sfx_queue[HEARTH_MAX_SFX_QUEUE];
+    uint8_t  title_intro_tick;
 } HearthPpuPacket;
 
 #endif /* HEARTH_TYPES_H */

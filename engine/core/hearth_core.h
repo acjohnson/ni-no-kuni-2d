@@ -202,6 +202,7 @@ typedef struct {
     /* Title, Credits & 3-Slot Persistent Save/Load State */
     uint8_t           title_phase;           /* 0=PRESS START, 1=Main Menu */
     uint8_t           title_cursor;          /* 0=Start New Game, 1=Load Game, 2=Explore Evertale, 3=Credits */
+    uint8_t           title_intro_tick;      /* 0..HEARTH_TITLE_INTRO_DONE startup logo zoom/flash/chime */
     uint16_t          credits_scroll;        /* Smooth 60Hz credits scroll tick */
     uint16_t          play_frame_acc;        /* 0..59 frame counter */
     uint8_t           play_secs_rem;         /* 0..59 seconds within current minute */
@@ -254,6 +255,7 @@ void hearth_apply_rowan_equip(HearthState *st);
 bool hearth_can_save_menu_here(const HearthState *st);
 void hearth_open_credits(HearthState *st);
 void hearth_return_to_title(HearthState *st);
+void hearth_reset_title_intro(HearthState *st);
 bool hearth_can_save_here(const HearthState *st);
 void hearth_save_pack(const HearthState *st, HearthSaveSlot *out_slot);
 bool hearth_save_unpack(HearthState *st, const HearthSaveSlot *slot);

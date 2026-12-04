@@ -976,7 +976,8 @@ static u8  g_psg_cnt[4]    = { 0u, 0u, 0u, 0u };
 static u16 g_psg_thud_hz     = 0u;
 static u16 g_psg_thud_drop   = 0u;
 static u8  g_psg_vortex_left = 0u; /* 54-frame (~0.90s) hardware PSG spinning Doppler + wind-whoosh SFX */
-static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash decay, 2=active 60Hz YM2612 BGM + PSG SFX */
+static u8  g_psg_title_whoosh_left = 0u; /* 52-frame (~0.87s) Title Logo zoom wind-whoosh + energy sweep */
+static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash/intro SFX-only decay, 2=active 60Hz YM2612 BGM + PSG SFX */
 static volatile u8 g_psg_bgm_id    = 0u;
 
 static inline u8 gfm_key_ch_code(u8 ch) {
@@ -1338,6 +1339,39 @@ static void play_genesis_sfx(uint8_t sfx) {
             g_psg_env[2] = 7u;
             SYS_enableInts();
             break;
+        case SFX_TITLE_WHOOSH:
+            /* Launch 52-frame (~0.87s) dramatic Rayearth-style zooming wind-whoosh + ascending energy shimmer */
+            SYS_disableInts();
+            g_psg_vortex_left = 0u;
+            g_psg_title_whoosh_left = 52u;
+            PSG_setNoise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8);
+            PSG_setEnvelope(3, 9u);
+            g_psg_env[3] = 9u;
+            PSG_setFrequency(2, 196u);
+            PSG_setEnvelope(2, 8u);
+            g_psg_env[2] = 8u;
+            SYS_enableInts();
+            break;
+        case SFX_TITLE_CHIME: {
+            /* Celestial stereo YM2612 FM Celesta bell chord (G4 + C5 + G5 + C6) + PSG G6 crystal sparkle! */
+            u16 busTaken;
+            SYS_disableInts();
+            busTaken = Z80_getAndRequestBus(TRUE);
+            gfm_all_keyoff_bus();
+            g_fm_track_id = 255u; /* Ensure BGM_TITLE re-applies its full ensemble cleanly once intro ends */
+            gfm_load_patch_bus(0u, GFM_PATCH_CELESTA, 0xC0u, 2u);
+            gfm_load_patch_bus(1u, GFM_PATCH_CELESTA, 0x80u, 3u);
+            gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x40u, 3u);
+            gfm_load_patch_bus(4u, GFM_PATCH_CELESTA, 0xC0u, 5u);
+            gfm_note_on_bus(0u, GN_G4, 0, 2u);
+            gfm_note_on_bus(1u, GN_C5, 0, 3u);
+            gfm_note_on_bus(3u, GN_G5, 0, 3u);
+            gfm_note_on_bus(4u, GN_C6, 0, 5u);
+            if (!busTaken) Z80_releaseBus();
+            psg_trigger_tone_raw(2u, 1568u, 7u, 5u);
+            SYS_enableInts();
+            break;
+        }
         case SFX_FISH_CATCH:
         case SFX_HEAL:
         case SFX_HEART_TAKE:
@@ -1349,6 +1383,17 @@ static void play_genesis_sfx(uint8_t sfx) {
         default:
             break;
     }
+}
+
+static void gen_audio_pause_bgm(void) {
+    u16 busTaken;
+    SYS_disableInts();
+    g_psg_vint_mode = 1u;
+    busTaken = Z80_getAndRequestBus(TRUE);
+    gfm_all_keyoff_bus();
+    g_fm_track_id = 255u;
+    if (!busTaken) Z80_releaseBus();
+    SYS_enableInts();
 }
 
 static void psg_decay_all_raw(void) {
@@ -1388,6 +1433,35 @@ static void psg_decay_all_raw(void) {
             PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
             PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
         }
+    } else if (g_psg_title_whoosh_left > 0u) {
+        u8 step = (u8)(52u - g_psg_title_whoosh_left); /* 0..51 */
+        /* Rapid ascending crest energy sweep (196Hz -> 980Hz -> 620Hz) + sweeping wind whoosh */
+        u16 hz = (step < 36u) ? (u16)(196u + (u16)step * 22u)
+                              : (u16)(988u - (u16)(step - 36u) * 24u);
+        u8 t_env = (step < 8u)  ? (u8)(9u - (step >> 1))
+                 : (step < 34u) ? 5u
+                 : (u8)(5u + ((step - 34u) >> 1));
+        u8 nf = (step < 10u || step >= 44u) ? PSG_NOISE_FREQ_CLOCK8
+              : (step < 22u || step >= 36u) ? PSG_NOISE_FREQ_CLOCK4
+              : PSG_NOISE_FREQ_CLOCK2;
+        u8 n_env = (step < 8u)  ? (u8)(9u - (step >> 1))
+                 : (step < 34u) ? 3u
+                 : (u8)(3u + ((step - 34u) >> 1));
+        if (t_env > PSG_ENVELOPE_MIN) t_env = PSG_ENVELOPE_MIN;
+        if (n_env > PSG_ENVELOPE_MIN) n_env = PSG_ENVELOPE_MIN;
+        PSG_setFrequency(2, hz);
+        g_psg_env[2] = t_env;
+        PSG_setEnvelope(2, t_env);
+        PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+        g_psg_env[3] = n_env;
+        PSG_setEnvelope(3, n_env);
+        g_psg_title_whoosh_left--;
+        if (g_psg_title_whoosh_left == 0u) {
+            g_psg_env[2] = PSG_ENVELOPE_MIN;
+            g_psg_env[3] = PSG_ENVELOPE_MIN;
+            PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
+            PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
+        }
     }
     if (g_psg_env[0] < PSG_ENVELOPE_MIN && g_psg_thud_drop > 0u) {
         g_psg_thud_hz = (g_psg_thud_hz > (u16)(110u + g_psg_thud_drop))
@@ -1396,7 +1470,7 @@ static void psg_decay_all_raw(void) {
         PSG_setFrequency(0, g_psg_thud_hz);
     }
     for (u8 ch = 0u; ch < 4u; ch++) {
-        if (g_psg_vortex_left > 0u && (ch == 2u || ch == 3u)) continue;
+        if ((g_psg_vortex_left > 0u || g_psg_title_whoosh_left > 0u) && (ch == 2u || ch == 3u)) continue;
         if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
             g_psg_cnt[ch]++;
             if (g_psg_cnt[ch] >= g_psg_decay[ch]) {

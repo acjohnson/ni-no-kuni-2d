@@ -33,6 +33,13 @@ import {
   EngineTuning,
   FamiliarSlot,
   HEARTH_VERSION,
+  TITLE_INTRO_CHIME,
+  TITLE_INTRO_DONE,
+  TITLE_INTRO_FLASH_END,
+  TITLE_INTRO_FLASH_HOLD,
+  TITLE_INTRO_FLASH_PEAK,
+  TITLE_INTRO_FLASH_START,
+  TITLE_INTRO_ZOOM_END,
   UiSnapshot,
   VEHICLE_NAMES,
 } from './core/types';
@@ -166,10 +173,10 @@ export default function App() {
     if (splashStageRef.current < 2) {
       splashStageRef.current = 2;
       setSplashStage(2);
+      engineRef.current?.resetTitleIntro();
       const audio = audioRef.current;
       if (audio) {
-        audio.setTrack('TITLE');
-        audio.setBgmSuspended(false);
+        audio.setBgmSuspended(true);
         audio.unlock();
       }
     }
@@ -178,18 +185,13 @@ export default function App() {
   useEffect(() => {
     const audio = audioRef.current;
     if (splashStage === 2) {
-      setTitleVisible(false);
+      engineRef.current?.resetTitleIntro();
+      setTitleVisible(true);
       if (audio) {
-        audio.setTrack('TITLE');
-        audio.setBgmSuspended(false);
+        audio.setBgmSuspended(true);
         audio.unlock();
       }
-      const revealId = window.setTimeout(() => {
-        setTitleVisible(true);
-      }, 45);
-      return () => {
-        window.clearTimeout(revealId);
-      };
+      return;
     }
     const stage: 0 | 1 = splashStage;
     audio?.setBgmSuspended(true);
@@ -249,8 +251,8 @@ export default function App() {
       if (splashStageRef.current < 2) {
         splashStageRef.current = 2;
         setSplashStage(2);
-        audio.setTrack('TITLE');
-        audio.setBgmSuspended(false);
+        engineRef.current?.resetTitleIntro();
+        audio.setBgmSuspended(true);
       }
       audio.unlock();
     };
@@ -287,10 +289,16 @@ export default function App() {
               splashStageRef.current < 2 ? 0 : input.poll(engine.getEscapeContextBit());
             latestPacket = engine.step(padBits);
             if (splashStageRef.current >= 2) {
-              audio.setTrack(latestPacket.bgmId);
-            }
-            if (latestPacket.sfxQueue.length > 0) {
-              audio.processQueue(latestPacket.sfxQueue);
+              const titleIntroHoldingBgm =
+                latestPacket.mode === 'TITLE' &&
+                engine.getUiSnapshot().titleIntroTick < TITLE_INTRO_DONE;
+              audio.setBgmSuspended(titleIntroHoldingBgm);
+              if (!titleIntroHoldingBgm) {
+                audio.setTrack(latestPacket.bgmId);
+              }
+              if (latestPacket.sfxQueue.length > 0) {
+                audio.processQueue(latestPacket.sfxQueue);
+              }
             }
             accumulator -= STEP_MS;
             steps++;
@@ -750,30 +758,62 @@ export default function App() {
                 </button>
               )}
 
-              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN (Matches Native PC Fade-In, Ken Burns & Split-World Particles) */}
-              {ui?.mode === 'TITLE' && splashStage >= 2 && (
-                <div className="absolute inset-0 overflow-hidden bg-[#06050C] select-none">
+              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN (Rayearth-Style Crest Zoom + White Flash + Split-World Particles) */}
+              {ui?.mode === 'TITLE' && splashStage >= 2 && (() => {
+                const itick = ui.titleIntroTick;
+                const inIntroZoom = itick < TITLE_INTRO_FLASH_PEAK;
+                const zoomU = Math.min(1, itick / TITLE_INTRO_ZOOM_END);
+                const zoomEase = 1 - Math.pow(1 - zoomU, 3);
+                const zoomScale = inIntroZoom ? 3.8 - 2.8 * zoomEase : 1;
+                const zoomOriginY = inIntroZoom ? 24 + 26 * zoomEase : 50;
+                const flashOpacity =
+                  itick < TITLE_INTRO_FLASH_START || itick >= TITLE_INTRO_FLASH_END
+                    ? 0
+                    : itick < TITLE_INTRO_FLASH_PEAK
+                      ? (itick - TITLE_INTRO_FLASH_START) / (TITLE_INTRO_FLASH_PEAK - TITLE_INTRO_FLASH_START)
+                      : itick < TITLE_INTRO_FLASH_HOLD
+                        ? 1
+                        : (TITLE_INTRO_FLASH_END - itick) / (TITLE_INTRO_FLASH_END - TITLE_INTRO_FLASH_HOLD);
+                const chimeRevealed = itick >= TITLE_INTRO_CHIME;
+                return (
+                <div
+                  className="absolute inset-0 overflow-hidden bg-[#06050C] select-none"
+                  onClick={itick < TITLE_INTRO_DONE ? handlePressStart : undefined}
+                >
                   <div
-                    className={`absolute inset-0 transition-opacity duration-700 ${
+                    className={`absolute inset-0 transition-opacity duration-300 ${
                       titleVisible ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
-                    {/* Painted Split-World Key Art Backdrop with Native-PC-Matched Sinusoidal Ken Burns Pan */}
+                    {/* Painted Split-World Key Art Backdrop: Crest Zoom-Back (ticks 0..67) -> Sinusoidal Ken Burns */}
                     <img
                       src={titleKeyArt}
                       alt="Alderbrook autumn valley meeting Evertale's emerald islands"
                       referrerPolicy="no-referrer"
-                      className="pixelated title-ken-burns absolute inset-0 h-full w-full object-cover object-center"
+                      className={`pixelated absolute inset-0 h-full w-full object-cover object-center ${
+                        itick >= TITLE_INTRO_FLASH_END ? 'title-ken-burns' : ''
+                      }`}
+                      style={
+                        inIntroZoom
+                          ? {
+                              transform: `scale(${zoomScale.toFixed(4)})`,
+                              transformOrigin: `50% ${zoomOriginY.toFixed(2)}%`,
+                              willChange: 'transform',
+                            }
+                          : undefined
+                      }
                     />
 
                     {/* Soft Breathing Emerald-Gold Glow along the Central Oak Portal Fissure */}
-                    <div
-                      className="title-portal-glow pointer-events-none absolute left-1/2 top-[44%] h-[42%] w-[18%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl"
-                      style={{
-                        background:
-                          'radial-gradient(ellipse at center, rgba(164, 255, 198, 0.72) 0%, rgba(248, 224, 134, 0.32) 48%, transparent 78%)',
-                      }}
-                    />
+                    {chimeRevealed && (
+                      <div
+                        className="title-portal-glow pointer-events-none absolute left-1/2 top-[44%] h-[42%] w-[18%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl"
+                        style={{
+                          background:
+                            'radial-gradient(ellipse at center, rgba(164, 255, 198, 0.72) 0%, rgba(248, 224, 134, 0.32) 48%, transparent 78%)',
+                        }}
+                      />
+                    )}
 
                     {/* Subtle bottom vignette scrim only on Stage 1 Menu (Stage 0 Press Start keeps artwork 100% pure!) */}
                     {ui.titlePhase !== 0 && (
@@ -786,51 +826,62 @@ export default function App() {
                       />
                     )}
 
-                    {/* 14 Animated Split-World Particles: 7 Drifting Autumn Leaves (Left) & 7 Floating Spirit Motes (Right) */}
-                    <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-                        <span
-                          key={`title-leaf-${i}`}
-                          className="title-leaf-drift absolute"
-                          style={{
-                            left: `${-2 + i * 7.2}%`,
-                            top: `${6 + ((i * 17) % 48)}%`,
-                            width: i % 2 === 0 ? '8px' : '7px',
-                            height: i % 2 === 0 ? '5px' : '4px',
-                            borderRadius: '65% 25% 65% 25%',
-                            background:
-                              i % 2 === 0
-                                ? 'linear-gradient(135deg, #FFE48A 0%, #F5B841 48%, #C96A1E 100%)'
-                                : 'linear-gradient(135deg, #FFBE78 0%, #E86A38 52%, #A6331C 100%)',
-                            boxShadow: '0 0 6px rgba(245, 168, 56, 0.55)',
-                            animationDuration: `${7.2 + (i % 4) * 1.4}s`,
-                            animationDelay: `${-(i * 1.35)}s`,
-                          }}
-                        />
-                      ))}
-                      {[0, 1, 2, 3, 4, 5, 6].map((k) => (
-                        <span
-                          key={`title-mote-${k}`}
-                          className="title-mote-float absolute rounded-full"
-                          style={{
-                            left: `${48 + k * 7.4}%`,
-                            top: `${32 + ((k * 13) % 52)}%`,
-                            width: k % 2 === 0 ? '6px' : '5px',
-                            height: k % 2 === 0 ? '6px' : '5px',
-                            backgroundColor: k % 2 === 0 ? '#7CF8C8' : '#FFF1A8',
-                            boxShadow:
-                              k % 2 === 0
-                                ? '0 0 10px 3px rgba(124, 248, 200, 0.85), inset 0 0 2px #FFFFFF'
-                                : '0 0 10px 3px rgba(255, 241, 168, 0.85), inset 0 0 2px #FFFFFF',
-                            animationDuration: `${5.4 + (k % 3) * 1.5}s`,
-                            animationDelay: `${-(k * 1.1)}s`,
-                          }}
-                        />
-                      ))}
-                    </div>
+                    {/* 14 Animated Split-World Particles: Reveal on Celestial Chime (tick 104) */}
+                    {chimeRevealed && (
+                      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                          <span
+                            key={`title-leaf-${i}`}
+                            className="title-leaf-drift absolute"
+                            style={{
+                              left: `${-2 + i * 7.2}%`,
+                              top: `${6 + ((i * 17) % 48)}%`,
+                              width: i % 2 === 0 ? '8px' : '7px',
+                              height: i % 2 === 0 ? '5px' : '4px',
+                              borderRadius: '65% 25% 65% 25%',
+                              background:
+                                i % 2 === 0
+                                  ? 'linear-gradient(135deg, #FFE48A 0%, #F5B841 48%, #C96A1E 100%)'
+                                  : 'linear-gradient(135deg, #FFBE78 0%, #E86A38 52%, #A6331C 100%)',
+                              boxShadow: '0 0 6px rgba(245, 168, 56, 0.55)',
+                              animationDuration: `${7.2 + (i % 4) * 1.4}s`,
+                              animationDelay: `${-(i * 1.35)}s`,
+                            }}
+                          />
+                        ))}
+                        {[0, 1, 2, 3, 4, 5, 6].map((k) => (
+                          <span
+                            key={`title-mote-${k}`}
+                            className="title-mote-float absolute rounded-full"
+                            style={{
+                              left: `${48 + k * 7.4}%`,
+                              top: `${32 + ((k * 13) % 52)}%`,
+                              width: k % 2 === 0 ? '6px' : '5px',
+                              height: k % 2 === 0 ? '6px' : '5px',
+                              backgroundColor: k % 2 === 0 ? '#7CF8C8' : '#FFF1A8',
+                              boxShadow:
+                                k % 2 === 0
+                                  ? '0 0 10px 3px rgba(124, 248, 200, 0.85), inset 0 0 2px #FFFFFF'
+                                  : '0 0 10px 3px rgba(255, 241, 168, 0.85), inset 0 0 2px #FFFFFF',
+                              animationDuration: `${5.4 + (k % 3) * 1.5}s`,
+                              animationDelay: `${-(k * 1.1)}s`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
 
-                    {/* Two-Stage Title Overlay: Stage 0 = Unboxed Iconic Pulsating "Press Start", Stage 1 = Cohesive Grandia Menu */}
+                    {/* Luminous Pure-White Flash Overlay (ticks 58..92) */}
+                    {flashOpacity > 0 && (
+                      <div
+                        className="pointer-events-none absolute inset-0 z-20 bg-white"
+                        style={{ opacity: flashOpacity }}
+                      />
+                    )}
+
+                    {/* Two-Stage Title Overlay: Stage 0 = Unboxed Iconic Pulsating "Press Start" (reveals at tick 104), Stage 1 = Cohesive Grandia Menu */}
                     {ui.titlePhase === 0 ? (
+                    chimeRevealed ? (
                     <div className="relative z-10 flex h-full flex-col items-center justify-center px-4 pt-[12%] text-center">
                       <button
                         type="button"
@@ -844,6 +895,7 @@ export default function App() {
                         Press Start
                       </button>
                     </div>
+                    ) : null
                   ) : (
                     <>
                       <div className="relative z-10 flex h-full flex-col items-center justify-end px-4 pb-5 text-center sm:pb-6">
@@ -940,7 +992,8 @@ export default function App() {
                   )}
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* 3-SLOT SAVE / LOAD GAME OVERLAY */}
               {ui?.mode === 'SAVE_MENU' && (
