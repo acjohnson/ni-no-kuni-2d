@@ -6475,7 +6475,11 @@ static void step_cutscene(HearthState *st, uint16_t just_pressed) {
             st->flash_level = 6;
         }
     }
-    if (st->dialogue.active) { step_dialogue(st, just_pressed); return; }
+    if (st->dialogue.active) {
+        step_dialogue(st, just_pressed);
+        /* Immediately chain consecutive OP_SAY lines on the same tick so dialogue never blinks out for 1 frame! */
+        if (st->dialogue.active) return;
+    }
     if (st->cs_wait_frames > 0) { st->cs_wait_frames--; return; }
     if (!st->cs_script) { st->mode = MODE_EXPLORE; return; }
 
@@ -9210,6 +9214,7 @@ static void build_ppu_packet(HearthState *st) {
     HP.interact_active = false;
 
     if (HS.mode == MODE_INTRO || HS.mode == MODE_TITLE || HS.mode == MODE_CREDITS ||
+        HS.mode == MODE_PAUSE_MENU ||
         (HS.mode == MODE_SAVE_MENU && HS.save_menu_return_mode == (uint8_t)MODE_TITLE)) {
         build_intro_ppu_oam(st, p);
     } else if (HS.mode != MODE_BATTLE && HS.mode != MODE_BATTLE_VICTORY && HS.mode != MODE_BATTLE_DEFEAT) {

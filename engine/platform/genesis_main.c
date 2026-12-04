@@ -128,11 +128,21 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
  * so CPU tile/plane/CRAM uploads run at full VDP FIFO bandwidth with zero partial-frame flash,
  * while SGDK's _VINT + gen_vint_psg_cb (which never touch VDP control/data ports) keep the
  * 60.00Hz YM2612 + PSG sequencer ticking uninterrupted across every zone/house/cutscene load! */
+#define GEN_VDP_WINDOW_ADDR 0xB000u
+#define GEN_VDP_BGA_ADDR    0xE000u
+
 static u8 g_vdp_bulk_depth = 0u;
 static volatile u8 g_port_hint_active = 0u; /* 0=off, 1=Dialogue PAL0@line159, 2=PauseMenu PAL1@line175 */
 static u8 g_port_hint_pid = 0u;
 static u16 g_port_pal_out[16];
+static volatile u8 g_port_pend_dirty  = 0u;
+static volatile u8 g_port_pend_enable = 0u;
+static volatile u8 g_port_pend_pid    = 0u;
+static u16 g_port_pal_pend[16];
+static volatile u8 g_win_vpos_pend    = 0u; /* 0=none, 1=Top3, 2=Bot8 */
+static u16 g_ui_stage[28u * 64u];           /* 3.5KB WRAM staging buffer for atomic VBlank BG_A/WINDOW DMA */
 static void gen_set_portrait_hint(u8 enable, u8 pid);
+static void gen_stage_portrait_hint(u8 enable, u8 pid);
 
 static volatile u8 g_title_hint_active = 0u;
 static volatile u8 g_title_hint_px = 0u;
@@ -144,6 +154,8 @@ static void gen_set_title_curtain_hint(u8 px);
 
 static void gen_vdp_begin_bulk(void) {
     if (g_vdp_bulk_depth == 0u) {
+        g_port_pend_dirty = 0u;
+        g_win_vpos_pend = 0u;
         if (g_port_hint_active) {
             gen_set_portrait_hint(0u, 0u);
         }
@@ -238,7 +250,18 @@ static void gen_apply_fade_level(u8 fade, TransferMethod tm) {
             g_port_pal_out[i] = gen_scale_bgr333(psrc[i], bright);
         }
     }
-    PAL_setColors(0, g_cram_out, 64, tm);
+    if (g_port_pend_dirty && g_port_pend_enable && g_port_pend_pid >= 1u && g_port_pend_pid <= ROM_PORTRAIT_COUNT) {
+        const uint16_t *psrc = GEN_PORTRAIT_PALS[g_port_pend_pid - 1u];
+        for (u16 i = 0u; i < 16u; i++) {
+            g_port_pal_pend[i] = gen_scale_bgr333(psrc[i], bright);
+        }
+    }
+    if (g_port_hint_active == 2u || (g_port_pend_dirty && g_port_pend_enable == 2u)) {
+        PAL_setColors(0, g_cram_out, 16, tm);
+        PAL_setColors(32, &g_cram_out[32], 32, tm);
+    } else {
+        PAL_setColors(0, g_cram_out, 64, tm);
+    }
     g_cram_dirty_black = 0u;
 }
 
@@ -248,7 +271,10 @@ static void gen_apply_fade_level(u8 fade, TransferMethod tm) {
  *                         row 22 = scanline 176!). H-INT writes PAL0[1..8] in HBlank 159 and
  *                         PAL0[9..15] in HBlank 160 -> 0 CRAM dots, full dedicated 15-color portraits! */
 HINTERRUPT_CALLBACK gen_portrait_hint_cb(void) {
+    u8 vc;
     if (g_port_hint_active != 1u || g_vdp_bulk_depth != 0u) return;
+    vc = GET_VCOUNTER;
+    if (vc < 140u || vc >= 210u) return; /* Reject any spurious VBlank / top-of-frame H-INT latch! */
     {
         vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
         vu16 *pdata = (vu16 *)VDP_DATA_PORT;
@@ -274,7 +300,10 @@ HINTERRUPT_CALLBACK gen_portrait_hint_cb(void) {
  *   - Scanlines 176..223: H-INT restores Pip's sprite PAL1 in HBlank 175 & 176 -> 0 CRAM dots,
  *                         full 15-color portraits up top AND full-color hopping Pip in the footer! */
 HINTERRUPT_CALLBACK gen_pause_port_hint_cb(void) {
+    u8 vc;
     if (g_port_hint_active != 2u || g_vdp_bulk_depth != 0u) return;
+    vc = GET_VCOUNTER;
+    if (vc < 160u || vc >= 215u) return; /* Reject any spurious VBlank / top-of-frame H-INT latch! */
     {
         vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
         vu16 *pdata = (vu16 *)VDP_DATA_PORT;
@@ -319,31 +348,112 @@ HINTERRUPT_CALLBACK gen_title_curtain_hint_cb(void) {
     }
 }
 
+/* Runs exclusively inside SYS_doVBlankProcess() right after DMA_flushQueue() (still in VBlank,
+ * before scanline 0) -> mathematically guarantees portrait palette, H-INT, and WINDOW VPos latch
+ * on the EXACT SAME VBlank as DMA_QUEUE portrait tiles & BG_A/WINDOW tilemap uploads! */
+static void gen_vblank_latch_cb(void) {
+    if (g_vdp_bulk_depth != 0u) return;
+    if (g_port_pend_dirty) {
+        u8 want_en = g_port_pend_enable;
+        u8 want_pid = g_port_pend_pid;
+        vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
+        vu16 *pdata = (vu16 *)VDP_DATA_PORT;
+        SYS_disableInts();
+        *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
+        if (want_en != 0u && want_pid >= 1u && want_pid <= ROM_PORTRAIT_COUNT) {
+            if (g_port_hint_active != 0u && g_port_hint_active != want_en) {
+                VDP_setHInterrupt(FALSE);
+                if (g_port_hint_active == 2u) {
+                    *pctrl = VDP_WRITE_CRAM_ADDR(34);
+                    for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[16u + i];
+                } else {
+                    *pctrl = VDP_WRITE_CRAM_ADDR(2);
+                    for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
+                }
+            }
+            for (u16 i = 0u; i < 16u; i++) {
+                g_port_pal_out[i] = g_port_pal_pend[i];
+            }
+            g_port_hint_pid = want_pid;
+            if (g_port_hint_active != want_en) {
+                if (want_en == 2u) {
+                    VDP_setHIntCounter(175u);
+                    SYS_setHIntCallback(gen_pause_port_hint_cb);
+                } else {
+                    VDP_setHIntCounter(159u);
+                    SYS_setHIntCallback(gen_portrait_hint_cb);
+                }
+                g_port_hint_active = want_en;
+                VDP_setHInterrupt(TRUE);
+            }
+            if (want_en == 2u) {
+                *pctrl = VDP_WRITE_CRAM_ADDR(34);
+                for (u16 i = 1u; i < 16u; i++) *pdata = g_port_pal_out[i];
+            } else {
+                *pctrl = VDP_WRITE_CRAM_ADDR(2);
+                for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
+            }
+        } else if (g_port_hint_active != 0u) {
+            u8 prev = g_port_hint_active;
+            VDP_setHInterrupt(FALSE);
+            SYS_setHIntCallback(NULL);
+            VDP_setHIntCounter(255u);
+            g_port_hint_active = 0u;
+            g_port_hint_pid = 0u;
+            if (prev == 2u) {
+                *pctrl = VDP_WRITE_CRAM_ADDR(34);
+                for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[16u + i];
+            } else {
+                *pctrl = VDP_WRITE_CRAM_ADDR(2);
+                for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
+            }
+        }
+        g_port_pend_dirty = 0u;
+        *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
+        SYS_enableInts();
+    }
+    if (g_win_vpos_pend != 0u) {
+        u8 wp = g_win_vpos_pend;
+        g_win_vpos_pend = 0u;
+        if (wp == 1u) {
+            VDP_setWindowHPos(FALSE, 0);
+            VDP_setWindowOnTop(3);
+        } else if (wp == 2u) {
+            VDP_setWindowHPos(FALSE, 0);
+            VDP_setWindowOnBottom(8);
+        }
+        *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
+    }
+}
+
 static void gen_vint_main_cb(void) {
-    if (g_port_hint_active == 1u && g_vdp_bulk_depth == 0u) {
-        vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
-        vu16 *pdata = (vu16 *)VDP_DATA_PORT;
-        const u16 *src = &g_cram_out[1];
-        *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
-        *pctrl = VDP_WRITE_CRAM_ADDR(2);
-        for (u16 i = 0u; i < 15u; i++) {
-            *pdata = src[i];
+    if (g_vdp_bulk_depth == 0u) {
+        if (g_port_hint_active == 1u) {
+            vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
+            vu16 *pdata = (vu16 *)VDP_DATA_PORT;
+            const u16 *src = &g_cram_out[1];
+            *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
+            *pctrl = VDP_WRITE_CRAM_ADDR(2);
+            for (u16 i = 0u; i < 15u; i++) {
+                *pdata = src[i];
+            }
+        } else if (g_port_hint_active == 2u) {
+            vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
+            vu16 *pdata = (vu16 *)VDP_DATA_PORT;
+            const u16 *src = &g_port_pal_out[1];
+            *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
+            *pctrl = VDP_WRITE_CRAM_ADDR(34);
+            for (u16 i = 0u; i < 15u; i++) {
+                *pdata = src[i];
+            }
+        } else if (g_title_hint_active && g_title_hint_px > 0u) {
+            u8 c = g_title_hint_px;
+            g_title_hint_cur = c;
+            g_title_hint_stage = 0u;
+            *(vu16 *)VDP_CTRL_PORT = g_title_r1_off;
+            *(vu16 *)VDP_CTRL_PORT = (u16)(0x8A00u | (u16)(c - 1u));
         }
-    } else if (g_port_hint_active == 2u && g_vdp_bulk_depth == 0u) {
-        vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
-        vu16 *pdata = (vu16 *)VDP_DATA_PORT;
-        const u16 *src = &g_port_pal_out[1];
         *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
-        *pctrl = VDP_WRITE_CRAM_ADDR(34);
-        for (u16 i = 0u; i < 15u; i++) {
-            *pdata = src[i];
-        }
-    } else if (g_title_hint_active && g_title_hint_px > 0u && g_vdp_bulk_depth == 0u) {
-        u8 c = g_title_hint_px;
-        g_title_hint_cur = c;
-        g_title_hint_stage = 0u;
-        *(vu16 *)VDP_CTRL_PORT = g_title_r1_off;
-        *(vu16 *)VDP_CTRL_PORT = (u16)(0x8A00u | (u16)(c - 1u));
     }
     gen_vint_psg_cb();
 }
@@ -430,6 +540,7 @@ static void gen_set_portrait_hint(u8 enable, u8 pid) {
         SYS_disableInts();
         VDP_setHInterrupt(FALSE);
         SYS_setHIntCallback(NULL);
+        VDP_setHIntCounter(255u);
         g_port_hint_active = 0u;
         g_port_hint_pid = 0u;
         if (prev == 2u) {
@@ -438,6 +549,37 @@ static void gen_set_portrait_hint(u8 enable, u8 pid) {
             PAL_setColors(1, &g_cram_out[1], 15, CPU);
         }
         VDP_setAutoInc(2);
+        SYS_enableInts();
+    }
+}
+
+/* Stage a portrait H-INT + palette transition to latch atomically inside the next VBlank
+ * (gen_vint_main_cb) in exact lockstep with DMA_QUEUE portrait tile & tilemap uploads!
+ * Zero mid-frame VDP/CRAM writes, zero missed H-INTs, zero 1-frame wrong-palette portraits. */
+static void gen_stage_portrait_hint(u8 enable, u8 pid) {
+    if (enable && pid >= 1u && pid <= ROM_PORTRAIT_COUNT) {
+        u16 tmp[16];
+        u8 bright = gen_fade_to_bright8(g_fade_level);
+        const uint16_t *psrc = GEN_PORTRAIT_PALS[pid - 1u];
+        if (!g_port_pend_dirty && g_port_hint_active == enable && g_port_hint_pid == pid) {
+            return;
+        }
+        for (u16 i = 0u; i < 16u; i++) {
+            tmp[i] = gen_scale_bgr333(psrc[i], bright);
+        }
+        SYS_disableInts();
+        for (u16 i = 0u; i < 16u; i++) {
+            g_port_pal_pend[i] = tmp[i];
+        }
+        g_port_pend_enable = enable;
+        g_port_pend_pid = pid;
+        g_port_pend_dirty = 1u;
+        SYS_enableInts();
+    } else if (g_port_hint_active != 0u || g_port_pend_dirty) {
+        SYS_disableInts();
+        g_port_pend_enable = 0u;
+        g_port_pend_pid = 0u;
+        g_port_pend_dirty = 1u;
         SYS_enableInts();
     }
 }
@@ -3484,41 +3626,53 @@ static void draw_genesis_pause_watermark_bgb(void) {
     }
 }
 
+static void pmenu_stage_fill_rect(u16 x, u16 y, u16 w, u16 h, u16 attr) {
+    for (u16 ry = 0u; ry < h; ry++) {
+        u16 *dst = &g_ui_stage[((y + ry) << 6) + x];
+        for (u16 rx = 0u; rx < w; rx++) {
+            dst[rx] = attr;
+        }
+    }
+}
+
 static void pmenu_draw_grandia_box(u16 x, u16 y, u16 w, u16 h) {
     u16 fill_a = 0u; /* Transparent tile 0 lets BG_B diagonal PROJECT HEARTH watermark glide smoothly behind! */
     u16 top_a  = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 1u);
     u16 bot_a  = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 2u);
     u16 l_a    = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 3u);
     u16 r_a    = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 4u);
-    VDP_fillTileMapRect(BG_A, fill_a, x, y, w, h);
-    VDP_fillTileMapRect(BG_A, top_a,  (u16)(x + 1u), y, (u16)(w - 2u), 1u);
-    VDP_fillTileMapRect(BG_A, bot_a,  (u16)(x + 1u), (u16)(y + h - 1u), (u16)(w - 2u), 1u);
-    VDP_fillTileMapRect(BG_A, l_a,    x, (u16)(y + 1u), 1u, (u16)(h - 2u));
-    VDP_fillTileMapRect(BG_A, r_a,    (u16)(x + w - 1u), (u16)(y + 1u), 1u, (u16)(h - 2u));
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 5u), x, y);
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 6u), (u16)(x + w - 1u), y);
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 7u), x, (u16)(y + h - 1u));
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 8u), (u16)(x + w - 1u), (u16)(y + h - 1u));
+    pmenu_stage_fill_rect(x, y, w, h, fill_a);
+    pmenu_stage_fill_rect((u16)(x + 1u), y, (u16)(w - 2u), 1u, top_a);
+    pmenu_stage_fill_rect((u16)(x + 1u), (u16)(y + h - 1u), (u16)(w - 2u), 1u, bot_a);
+    pmenu_stage_fill_rect(x, (u16)(y + 1u), 1u, (u16)(h - 2u), l_a);
+    pmenu_stage_fill_rect((u16)(x + w - 1u), (u16)(y + 1u), 1u, (u16)(h - 2u), r_a);
+    g_ui_stage[(y << 6) + x] = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 5u);
+    g_ui_stage[(y << 6) + (u16)(x + w - 1u)] = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 6u);
+    g_ui_stage[((u16)(y + h - 1u) << 6) + x] = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 7u);
+    g_ui_stage[((u16)(y + h - 1u) << 6) + (u16)(x + w - 1u)] = TILE_ATTR_FULL(PAL0, 1, 0, 0, VRAM_MENU_CHROME + 8u);
 }
 
 static void pmenu_draw_icon(u16 col, u16 row, u8 icon_id) {
     u16 b = (u16)(VRAM_MENU_BASE + ((u16)icon_id << 2));
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 0u)), col,            row);
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 1u)), (u16)(col + 1u), row);
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 2u)), col,            (u16)(row + 1u));
-    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 3u)), (u16)(col + 1u), (u16)(row + 1u));
+    u16 o0 = (u16)((row << 6) + col);
+    g_ui_stage[o0]             = TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 0u));
+    g_ui_stage[(u16)(o0 + 1u)] = TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 1u));
+    g_ui_stage[(u16)(o0 + 64u)]= TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 2u));
+    g_ui_stage[(u16)(o0 + 65u)]= TILE_ATTR_FULL(PAL0, 1, 0, 0, (u16)(b + 3u));
 }
 
 static void pmenu_text_n(u16 x, u16 y, u16 pal, const char *s, u16 max_chars) {
-    if (!s) return;
+    u16 *dst;
+    if (!s || y >= 28u) return;
+    dst = &g_ui_stage[(y << 6) + x];
     for (u16 i = 0u; i < max_chars && s[i] != '\0' && (x + i) < 40u; i++) {
         u8 c = (u8)s[i];
         if (c < 32u || c > 126u) c = 32u;
         if (c == 32u) {
-            VDP_setTileMapXY(BG_A, 0u, (u16)(x + i), y);
+            dst[i] = 0u;
         } else {
             u16 tid = (u16)(VRAM_MENU_FONT + (u16)(c - 32u));
-            VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(pal, 1, 0, 0, tid), (u16)(x + i), y);
+            dst[i] = TILE_ATTR_FULL(pal, 1, 0, 0, tid);
         }
     }
 }
@@ -3529,10 +3683,10 @@ static void pmenu_text(u16 x, u16 y, u16 pal, const char *s) {
 
 static void pmenu_draw_portrait(u16 col, u16 row) {
     for (u16 py = 0u; py < 4u; py++) {
+        u16 *dst = &g_ui_stage[((row + py) << 6) + col];
         for (u16 px = 0u; px < 4u; px++) {
             u16 pt = (u16)(VRAM_PORTRAIT_BASE + (py << 2) + px);
-            VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL1, 1, 0, 0, pt),
-                             (u16)(col + px), (u16)(row + py));
+            dst[px] = TILE_ATTR_FULL(PAL1, 1, 0, 0, pt);
         }
     }
 }
@@ -3611,7 +3765,6 @@ static void draw_genesis_pause_menu(void) {
     u8 tab = (mn->tab < (u8)PMENU_TAB_COUNT) ? mn->tab : 0u;
     u8 cur = mn->cursor;
     u8 want_pid = 0u;
-    u8 locked = (u8)((g_port_hint_active != 0u && g_vdp_bulk_depth == 0u) ? 1u : 0u);
 
     /* Resolve active 32x32 Studio Ghibli painted portrait for Party / Equip / discovered Bestiary */
     if (tab == PMENU_TAB_PARTY) {
@@ -3627,21 +3780,8 @@ static void draw_genesis_pause_menu(void) {
     }
     g_gen_pmenu_port_pid = want_pid;
 
-    if (locked) SYS_disableInts();
-
-    /* Upload newly selected 32x32 painted portrait tiles into VRAM_PORTRAIT_BASE (1328..1343) */
-    if (want_pid >= 1u && want_pid <= ROM_PORTRAIT_COUNT && want_pid != g_last_portrait_id) {
-        g_last_portrait_id = want_pid;
-        g_gen_title_glyphs_baked = 0u;
-        if (g_vdp_bulk_depth == 0u) {
-            VDP_waitDMACompletion();
-        }
-        VDP_loadTileData(GEN_PORTRAIT_TILES[want_pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
-        VDP_setAutoInc(2);
-    }
-
-    /* Full 40x28 transparent BG_A stage + antique brass 3D beveled frames over scrolling BG_B watermark */
-    VDP_fillTileMapRect(BG_A, 0u, 0, 0, 40, 28);
+    /* Build complete 40x27 transparent BG_A stage in WRAM (zero mid-frame VDP writes or flicker!) */
+    hearth_memset(g_ui_stage, 0, 27u * 64u * sizeof(u16));
     pmenu_draw_grandia_box(0, 5, 40, 18);
     pmenu_draw_grandia_box(0, 23, 40, 4);
 
@@ -3913,14 +4053,23 @@ static void draw_genesis_pause_menu(void) {
     pmenu_text(5u, 25u, PAL3, "L/R:Tab U/D:Pick A:Act C/B:Exit");
     g_last_pmenu_sig = compute_genesis_pmenu_sig();
 
-    if (locked) SYS_enableInts();
-
-    if (g_vdp_bulk_depth == 0u) {
-        if (want_pid != 0u) {
-            gen_set_portrait_hint(2u, want_pid);
-        } else if (g_port_hint_active) {
-            gen_set_portrait_hint(0u, 0u);
+    /* Atomically upload staged BG_A + portrait tiles + VBlank-latched PAL1 portrait palette */
+    if (g_vdp_bulk_depth > 0u) {
+        VDP_setTileMapData(GEN_VDP_BGA_ADDR, g_ui_stage, 0u, 27u * 64u, 2u, CPU);
+        if (want_pid >= 1u && want_pid <= ROM_PORTRAIT_COUNT && want_pid != g_last_portrait_id) {
+            g_last_portrait_id = want_pid;
+            g_gen_title_glyphs_baked = 0u;
+            VDP_loadTileData(GEN_PORTRAIT_TILES[want_pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
         }
+        VDP_setAutoInc(2);
+    } else {
+        VDP_setTileMapData(GEN_VDP_BGA_ADDR, g_ui_stage, 0u, 27u * 64u, 2u, DMA_QUEUE);
+        if (want_pid >= 1u && want_pid <= ROM_PORTRAIT_COUNT && want_pid != g_last_portrait_id) {
+            g_last_portrait_id = want_pid;
+            g_gen_title_glyphs_baked = 0u;
+            gen_queue_rom_tiles_dma((const u32 *)GEN_PORTRAIT_TILES[want_pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES);
+        }
+        gen_stage_portrait_hint((want_pid != 0u) ? 2u : 0u, want_pid);
     }
 }
 
@@ -4007,6 +4156,183 @@ static void draw_genesis_atlas_window(void) {
     draw_genesis_atlas_footer();
 }
 
+static u16 g_last_dlg_sig = 0xFFFFu;
+static const char *g_last_dlg_ptr = NULL;
+
+static void win_stage_fill_box(u16 y_base, u16 x, u16 y, u16 w, u16 h) {
+    u16 fill_a  = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL);
+    u16 top_a   = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_TOP);
+    u16 bot_a   = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BOT);
+    u16 left_a  = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_LEFT);
+    u16 right_a = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_RIGHT);
+    for (u16 ry = 0u; ry < h; ry++) {
+        u16 *dst = &g_ui_stage[((u16)(y + ry - y_base) << 6) + x];
+        for (u16 rx = 0u; rx < w; rx++) {
+            dst[rx] = fill_a;
+        }
+    }
+    if (w < 2u || h < 2u) return;
+    {
+        u16 *top_row = &g_ui_stage[((u16)(y - y_base) << 6) + x];
+        u16 *bot_row = &g_ui_stage[((u16)(y + h - 1u - y_base) << 6) + x];
+        for (u16 rx = 1u; rx < (u16)(w - 1u); rx++) {
+            top_row[rx] = top_a;
+            bot_row[rx] = bot_a;
+        }
+        top_row[0] = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_TL);
+        top_row[(u16)(w - 1u)] = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_TR);
+        bot_row[0] = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BL);
+        bot_row[(u16)(w - 1u)] = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BR);
+        for (u16 ry = 1u; ry < (u16)(h - 1u); ry++) {
+            u16 *row = &g_ui_stage[((u16)(y + ry - y_base) << 6) + x];
+            row[0] = left_a;
+            row[(u16)(w - 1u)] = right_a;
+        }
+    }
+}
+
+static void win_stage_text_n(u16 y_base, u16 x, u16 y, u16 pal, const char *s, u16 max_chars) {
+    u16 *dst;
+    if (!s || y < y_base) return;
+    dst = &g_ui_stage[((u16)(y - y_base) << 6) + x];
+    for (u16 i = 0u; i < max_chars && s[i] != '\0' && (x + i) < 40u; i++) {
+        u8 c = (u8)s[i];
+        u16 tid;
+        if (c < 32u || c > 126u) c = 32u;
+        if (c < 96u) tid = (u16)(VRAM_FONT_BASE + (u16)(c - 32u));
+        else if (c < 116u) tid = (u16)(VRAM_FONT_EXT_A + (u16)(c - 96u));
+        else tid = (u16)(VRAM_FONT_EXT_B + (u16)(c - 116u));
+        dst[i] = TILE_ATTR_FULL(pal, 1, 0, 0, tid);
+    }
+}
+
+static void win_stage_text(u16 y_base, u16 x, u16 y, u16 pal, const char *s) {
+    win_stage_text_n(y_base, x, y, pal, s, 40u);
+}
+
+static void draw_genesis_top_hud_staged(const HearthPpuPacket *ppu) {
+    char line[40];
+    u16 pos = 0u;
+    const HearthPartyMember *m = &g_hearth.party[g_hearth.active_slot];
+    u16 fill_a = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL);
+    u16 bot_a  = TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_BOT);
+    hearth_memset(g_ui_stage, 0, 3u * 64u * sizeof(u16));
+    for (u16 rx = 0u; rx < 40u; rx++) {
+        g_ui_stage[rx] = fill_a;
+        g_ui_stage[64u + rx] = fill_a;
+        g_ui_stage[128u + rx] = bot_a;
+    }
+    append_str(line, &pos, sizeof(line), "HP:");
+    append_int(line, &pos, sizeof(line), m->hp);
+    append_str(line, &pos, sizeof(line), " MP:");
+    append_int(line, &pos, sizeof(line), m->mp);
+    append_str(line, &pos, sizeof(line), " ");
+    append_int(line, &pos, sizeof(line), (s16)g_hearth.guilders);
+    append_str(line, &pos, sizeof(line), "G");
+    if (ppu->interact_active && ppu->interact_label) {
+        append_str(line, &pos, sizeof(line), " [A]");
+        append_str(line, &pos, sizeof(line), ppu->interact_label);
+    } else if (ppu->zone_name) {
+        append_str(line, &pos, sizeof(line), " ");
+        append_str(line, &pos, sizeof(line), ppu->zone_name);
+    }
+    while (pos < 38u) line[pos++] = ' ';
+    line[pos] = '\0';
+    for (u16 k = 0u; k <= 38u; k++) g_last_hud_line[k] = line[k];
+    win_stage_text_n(0u, 1u, 1u, PAL2, line, 38u);
+    VDP_setTileMapData(GEN_VDP_WINDOW_ADDR, g_ui_stage, 0u, 3u * 64u, 2u, DMA_QUEUE);
+}
+
+static void draw_genesis_dialogue_staged(u8 force_now) {
+    const HearthDialogue *d = &g_hearth.dialogue;
+    bool show_choices = (d->finished && d->next_text == NULL && d->choice_count > 0);
+    u8 pid = d->portrait_id;
+    bool has_port = (pid >= 1u && pid <= ROM_PORTRAIT_COUNT);
+    u16 tx0 = has_port ? 7u : 2u;
+    u16 max_cols = has_port ? 31u : 36u;
+    u16 dsig = (u16)((d->visible_chars << 4) ^ ((u16)d->selected_choice << 8) ^
+                     d->full_len ^ ((u16)pid << 10) ^
+                     (d->finished ? 0x4000u : 0u) ^
+                     ((d->next_text != NULL) ? 0x2000u : 0u) ^
+                     ((u16)d->choice_count << 2));
+    u8 urgent = (u8)((force_now || d->full_text != g_last_dlg_ptr ||
+                      (has_port && pid != g_last_portrait_id) ||
+                      d->finished || g_last_dlg_sig == 0xFFFFu) ? 1u : 0u);
+    if (!force_now && dsig == g_last_dlg_sig && d->full_text == g_last_dlg_ptr) {
+        return;
+    }
+    if (!urgent && (g_hud_tick & 3u) != 0u) {
+        g_hud_tick++;
+        return;
+    }
+    g_hud_tick++;
+    g_last_dlg_sig = dsig;
+    g_last_dlg_ptr = d->full_text;
+
+    /* Build complete 8-row WINDOW dialogue box (rows 20..27) in WRAM -> 0 mid-frame VDP flicker! */
+    hearth_memset(g_ui_stage, 0, 8u * 64u * sizeof(u16));
+    win_stage_fill_box(20u, 0u, 20u, 40u, 8u);
+    if (has_port) {
+        for (u16 py = 0u; py < 4u; py++) {
+            u16 *dst = &g_ui_stage[((u16)(2u + py) << 6) + 2u];
+            for (u16 px = 0u; px < 4u; px++) {
+                u16 pt = (u16)(VRAM_PORTRAIT_BASE + (py << 2) + px);
+                dst[px] = TILE_ATTR_FULL(PAL0, 1, 0, 0, pt);
+            }
+        }
+    }
+    win_stage_text(20u, tx0, 21u, PAL3, d->speaker ? d->speaker : "...");
+    if (d->full_text) {
+        u16 vis = d->visible_chars;
+        u16 start = 0u;
+        u16 max_row = show_choices ? 23u : 25u;
+        for (u16 row = 22u; row <= max_row && start < vis; row++) {
+            while (start < vis && d->full_text[start] == ' ') start++;
+            if (start >= vis) break;
+            u16 take = 0u;
+            u16 last_sp = 0u;
+            while ((u16)(start + take) < vis && take < max_cols && d->full_text[start + take] != '\0') {
+                if (d->full_text[start + take] == ' ') last_sp = take;
+                take++;
+            }
+            if (take == max_cols && (u16)(start + take) < vis &&
+                d->full_text[start + take] != ' ' && d->full_text[start + take] != '\0' && last_sp > 0u) {
+                take = last_sp;
+            }
+            win_stage_text_n(20u, tx0, row, PAL2, d->full_text + start, take);
+            start = (u16)(start + take);
+        }
+    }
+    if (show_choices) {
+        for (u8 c = 0u; c < d->choice_count && c < 3u; c++) {
+            win_stage_text(20u, tx0, (u16)(24u + c), (c == d->selected_choice) ? PAL3 : PAL2,
+                (c == d->selected_choice) ? ">" : " ");
+            win_stage_text(20u, (u16)(tx0 + 2u), (u16)(24u + c), (c == d->selected_choice) ? PAL3 : PAL2, d->choices[c].label);
+        }
+    } else if (d->finished) {
+        win_stage_text(20u, 28u, 26u, PAL3, (d->next_text != NULL) ? "[A] More" : "[A] Next");
+    }
+
+    /* Atomically upload dialogue WINDOW rows 20..27 + portrait tiles + VBlank-latched H-INT PAL0 split */
+    if (g_vdp_bulk_depth > 0u) {
+        VDP_setTileMapData(GEN_VDP_WINDOW_ADDR, g_ui_stage, 20u * 64u, 8u * 64u, 2u, CPU);
+        if (has_port && pid != g_last_portrait_id) {
+            g_last_portrait_id = pid;
+            g_gen_title_glyphs_baked = 0u;
+            VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
+        }
+        VDP_setAutoInc(2);
+    } else {
+        VDP_setTileMapData(GEN_VDP_WINDOW_ADDR, g_ui_stage, 20u * 64u, 8u * 64u, 2u, DMA_QUEUE);
+        if (has_port && pid != g_last_portrait_id) {
+            g_last_portrait_id = pid;
+            g_gen_title_glyphs_baked = 0u;
+            gen_queue_rom_tiles_dma((const u32 *)GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES);
+        }
+    }
+    gen_stage_portrait_hint(has_port ? 1u : 0u, has_port ? pid : 0u);
+}
+
 static void update_window_ui(const HearthPpuPacket *ppu) {
     u8 want_layout = 0;
     if (g_hearth.atlas_open) want_layout = 7;
@@ -4025,7 +4351,31 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
     if (want_layout != g_win_layout) {
         u8 prev_layout = g_win_layout;
         u8 masked = (g_vdp_bulk_depth == 0u) ? 1u : 0u;
-        if (g_port_hint_active) {
+        /* Live explore <-> dialogue transitions: swap WINDOW + portrait tiles + H-INT atomically
+         * at the next VBlank via WRAM staging + DMA_QUEUE -> zero mid-frame clear or flash! */
+        if (g_vdp_bulk_depth == 0u && prev_layout == 0u && want_layout == 2u) {
+            g_win_layout = 2u;
+            g_last_dlg_sig = 0xFFFFu;
+            g_last_dlg_ptr = NULL;
+            g_hud_tick = 0u;
+            g_win_vpos_pend = 2u;
+            draw_genesis_dialogue_staged(1u);
+            return;
+        }
+        if (g_vdp_bulk_depth == 0u && prev_layout == 2u && want_layout == 0u) {
+            g_win_layout = 0u;
+            g_last_dlg_sig = 0xFFFFu;
+            g_last_dlg_ptr = NULL;
+            g_last_hud_line[0] = '\0';
+            g_hud_tick = 0u;
+            g_win_vpos_pend = 1u;
+            draw_genesis_top_hud_staged(ppu);
+            gen_stage_portrait_hint(0u, 0u);
+            return;
+        }
+        g_win_vpos_pend = 0u;
+        if (g_port_hint_active || g_port_pend_dirty) {
+            g_port_pend_dirty = 0u;
             gen_set_portrait_hint(0u, 0u);
         }
         g_win_layout = want_layout;
@@ -4034,6 +4384,8 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         g_last_credits_sig = 0xFFFFu;
         g_last_pmenu_sig = 0xFFFFu;
         g_last_atlas_sig = 0xFFFFu;
+        g_last_dlg_sig = 0xFFFFu;
+        g_last_dlg_ptr = NULL;
         g_last_hud_line[0] = '\0';
         if (want_layout == 7) {
             gen_vdp_begin_bulk();
@@ -4060,6 +4412,15 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
             gen_clear_plane(BG_A);
             draw_genesis_pause_watermark_bgb();
             draw_genesis_pause_menu();
+            if (g_gen_pmenu_port_pid >= 1u && g_gen_pmenu_port_pid <= ROM_PORTRAIT_COUNT) {
+                /* Pre-prime PAL1 while display is still OFF so frame 0 has exact portrait colors */
+                u8 bright = gen_fade_to_bright8(g_fade_level);
+                const uint16_t *psrc = GEN_PORTRAIT_PALS[g_gen_pmenu_port_pid - 1u];
+                for (u16 i = 0u; i < 16u; i++) {
+                    g_port_pal_out[i] = gen_scale_bgr333(psrc[i], bright);
+                }
+                PAL_setColors(17, &g_port_pal_out[1], 15, CPU);
+            }
             VDP_setHorizontalScroll(BG_A, 0);
             VDP_setVerticalScroll(BG_A, 0);
             VDP_setHorizontalScroll(BG_B, 0);
@@ -4205,6 +4566,10 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
         }
         return;
     }
+    if (want_layout == 2) {
+        draw_genesis_dialogue_staged(0u);
+        return;
+    }
 
     /* Throttle text redraws to ~15Hz (30Hz during active fishing reel for smooth emerald catch zone) */
     {
@@ -4289,78 +4654,6 @@ static void update_window_ui(const HearthPpuPacket *ppu) {
                 for (u16 k = 0u; k <= 38u; k++) g_last_hud_line[k] = line[k];
                 win_text_n(1, 1, PAL2, line, 38u);
             }
-        }
-    } else if (want_layout == 2) {
-        const HearthDialogue *d = &g_hearth.dialogue;
-        bool show_choices = (d->finished && d->next_text == NULL && d->choice_count > 0);
-        u8 pid = d->portrait_id;
-        bool has_port = (pid >= 1u && pid <= ROM_PORTRAIT_COUNT);
-        u16 tx0 = has_port ? 7u : 2u;
-        u16 max_cols = has_port ? 31u : 36u;
-        u8 locked = g_port_hint_active;
-        if (!has_port && g_port_hint_active) {
-            gen_set_portrait_hint(0u, 0u);
-            locked = 0u;
-        }
-        if (locked) SYS_disableInts();
-        VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL2, 1, 0, 0, VRAM_UI_BASE + GUI_FILL), 1, 21, 38, 6);
-        if (has_port) {
-            if (pid != g_last_portrait_id) {
-                g_last_portrait_id = pid;
-                g_gen_title_glyphs_baked = 0u;
-                if (g_vdp_bulk_depth > 0u) {
-                    VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
-                } else {
-                    VDP_waitDMACompletion();
-                    VDP_loadTileData(GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES, CPU);
-                    VDP_setAutoInc(2);
-                }
-            }
-            {
-                for (u16 py = 0u; py < 4u; py++) {
-                    for (u16 px = 0u; px < 4u; px++) {
-                        u16 tidx = (u16)((py << 2) + px);
-                        u16 pt = (u16)(VRAM_PORTRAIT_BASE + tidx);
-                        VDP_setTileMapXY(WINDOW, TILE_ATTR_FULL(PAL0, 1, 0, 0, pt),
-                            (u16)(2u + px), (u16)(22u + py));
-                    }
-                }
-            }
-        }
-        win_text(tx0, 21, PAL3, d->speaker ? d->speaker : "...");
-        if (d->full_text) {
-            u16 vis = d->visible_chars;
-            u16 start = 0u;
-            u16 max_row = show_choices ? 23u : 25u;
-            for (u16 row = 22u; row <= max_row && start < vis; row++) {
-                while (start < vis && d->full_text[start] == ' ') start++;
-                if (start >= vis) break;
-                u16 take = 0u;
-                u16 last_sp = 0u;
-                while ((u16)(start + take) < vis && take < max_cols && d->full_text[start + take] != '\0') {
-                    if (d->full_text[start + take] == ' ') last_sp = take;
-                    take++;
-                }
-                if (take == max_cols && (u16)(start + take) < vis &&
-                    d->full_text[start + take] != ' ' && d->full_text[start + take] != '\0' && last_sp > 0u) {
-                    take = last_sp;
-                }
-                win_text_n(tx0, row, PAL2, d->full_text + start, take);
-                start = (u16)(start + take);
-            }
-        }
-        if (show_choices) {
-            for (u8 c = 0; c < d->choice_count && c < 3u; c++) {
-                win_text(tx0, (u16)(24 + c), (c == d->selected_choice) ? PAL3 : PAL2,
-                    (c == d->selected_choice) ? ">" : " ");
-                win_text((u16)(tx0 + 2u), (u16)(24 + c), (c == d->selected_choice) ? PAL3 : PAL2, d->choices[c].label);
-            }
-        } else if (d->finished) {
-            win_text(28, 26, PAL3, (d->next_text != NULL) ? "[A] More" : "[A] Next");
-        }
-        if (locked) SYS_enableInts();
-        if (has_port) {
-            gen_set_portrait_hint(1u, pid);
         }
     } else if (want_layout == 3) {
         const HearthBattleState *b = &g_hearth.battle;
@@ -5983,6 +6276,12 @@ static void gen_reset_host_state(void) {
     g_last_save_sig = 0xFFFFu;
     g_last_credits_sig = 0xFFFFu;
     g_last_atlas_sig = 0xFFFFu;
+    g_last_dlg_sig = 0xFFFFu;
+    g_last_dlg_ptr = NULL;
+    g_port_pend_dirty = 0u;
+    g_port_pend_enable = 0u;
+    g_port_pend_pid = 0u;
+    g_win_vpos_pend = 0u;
     g_last_hud_line[0] = '\0';
     g_psg_env[0] = PSG_ENVELOPE_MIN;
     g_psg_env[1] = PSG_ENVELOPE_MIN;
@@ -6015,6 +6314,7 @@ int main(bool hard_reset) {
     (void)hard_reset;
 
     SYS_setVIntCallback(NULL);
+    SYS_setVBlankCallback(NULL);
     gen_reset_host_state();
     DMA_clearQueue();
 
@@ -6023,6 +6323,7 @@ int main(bool hard_reset) {
     PSG_reset();
     gen_audio_init_fm();
     SYS_setVIntCallback(gen_vint_main_cb);
+    SYS_setVBlankCallback(gen_vblank_latch_cb);
     VDP_setScreenWidth320();
     VDP_setScreenHeight224();
     /* Explicitly lock 64x64 VDP table map (0xA800..0xFFFF) disjoint from tiles 16..1311 (0x0200..0xA3FF) */

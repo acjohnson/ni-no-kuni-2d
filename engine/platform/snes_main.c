@@ -4394,11 +4394,18 @@ static void bg0_clear_all(void) {
 }
 
 static void bg0_fill_rect(u16 x, u16 y, u16 w, u16 h, u16 entry) {
-    u16 ry, rx;
-    for (ry = y; ry < (u16)(y + h) && ry < 29u; ry++) {
-        for (rx = x; rx < (u16)(x + w) && rx < 32u; rx++) {
-            g_bg0_map[(u16)((ry << 5) + rx)] = entry;
+    u16 ry, rx, end_y, cnt, row_idx, idx;
+    if (x >= 32u || y >= 29u || w == 0u || h == 0u) return;
+    end_y = (u16)(y + h);
+    if (end_y > 29u) end_y = 29u;
+    cnt = ((u16)(x + w) > 32u) ? (u16)(32u - x) : w;
+    row_idx = (u16)((y << 5) + x);
+    for (ry = y; ry < end_y; ry++) {
+        idx = row_idx;
+        for (rx = cnt; rx > 0u; rx--) {
+            g_bg0_map[idx++] = entry;
         }
+        row_idx += 32u;
     }
     if (y >= 20u) {
         if (g_bg0_dirty < 2u) g_bg0_dirty = 2u;
@@ -4459,11 +4466,17 @@ static void line_reset(u16 *pos) {
 }
 
 static void line_str(u16 *pos, const char *src) {
-    if (!src) return;
-    while (*src && (u16)(*pos + 1u) < 35u) {
-        g_line[(*pos)++] = *src++;
+    u16 p;
+    char ch;
+    if (src == NULL) return;
+    p = *pos;
+    while (p < 34u) {
+        ch = *src++;
+        if (ch == '\0') break;
+        g_line[p++] = ch;
     }
-    g_line[*pos] = '\0';
+    g_line[p] = '\0';
+    *pos = p;
 }
 
 static void line_int(u16 *pos, s16 val) {
@@ -4478,14 +4491,20 @@ static void line_int(u16 *pos, s16 val) {
     }
     if (v == 0u) {
         if ((u16)(p + 1u) < 35u) g_line[p++] = '0';
+    } else if (v < 10u) {
+        if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + v);
+    } else if (v < 100u) {
+        d = 0u; while (v >= 10u) { v -= 10u; d++; }
+        if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + d);
+        if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + v);
     } else {
         started = 0u;
-        if (v >= 10000u) {
-            d = 0u; while (v >= 10000u) { v -= 10000u; d++; }
-            if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + d);
-            started = 1u;
-        }
-        if (started || v >= 1000u) {
+        if (v >= 1000u) {
+            if (v >= 10000u) {
+                d = 0u; while (v >= 10000u) { v -= 10000u; d++; }
+                if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + d);
+                started = 1u;
+            }
             d = 0u; while (v >= 1000u) { v -= 1000u; d++; }
             if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + d);
             started = 1u;
@@ -4493,12 +4512,9 @@ static void line_int(u16 *pos, s16 val) {
         if (started || v >= 100u) {
             d = 0u; while (v >= 100u) { v -= 100u; d++; }
             if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + d);
-            started = 1u;
         }
-        if (started || v >= 10u) {
-            d = 0u; while (v >= 10u) { v -= 10u; d++; }
-            if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + d);
-        }
+        d = 0u; while (v >= 10u) { v -= 10u; d++; }
+        if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + d);
         if ((u16)(p + 1u) < 35u) g_line[p++] = (char)('0' + v);
     }
     g_line[p] = '\0';
@@ -4686,42 +4702,110 @@ static void draw_credits_ui(void) {
     g_bg0_dirty = 3u;
 }
 
+/* Direct static-WRAM unrolled clears (zero 24-bit far pointers -> ~15x faster on WDC 65816!) */
+static void bg0_pmenu_clear_interior(void) {
+    u16 idx = 193u; /* row 6, col 1 */
+    u8 r;
+    for (r = 0u; r < 16u; r++) {
+        g_bg0_map[idx +  0u] = 0u; g_bg0_map[idx +  1u] = 0u; g_bg0_map[idx +  2u] = 0u; g_bg0_map[idx +  3u] = 0u;
+        g_bg0_map[idx +  4u] = 0u; g_bg0_map[idx +  5u] = 0u; g_bg0_map[idx +  6u] = 0u; g_bg0_map[idx +  7u] = 0u;
+        g_bg0_map[idx +  8u] = 0u; g_bg0_map[idx +  9u] = 0u; g_bg0_map[idx + 10u] = 0u; g_bg0_map[idx + 11u] = 0u;
+        g_bg0_map[idx + 12u] = 0u; g_bg0_map[idx + 13u] = 0u; g_bg0_map[idx + 14u] = 0u; g_bg0_map[idx + 15u] = 0u;
+        g_bg0_map[idx + 16u] = 0u; g_bg0_map[idx + 17u] = 0u; g_bg0_map[idx + 18u] = 0u; g_bg0_map[idx + 19u] = 0u;
+        g_bg0_map[idx + 20u] = 0u; g_bg0_map[idx + 21u] = 0u; g_bg0_map[idx + 22u] = 0u; g_bg0_map[idx + 23u] = 0u;
+        g_bg0_map[idx + 24u] = 0u; g_bg0_map[idx + 25u] = 0u; g_bg0_map[idx + 26u] = 0u; g_bg0_map[idx + 27u] = 0u;
+        g_bg0_map[idx + 28u] = 0u; g_bg0_map[idx + 29u] = 0u;
+        idx += 32u;
+    }
+}
+
+static void bg0_pmenu_clear_ribbon(void) {
+    u16 idx = 32u; /* rows 1..4, cols 0..31 */
+    u8 r;
+    for (r = 0u; r < 4u; r++) {
+        g_bg0_map[idx +  0u] = 0u; g_bg0_map[idx +  1u] = 0u; g_bg0_map[idx +  2u] = 0u; g_bg0_map[idx +  3u] = 0u;
+        g_bg0_map[idx +  4u] = 0u; g_bg0_map[idx +  5u] = 0u; g_bg0_map[idx +  6u] = 0u; g_bg0_map[idx +  7u] = 0u;
+        g_bg0_map[idx +  8u] = 0u; g_bg0_map[idx +  9u] = 0u; g_bg0_map[idx + 10u] = 0u; g_bg0_map[idx + 11u] = 0u;
+        g_bg0_map[idx + 12u] = 0u; g_bg0_map[idx + 13u] = 0u; g_bg0_map[idx + 14u] = 0u; g_bg0_map[idx + 15u] = 0u;
+        g_bg0_map[idx + 16u] = 0u; g_bg0_map[idx + 17u] = 0u; g_bg0_map[idx + 18u] = 0u; g_bg0_map[idx + 19u] = 0u;
+        g_bg0_map[idx + 20u] = 0u; g_bg0_map[idx + 21u] = 0u; g_bg0_map[idx + 22u] = 0u; g_bg0_map[idx + 23u] = 0u;
+        g_bg0_map[idx + 24u] = 0u; g_bg0_map[idx + 25u] = 0u; g_bg0_map[idx + 26u] = 0u; g_bg0_map[idx + 27u] = 0u;
+        g_bg0_map[idx + 28u] = 0u; g_bg0_map[idx + 29u] = 0u; g_bg0_map[idx + 30u] = 0u; g_bg0_map[idx + 31u] = 0u;
+        idx += 32u;
+    }
+}
+
+static void bg0_pmenu_clear_quip(void) {
+    u16 idx = 773u; /* row 24, cols 5..30 */
+    u8 c;
+    for (c = 0u; c < 26u; c++) {
+        g_bg0_map[idx++] = 0u;
+    }
+}
+
 static void bg0_draw_grandia_box(u16 x, u16 y, u16 w, u16 h) {
-    u16 rx, ry;
-    u16 fill_e = SNES_TILE(SUI_EMPTY, PAL_MENU_ART, 1u);
-    u16 top_e  = SNES_TILE(SUI_MENU_CHROME + 1u, PAL_MENU_ART, 1u);
-    u16 bot_e  = SNES_TILE(SUI_MENU_CHROME + 2u, PAL_MENU_ART, 1u);
-    u16 l_e    = SNES_TILE(SUI_MENU_CHROME + 3u, PAL_MENU_ART, 1u);
-    u16 r_e    = SNES_TILE(SUI_MENU_CHROME + 4u, PAL_MENU_ART, 1u);
-    for (ry = 0u; ry < h; ry++) {
-        for (rx = 0u; rx < w; rx++) {
-            u16 e = fill_e;
-            if (ry == 0u && rx == 0u) e = SNES_TILE(SUI_MENU_CHROME + 5u, PAL_MENU_ART, 1u);
-            else if (ry == 0u && rx == (u16)(w - 1u)) e = SNES_TILE(SUI_MENU_CHROME + 6u, PAL_MENU_ART, 1u);
-            else if (ry == (u16)(h - 1u) && rx == 0u) e = SNES_TILE(SUI_MENU_CHROME + 7u, PAL_MENU_ART, 1u);
-            else if (ry == (u16)(h - 1u) && rx == (u16)(w - 1u)) e = SNES_TILE(SUI_MENU_CHROME + 8u, PAL_MENU_ART, 1u);
-            else if (ry == 0u) e = top_e;
-            else if (ry == (u16)(h - 1u)) e = bot_e;
-            else if (rx == 0u) e = l_e;
-            else if (rx == (u16)(w - 1u)) e = r_e;
-            g_bg0_map[(u16)(((y + ry) << 5) + x + rx)] = e;
-        }
+    u16 i, top_idx, bot_idx, side_idx;
+    u16 top_e = SNES_TILE(SUI_MENU_CHROME + 1u, PAL_MENU_ART, 1u);
+    u16 bot_e = SNES_TILE(SUI_MENU_CHROME + 2u, PAL_MENU_ART, 1u);
+    u16 l_e   = SNES_TILE(SUI_MENU_CHROME + 3u, PAL_MENU_ART, 1u);
+    u16 r_e   = SNES_TILE(SUI_MENU_CHROME + 4u, PAL_MENU_ART, 1u);
+    u16 rm    = (u16)(w - 1u);
+    if (w < 2u || h < 2u) return;
+    top_idx = (u16)((y << 5) + x);
+    bot_idx = (u16)(((y + h - 1u) << 5) + x);
+    g_bg0_map[top_idx]      = SNES_TILE(SUI_MENU_CHROME + 5u, PAL_MENU_ART, 1u);
+    g_bg0_map[top_idx + rm] = SNES_TILE(SUI_MENU_CHROME + 6u, PAL_MENU_ART, 1u);
+    g_bg0_map[bot_idx]      = SNES_TILE(SUI_MENU_CHROME + 7u, PAL_MENU_ART, 1u);
+    g_bg0_map[bot_idx + rm] = SNES_TILE(SUI_MENU_CHROME + 8u, PAL_MENU_ART, 1u);
+    for (i = 1u; i < rm; i++) {
+        g_bg0_map[top_idx + i] = top_e;
+        g_bg0_map[bot_idx + i] = bot_e;
+    }
+    side_idx = (u16)(top_idx + 32u);
+    for (i = (u16)(h - 2u); i > 0u; i--) {
+        g_bg0_map[side_idx]      = l_e;
+        g_bg0_map[side_idx + rm] = r_e;
+        side_idx += 32u;
     }
 }
 
 static void bg0_pmenu_text_n(u16 x, u16 y, u16 pal, const char *s, u16 max_c) {
-    u16 i;
+    u16 i, attr_base, lim, idx;
     u8 c;
     if (s == NULL) return;
-    if (y >= 28u) return;
-    for (i = 0u; i < max_c && s[i] != '\0' && (u16)(x + i) < 32u; i++) {
+    if (y >= 28u || x >= 32u) return;
+    lim = (u16)(32u - x);
+    if (max_c < lim) lim = max_c;
+    /* SUI_MENU_FONT (417) - 32 = 385; 385 + 126 = 511 < 1024 -> single add never carries into pal bits! */
+    attr_base = (u16)((((u16)pal & 7u) << 10) | (u16)(0x2000u + SUI_MENU_FONT - 32u));
+    idx = (u16)((y << 5) + x);
+    for (i = 0u; i < lim; i++) {
         c = (u8)s[i];
-        if (c < 32u || c > 126u) c = 32u;
-        g_bg0_map[(u16)((y << 5) + x + i)] = (c == 32u)
-            ? SNES_TILE(SUI_EMPTY, pal, 1u)
-            : SNES_TILE((u16)(SUI_MENU_FONT + (u16)(c - 32u)), pal, 1u);
+        if (c == 0u) break;
+        if (c > 32u) {
+            g_bg0_map[idx] = (u16)(attr_base + (u16)c);
+        }
+        idx++;
     }
-    g_bg0_dirty = 3u;
+}
+
+/* Direct static-WRAM g_line -> g_bg0_map emitter (zero 24-bit pointer deref, skips spaces!) */
+static void bg0_pmenu_gline(u16 x, u16 y, u16 pal, u16 max_c) {
+    u16 i, attr_base, lim, idx;
+    u8 c;
+    if (y >= 28u || x >= 32u) return;
+    lim = (u16)(32u - x);
+    if (max_c < lim) lim = max_c;
+    attr_base = (u16)((((u16)pal & 7u) << 10) | (u16)(0x2000u + SUI_MENU_FONT - 32u));
+    idx = (u16)((y << 5) + x);
+    for (i = 0u; i < lim; i++) {
+        c = (u8)g_line[i];
+        if (c == 0u) break;
+        if (c > 32u) {
+            g_bg0_map[idx] = (u16)(attr_base + (u16)c);
+        }
+        idx++;
+    }
 }
 
 static void bg0_pmenu_text(u16 x, u16 y, u16 pal, const char *s) {
@@ -4763,10 +4847,13 @@ static void bg0_draw_rowan_port(u16 col, u16 row) {
 }
 
 static void line_pad(u16 *pos, u16 target) {
-    while (*pos < target && *pos < 31u) {
-        g_line[(*pos)++] = ' ';
+    u16 p = *pos;
+    if (target > 31u) target = 31u;
+    while (p < target) {
+        g_line[p++] = ' ';
     }
-    g_line[*pos] = '\0';
+    g_line[p] = '\0';
+    *pos = p;
 }
 
 static void bg0_wrap2(u16 col, u16 row, u16 pal, const char *s, u16 w) {
@@ -4815,6 +4902,62 @@ static void snes_set_menu_portrait(u8 pid) {
     }
 }
 
+static void bg0_pmenu_repal_row(u16 y, u16 pal, u8 arrow) {
+    u16 idx = (u16)((y << 5) + 2u);
+    u16 pbits = (u16)(((u16)pal & 7u) << 10);
+    u16 t;
+    u8 c;
+    g_bg0_map[idx++] = arrow ? (u16)(pbits | (u16)(0x2000u + SUI_MENU_FONT + (u16)('>' - 32u))) : 0u;
+    for (c = 1u; c < 28u; c++) {
+        t = g_bg0_map[idx];
+        if (t != 0u) {
+            g_bg0_map[idx] = (u16)((t & 0xE3FFu) | pbits);
+        }
+        idx++;
+    }
+}
+
+static void draw_pmenu_party_header(u8 cur) {
+    u16 pos, idx;
+    u8 pcnt, r, c;
+    const HearthPartyMember *m;
+    pcnt = g_hearth.party_count;
+    if (pcnt == 0u || pcnt > HEARTH_MAX_PARTY) pcnt = 3u;
+    m = &g_hearth.party[(cur < pcnt) ? cur : 0u];
+    snes_set_menu_portrait(snes_party_portrait_id(m->sprite_id));
+    bg0_draw_rowan_port(2u, 6u);
+    /* Clear only 4 header text rows (rows 6..9, cols 7..29 = 92 tiles!) */
+    idx = 199u; /* row 6, col 7 */
+    for (r = 0u; r < 4u; r++) {
+        for (c = 0u; c < 23u; c++) {
+            g_bg0_map[idx + c] = 0u;
+        }
+        idx += 32u;
+    }
+    line_reset(&pos);
+    line_str(&pos, m->name);
+    line_str(&pos, "  Lv.");
+    line_int(&pos, (s16)g_hearth.hero_level);
+    bg0_pmenu_gline(7u, 6u, PAL_UI_GOLD, 23u);
+    line_reset(&pos);
+    line_str(&pos, "Exp ");
+    line_int(&pos, (s16)g_hearth.hero_exp);
+    line_str(&pos, "/");
+    line_int(&pos, (s16)g_hearth.exp_to_next);
+    bg0_pmenu_gline(7u, 7u, PAL_UI_TEXT, 23u);
+    line_reset(&pos);
+    line_str(&pos, "Spirit ");
+    line_int(&pos, (s16)g_hearth.spirit_gauge);
+    line_str(&pos, "%  Atk ");
+    line_int(&pos, m->atk);
+    bg0_pmenu_gline(7u, 8u, PAL_UI_CYAN, 23u);
+    line_reset(&pos);
+    line_str(&pos, "Def ");
+    line_int(&pos, m->def);
+    line_str(&pos, "  A:Set Leader");
+    bg0_pmenu_gline(7u, 9u, PAL_UI_TEXT, 23u);
+}
+
 static void draw_pmenu_part1(u8 tab, u8 cur) {
     u16 pos, pal;
     u8 i, pcnt, cnt, qty;
@@ -4823,31 +4966,7 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
     if (tab == PMENU_TAB_PARTY) {
         pcnt = g_hearth.party_count;
         if (pcnt == 0u || pcnt > HEARTH_MAX_PARTY) pcnt = 3u;
-        m = &g_hearth.party[(cur < pcnt) ? cur : 0u];
-        snes_set_menu_portrait(snes_party_portrait_id(m->sprite_id));
-        bg0_draw_rowan_port(2u, 6u);
-        line_reset(&pos);
-        line_str(&pos, m->name);
-        line_str(&pos, "  Lv.");
-        line_int(&pos, (s16)g_hearth.hero_level);
-        bg0_pmenu_text_n(7u, 6u, PAL_UI_GOLD, g_line, 23u);
-        line_reset(&pos);
-        line_str(&pos, "Exp ");
-        line_int(&pos, (s16)g_hearth.hero_exp);
-        line_str(&pos, "/");
-        line_int(&pos, (s16)g_hearth.exp_to_next);
-        bg0_pmenu_text_n(7u, 7u, PAL_UI_TEXT, g_line, 23u);
-        line_reset(&pos);
-        line_str(&pos, "Spirit ");
-        line_int(&pos, (s16)g_hearth.spirit_gauge);
-        line_str(&pos, "%  Atk ");
-        line_int(&pos, m->atk);
-        bg0_pmenu_text_n(7u, 8u, PAL_UI_CYAN, g_line, 23u);
-        line_reset(&pos);
-        line_str(&pos, "Def ");
-        line_int(&pos, m->def);
-        line_str(&pos, "  A:Set Leader");
-        bg0_pmenu_text_n(7u, 9u, PAL_UI_TEXT, g_line, 23u);
+        draw_pmenu_party_header(cur);
         for (i = 0u; i < pcnt; i++) {
             m = &g_hearth.party[i];
             pal = (cur == i) ? PAL_UI_GOLD : PAL_UI_TEXT;
@@ -4856,7 +4975,7 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
                 line_str(&pos, (cur == i) ? ">" : " ");
                 line_str(&pos, m->name);
                 if (g_hearth.active_slot == i) line_str(&pos, " *");
-                bg0_pmenu_text_n(2u, (u16)(11u + (u16)i * 3u), pal, g_line, 28u);
+                bg0_pmenu_gline(2u, (u16)(11u + (u16)i * 3u), pal, 28u);
                 line_reset(&pos);
                 line_str(&pos, "  HP ");
                 line_int(&pos, m->hp);
@@ -4867,7 +4986,7 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
                 line_int(&pos, m->mp);
                 line_str(&pos, "/");
                 line_int(&pos, m->max_mp);
-                bg0_pmenu_text_n(2u, (u16)(12u + (u16)i * 3u), (cur == i) ? PAL_UI_CYAN : PAL_UI_TEXT, g_line, 28u);
+                bg0_pmenu_gline(2u, (u16)(12u + (u16)i * 3u), (cur == i) ? PAL_UI_CYAN : PAL_UI_TEXT, 28u);
             } else {
                 u16 ry = (pcnt <= 5u) ? (u16)(11u + (u16)i * 2u) : (u16)(12u + (u16)i);
                 line_reset(&pos);
@@ -4881,7 +5000,7 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
                 line_pad(&pos, 22u);
                 line_str(&pos, "M");
                 line_int(&pos, m->mp);
-                bg0_pmenu_text_n(2u, ry, pal, g_line, 28u);
+                bg0_pmenu_gline(2u, ry, pal, 28u);
             }
         }
         return;
@@ -4899,7 +5018,7 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
             line_pad(&pos, 18u);
             line_str(&pos, "x");
             line_int(&pos, (s16)qty);
-            bg0_pmenu_text_n(2u, (u16)(8u + (u16)i * 2u), pal, g_line, 28u);
+            bg0_pmenu_gline(2u, (u16)(8u + (u16)i * 2u), pal, 28u);
         }
         bg0_pmenu_text(2u, 17u, PAL_UI_GOLD, "Key Items & Fishing Creel");
         line_reset(&pos);
@@ -4908,15 +5027,15 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
         if (g_hearth.has_milo_bell) line_str(&pos, "Bell ");
         if (g_hearth.flag_sewer_key) line_str(&pos, "Key");
         if (!g_hearth.flag_has_wand && !g_hearth.has_milo_bell && !g_hearth.flag_sewer_key) line_str(&pos, "None");
-        bg0_pmenu_text_n(2u, 18u, PAL_UI_CYAN, g_line, 28u);
+        bg0_pmenu_gline(2u, 18u, PAL_UI_CYAN, 28u);
         line_reset(&pos);
         line_str(&pos, "Fishing Lure: Tier ");
         line_int(&pos, (s16)g_hearth.lure_tier);
-        bg0_pmenu_text_n(2u, 19u, PAL_UI_TEXT, g_line, 28u);
+        bg0_pmenu_gline(2u, 19u, PAL_UI_TEXT, 28u);
         line_reset(&pos);
         line_str(&pos, "Fish Caught: ");
         line_int(&pos, (s16)g_hearth.fish_total_caught);
-        bg0_pmenu_text_n(2u, 20u, PAL_UI_TEXT, g_line, 28u);
+        bg0_pmenu_gline(2u, 20u, PAL_UI_TEXT, 28u);
         return;
     }
     /* PMENU_TAB_EQUIP (Rowan only, with Portrait + Baked Wand/Cloak/Charm Icons!) */
@@ -4930,13 +5049,13 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
         line_int(&pos, g_hearth.party[0].atk);
         line_str(&pos, "  Defense ");
         line_int(&pos, g_hearth.party[0].def);
-        bg0_pmenu_text_n(7u, 7u, PAL_UI_CYAN, g_line, 23u);
+        bg0_pmenu_gline(7u, 7u, PAL_UI_CYAN, 23u);
         line_reset(&pos);
         line_str(&pos, "Max HP ");
         line_int(&pos, g_hearth.party[0].max_hp);
         line_str(&pos, "  MP ");
         line_int(&pos, g_hearth.party[0].max_mp);
-        bg0_pmenu_text_n(7u, 8u, PAL_UI_TEXT, g_line, 23u);
+        bg0_pmenu_gline(7u, 8u, PAL_UI_TEXT, 23u);
         bg0_pmenu_text(7u, 9u, PAL_UI_TEXT, "Rowan wears all gear");
         for (i = 0u; i < 3u; i++) {
             cnt = (i == 0u) ? g_hearth.eq_wand : ((i == 1u) ? g_hearth.eq_cloak : g_hearth.eq_charm);
@@ -4948,7 +5067,7 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
             line_str(&pos, (cur == i) ? ">" : " ");
             line_str(&pos, SL[i]);
             line_str(&pos, eq->name);
-            bg0_pmenu_text_n(5u, (u16)(11u + (u16)i * 3u), pal, g_line, 25u);
+            bg0_pmenu_gline(5u, (u16)(11u + (u16)i * 3u), pal, 25u);
             line_reset(&pos);
             line_str(&pos, " Atk+");
             line_int(&pos, eq->atk);
@@ -4958,7 +5077,7 @@ static void draw_pmenu_part1(u8 tab, u8 cur) {
             line_int(&pos, eq->hp);
             line_str(&pos, " MP+");
             line_int(&pos, eq->mp);
-            bg0_pmenu_text_n(5u, (u16)(12u + (u16)i * 3u), PAL_UI_CYAN, g_line, 25u);
+            bg0_pmenu_gline(5u, (u16)(12u + (u16)i * 3u), PAL_UI_CYAN, 25u);
         }
     }
 }
@@ -4973,7 +5092,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
         line_str(&pos, "/");
         line_int(&pos, g_hearth.party[0].max_mp);
         line_str(&pos, "   A:Cast");
-        bg0_pmenu_text_n(2u, 6u, PAL_UI_CYAN, g_line, 28u);
+        bg0_pmenu_gline(2u, 6u, PAL_UI_CYAN, 28u);
         for (i = 0u; i < (u8)HEARTH_SPELL_COUNT; i++) {
             unl = (u8)(((g_hearth.spells_unlocked_mask & (u16)(1u << i)) != 0u) ? 1u : 0u);
             pal = (cur == i) ? PAL_UI_GOLD : (unl ? PAL_UI_TEXT : PAL_UI_CYAN);
@@ -4991,7 +5110,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
             } else {
                 line_str(&pos, "Unknown Spell");
             }
-            bg0_pmenu_text_n(2u, (u16)(8u + (u16)i), pal, g_line, 28u);
+            bg0_pmenu_gline(2u, (u16)(8u + (u16)i), pal, 28u);
         }
         if (cur < (u8)HEARTH_SPELL_COUNT && ((g_hearth.spells_unlocked_mask & (u16)(1u << cur)) != 0u)) {
             bg0_pmenu_text(2u, 17u, PAL_UI_GOLD, HEARTH_SPELL_TABLE[cur].name);
@@ -5011,7 +5130,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
         line_str(&pos, "Heart Locket: ");
         line_int(&pos, (s16)total);
         line_str(&pos, "/8 Held");
-        bg0_pmenu_text_n(2u, 6u, PAL_UI_GOLD, g_line, 24u);
+        bg0_pmenu_gline(2u, 6u, PAL_UI_GOLD, 24u);
         bg0_pmenu_text(2u, 7u, PAL_UI_CYAN, "Max 1 piece per Virtue");
         for (i = 0u; i < (u8)HEARTH_VIRTUE_COUNT; i++) {
             unl = (u8)(((g_hearth.heart_locket_mask & (u8)(1u << i)) != 0u) ? 1u : 0u);
@@ -5021,7 +5140,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
             line_str(&pos, HEARTH_VIRTUE_TABLE[i].name);
             line_pad(&pos, 16u);
             line_str(&pos, unl ? "Held (1/1)" : "Empty");
-            bg0_pmenu_text_n(2u, (u16)(9u + (u16)i), pal, g_line, 28u);
+            bg0_pmenu_gline(2u, (u16)(9u + (u16)i), pal, 28u);
         }
         if (cur < (u8)HEARTH_VIRTUE_COUNT) {
             bg0_pmenu_wrap2(2u, 18u, PAL_UI_CYAN, HEARTH_VIRTUE_TABLE[cur].desc, 28u);
@@ -5037,7 +5156,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
     line_str(&pos, "Discovered: ");
     line_int(&pos, (s16)total);
     line_str(&pos, "/16 Familiars");
-    bg0_pmenu_text_n(2u, 6u, PAL_UI_GOLD, g_line, 28u);
+    bg0_pmenu_gline(2u, 6u, PAL_UI_GOLD, 28u);
     start = (cur >= 5u) ? (u8)(cur - 4u) : 0u;
     if (start > 10u) start = 10u;
     for (r = 0u; r < 6u; r++) {
@@ -5056,7 +5175,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
         } else {
             line_str(&pos, "Undiscovered");
         }
-        bg0_pmenu_text_n(2u, (u16)(8u + (u16)r), pal, g_line, 28u);
+        bg0_pmenu_gline(2u, (u16)(8u + (u16)r), pal, 28u);
     }
     if (cur < (u8)HEARTH_BESTIARY_COUNT && ((g_hearth.bestiary_caught_mask & (u16)(1u << cur)) != 0u)) {
         snes_set_menu_portrait(snes_party_portrait_id(HEARTH_BESTIARY_TABLE[cur].sprite_id));
@@ -5064,7 +5183,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
         line_reset(&pos);
         line_str(&pos, "Habitat: ");
         line_str(&pos, HEARTH_BESTIARY_TABLE[cur].habitat);
-        bg0_pmenu_text_n(2u, 16u, PAL_UI_CYAN, g_line, 23u);
+        bg0_pmenu_gline(2u, 16u, PAL_UI_CYAN, 23u);
         line_reset(&pos);
         line_str(&pos, "HP ");
         line_int(&pos, (s16)HEARTH_BESTIARY_TABLE[cur].base_hp);
@@ -5072,7 +5191,7 @@ static void draw_pmenu_part2(u8 tab, u8 cur) {
         line_int(&pos, (s16)HEARTH_BESTIARY_TABLE[cur].base_atk);
         line_str(&pos, " Def ");
         line_int(&pos, (s16)HEARTH_BESTIARY_TABLE[cur].base_def);
-        bg0_pmenu_text_n(2u, 18u, PAL_UI_TEXT, g_line, 23u);
+        bg0_pmenu_gline(2u, 18u, PAL_UI_TEXT, 23u);
     } else {
         bg0_pmenu_text(2u, 16u, PAL_UI_CYAN, "Serenade in battle to log.");
     }
@@ -5093,7 +5212,7 @@ static void draw_pmenu_part3(u8 tab, u8 cur) {
             line_str(&pos, HEARTH_QUEST_TABLE[i].name);
             line_pad(&pos, 23u);
             line_str(&pos, QB[qs]);
-            bg0_pmenu_text_n(2u, (u16)(10u + (u16)i), pal, g_line, 29u);
+            bg0_pmenu_gline(2u, (u16)(10u + (u16)i), pal, 29u);
         }
         if (cur < (u8)HEARTH_QUEST_COUNT) {
             bg0_pmenu_text_n(2u, 17u, PAL_UI_GOLD, HEARTH_QUEST_TABLE[cur].giver, 28u);
@@ -5116,9 +5235,14 @@ static void draw_pmenu_part3(u8 tab, u8 cur) {
         else if (i == 3u)   line_str(&pos, g_hearth.opt_relaxed_timing ? "Battle Timing: Relaxed" : "Battle Timing: Standard");
         else if (i == 4u)   line_str(&pos, g_hearth.opt_fast_text ? "Text Speed: Fast" : "Text Speed: Normal");
         else                line_str(&pos, "Return to Title");
-        bg0_pmenu_text_n(2u, (u16)(7u + (u16)i * 2u), pal, g_line, 28u);
+        bg0_pmenu_gline(2u, (u16)(7u + (u16)i * 2u), pal, 28u);
     }
 }
+
+static u8 g_pmenu_drawn_tab  = 255u;
+static u8 g_pmenu_drawn_cur  = 255u;
+static u8 g_pmenu_drawn_lead = 255u;
+static u8 g_pmenu_drawn_msg  = 0u;
 
 static void draw_pause_menu_ui(void) {
     static const char * const TAB_TITLES[8] = {
@@ -5137,45 +5261,85 @@ static void draw_pause_menu_ui(void) {
     };
     const HearthPauseMenuState *mn = &g_hearth.menu;
     u16 pos;
-    u8 t, tab;
+    u8 t, tab, tab_changed, has_msg, pcnt;
     tab = (mn->tab < (u8)PMENU_TAB_COUNT) ? mn->tab : 0u;
+    tab_changed = (u8)((tab != g_pmenu_drawn_tab) ? 1u : 0u);
+    has_msg = (u8)((mn->msg_timer > 0u && mn->msg[0] != '\0') ? 1u : 0u);
 
-    /* Transparent BG0 canvas (BG2 60fps scrolling PROJECT HEARTH watermark shines cleanly behind!) */
-    bg0_fill_rect(0u, 0u, 32u, 28u, SNES_TILE(SUI_EMPTY, PAL_MENU_ART, 1u));
-    bg0_draw_grandia_box(0u, 5u, 32u, 18u);
-    bg0_draw_grandia_box(0u, 23u, 32u, 4u);
-
-    /* Top Ribbon: 8 baked 16x16 icons (active icon pops UP 1 tile!) */
-    for (t = 0u; t < 8u; t++) {
-        u16 col = (u16)(1u + (u16)t * 3u);
-        bg0_draw_menu_icon(col, (t == tab) ? 1u : 2u, t);
+    /* Ultra-fast Party cursor-only path: update 4 header rows + re-palette 2 party rows (~5k cycles -> 60fps!) */
+    if (!tab_changed && tab == PMENU_TAB_PARTY && !has_msg && !g_pmenu_drawn_msg &&
+        g_hearth.active_slot == g_pmenu_drawn_lead && g_pmenu_drawn_cur < HEARTH_MAX_PARTY) {
+        pcnt = g_hearth.party_count;
+        if (pcnt == 0u || pcnt > HEARTH_MAX_PARTY) pcnt = 3u;
+        if (mn->cursor < pcnt && g_pmenu_drawn_cur < pcnt) {
+            u16 old_y = (pcnt <= 3u) ? (u16)(11u + (u16)g_pmenu_drawn_cur * 3u)
+                      : ((pcnt <= 5u) ? (u16)(11u + (u16)g_pmenu_drawn_cur * 2u) : (u16)(12u + (u16)g_pmenu_drawn_cur));
+            u16 new_y = (pcnt <= 3u) ? (u16)(11u + (u16)mn->cursor * 3u)
+                      : ((pcnt <= 5u) ? (u16)(11u + (u16)mn->cursor * 2u) : (u16)(12u + (u16)mn->cursor));
+            draw_pmenu_party_header(mn->cursor);
+            bg0_pmenu_repal_row(old_y, PAL_UI_TEXT, 0u);
+            bg0_pmenu_repal_row(new_y, PAL_UI_GOLD, 1u);
+            if (pcnt <= 3u) {
+                bg0_pmenu_repal_row((u16)(old_y + 1u), PAL_UI_TEXT, 0u);
+                bg0_pmenu_repal_row((u16)(new_y + 1u), PAL_UI_CYAN, 0u);
+            }
+            g_pmenu_drawn_cur = mn->cursor;
+            g_bg0_dirty = 4u;
+            return;
+        }
     }
 
-    /* Grandia top-right Level & Guilders badge */
-    line_reset(&pos);
-    line_str(&pos, "Lv.");
-    line_int(&pos, (s16)g_hearth.hero_level);
-    bg0_pmenu_text_n(25u, 1u, PAL_UI_TEXT, g_line, 6u);
-    line_reset(&pos);
-    line_int(&pos, (s16)g_hearth.guilders);
-    line_str(&pos, "G");
-    bg0_pmenu_text_n(25u, 2u, PAL_UI_GOLD, g_line, 6u);
+    if (g_pmenu_drawn_tab == 255u) {
+        /* Initial entry (inside force-blank): clear canvas & stamp static beveled brass borders ONCE */
+        hearth_memset(g_bg0_map, 0, 1792u);
+        bg0_draw_grandia_box(0u, 5u, 32u, 18u);
+        bg0_draw_grandia_box(0u, 23u, 32u, 4u);
+        bg0_pmenu_text(5u, 25u, PAL_UI_CYAN, "L/R:Tab  A:Act  X:Close");
+    } else if (tab_changed) {
+        /* Tab switch: fast direct-WRAM unrolled clears (zero chrome redraw!) */
+        bg0_pmenu_clear_ribbon();
+        bg0_pmenu_clear_interior();
+        bg0_pmenu_clear_quip();
+    } else {
+        /* Same-tab cursor move / action: fast direct-WRAM interior & quip clear */
+        bg0_pmenu_clear_interior();
+        bg0_pmenu_clear_quip();
+    }
 
-    /* Full unabbreviated Title-Case heading directly under the icon ribbon */
-    bg0_pmenu_text_n(2u, 4u, PAL_UI_GOLD, TAB_TITLES[tab], 28u);
+    if (tab_changed) {
+        /* Top Ribbon: 8 baked 16x16 icons (active icon pops UP 1 tile!) */
+        for (t = 0u; t < 8u; t++) {
+            u16 col = (u16)(1u + (u16)t * 3u);
+            bg0_draw_menu_icon(col, (t == tab) ? 1u : 2u, t);
+        }
+        /* Grandia top-right Level & Guilders badge */
+        line_reset(&pos);
+        line_str(&pos, "Lv.");
+        line_int(&pos, (s16)g_hearth.hero_level);
+        bg0_pmenu_gline(25u, 1u, PAL_UI_TEXT, 6u);
+        line_reset(&pos);
+        line_int(&pos, (s16)g_hearth.guilders);
+        line_str(&pos, "G");
+        bg0_pmenu_gline(25u, 2u, PAL_UI_GOLD, 6u);
+        /* Full unabbreviated Title-Case heading directly under the icon ribbon */
+        bg0_pmenu_text_n(2u, 4u, PAL_UI_GOLD, TAB_TITLES[tab], 28u);
+    }
 
     if (tab <= PMENU_TAB_EQUIP)         draw_pmenu_part1(tab, mn->cursor);
     else if (tab <= PMENU_TAB_BESTIARY) draw_pmenu_part2(tab, mn->cursor);
     else                                draw_pmenu_part3(tab, mn->cursor);
 
     /* Lunar Companion Footer (cols 1..3 hold animated hopping Pip OAM sprite!) */
-    if (mn->msg_timer > 0u && mn->msg[0] != '\0') {
+    if (has_msg) {
         bg0_pmenu_text_n(5u, 24u, PAL_UI_GOLD, mn->msg, 25u);
     } else {
         bg0_pmenu_text_n(5u, 24u, PAL_UI_TEXT, PIP_QUIPS[tab], 25u);
     }
-    bg0_pmenu_text(5u, 25u, PAL_UI_CYAN, "L/R:Tab  A:Act  X:Close");
-    g_bg0_dirty = 3u;
+    g_pmenu_drawn_tab  = tab;
+    g_pmenu_drawn_cur  = mn->cursor;
+    g_pmenu_drawn_lead = g_hearth.active_slot;
+    g_pmenu_drawn_msg  = has_msg;
+    g_bg0_dirty = tab_changed ? 3u : 4u;
 }
 
 static u16 put_hud_u16(u16 col, u16 v) {
@@ -5972,6 +6136,7 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
         } else if (want == 10u) {
             setScreenOff();
             snes_enter_pause_bg2_wm();
+            g_pmenu_drawn_tab = 255u;
             draw_pause_menu_ui();
             if (g_portrait_dma_dirty) flush_portrait_vblank_dma();
             upload_pal7_atlas_or_portrait(1u);
@@ -6013,7 +6178,8 @@ static void update_ui_layer(const HearthPpuPacket *ppu) {
     if (sig == g_last_hud_sig) return;
 
     /* Throttle rapid typewriter updates to 15Hz; fishing catch zone glides at 30Hz (fish sprite is 60Hz) */
-    if ((want == 2u && !g_hearth.dialogue.finished) ||
+    if ((want == 2u && !g_hearth.dialogue.finished &&
+         g_hearth.dialogue.portrait_id == g_last_portrait_id && g_hearth.dialogue.visible_chars > 2u) ||
         (want == 4u && g_hearth.intro.chars > 0u && g_hearth.intro.scene == g_last_intro_scene)) {
         if (++g_ui_tick < 4u) return;
         g_ui_tick = 0;
@@ -6879,6 +7045,16 @@ static void flush_env_vblank_dma(void) {
     g_env_dirty = 0u;
 }
 
+static void flush_portrait_and_pal7_vblank(void) {
+    if (g_portrait_dma_dirty) {
+        flush_portrait_vblank_dma();
+    }
+    if (g_pal7_dma_dirty) {
+        upload_pal7_atlas_or_portrait(g_pal7_is_portrait);
+        g_pal7_dma_dirty = 0u;
+    }
+}
+
 static void flush_one_vblank_dma(void) {
     u8 did_minor = 0u;
     u8 did_vram_minor = 0u;
@@ -6915,7 +7091,7 @@ static void flush_one_vblank_dma(void) {
         g_menu_pal_dma_dirty = 0u;
         did_minor = 1u;
     }
-    if (g_pal7_dma_dirty) {
+    if (g_pal7_dma_dirty && !g_portrait_dma_dirty) {
         upload_pal7_atlas_or_portrait(g_pal7_is_portrait);
         g_pal7_dma_dirty = 0u;
         did_minor = 1u;
@@ -6935,23 +7111,33 @@ static void flush_one_vblank_dma(void) {
         g_bg1_dirty_r = 0u;
         return;
     }
-    if (g_bg0_dirty >= 3u) {
-        /* 1856B BG0 full map (~11.2 scanlines) + <=160B CGRAM (<1 scanline) fits comfortably in 38-line VBlank;
-         * only defer 1 frame if Rowan's 3-chunk VRAM DMA ran this VBlank. */
+    if (g_bg0_dirty == 4u) {
+        /* Pause Menu interior rows 6..24 (1216B) + atomic 512B portrait tiles + 32B PAL7 = 1760B (<11 scanlines!) */
         if (!did_vram_minor) {
-            dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1856u);
+            dmaCopyVram((u8 *)(g_bg0_map + 192u), (u16)(VRAM_BG0_MAP + 192u), 1216u);
             g_bg0_dirty = 0u;
+            flush_portrait_and_pal7_vblank();
         }
         return;
     }
-    if (g_portrait_dma_dirty) {
-        flush_portrait_vblank_dma();
+    if (g_bg0_dirty == 3u) {
+        /* 1792B BG0 full map + atomic 512B portrait tiles + 32B PAL7 = 2336B (~14.1 scanlines in 38-line VBlank!) */
+        if (!did_vram_minor) {
+            dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 1792u);
+            g_bg0_dirty = 0u;
+            flush_portrait_and_pal7_vblank();
+        }
         return;
     }
     if (g_bg0_dirty == 2u) {
-        /* Dialogue / Battle box rows 20..26 only (448 bytes -> 2.7 scanlines) */
+        /* Dialogue / Battle box rows 20..26 (448B) + atomic 512B portrait tiles + 32B PAL7 = 992B (~6 scanlines) */
         dmaCopyVram((u8 *)(g_bg0_map + 640u), (u16)(VRAM_BG0_MAP + 640u), 448u);
         g_bg0_dirty = 0u;
+        flush_portrait_and_pal7_vblank();
+        return;
+    }
+    if (g_portrait_dma_dirty) {
+        flush_portrait_and_pal7_vblank();
         return;
     }
     if (g_bg1_row_dirty) {
@@ -7704,7 +7890,7 @@ int main(void) {
                 }
                 build_full_world_bg1(ppu->cam_x, ppu->cam_y);
             }
-        } else if (scene_kind == 0u) {
+        } else if (scene_kind == 0u && !g_bg2_menu_wm) {
             stream_world_bg1(ppu->cam_x, ppu->cam_y);
             /* Trigger ~7.5 Hz VBlank CHR environmental tile animation */
             af = (u8)((((u16)g_hearth.frame_count) >> 3) & 3u);
@@ -7721,7 +7907,7 @@ int main(void) {
             update_ui_layer(ppu);
             render_snes_sprites(ppu);
         }
-        if (scene_kind == 0u && g_hearth.has_windmill && g_wm_on_screen && g_wm_uploaded_frame != g_env_frame) {
+        if (scene_kind == 0u && !g_bg2_menu_wm && g_hearth.has_windmill && g_wm_on_screen && g_wm_uploaded_frame != g_env_frame) {
             g_wm_dirty = 1u;
         }
 
