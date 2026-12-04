@@ -759,15 +759,24 @@ export default function App() {
                 </button>
               )}
 
-              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN (Separated Crest Staggered Rayearth Fly-In + White Flash + Split-World Particles) */}
+              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN (Smooth 60fps Rayearth Crest Fly-In + White Flash + Split-World Particles) */}
               {ui?.mode === 'TITLE' && splashStage >= 2 && (() => {
                 const SCALE_STEPS = [4.20, 3.55, 2.98, 2.50, 2.10, 1.77, 1.50, 1.29, 1.14, 1.04, 0.95, 1.03, 1.00];
                 const CYT_STEPS   = [0.000, 0.078, 0.176, 0.297, 0.430, 0.570, 0.703, 0.820, 0.914, 0.977, 1.016, 0.992, 1.000];
                 const itick = ui.titleIntroTick;
                 const inIntroZoom = itick < TITLE_INTRO_FLASH_PEAK;
-                const step = itick >= TITLE_INTRO_ZOOM_END ? 12 : Math.min(12, Math.floor(itick / 4));
-                const logoScale = inIntroZoom ? SCALE_STEPS[step] : 1;
-                const logoCyPct = inIntroZoom ? 50 - (50 - 24.87) * CYT_STEPS[step] : 24.87;
+                let logoScale = 1;
+                let logoCyPct = 24.87;
+                if (inIntroZoom && itick < TITLE_INTRO_ZOOM_END) {
+                  const pos = itick / 4;
+                  const i0 = Math.min(12, Math.floor(pos));
+                  const i1 = Math.min(12, i0 + 1);
+                  const f = pos - i0;
+                  const s = f * f * (3 - 2 * f); /* Smoothstep between 60fps keyframes */
+                  logoScale = SCALE_STEPS[i0] + (SCALE_STEPS[i1] - SCALE_STEPS[i0]) * s;
+                  const cyt = CYT_STEPS[i0] + (CYT_STEPS[i1] - CYT_STEPS[i0]) * s;
+                  logoCyPct = 50 - (50 - 24.87) * cyt;
+                }
                 const flashOpacity =
                   itick < TITLE_INTRO_FLASH_START || itick >= TITLE_INTRO_FLASH_END
                     ? 0
@@ -777,6 +786,7 @@ export default function App() {
                         ? 1
                         : (TITLE_INTRO_FLASH_END - itick) / (TITLE_INTRO_FLASH_END - TITLE_INTRO_FLASH_HOLD);
                 const chimeRevealed = itick >= TITLE_INTRO_CHIME;
+                const kenBurnsActive = itick >= TITLE_INTRO_FLASH_END;
                 return (
                 <div
                   className="absolute inset-0 overflow-hidden bg-black select-none"
@@ -787,32 +797,37 @@ export default function App() {
                       titleVisible ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
-                    {/* Clean Logo-Free Painted Dual-World Scene: Hidden during logo fly-in, revealed seamlessly at peak white (tick 68) */}
-                    {!inIntroZoom && (
+                    {/* Shared World + Crest Plane: Pre-mounted from tick 0 so GPU decoding never hitches at peak white,
+                        and centered Ken Burns breathes both art & crest together with zero off-center snap */}
+                    <div
+                      className={`absolute inset-0 ${kenBurnsActive ? 'title-ken-burns' : ''}`}
+                      style={{ willChange: 'transform' }}
+                    >
                       <img
                         src={titleBgClean}
                         alt="Alderbrook autumn valley meeting Evertale's emerald islands"
                         referrerPolicy="no-referrer"
+                        decoding="sync"
                         className={`pixelated absolute inset-0 h-full w-full object-cover object-center ${
-                          itick >= TITLE_INTRO_FLASH_END ? 'title-ken-burns' : ''
+                          inIntroZoom ? 'opacity-0' : 'opacity-100'
                         }`}
                       />
-                    )}
 
-                    {/* Separated PROJECT HEARTH Logo + Flame Shield: Staggered 15fps Rayearth Fly-In -> Resting Crest over Hollow Oak */}
-                    <img
-                      src={titleLogoCrest}
-                      alt="Project Hearth"
-                      referrerPolicy="no-referrer"
-                      className="pointer-events-none absolute left-1/2 z-[2] w-[43%] max-w-none select-none"
-                      style={{
-                        top: `${logoCyPct.toFixed(2)}%`,
-                        transform: `translate(-50%, -50%) scale(${logoScale.toFixed(3)})`,
-                        transformOrigin: '50% 50%',
-                        transition: 'none',
-                        willChange: 'transform',
-                      }}
-                    />
+                      {/* Separated PROJECT HEARTH Logo + Flame Shield: Smooth 60fps Fly-In -> Resting Crest over Hollow Oak */}
+                      <img
+                        src={titleLogoCrest}
+                        alt="Project Hearth"
+                        referrerPolicy="no-referrer"
+                        decoding="sync"
+                        className="pointer-events-none absolute left-1/2 z-[2] w-[43%] max-w-none select-none"
+                        style={{
+                          top: `${logoCyPct.toFixed(3)}%`,
+                          transform: `translate3d(-50%, -50%, 0) scale(${logoScale.toFixed(4)})`,
+                          transformOrigin: '50% 50%',
+                          willChange: 'transform',
+                        }}
+                      />
+                    </div>
 
                     {/* Soft Breathing Emerald-Gold Glow along the Central Oak Portal Fissure */}
                     {chimeRevealed && (

@@ -1339,36 +1339,55 @@ static void play_genesis_sfx(uint8_t sfx) {
             g_psg_env[2] = 7u;
             SYS_enableInts();
             break;
-        case SFX_TITLE_WHOOSH:
-            /* Launch 52-frame (~0.87s) dramatic Rayearth-style zooming wind-whoosh + ascending energy shimmer */
+        case SFX_TITLE_WHOOSH: {
+            /* Launch epic 76-frame (~1.27s) 6-channel stereo YM2612 FM + PSG Heroic Crest Reveal! */
+            u16 busTaken;
             SYS_disableInts();
             g_psg_vortex_left = 0u;
-            g_psg_title_whoosh_left = 52u;
+            g_psg_title_whoosh_left = 76u;
+            busTaken = Z80_getAndRequestBus(TRUE);
+            gfm_all_keyoff_bus();
+            g_fm_track_id = 255u; /* Ensure Title BGM cleanly reloads its ensemble at tick 120 */
+            gfm_load_patch_bus(0u, GFM_PATCH_BRASS,   0xC0u, 7u);
+            gfm_load_patch_bus(1u, GFM_PATCH_STRINGS, 0x80u, 8u);
+            gfm_load_patch_bus(2u, GFM_PATCH_STRINGS, 0x40u, 8u);
+            gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x80u, 4u);
+            gfm_load_patch_bus(4u, GFM_PATCH_HARP,    0x40u, 4u);
+            gfm_load_patch_bus(5u, GFM_PATCH_TIMPANI, 0xC0u, 0u);
+            /* Act 1 opening fifths swell (G2 + D3 + G3) */
+            gfm_note_on_bus(0u, GN_G2, 0, 7u);
+            gfm_note_on_bus(1u, GN_D3, 0, 8u);
+            gfm_note_on_bus(2u, GN_G3, 0, 8u);
+            if (!busTaken) Z80_releaseBus();
             PSG_setNoise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8);
-            PSG_setEnvelope(3, 9u);
-            g_psg_env[3] = 9u;
-            PSG_setFrequency(2, 196u);
+            PSG_setEnvelope(3, 8u);
+            g_psg_env[3] = 8u;
+            PSG_setFrequency(2, 110u);
             PSG_setEnvelope(2, 8u);
             g_psg_env[2] = 8u;
             SYS_enableInts();
             break;
+        }
         case SFX_TITLE_CHIME: {
-            /* Celestial stereo YM2612 FM Celesta bell chord (G4 + C5 + G5 + C6) + PSG G6 crystal sparkle! */
+            /* Lush stereo YM2612 FM Celesta + Harp crystal chord (G4 + C5 + G5 + C6 + D6) + PSG G6 ping! */
             u16 busTaken;
             SYS_disableInts();
+            g_psg_title_whoosh_left = 0u;
             busTaken = Z80_getAndRequestBus(TRUE);
             gfm_all_keyoff_bus();
             g_fm_track_id = 255u; /* Ensure BGM_TITLE re-applies its full ensemble cleanly once intro ends */
-            gfm_load_patch_bus(0u, GFM_PATCH_CELESTA, 0xC0u, 2u);
-            gfm_load_patch_bus(1u, GFM_PATCH_CELESTA, 0x80u, 3u);
-            gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x40u, 3u);
-            gfm_load_patch_bus(4u, GFM_PATCH_CELESTA, 0xC0u, 5u);
-            gfm_note_on_bus(0u, GN_G4, 0, 2u);
-            gfm_note_on_bus(1u, GN_C5, 0, 3u);
-            gfm_note_on_bus(3u, GN_G5, 0, 3u);
-            gfm_note_on_bus(4u, GN_C6, 0, 5u);
+            gfm_load_patch_bus(0u, GFM_PATCH_CELESTA, 0xC0u, 1u);
+            gfm_load_patch_bus(1u, GFM_PATCH_CELESTA, 0x80u, 2u);
+            gfm_load_patch_bus(2u, GFM_PATCH_HARP,    0x40u, 3u);
+            gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x40u, 2u);
+            gfm_load_patch_bus(4u, GFM_PATCH_CELESTA, 0x80u, 3u);
+            gfm_note_on_bus(0u, GN_G4, 0, 1u);
+            gfm_note_on_bus(1u, GN_C5, 0, 2u);
+            gfm_note_on_bus(2u, GN_C4, 0, 4u);
+            gfm_note_on_bus(3u, GN_G5, 0, 2u);
+            gfm_note_on_bus(4u, GN_C6, 0, 3u);
             if (!busTaken) Z80_releaseBus();
-            psg_trigger_tone_raw(2u, 1568u, 7u, 5u);
+            psg_trigger_tone_raw(2u, 1568u, 5u, 6u);
             SYS_enableInts();
             break;
         }
@@ -1434,27 +1453,100 @@ static void psg_decay_all_raw(void) {
             PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
         }
     } else if (g_psg_title_whoosh_left > 0u) {
-        u8 step = (u8)(52u - g_psg_title_whoosh_left); /* 0..51 */
-        /* Rapid ascending crest energy sweep (196Hz -> 980Hz -> 620Hz) + sweeping wind whoosh */
-        u16 hz = (step < 36u) ? (u16)(196u + (u16)step * 22u)
-                              : (u16)(988u - (u16)(step - 36u) * 24u);
-        u8 t_env = (step < 8u)  ? (u8)(9u - (step >> 1))
-                 : (step < 34u) ? 5u
-                 : (u8)(5u + ((step - 34u) >> 1));
-        u8 nf = (step < 10u || step >= 44u) ? PSG_NOISE_FREQ_CLOCK8
-              : (step < 22u || step >= 36u) ? PSG_NOISE_FREQ_CLOCK4
-              : PSG_NOISE_FREQ_CLOCK2;
-        u8 n_env = (step < 8u)  ? (u8)(9u - (step >> 1))
-                 : (step < 34u) ? 3u
-                 : (u8)(3u + ((step - 34u) >> 1));
-        if (t_env > PSG_ENVELOPE_MIN) t_env = PSG_ENVELOPE_MIN;
-        if (n_env > PSG_ENVELOPE_MIN) n_env = PSG_ENVELOPE_MIN;
-        PSG_setFrequency(2, hz);
-        g_psg_env[2] = t_env;
-        PSG_setEnvelope(2, t_env);
-        PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
-        g_psg_env[3] = n_env;
-        PSG_setEnvelope(3, n_env);
+        static const u8 ARP_NOTES[7] = { GN_C5, GN_D5, GN_E5, GN_G5, GN_B5, GN_C6, GN_D6 };
+        u8 step = (u8)(76u - g_psg_title_whoosh_left); /* 0..75 (frame 40 = exact 0.667s crest impact!) */
+
+        /* 1. YM2612 6-channel stereo orchestral riser -> frame-40 Timpani Slam + C-Major Brass/Bell Fanfare */
+        if (step == 12u || step == 24u || step == 34u || step == 40u || step == 74u ||
+            (step >= 4u && step <= 34u && (u8)((step - 4u) % 5u) == 0u) ||
+            (g_fm_timp_sweep > 0u)) {
+            u16 busTaken = Z80_getAndRequestBus(TRUE);
+            if (step == 12u) {
+                gfm_note_on_bus(0u, GN_A2, 0, 5u);
+                gfm_note_on_bus(1u, GN_E3, 0, 6u);
+                gfm_note_on_bus(2u, GN_A3, 0, 6u);
+            } else if (step == 24u) {
+                gfm_note_on_bus(0u, GN_B2, 0, 3u);
+                gfm_note_on_bus(1u, GN_Fs3, 0, 4u);
+                gfm_note_on_bus(2u, GN_B3, 0, 4u);
+            } else if (step == 34u) {
+                gfm_note_on_bus(0u, GN_C3, 0, 2u);
+                gfm_note_on_bus(1u, GN_G3, 0, 3u);
+                gfm_note_on_bus(2u, GN_C4, 0, 3u);
+            }
+            if (step >= 4u && step <= 34u && (u8)((step - 4u) % 5u) == 0u) {
+                u8 aidx = (u8)((step - 4u) / 5u);
+                if (aidx < 7u) {
+                    u8 ch = (aidx & 1u) ? 4u : 3u;
+                    gfm_note_on_bus(ch, ARP_NOTES[aidx], 0, (u8)(4u - (aidx >> 1)));
+                }
+            }
+            if (step == 40u) {
+                /* ACT 2 IMPACT (tick 40 recoil!): Thunderous YM2612 Timpani Slam + 5-Voice Brass/Bell Fanfare! */
+                u8 blk = (u8)((GN_C2 / 12u) - 1u);
+                u16 tgt = GFM_SEMI_FNUM[GN_C2 % 12u];
+                u16 start = (u16)((tgt * 3u) >> 1);
+                if (start > 2047u) start = 2047u;
+                gfm_load_patch_bus(0u, GFM_PATCH_BRASS,   0xC0u, 0u);
+                gfm_load_patch_bus(1u, GFM_PATCH_BRASS,   0x80u, 2u);
+                gfm_load_patch_bus(2u, GFM_PATCH_STRINGS, 0x40u, 2u);
+                gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x80u, 2u);
+                gfm_load_patch_bus(4u, GFM_PATCH_CELESTA, 0x40u, 3u);
+                gfm_note_on_bus(0u, GN_C3, 0, 0u);
+                gfm_note_on_bus(1u, GN_G3, 0, 2u);
+                gfm_note_on_bus(2u, GN_E4, 0, 2u);
+                gfm_note_on_bus(3u, GN_C5, 0, 2u);
+                gfm_note_on_bus(4u, GN_G5, 0, 3u);
+                /* Tuned C2 Timpani Slam with 4-frame kettle pitch drop! */
+                YM2612_writeReg(0u, 0x28u, gfm_key_ch_code(5u));
+                gfm_set_carrier_atten_bus(5u, 0u);
+                gfm_set_freq_raw_bus(5u, blk, start);
+                YM2612_writeReg(0u, 0x28u, (u8)(0xF0u | gfm_key_ch_code(5u)));
+                g_fm_ch_active[5u] = 1u;
+                g_fm_timp_block = blk;
+                g_fm_timp_fnum = start;
+                g_fm_timp_target = tgt;
+                g_fm_timp_sweep = 4u;
+            } else if (g_fm_timp_sweep > 0u) {
+                g_fm_timp_sweep--;
+                g_fm_timp_fnum = (g_fm_timp_sweep == 0u)
+                    ? g_fm_timp_target
+                    : (u16)((g_fm_timp_fnum + g_fm_timp_target) >> 1);
+                gfm_set_freq_raw_bus(5u, g_fm_timp_block, g_fm_timp_fnum);
+            }
+            if (step == 74u) {
+                gfm_all_keyoff_bus();
+            }
+            if (!busTaken) Z80_releaseBus();
+        }
+
+        /* 2. SN76489 PSG Seismic Sub-Bass Riser + Sweeping Wind Rush -> Frame-40 Crash Cymbal Burst! */
+        if (step < 40u) {
+            u16 hz = (u16)(110u + (u16)step * 4u);
+            u8 t_env = (step < 12u) ? (u8)(8u - (step >> 2)) : 4u;
+            u8 nf = (step < 14u) ? PSG_NOISE_FREQ_CLOCK8
+                  : (step < 28u) ? PSG_NOISE_FREQ_CLOCK4
+                  : PSG_NOISE_FREQ_CLOCK2;
+            u8 n_env = (step < 16u) ? (u8)(8u - (step >> 2)) : 3u;
+            PSG_setFrequency(2, hz);
+            g_psg_env[2] = t_env;
+            PSG_setEnvelope(2, t_env);
+            PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+            g_psg_env[3] = n_env;
+            PSG_setEnvelope(3, n_env);
+        } else {
+            u8 dt = (u8)(step - 40u); /* 0..35 */
+            u8 c_env = (u8)(1u + (dt >> 1));
+            if (c_env > PSG_ENVELOPE_MIN) c_env = PSG_ENVELOPE_MIN;
+            PSG_setNoise(PSG_NOISE_TYPE_WHITE, (dt < 14u) ? PSG_NOISE_FREQ_CLOCK2 : PSG_NOISE_FREQ_CLOCK4);
+            g_psg_env[3] = c_env;
+            PSG_setEnvelope(3, c_env);
+            if (dt == 0u) {
+                g_psg_env[2] = PSG_ENVELOPE_MIN;
+                PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
+            }
+        }
+
         g_psg_title_whoosh_left--;
         if (g_psg_title_whoosh_left == 0u) {
             g_psg_env[2] = PSG_ENVELOPE_MIN;

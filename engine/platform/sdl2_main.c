@@ -1814,6 +1814,14 @@ static void synth_play_splash_chime(int step) {
     SDL_UnlockAudioDevice(g_audio_dev);
 }
 
+static uint8_t  g_title_sfx_mode = 0u;
+static uint32_t g_title_sfx_pos  = 0u;
+static uint32_t g_title_sfx_len  = 0u;
+static int32_t  g_title_sfx_lp   = 0;
+static int32_t  g_title_sfx_hp   = 0;
+static uint16_t g_title_sfx_lfsr = 0xACE1u;
+static uint32_t g_title_sfx_ph[18];
+
 static void synth_play_sfx(uint8_t sfx) {
     if (g_audio_dev == 0 || g_muted || sfx == SFX_NONE) return;
     SDL_LockAudioDevice(g_audio_dev);
@@ -1946,18 +1954,21 @@ static void synth_play_sfx(uint8_t sfx) {
             synth_push_note(WAVE_VORTEX_SWIRL,  262,  1120, 840, 2100);
             break;
         case SFX_TITLE_WHOOSH:
-            /* Rayearth-inspired dramatic zooming wind/energy whoosh into logo lock-in */
-            synth_push_note(WAVE_VORTEX_WHOOSH, 180,  1950, 860, 3200);
-            synth_push_note(WAVE_SINE_SOFT,     196,   588, 720, 2100);
-            synth_push_note(WAVE_TRIANGLE,      392,   784, 620, 1400);
+            /* Launch epic 1.48s 3-Act Heroic JRPG Crest Reveal (44.1kHz orchestral synth + chamber reverb) */
+            g_title_sfx_mode = 1u;
+            g_title_sfx_pos = 0u;
+            g_title_sfx_len = (uint32_t)(SYNTH_SAMPLE_RATE * 148u / 100u);
+            g_title_sfx_lp = 0;
+            g_title_sfx_hp = 0;
+            g_title_sfx_lfsr = 0xACE1u;
+            memset(g_title_sfx_ph, 0, sizeof(g_title_sfx_ph));
             break;
         case SFX_TITLE_CHIME:
-            /* Celestial crystalline G4-C5-G5-C6-G6 bell chord on "Press Start" reveal */
-            synth_push_note(WAVE_SINE_SOFT,     392,     0, 960, 2200);
-            synth_push_note(WAVE_SINE_SOFT,     523,     0, 960, 2500);
-            synth_push_note(WAVE_TRIANGLE,      784,     0, 920, 2400);
-            synth_push_note(WAVE_SINE_SOFT,    1047,     0, 880, 2100);
-            synth_push_note(WAVE_SINE_SOFT,    1568,     0, 740, 1450);
+            /* Lush rolled celestial G4-C5-G5-C6-G6 celesta-bell chord bathed in concert hall reverb */
+            g_title_sfx_mode = 2u;
+            g_title_sfx_pos = 0u;
+            g_title_sfx_len = (uint32_t)(SYNTH_SAMPLE_RATE * 145u / 100u);
+            memset(g_title_sfx_ph, 0, sizeof(g_title_sfx_ph));
             break;
         default:
             break;
@@ -1966,6 +1977,135 @@ static void synth_play_sfx(uint8_t sfx) {
 }
 
 static bool g_bgm_paused = false;
+
+static int32_t title_wt_sample(int inst, uint32_t ph) {
+    uint32_t idx = (ph >> 24) & 255u;
+    uint32_t frac = (ph >> 16) & 255u;
+    int32_t s0 = g_bgm_wt[inst][idx];
+    int32_t s1 = g_bgm_wt[inst][(idx + 1u) & 255u];
+    return s0 + (((s1 - s0) * (int32_t)frac) >> 8);
+}
+
+static int32_t synth_step_title_cinematic(void) {
+    if (g_title_sfx_mode == 0u || g_title_sfx_pos >= g_title_sfx_len) {
+        g_title_sfx_mode = 0u;
+        return 0;
+    }
+    const uint32_t pos = g_title_sfx_pos++;
+    const double sr = (double)SYNTH_SAMPLE_RATE;
+    const double t = (double)pos / sr;
+    const double two32_sr = 4294967296.0 / sr;
+    double out = 0.0;
+
+    if (g_title_sfx_mode == 1u) {
+        /* Act 1 (0.000..0.667s): Seismic sub-bass riser + sweeping wind rush + rising heroic strings/brass fifths + golden harp sparkle
+         * Act 2 (0.667..1.480s): Thunderous timpani slam + orchestral crash cymbal + radiant 8-voice C-major brass & bell fanfare */
+        const double t_imp = 0.667;
+        const double dur = 1.480;
+
+        /* 1. Sweeping turbulent astral wind rush + Act 2 crash cymbal */
+        uint16_t bit = (uint16_t)(((g_title_sfx_lfsr >> 0) ^ (g_title_sfx_lfsr >> 2) ^
+                                   (g_title_sfx_lfsr >> 3) ^ (g_title_sfx_lfsr >> 5)) & 1u);
+        g_title_sfx_lfsr = (uint16_t)((g_title_sfx_lfsr >> 1) | (bit << 15));
+        int32_t nraw = (int32_t)(g_title_sfx_lfsr & 0x7FFFu) - 16384;
+
+        double w_prog = (t < t_imp) ? (t / t_imp) : (1.0 - (t - t_imp) / 0.45);
+        if (w_prog < 0.0) w_prog = 0.0;
+        int32_t w_alpha = (int32_t)(10.0 + 135.0 * (w_prog * w_prog));
+        if (w_alpha > 200) w_alpha = 200;
+        g_title_sfx_lp += ((nraw - g_title_sfx_lp) * w_alpha) >> 8;
+        int32_t w_bp = g_title_sfx_lp - g_title_sfx_hp;
+        g_title_sfx_hp += ((g_title_sfx_lp - g_title_sfx_hp) * 14) >> 8;
+        double w_env = (t < 0.14) ? (t / 0.14) : (t < t_imp ? (0.55 + 0.45 * (t / t_imp)) : w_prog * w_prog);
+        out += (double)w_bp * (0.28 * w_env);
+
+        /* 2. Act 1 Seismic sub-bass riser (55 -> 130.81Hz) + rising strings/brass fifths */
+        if (t < t_imp + 0.24) {
+            double u = (t < t_imp) ? (t / t_imp) : 1.0;
+            double u2 = u * u;
+            double r_env = (t < 0.16) ? (t / 0.16) : (t < t_imp ? (0.48 + 0.52 * u) : (1.0 - (t - t_imp) / 0.24));
+            if (r_env < 0.0) r_env = 0.0;
+            static const double SW_F0[4] = {  55.00,  98.00, 146.83, 196.00 };
+            static const double SW_F1[4] = { 130.81, 130.81, 196.00, 261.63 };
+            static const double SW_G[4]  = {  0.22,   0.13,   0.12,   0.12  };
+            for (int k = 0; k < 4; k++) {
+                double f = SW_F0[k] + (SW_F1[k] - SW_F0[k]) * u2;
+                g_title_sfx_ph[k] += (uint32_t)(f * two32_sr);
+                int inst = (k == 0) ? BGM_INST_SINE : BGM_INST_STRINGS;
+                out += (double)title_wt_sample(inst, g_title_sfx_ph[k]) * (SW_G[k] * r_env);
+            }
+        }
+
+        /* 3. Act 1 Sparkling Golden Harp/Celesta Ascent (C5-D5-E5-G5-B5-C6) */
+        static const double ARP_F[6] = { 523.25, 587.33, 659.25, 783.99, 987.77, 1046.50 };
+        for (int k = 0; k < 6; k++) {
+            double dt = t - (0.06 + (double)k * 0.092);
+            if (dt >= 0.0 && dt < 0.52) {
+                double e = (dt < 0.008) ? (dt / 0.008) : (1.0 - dt / 0.52);
+                e *= e;
+                g_title_sfx_ph[4 + k] += (uint32_t)(ARP_F[k] * two32_sr);
+                int inst = (k & 1) ? BGM_INST_CELESTA : BGM_INST_HARP;
+                out += (double)title_wt_sample(inst, g_title_sfx_ph[4 + k]) * (0.11 * e);
+            }
+        }
+
+        /* 4. Act 2 (t >= 0.667s): Thunderous Timpani Slam + Crash Cymbal + Heroic C-Major Brass/Bell Fanfare! */
+        if (t >= t_imp) {
+            double dt = t - t_imp;
+            double rem = 1.0 - (dt / (dur - t_imp));
+            if (rem < 0.0) rem = 0.0;
+
+            /* Thunderous timpani kettle pitch drop (124Hz -> 43.65Hz) */
+            if (dt < 0.72) {
+                double tu = dt / 0.28;
+                if (tu > 1.0) tu = 1.0;
+                double tf = 43.65 + (124.0 - 43.65) * (1.0 - tu) * (1.0 - tu);
+                double te = (dt < 0.005) ? (dt / 0.005) : (1.0 - dt / 0.72);
+                te *= te;
+                g_title_sfx_ph[10] += (uint32_t)(tf * two32_sr);
+                out += (double)title_wt_sample(BGM_INST_SINE, g_title_sfx_ph[10]) * (0.36 * te);
+            }
+
+            /* Shimmering high-passed crash cymbal burst */
+            double cr_env = (dt < 0.008) ? (dt / 0.008) : (rem * rem);
+            int32_t cym = nraw - g_title_sfx_lp;
+            out += (double)cym * (0.18 * cr_env);
+
+            /* Radiant 6-voice C-Major Brass & Bell Fanfare Bloom */
+            static const double FAN_F[6] = { 130.81, 196.00, 261.63, 329.63, 392.00, 523.25 };
+            static const double FAN_G[6] = {  0.15,   0.13,   0.14,   0.11,   0.13,   0.13  };
+            double f_atk = (dt < 0.036) ? (dt / 0.036) : 1.0;
+            double f_env = f_atk * rem * (0.35 + 0.65 * rem);
+            for (int k = 0; k < 6; k++) {
+                g_title_sfx_ph[11 + k] += (uint32_t)(FAN_F[k] * two32_sr);
+                int inst = (k >= 4) ? BGM_INST_CELESTA : BGM_INST_BRASS;
+                out += (double)title_wt_sample(inst, g_title_sfx_ph[11 + k]) * (FAN_G[k] * f_env);
+            }
+        }
+    } else if (g_title_sfx_mode == 2u) {
+        /* Lush Rolled Crystalline G4-C5-G5-C6-G6 Celesta-Bell Chord */
+        static const double CH_F[5] = { 392.00, 523.25, 783.99, 1046.50, 1567.98 };
+        static const double CH_G[5] = {  0.14,   0.16,   0.18,    0.15,    0.11  };
+        for (int k = 0; k < 5; k++) {
+            double dt = t - (double)k * 0.022;
+            if (dt >= 0.0 && dt < 1.35) {
+                double rem = 1.0 - dt / 1.35;
+                double atk = (dt < 0.006) ? (dt / 0.006) : 1.0;
+                double env_b = atk * rem * rem;
+                double env_p = (dt < 0.34) ? (atk * (1.0 - dt / 0.34) * (1.0 - dt / 0.34)) : 0.0;
+                g_title_sfx_ph[k] += (uint32_t)(CH_F[k] * two32_sr);
+                g_title_sfx_ph[5 + k] += (uint32_t)(CH_F[k] * ((k < 3) ? 2.756 : 2.0) * two32_sr);
+                out += (double)title_wt_sample(BGM_INST_CELESTA, g_title_sfx_ph[k]) * (CH_G[k] * env_b);
+                out += (double)title_wt_sample(BGM_INST_SINE, g_title_sfx_ph[5 + k]) * (CH_G[k] * 0.36 * env_p);
+            }
+        }
+    }
+
+    int32_t s = (int32_t)out;
+    if (s > 24000) s = 24000;
+    if (s < -24000) s = -24000;
+    return s;
+}
 
 static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len) {
     (void)userdata;
@@ -2095,6 +2235,9 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
                 if (ch->env_fp < 0) ch->env_fp = 0;
             }
 
+            /* Mix any active Title Intro Cinematic Voice into the same Concert Hall Reverb (zero double-stepping!) */
+            int32_t ts = (g_title_sfx_mode != 0u) ? synth_step_title_cinematic() : 0;
+
             /* Warm Wooden Concert Hall Chamber Reverb (3 prime taps + lowpass damping) */
             int32_t t1 = g_bgm_rev[(g_bgm_rev_idx - 1487u) & BGM_REV_MASK];
             int32_t t2 = g_bgm_rev[(g_bgm_rev_idx - 3167u) & BGM_REV_MASK];
@@ -2102,13 +2245,27 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
             int32_t hall = (t1 * 4 + t2 * 3 + t3 * 3) / 10;
             g_bgm_rev_lp += ((hall - g_bgm_rev_lp) * 76) >> 8;
 
-            int32_t fb = bgm_mix + ((g_bgm_rev_lp * 102) >> 8);
+            int32_t fb = bgm_mix + ts + ((g_bgm_rev_lp * 102) >> 8);
             if (fb > 30000) fb = 30000;
             if (fb < -30000) fb = -30000;
             g_bgm_rev[g_bgm_rev_idx] = (int16_t)fb;
             g_bgm_rev_idx = (g_bgm_rev_idx + 1u) & BGM_REV_MASK;
 
-            mix += bgm_mix + ((g_bgm_rev_lp * (int32_t)g_bgm.reverb_wet) >> 8);
+            mix += bgm_mix + ts + ((g_bgm_rev_lp * (int32_t)g_bgm.reverb_wet) >> 8);
+        } else if (!g_muted && g_title_sfx_mode != 0u) {
+            /* 1b. Epic Title Intro Cinematic Voice while BGM is paused (bathed in Concert Hall Chamber Reverb!) */
+            int32_t ts = synth_step_title_cinematic();
+            int32_t t1 = g_bgm_rev[(g_bgm_rev_idx - 1487u) & BGM_REV_MASK];
+            int32_t t2 = g_bgm_rev[(g_bgm_rev_idx - 3167u) & BGM_REV_MASK];
+            int32_t t3 = g_bgm_rev[(g_bgm_rev_idx - 5927u) & BGM_REV_MASK];
+            int32_t hall = (t1 * 4 + t2 * 3 + t3 * 3) / 10;
+            g_bgm_rev_lp += ((hall - g_bgm_rev_lp) * 84) >> 8;
+            int32_t fb = ts + ((g_bgm_rev_lp * 118) >> 8);
+            if (fb > 30000) fb = 30000;
+            if (fb < -30000) fb = -30000;
+            g_bgm_rev[g_bgm_rev_idx] = (int16_t)fb;
+            g_bgm_rev_idx = (g_bgm_rev_idx + 1u) & BGM_REV_MASK;
+            mix += ts + ((g_bgm_rev_lp * 135) >> 8);
         }
 
         /* 2. Foreground Sound Effects (8 Voices) */

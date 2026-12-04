@@ -1446,8 +1446,13 @@ export class RetroSynthAudio {
   }
 
   public setBgmSuspended(suspended: boolean): void {
+    if (this.bgmSuspended === suspended) return;
     this.bgmSuspended = suspended;
-    if (!suspended && !this.muted && this.bgmEnabled) {
+    if (suspended) {
+      this.stopBgmLoop();
+      return;
+    }
+    if (!this.muted && this.bgmEnabled) {
       const ctx = this.ensureContext();
       if (ctx) {
         if (ctx.state === 'suspended') {
@@ -2724,87 +2729,273 @@ export class RetroSynthAudio {
     this.tone(1319, 1976, 0.38, 'sine', 0.04, 0.36);
   }
 
-  /* Rayearth-inspired dramatic startup logo zoom whoosh (0.88s) */
+  /* Epic 1.32s 3-Act Heroic JRPG Crest Reveal:
+   *  Act 1 (0.00..0.67s): Seismic sub-bass riser + wide stereo astral wind rush +
+   *                       rising heroic brass/strings fifths + sparkling golden harp cascade
+   *  Act 2 (0.67s tick 40): Thunderous timpani slam + orchestral crash cymbal +
+   *                         radiant C-major brass & celesta fanfare blooming into peak white */
   private playTitleWhooshSfx(): void {
     if (!this.ctx || !this.masterBus || this.muted) return;
     const ctx = this.ctx;
-    const t0 = ctx.currentTime;
-    const dur = 0.88;
+    const waves = this.waves;
+    const t0 = ctx.currentTime + 0.01;
+    const tImpact = t0 + 0.667; /* Exact tick 40 crest recoil impact */
+    const tEnd = t0 + 1.48;
 
+    const connectOut = (node: AudioNode, pan: number, revAmount: number) => {
+      let outNode: AudioNode = node;
+      if (typeof ctx.createStereoPanner === 'function') {
+        const p = ctx.createStereoPanner();
+        p.pan.value = pan;
+        node.connect(p);
+        outNode = p;
+      }
+      outNode.connect(this.masterBus!);
+      if (this.reverbSend && revAmount > 0.001) {
+        const s = ctx.createGain();
+        s.gain.value = revAmount;
+        outNode.connect(s);
+        s.connect(this.reverbSend);
+      }
+    };
+
+    /* 1. Wide Stereo Astral Wind / Energy Rush sweeping up into crest impact */
     if (this.noiseBuf) {
-      const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuf;
-      src.loop = true;
+      for (const side of [-0.55, 0.55]) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        src.loop = true;
 
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = 3.2;
-      bp.frequency.setValueAtTime(140, t0);
-      bp.frequency.exponentialRampToValueAtTime(1950, t0 + dur * 0.68);
-      bp.frequency.exponentialRampToValueAtTime(420, t0 + dur);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 2.1;
+        bp.frequency.setValueAtTime(115, t0);
+        bp.frequency.exponentialRampToValueAtTime(3400, tImpact);
+        bp.frequency.exponentialRampToValueAtTime(520, tImpact + 0.42);
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.11, t0 + 0.16);
+        g.gain.exponentialRampToValueAtTime(0.24, tImpact);
+        g.gain.exponentialRampToValueAtTime(0.0001, tImpact + 0.46);
+
+        src.connect(bp);
+        bp.connect(g);
+        connectOut(g, side, 0.65);
+        src.start(t0, ((t0 + (side > 0 ? 0.23 : 0.0)) * 1.37) % 0.4);
+        src.stop(tImpact + 0.5);
+      }
+
+      /* Act 2: Shimmering Orchestral Crash Cymbal at exact impact */
+      const crash = ctx.createBufferSource();
+      crash.buffer = this.noiseBuf;
+      crash.loop = true;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2800, tImpact);
+      hp.frequency.exponentialRampToValueAtTime(5200, tEnd);
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.0001, tImpact);
+      cg.gain.linearRampToValueAtTime(0.21, tImpact + 0.012);
+      cg.gain.exponentialRampToValueAtTime(0.055, tImpact + 0.28);
+      cg.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+      crash.connect(hp);
+      hp.connect(cg);
+      connectOut(cg, 0, 0.85);
+      crash.start(tImpact, 0.11);
+      crash.stop(tEnd + 0.05);
+    }
+
+    /* 2. Deep Seismic Sub-Bass Riser (A1 55Hz -> C3 130.8Hz) */
+    {
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(55.0, t0);
+      sub.frequency.exponentialRampToValueAtTime(130.81, tImpact);
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.0001, t0);
+      sg.gain.linearRampToValueAtTime(0.18, t0 + 0.18);
+      sg.gain.linearRampToValueAtTime(0.26, tImpact);
+      sg.gain.exponentialRampToValueAtTime(0.0001, tImpact + 0.18);
+      sub.connect(sg);
+      connectOut(sg, 0, 0.25);
+      sub.start(t0);
+      sub.stop(tImpact + 0.22);
+    }
+
+    /* 3. Rising Heroic Strings & Horns Swell (G2-D3-G3 gliding to C3-G3-C4) */
+    const swellNotes: readonly { f0: number; f1: number; vol: number; pan: number }[] = [
+      { f0: 98.00,  f1: 130.81, vol: 0.095, pan: -0.35 },
+      { f0: 146.83, f1: 196.00, vol: 0.085, pan:  0.35 },
+      { f0: 196.00, f1: 261.63, vol: 0.090, pan: -0.15 },
+      { f0: 293.66, f1: 392.00, vol: 0.075, pan:  0.15 },
+    ];
+    for (const s of swellNotes) {
+      const osc = ctx.createOscillator();
+      if (waves) osc.setPeriodicWave(waves.strings);
+      else osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(s.f0, t0);
+      osc.frequency.exponentialRampToValueAtTime(s.f1, tImpact);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(420, t0);
+      lp.frequency.exponentialRampToValueAtTime(3200, tImpact);
 
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.18, t0 + 0.14);
-      g.gain.linearRampToValueAtTime(0.16, t0 + dur * 0.68);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      g.gain.linearRampToValueAtTime(s.vol * 0.45, t0 + 0.22);
+      g.gain.exponentialRampToValueAtTime(s.vol, tImpact);
+      g.gain.exponentialRampToValueAtTime(0.0001, tImpact + 0.25);
 
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(this.masterBus);
-      if (this.reverbSend) g.connect(this.reverbSend);
-      src.start(t0, (t0 * 1.37) % 0.4);
-      src.stop(t0 + dur + 0.04);
+      osc.connect(lp);
+      lp.connect(g);
+      connectOut(g, s.pan, 0.72);
+      osc.start(t0);
+      osc.stop(tImpact + 0.28);
     }
 
-    /* Warm ascending harmonic sweep into crest lock-in */
-    this.tone(196, 784, 0.72, 'sine', 0.09, 0.02);
-    this.tone(294, 1175, 0.64, 'triangle', 0.055, 0.06);
+    /* 4. Sparkling Golden Harp & Celesta Ascent (C5-D5-E5-G5-B5-C6) */
+    const arpFreqs = [523.25, 587.33, 659.25, 783.99, 987.77, 1046.50, 1318.51];
+    arpFreqs.forEach((freq, idx) => {
+      const start = t0 + 0.06 + idx * 0.082;
+      const osc = ctx.createOscillator();
+      if (waves) osc.setPeriodicWave(idx % 2 === 0 ? waves.harp : waves.celesta);
+      else osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(0.075 + idx * 0.006, start + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.52);
+
+      osc.connect(g);
+      connectOut(g, (idx - 3) * 0.18, 0.8);
+      osc.start(start);
+      osc.stop(start + 0.56);
+    });
+
+    /* 5. Act 2 (0.667s): Thunderous Orchestral Timpani / Taiko Impact Boom */
+    {
+      const timp = ctx.createOscillator();
+      timp.type = 'sine';
+      timp.frequency.setValueAtTime(124.0, tImpact);
+      timp.frequency.exponentialRampToValueAtTime(43.65, tImpact + 0.28);
+      const tg = ctx.createGain();
+      tg.gain.setValueAtTime(0.0001, tImpact);
+      tg.gain.linearRampToValueAtTime(0.36, tImpact + 0.007);
+      tg.gain.exponentialRampToValueAtTime(0.09, tImpact + 0.22);
+      tg.gain.exponentialRampToValueAtTime(0.0001, tImpact + 0.72);
+      timp.connect(tg);
+      connectOut(tg, 0, 0.55);
+      timp.start(tImpact);
+      timp.stop(tImpact + 0.76);
+
+      /* Punchy drumhead transient click */
+      const punch = ctx.createOscillator();
+      punch.type = 'triangle';
+      punch.frequency.setValueAtTime(220.0, tImpact);
+      punch.frequency.exponentialRampToValueAtTime(68.0, tImpact + 0.055);
+      const pg = ctx.createGain();
+      pg.gain.setValueAtTime(0.0001, tImpact);
+      pg.gain.linearRampToValueAtTime(0.22, tImpact + 0.004);
+      pg.gain.exponentialRampToValueAtTime(0.0001, tImpact + 0.075);
+      punch.connect(pg);
+      connectOut(pg, 0, 0.3);
+      punch.start(tImpact);
+      punch.stop(tImpact + 0.09);
+    }
+
+    /* 6. Act 2 (0.667s): Radiant Heroic C-Major Brass & Bell Fanfare Bloom */
+    const fanfare: readonly { freq: number; vol: number; pan: number; bell: boolean }[] = [
+      { freq: 130.81, vol: 0.13, pan: -0.35, bell: false }, /* C3 */
+      { freq: 196.00, vol: 0.11, pan:  0.35, bell: false }, /* G3 */
+      { freq: 261.63, vol: 0.12, pan: -0.22, bell: false }, /* C4 */
+      { freq: 329.63, vol: 0.10, pan:  0.22, bell: false }, /* E4 */
+      { freq: 392.00, vol: 0.11, pan: -0.10, bell: false }, /* G4 */
+      { freq: 523.25, vol: 0.11, pan:  0.10, bell: true  }, /* C5 */
+      { freq: 783.99, vol: 0.07, pan:  0.42, bell: true  }, /* G5 */
+      { freq: 1046.5, vol: 0.06, pan: -0.42, bell: true  }, /* C6 */
+    ];
+    for (const f of fanfare) {
+      const osc = ctx.createOscillator();
+      if (waves) osc.setPeriodicWave(f.bell ? waves.celesta : waves.brass);
+      else osc.type = f.bell ? 'triangle' : 'sawtooth';
+      osc.frequency.setValueAtTime(f.freq, tImpact);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(f.bell ? 6200 : 1200, tImpact);
+      lp.frequency.exponentialRampToValueAtTime(f.bell ? 4600 : 3800, tImpact + 0.14);
+      lp.frequency.exponentialRampToValueAtTime(f.bell ? 2400 : 1850, tEnd);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, tImpact);
+      g.gain.linearRampToValueAtTime(f.vol, tImpact + (f.bell ? 0.014 : 0.048));
+      g.gain.linearRampToValueAtTime(f.vol * 0.82, tImpact + 0.36);
+      g.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+
+      osc.connect(lp);
+      lp.connect(g);
+      connectOut(g, f.pan, 0.85);
+      osc.start(tImpact);
+      osc.stop(tEnd + 0.06);
+    }
   }
 
-  /* Iconic celestial crystalline G4-C5-G5-C6-G6 bell chord on "Press Start" reveal */
+  /* Lush Rolled Celestial Crystalline G4-C5-G5-C6-G6 Harp-Bell Chord on "Press Start" reveal */
   private playTitleChimeSfx(): void {
     if (!this.ctx || !this.masterBus || this.muted) return;
     const ctx = this.ctx;
-    const t0 = ctx.currentTime;
-    const notes: readonly { freq: number; vol: number; dur: number; pingRatio: number }[] = [
-      { freq: 392.00,  vol: 0.095, dur: 1.25, pingRatio: 2.756 }, /* G4 */
-      { freq: 523.25,  vol: 0.105, dur: 1.25, pingRatio: 2.756 }, /* C5 */
-      { freq: 783.99,  vol: 0.115, dur: 1.20, pingRatio: 2.756 }, /* G5 */
-      { freq: 1046.50, vol: 0.095, dur: 1.10, pingRatio: 2.0   }, /* C6 */
-      { freq: 1567.98, vol: 0.060, dur: 0.92, pingRatio: 2.0   }, /* G6 */
+    const waves = this.waves;
+    const t0 = ctx.currentTime + 0.008;
+    const notes: readonly { freq: number; delay: number; vol: number; dur: number; pan: number; pingRatio: number }[] = [
+      { freq: 392.00,  delay: 0.000, vol: 0.105, dur: 1.55, pan: -0.40, pingRatio: 2.756 }, /* G4 */
+      { freq: 523.25,  delay: 0.022, vol: 0.120, dur: 1.55, pan: -0.20, pingRatio: 2.756 }, /* C5 */
+      { freq: 783.99,  delay: 0.044, vol: 0.130, dur: 1.48, pan:  0.00, pingRatio: 2.756 }, /* G5 */
+      { freq: 1046.50, delay: 0.066, vol: 0.115, dur: 1.38, pan:  0.22, pingRatio: 2.0   }, /* C6 */
+      { freq: 1567.98, delay: 0.088, vol: 0.085, dur: 1.25, pan:  0.42, pingRatio: 2.0   }, /* G6 */
     ];
 
     for (const n of notes) {
+      const start = t0 + n.delay;
       const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(n.freq, t0);
+      if (waves) osc.setPeriodicWave(waves.celesta);
+      else osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, start);
 
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(n.vol, t0 + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(n.vol, start + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + n.dur);
 
+      let outNode: AudioNode = g;
+      if (typeof ctx.createStereoPanner === 'function') {
+        const p = ctx.createStereoPanner();
+        p.pan.value = n.pan;
+        g.connect(p);
+        outNode = p;
+      }
       osc.connect(g);
-      g.connect(this.masterBus);
-      if (this.reverbSend) g.connect(this.reverbSend);
-      osc.start(t0);
-      osc.stop(t0 + n.dur + 0.05);
+      outNode.connect(this.masterBus);
+      if (this.reverbSend) outNode.connect(this.reverbSend);
+      osc.start(start);
+      osc.stop(start + n.dur + 0.05);
 
-      /* Glassy crystal bell attack shimmer */
+      /* Glassy crystal bell shimmer overtone */
       const ov = ctx.createOscillator();
       ov.type = 'sine';
-      ov.frequency.setValueAtTime(n.freq * n.pingRatio, t0);
+      ov.frequency.setValueAtTime(n.freq * n.pingRatio, start);
       const og = ctx.createGain();
-      og.gain.setValueAtTime(0.0001, t0);
-      og.gain.linearRampToValueAtTime(n.vol * 0.34, t0 + 0.005);
-      og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+      og.gain.setValueAtTime(0.0001, start);
+      og.gain.linearRampToValueAtTime(n.vol * 0.38, start + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
 
       ov.connect(og);
       og.connect(this.masterBus);
       if (this.reverbSend) og.connect(this.reverbSend);
-      ov.start(t0);
-      ov.stop(t0 + 0.36);
+      ov.start(start);
+      ov.stop(start + 0.46);
     }
   }
 

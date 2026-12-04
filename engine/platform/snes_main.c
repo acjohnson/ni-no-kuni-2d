@@ -206,6 +206,13 @@ static s16 g_m7_cx = 512, g_m7_cy = 512;
 static s16 g_m7_hofs = 384, g_m7_vofs = 400;
 static u8  g_title_flash_w = 0u;     /* 0..31 Mode 1 Title pure-white fade-down after Mode 7 handoff */
 static u8  g_snes_objs_need_rebake = 0u; /* 1 = defer full gameplay OBJ rebake to dark Title exit */
+static u8  g_snes_m7_handoff_stage = 0u; /* 1..8 = zero-flash pure-white Mode 7 -> Mode 1 VBlank streamer */
+static u8  g_snes_bg0_restore_stage = 0u;/* 1..6 = invisible post-handoff VBlank BG0/OBJ/BG2 tile restore */
+static u8  g_bg0_capture_active = 0u;    /* 1 = redirect upload_bg0_tile() into static WRAM staging buffer */
+static u16 g_bg0_capture_base = 0u;
+static u16 g_bg0_capture_cnt = 0u;
+static u8  g_bg0_stage_buf[1024];        /* 32-tile (1 KB) WRAM staging buffer for zero-blank VBlank DMA */
+static u8  g_bg0_stage_ready = 0u;       /* 1..6 = staged chunk ready for VBlank DMA */
 static u8  g_bg1_dirty_r      = 0;
 static u8  g_bg1_row_dirty    = 0;
 static u16 g_bg1_dirty_row_off = 0u;
@@ -478,6 +485,13 @@ static void encode_and_upload_tile8(u16 vram_word_addr) {
 }
 
 static void upload_bg0_tile(u16 tile_idx) {
+    if (g_bg0_capture_active) {
+        if (tile_idx >= g_bg0_capture_base &&
+            tile_idx < (u16)(g_bg0_capture_base + g_bg0_capture_cnt)) {
+            encode_pix8_to_buf(g_bg0_stage_buf + ((u16)(tile_idx - g_bg0_capture_base) << 5));
+        }
+        return;
+    }
     encode_and_upload_tile8((u16)(VRAM_BG0_GFX + (tile_idx << 4)));
 }
 
@@ -947,10 +961,7 @@ static void bake_snes_menu_font(void) {
     }
 }
 
-static void bake_bg0_ui_and_font(void) {
-    u16 ch;
-    u8 y, x, bits;
-
+static void bake_bg0_ui_tiles_0_30(void) {
     /* Tile 0: Transparent window cutout */
     p8_fill(0); upload_bg0_tile(SUI_EMPTY);
 
@@ -1118,6 +1129,13 @@ static void bake_bg0_ui_and_font(void) {
             upload_bg0_tile((u16)(SUI_PS_BASE + gi));
         }
     }
+}
+
+static void bake_bg0_ui_and_font(void) {
+    u16 ch;
+    u8 y, bits;
+
+    bake_bg0_ui_tiles_0_30();
 
     /* Tiles 32..126: Direct 4bpp planar encoding for 5x8 full ASCII font (bg=1, fg=15 -> bp0=0xFF, bp1=bp2=bp3=mask)
      * 50x faster than pixel-by-pixel encoding (~3ms on 65816 -> instant splash screen boot!) */
@@ -1139,7 +1157,6 @@ static void bake_bg0_ui_and_font(void) {
     bake_snes_menu_font();
     /* BG2 Tiles 384..451: 68 Pre-baked 2bpp diagonal PROJECT HEARTH embossed watermark tiles (1,088 B) */
     dmaCopyVram((u8 *)&snes_menu_wm_tiles, (u16)(VRAM_BG2_GFX + (VRAM_BG2_WM_BASE << 3)), MENU_WM_SNES_BYTES);
-    (void)x;
 }
 
 /* Instant single-DMA preload of the pre-baked deduplicated 4bpp World or Alderbrook Atlas (~1.5ms).
@@ -4269,6 +4286,9 @@ static void snes_enter_title_m7(void) {
     } addr;
 
     g_snes_mode7_active = 2u;
+    g_snes_m7_handoff_stage = 0u;
+    g_snes_bg0_restore_stage = 0u;
+    g_bg0_stage_ready = 0u;
     g_snes_objs_need_rebake = 1u;
     g_title_flash_w = 0u;
     g_m7_title_pal_dirty = 0u;
@@ -4575,6 +4595,229 @@ static void snes_exit_title_m7_to_plate(u8 keep_white) {
         g_title_bloom_dirty = 0u;
     } else {
         g_title_flash_w = 0u;
+    }
+    g_snes_m7_handoff_stage = 0u;
+    g_snes_bg0_restore_stage = 0u;
+    g_bg0_stage_ready = 0u;
+}
+
+/* Zero-Black-Flash, Zero-Delay Mode 7 -> Mode 1 Title Handoff!
+ * Streams all 759 Title Key Art tiles, tilemaps, and Mode 1 registers across the 8 pure-white
+ * hold VBlanks (ticks 68..75) while keeping the display ON (REG_INIDISP = 0x0F, REG_TM = 0x00,
+ * CGRAM[0] = 0x7FFF pure white). ZERO setScreenOff(), ZERO black flash, locked 60.00fps audio! */
+static void snes_begin_title_m7_handoff(void) {
+    u8 *pal_ptr;
+    u16 k;
+
+    pal_ptr = snes_cg_pal_ptr((u8)CG_TITLE_ROM_PLATE);
+    for (k = 0u; k < 80u; k++) {
+        g_title_base_pal[k] = (u16)((u16)pal_ptr[(u16)(k << 1)] |
+                                    ((u16)pal_ptr[(u16)((k << 1) + 1u)] << 8));
+    }
+    g_title_base_pal[0] = 0u;
+    g_title_flash_w = 31u;
+    snes_stage_title_flash(31u);
+    g_title_bloom_dirty = 0u;
+
+    build_intro_bg1((u8)CG_TITLE_ROM_PLATE);
+    hearth_memset(g_bg0_map, 0, 2048u);
+    g_snes_m7_handoff_stage = 1u;
+}
+
+static void snes_step_title_m7_handoff_vblank(void) {
+    u8 stage;
+    u16 byte_len, off, chunk;
+
+    stage = g_snes_m7_handoff_stage;
+    if (stage >= 1u && stage <= 6u) {
+        if (stage == 1u) {
+            REG_TM = 0x00u; /* Hide Mode 7 BG -> PPU outputs 100% solid pure-white CGRAM[0] = 0x7FFF! */
+        }
+        REG_VMAIN = 0x80u;
+        byte_len = (u16)(CINEMA_ROM_TILE_COUNTS[CG_TITLE_ROM_PLATE] << 5);
+        off = (u16)((u16)(stage - 1u) << 12);
+        if (off < byte_len) {
+            chunk = (u16)(byte_len - off);
+            if (chunk > 4096u) chunk = 4096u;
+            dmaCopyVram(snes_cg_tiles_ptr((u8)CG_TITLE_ROM_PLATE) + off,
+                        (u16)(VRAM_TITLE_BG1_GFX + (off >> 1)), chunk);
+        }
+        g_snes_m7_handoff_stage = (u8)(stage + 1u);
+        return;
+    }
+
+    if (stage == 7u) {
+        REG_VMAIN = 0x80u;
+        dmaCopyVram((u8 *)g_bg1_map, VRAM_BG1_MAP, 2048u);
+        dmaCopyVram((u8 *)g_bg0_map, VRAM_BG0_MAP, 2048u);
+        hearth_memset(g_tile32, 0u, 32u);
+        dmaCopyVram(g_tile32, VRAM_BG0_GFX, 32u); /* Tile 0 SUI_EMPTY = transparent */
+        g_snes_m7_handoff_stage = 8u;
+        return;
+    }
+
+    /* Stage 8 (tick 75): Atomic Mode 1 switch while every visible palette entry stays pure white 0x7FFF! */
+    REG_VMAIN = 0x80u;
+    bgSetGfxPtr(0, VRAM_BG0_GFX);
+    bgSetMapPtr(0, VRAM_BG0_MAP, SC_32x32);
+    bgSetGfxPtr(1, VRAM_TITLE_BG1_GFX);
+    bgSetMapPtr(1, VRAM_BG1_MAP, SC_64x32);
+    bgSetGfxPtr(2, VRAM_BG2_GFX);
+    bgSetMapPtr(2, VRAM_BG2_MAP, SC_64x32);
+    oamInitGfxAttr(VRAM_OBJ_GFX, OBJ_SIZE8_L16);
+    oamClear(0, 0);
+    g_prev_oam_cnt = 0u;
+    setMode(BG_MODE1, 0);
+    bgSetEnable(0);
+    bgSetEnable(1);
+    bgSetDisable(2);
+    g_bg2_enabled = 0u;
+    g_title_vram_expanded = 1u;
+    g_atlas_baked = 0u;
+
+    upload_all_palettes();
+    dmaCopyCGram((u8 *)g_snes_ui_pals_title, (u16)(PAL_UI_TEXT * 16u), 96u);
+    dmaCopyCGram((u8 *)g_title_work_pal, 0u, 128u);
+    dmaCopyCGram((u8 *)(g_title_work_pal + 64u), (u16)(PAL_UI_ATLAS * 16u), 32u);
+
+    bgSetScroll(0, 0u, 0u);
+    bgSetScroll(1, 0u, 0u);
+    g_bg1_dirty_l   = 0;
+    g_bg1_dirty_r   = 0;
+    g_bg1_row_dirty = 0u;
+    g_bg0_dirty     = 0;
+    g_ui_layout = 255u;
+    g_last_hud_sig = 0xFFFFu;
+    g_last_title_phase = 255u;
+    g_title_menu_drawn = 0u;
+    g_menu_pal_active = 2u;
+    g_menu_pal_dma_dirty = 0u;
+    g_title_bloom_dirty = 0u;
+    g_title_curtain_px = (g_hearth.title_phase == (u8)TITLE_PHASE_PRESS_START) ? 32u : 0u;
+    g_title_reveal_bloom = 0u;
+    g_title_bg1_vofs = 0;
+    g_title_cur_y = (s16)(159 + ((s16)g_hearth.title_cursor << 3));
+    g_last_bright = 15u;
+    snes_apply_title_curtain_vblank();
+
+    g_snes_mode7_active = 0u;
+    g_snes_m7_handoff_stage = 0u;
+    g_snes_bg0_restore_stage = 1u; /* Silently restore BG0/OBJ/BG2 across ticks 76..81 before tick 104! */
+}
+
+/* Bake <= 32 tiles into static WRAM staging buffer during active scanlines (zero VBlank CPU overhead!) */
+static void snes_prep_bg0_restore_active(void) {
+    u8 stage, gi, gx, gy, b5, ch, fi, bits;
+    u16 start_ch, cnt, ci;
+    u8 *p01;
+    u8 *p23;
+
+    stage = g_snes_bg0_restore_stage;
+    if (stage == 0u || g_bg0_stage_ready != 0u) return;
+
+    if (stage == 1u) {
+        g_bg0_capture_active = 1u;
+        g_bg0_capture_base = 0u;
+        g_bg0_capture_cnt = 31u;
+        bake_bg0_ui_tiles_0_30();
+        g_bg0_capture_active = 0u;
+        g_bg0_stage_ready = 1u;
+    } else if (stage == 2u) {
+        const char *ver = HEARTH_VERSION_STR;
+        hearth_memset(g_bg0_stage_buf, 0u, 256u);
+        for (gi = 0u; gi < 8u; gi++) {
+            ch = (u8)ver[gi];
+            if (ch == 0u) break;
+            fi = (ch >= 32u && ch <= 126u) ? (u8)(ch - 32u) : 0u;
+            p8_fill(0u);
+            for (gy = 0u; gy < 8u; gy++) {
+                b5 = (u8)(SNES_FONT_5X8[fi][gy] & 0x1Fu);
+                for (gx = 0u; gx < 5u; gx++) {
+                    if (b5 & (u8)(16u >> gx)) {
+                        u8 px = (u8)(gx + 1u);
+                        if (px + 1u < 8u) g_pix8[(u16)((gy << 3) + px + 1u)] = 2u;
+                        if (gy + 1u < 8u) {
+                            g_pix8[(u16)(((gy + 1u) << 3) + px)] = 2u;
+                            if (px + 1u < 8u) g_pix8[(u16)(((gy + 1u) << 3) + px + 1u)] = 2u;
+                        }
+                    }
+                }
+            }
+            for (gy = 0u; gy < 8u; gy++) {
+                b5 = (u8)(SNES_FONT_5X8[fi][gy] & 0x1Fu);
+                for (gx = 0u; gx < 5u; gx++) {
+                    if (b5 & (u8)(16u >> gx)) {
+                        g_pix8[(u16)((gy << 3) + gx + 1u)] = 15u;
+                    }
+                }
+            }
+            encode_pix8_to_buf(g_bg0_stage_buf + ((u16)gi << 5));
+        }
+        g_last_portrait_id = 0u;
+        g_bg0_stage_ready = 2u;
+    } else if (stage >= 3u && stage <= 5u) {
+        start_ch = (u16)((u16)(stage - 3u) << 5);
+        cnt = (stage == 5u) ? 31u : 32u;
+        for (ci = 0u; ci < cnt; ci++) {
+            p01 = g_bg0_stage_buf + (ci << 5);
+            p23 = p01 + 16u;
+            for (gy = 0u; gy < 8u; gy++) {
+                bits = (u8)((SNES_FONT_5X8[start_ch + ci][gy] & 0x1Fu) << 2);
+                *p01++ = 0xFFu;
+                *p01++ = bits;
+                *p23++ = bits;
+                *p23++ = bits;
+            }
+        }
+        g_bg0_stage_ready = stage;
+    } else if (stage == 6u) {
+        g_bg0_stage_ready = 6u;
+    }
+}
+
+static void snes_flush_bg0_restore_vblank(void) {
+    static const u8 ARROW_ROWS[8][8] = {
+        { 0u,  1u,  1u,  0u, 0u, 0u, 0u, 0u },
+        { 0u,  1u, 11u,  1u, 0u, 0u, 0u, 0u },
+        { 0u,  1u, 11u, 10u, 1u, 0u, 0u, 0u },
+        { 0u,  1u, 10u, 10u, 10u, 1u, 0u, 0u },
+        { 0u,  1u, 10u, 10u, 10u, 1u, 0u, 0u },
+        { 0u,  1u, 10u, 10u, 1u, 0u, 0u, 0u },
+        { 0u,  1u, 10u,  1u, 0u, 0u, 0u, 0u },
+        { 0u,  1u,  1u,  0u, 0u, 0u, 0u, 0u }
+    };
+    u8 st, gx, gy;
+
+    st = g_bg0_stage_ready;
+    if (st == 0u) return;
+    g_bg0_stage_ready = 0u;
+
+    if (st == 1u) {
+        dmaCopyVram(g_bg0_stage_buf, VRAM_BG0_GFX, (u16)(31u * 32u));
+        g_snes_bg0_restore_stage = 2u;
+    } else if (st == 2u) {
+        dmaCopyVram(g_bg0_stage_buf, (u16)(VRAM_BG0_GFX + ((u16)SUI_PORTRAIT_BASE << 4)), 256u);
+        snes_bake_ambient_obj_tiles();
+        for (gy = 0u; gy < 8u; gy++) {
+            for (gx = 0u; gx < 8u; gx++) {
+                g_pix8[(u16)((gy << 3) + gx)] = ARROW_ROWS[gy][gx];
+            }
+        }
+        encode_and_upload_tile8((u16)(VRAM_OBJ_GFX + ((u16)OBJ_TILE_TITLE_CURSOR << 4)));
+        g_snes_emberfox_bank = 2u;
+        g_snes_bg0_restore_stage = 3u;
+    } else if (st == 3u) {
+        dmaCopyVram(g_bg0_stage_buf, (u16)(VRAM_BG0_GFX + (32u << 4)), 1024u);
+        g_snes_bg0_restore_stage = 4u;
+    } else if (st == 4u) {
+        dmaCopyVram(g_bg0_stage_buf, (u16)(VRAM_BG0_GFX + (64u << 4)), 1024u);
+        g_snes_bg0_restore_stage = 5u;
+    } else if (st == 5u) {
+        dmaCopyVram(g_bg0_stage_buf, (u16)(VRAM_BG0_GFX + (96u << 4)), (u16)(31u * 32u));
+        g_snes_bg0_restore_stage = 6u;
+    } else if (st == 6u) {
+        dmaCopyVram((u8 *)&snes_menu_wm_tiles, (u16)(VRAM_BG2_GFX + (VRAM_BG2_WM_BASE << 3)), MENU_WM_SNES_BYTES);
+        g_snes_bg0_restore_stage = 0u;
     }
 }
 
@@ -7183,11 +7426,13 @@ static u16 resolve_snes_bgm_mod(u8 bgm_id) {
 
 static void load_snes_music(u16 mod_id) {
     u8 j;
+    u8 sfx_n;
     if (mod_id == g_cur_bgm_mod) return;
     g_cur_bgm_mod = mod_id;
     spcStop();
     spcLoad(mod_id);
-    for (j = 0; j < 7u; j++) {
+    sfx_n = (mod_id == (u16)MOD_HEARTH_TITLE) ? 12u : 7u;
+    for (j = 0u; j < sfx_n; j++) {
         spcLoadEffect(j);
     }
     spcSetModuleVolume(168u);
@@ -7343,6 +7588,10 @@ static void flush_one_vblank_dma(void) {
         dmaCopyCGram((u8 *)(g_title_work_pal + 64u), (u16)(PAL_UI_ATLAS * 16u), 32u);
         g_title_bloom_dirty = 0u;
         did_minor = 1u;
+    }
+    if (g_bg0_stage_ready != 0u) {
+        snes_flush_bg0_restore_vblank();
+        return;
     }
     if (g_pal_cgram_mask != 0u && !g_bg2_menu_wm) {
         u8 pm = g_pal_cgram_mask;
@@ -8191,12 +8440,13 @@ int main(void) {
             }
         }
 
-        /* Real 60fps Hardware Mode 7 Title Crest Zoom-Back & Invisible Peak-White Handoff */
+        /* Real 60fps Hardware Mode 7 Title Crest Zoom-Back & Zero-Flash Pure-White Streaming Handoff */
         if (g_snes_mode7_active == 2u) {
             for (i = 0u; i < ppu->sfx_count; i++) {
                 play_snes_sfx(ppu->sfx_queue[i]);
             }
-            if (scene_kind == 3u && g_hearth.mode == MODE_TITLE &&
+            if (g_snes_m7_handoff_stage == 0u &&
+                scene_kind == 3u && g_hearth.mode == MODE_TITLE &&
                 g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_PEAK) {
                 snes_prep_title_m7(g_hearth.title_intro_tick);
                 spcProcess();
@@ -8204,10 +8454,22 @@ int main(void) {
                 snes_latch_title_m7_vblank();
                 continue;
             }
+            if (scene_kind == 3u && g_hearth.mode == MODE_TITLE &&
+                (g_snes_m7_handoff_stage != 0u ||
+                 g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_HOLD)) {
+                /* Seamless 8-VBlank pure-white Mode 7 -> Mode 1 handoff: ZERO setScreenOff(), ZERO black flash! */
+                if (g_snes_m7_handoff_stage == 0u) {
+                    snes_begin_title_m7_handoff();
+                }
+                spcProcess();
+                WaitForVBlank();
+                snes_step_title_m7_handoff_vblank();
+                continue;
+            }
             if (scene_kind == 3u && g_hearth.mode == MODE_TITLE) {
-                u8 keep_w = (u8)((g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_END) ? 1u : 0u);
+                /* Player pressed Start early to skip directly past intro -> instant clean Mode 1 cut */
                 setScreenOff();
-                snes_exit_title_m7_to_plate(keep_w);
+                snes_exit_title_m7_to_plate(0u);
                 if (g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_CHIME) {
                     update_ui_layer(ppu);
                     render_snes_sprites(ppu);
@@ -8251,6 +8513,12 @@ int main(void) {
             u8 want_m7 = (u8)((scene_kind == 2u && g_hearth.intro.scene == (u8)CG_PORTAL_VORTEX) ? 1u : 0u);
             snes_disable_title_curtain();
             setScreenOff();
+            if (g_snes_bg0_restore_stage != 0u) {
+                bake_bg0_ui_and_font();
+                snes_bake_ambient_obj_tiles();
+                g_snes_bg0_restore_stage = 0u;
+                g_bg0_stage_ready = 0u;
+            }
             if (g_bg2_menu_wm) {
                 g_bg2_menu_wm = 0u;
                 bgSetEnable(1);
@@ -8497,6 +8765,22 @@ int main(void) {
                     /* Yield ToD grading on active streaming frames so both always stay < 1 VBlank! */
                     stage_zone_pal_pair(g_pal_grade_step++);
                     if (g_pal_grade_step >= 32u) g_prev_cgram_valid = 1u;
+                }
+            }
+            if (g_snes_bg0_restore_stage != 0u) {
+                if (g_hearth.mode != MODE_TITLE ||
+                    g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_CHIME ||
+                    g_hearth.title_phase != (u8)TITLE_PHASE_PRESS_START) {
+                    /* Early-skip safety fallback: finish any remaining BG0/OBJ restore cleanly */
+                    setScreenOff();
+                    bake_bg0_ui_and_font();
+                    snes_bake_ambient_obj_tiles();
+                    snes_bake_title_cursor_and_ver();
+                    g_snes_bg0_restore_stage = 0u;
+                    g_bg0_stage_ready = 0u;
+                    setScreenOn();
+                } else {
+                    snes_prep_bg0_restore_active();
                 }
             }
             spcProcess();

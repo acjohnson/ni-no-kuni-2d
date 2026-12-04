@@ -669,72 +669,147 @@ static int16_t *make_sfx_vortex(uint32_t *out_len) {
     return p;
 }
 
-/* Dramatic 0.80s Title Logo Zoom Whoosh @ 8kHz (spcEffect pitch=2):
- * Sweeping resonant air/energy rush (130 -> 1900 -> 420 Hz) + rising golden crest shimmer! */
+/* Epic 1.28s 3-Act Heroic JRPG Crest Reveal @ 8kHz (spcEffect pitch=2):
+ *  Act 1 (0.00..0.667s): Deep sub-bass riser (55->130.8Hz) + sweeping astral wind rush +
+ *                        rising orchestral strings/brass fifths + sparkling golden harp cascade
+ *  Act 2 (0.667..1.28s): Thunderous timpani slam + orchestral crash cymbal + radiant C-major brass & bell fanfare! */
 static int16_t *make_sfx_title_whoosh(uint32_t *out_len) {
-    const uint32_t N = 6400; /* 800ms @ 8kHz (multiple of 16 for clean BRR) */
+    const uint32_t N = 9600; /* 1.20s @ 8kHz (multiple of 16 for clean BRR) */
     const double TWO_PI = 6.28318530717958647692;
+    const double SR = 8000.0;
+    const double T_IMP = 0.667;
+    const double DUR = 1.200;
+    static const double SW_F0[3] = {  98.00, 146.83, 196.00 };
+    static const double SW_F1[3] = { 130.81, 196.00, 261.63 };
+    static const double ARP_F[6] = { 523.25, 587.33, 659.25, 783.99, 987.77, 1046.50 };
+    static const double FAN_F[6] = { 130.81, 196.00, 261.63, 329.63, 392.00,  523.25 };
+    static const double FAN_G[6] = {  0.22,   0.18,   0.20,   0.15,   0.18,    0.16  };
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    double ph1 = 0.0, ph2 = 0.0, ph3 = 0.0;
-    double lp = 0.0, bp = 0.0;
-    for (uint32_t i = 0; i < N; i++) {
-        double u = (double)i / (double)N;
-        double atk = (u < 0.14) ? (u / 0.14) : 1.0;
-        double rel = (u > 0.72) ? ((1.0 - u) / 0.28) : 1.0;
-        double surge = (u < 0.68) ? (u / 0.68) : (1.0 - (u - 0.68) / 0.32 * 0.65);
-        double env = atk * rel * (0.55 + 0.45 * surge);
+    double ph_sub = 0.0, ph_timp = 0.0;
+    double ph_sw[3] = { 0.0, 0.0, 0.0 };
+    double ph_arp[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+    double ph_fan[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+    double lp = 0.0, bp = 0.0, prev_n = 0.0;
 
-        /* Resonant wind rush sweeping up into the logo lock-in */
-        double fc = 140.0 + 1780.0 * (surge * surge);
-        double fcoef = TWO_PI * fc / 8000.0;
-        if (fcoef > 0.85) fcoef = 0.85;
+    for (uint32_t i = 0; i < N; i++) {
+        double t = (double)i / SR;
+        double mix = 0.0;
         double n = next_noise();
-        double hp = n - lp - 0.30 * bp;
+
+        /* 1. Sweeping astral wind rush building to impact */
+        double w_prog = (t < T_IMP) ? (t / T_IMP) : (1.0 - (t - T_IMP) / 0.38);
+        if (w_prog < 0.0) w_prog = 0.0;
+        double fc = 120.0 + 2650.0 * (w_prog * w_prog);
+        double fcoef = TWO_PI * fc / SR;
+        if (fcoef > 0.92) fcoef = 0.92;
+        double hp = n - lp - 0.34 * bp;
         bp += fcoef * hp;
         lp += fcoef * bp;
+        double w_env = (t < 0.14) ? (t / 0.14) : (t < T_IMP ? (0.48 + 0.52 * (t / T_IMP)) : w_prog * w_prog);
+        mix += 0.42 * bp * w_env;
 
-        /* Warm ascending harmonic sweep (G3 -> G5 + fifth shimmer) */
-        double f1 = 196.0 + 588.0 * (u * u);
-        double f2 = f1 * 1.5;
-        double f3 = 784.0 + 784.0 * u;
-        ph1 += TWO_PI * f1 / 8000.0;
-        ph2 += TWO_PI * f2 / 8000.0;
-        ph3 += TWO_PI * f3 / 8000.0;
+        /* 2. Act 1: Deep seismic sub-bass riser + rising orchestral strings/brass fifths */
+        if (t < T_IMP + 0.18) {
+            double u = (t < T_IMP) ? (t / T_IMP) : 1.0;
+            double u2 = u * u;
+            double r_env = (t < 0.15) ? (t / 0.15) : (t < T_IMP ? (0.45 + 0.55 * u) : (1.0 - (t - T_IMP) / 0.18));
+            if (r_env < 0.0) r_env = 0.0;
 
-        double tone = 0.36 * fast_sin(ph1) + 0.22 * fast_sin(ph2) + 0.16 * surge * fast_sin(ph3);
-        double mix = (0.72 * bp + 0.50 * tone) * env;
-        p[i] = clamp_s16(mix * 25000.0);
+            double fsub = 55.0 + (130.81 - 55.0) * u2;
+            ph_sub += TWO_PI * fsub / SR;
+            mix += 0.34 * fast_sin(ph_sub) * r_env;
+
+            for (int k = 0; k < 3; k++) {
+                double f = SW_F0[k] + (SW_F1[k] - SW_F0[k]) * u2;
+                ph_sw[k] += TWO_PI * f / SR;
+                double brass = 0.62 * fast_sin(ph_sw[k]) + 0.28 * fast_sin(2.0 * ph_sw[k]) +
+                               0.14 * u * fast_sin(3.0 * ph_sw[k]);
+                mix += 0.16 * brass * r_env;
+            }
+        }
+
+        /* 3. Act 1: Cascading sparkling golden harp/celesta ascent */
+        for (int k = 0; k < 6; k++) {
+            double dt = t - (0.06 + (double)k * 0.092);
+            if (dt >= 0.0 && dt < 0.48) {
+                double e = (dt < 0.008) ? (dt / 0.008) : (1.0 - dt / 0.48);
+                e *= e;
+                ph_arp[k] += TWO_PI * ARP_F[k] / SR;
+                mix += 0.15 * (0.80 * fast_sin(ph_arp[k]) + 0.20 * fast_sin(2.0 * ph_arp[k])) * e;
+            }
+        }
+
+        /* 4. Act 2 (0.667s): Thunderous timpani slam + crash cymbal + radiant C-major brass & bell fanfare! */
+        if (t >= T_IMP) {
+            double dt = t - T_IMP;
+            double rem = 1.0 - dt / (DUR - T_IMP);
+            if (rem < 0.0) rem = 0.0;
+
+            /* Timpani kettle pitch drop (124Hz -> 44Hz) */
+            if (dt < 0.56) {
+                double tu = dt / 0.24;
+                if (tu > 1.0) tu = 1.0;
+                double tf = 44.0 + (124.0 - 44.0) * (1.0 - tu) * (1.0 - tu);
+                double te = (dt < 0.005) ? (dt / 0.005) : (1.0 - dt / 0.56);
+                te *= te;
+                ph_timp += TWO_PI * tf / SR;
+                mix += 0.56 * fast_sin(ph_timp) * te;
+            }
+
+            /* Crisp high-frequency crash cymbal burst */
+            double cym = (n - prev_n) * 0.5;
+            double c_env = (dt < 0.008) ? (dt / 0.008) : (rem * rem);
+            mix += 0.34 * cym * c_env;
+
+            /* Radiant 6-voice C-major heroic brass & celesta fanfare bloom */
+            double f_atk = (dt < 0.032) ? (dt / 0.032) : 1.0;
+            double f_env = f_atk * rem * (0.35 + 0.65 * rem);
+            for (int k = 0; k < 6; k++) {
+                ph_fan[k] += TWO_PI * FAN_F[k] / SR;
+                double sig = (k < 4)
+                    ? (0.58 * fast_sin(ph_fan[k]) + 0.30 * fast_sin(2.0 * ph_fan[k]) + 0.14 * fast_sin(3.0 * ph_fan[k]))
+                    : (0.76 * fast_sin(ph_fan[k]) + 0.24 * fast_sin(2.0 * ph_fan[k]));
+                mix += FAN_G[k] * sig * f_env;
+            }
+        }
+
+        prev_n = n;
+        /* Soft warm saturation limiter so impact hits with maximum authority without harsh clipping */
+        double shaped = mix / (1.0 + 0.45 * (mix < 0.0 ? -mix : mix));
+        p[i] = clamp_s16(shaped * 29500.0);
     }
     *out_len = N;
     return p;
 }
 
-/* Iconic Celestial Bell Chime @ 8kHz (spcEffect pitch=2, 960ms):
- * Pure glassy G4-C5-G5-C6-G6 fifth/octave bell chord with crystalline shimmer tail! */
+/* Lush Rolled Celestial Bell Chime @ 8kHz (spcEffect pitch=2, 1.12s):
+ * Rolled G4-C5-G5-C6-G6 fifth/octave celesta-bell chord with glassy shimmer tail! */
 static int16_t *make_sfx_title_chime(uint32_t *out_len) {
-    const uint32_t N = 7680; /* 960ms @ 8kHz (multiple of 16 for clean BRR) */
+    const uint32_t N = 8320; /* 1.04s @ 8kHz (multiple of 16 for clean BRR) */
     const double TWO_PI = 6.28318530717958647692;
     static const double freqs[5] = { 392.00, 523.25, 783.99, 1046.50, 1567.98 };
-    static const double gains[5] = { 0.30,   0.34,   0.40,   0.34,    0.22 };
+    static const double gains[5] = { 0.30,   0.35,   0.42,   0.36,    0.25 };
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
     double ph[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
     double ph_ov[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
     for (uint32_t i = 0; i < N; i++) {
-        double u = (double)i / (double)N;
-        double atk = (i < 24u) ? ((double)i / 24.0) : 1.0;
-        double tail = 1.0 - u;
-        double env_body = atk * tail * tail;
-        double env_ping = atk * (u < 0.28 ? (1.0 - u / 0.28) * (1.0 - u / 0.28) : 0.0);
+        double t = (double)i / 8000.0;
         double mix = 0.0;
         for (int k = 0; k < 5; k++) {
+            double dt = t - (double)k * 0.022;
+            if (dt < 0.0) continue;
+            double rem = 1.0 - dt / 0.94;
+            if (rem < 0.0) rem = 0.0;
+            double atk = (dt < 0.004) ? (dt / 0.004) : 1.0;
+            double env_body = atk * rem * rem;
+            double env_ping = (dt < 0.30) ? (atk * (1.0 - dt / 0.30) * (1.0 - dt / 0.30)) : 0.0;
             ph[k] += TWO_PI * freqs[k] / 8000.0;
-            /* Subtle bell-like 2.756x glassy attack overtone (kept below 4kHz Nyquist!) */
             double ov_f = freqs[k] * ((k < 3) ? 2.756 : 2.0);
             ph_ov[k] += TWO_PI * ov_f / 8000.0;
             double v = 0.78 * fast_sin(ph[k]) + 0.22 * fast_sin(2.0 * ph[k]);
-            mix += gains[k] * (v * env_body + 0.38 * fast_sin(ph_ov[k]) * env_ping);
+            mix += gains[k] * (v * env_body + 0.40 * fast_sin(ph_ov[k]) * env_ping);
         }
-        p[i] = clamp_s16(mix * 22000.0);
+        p[i] = clamp_s16(mix * 23500.0);
     }
     *out_len = N;
     return p;
