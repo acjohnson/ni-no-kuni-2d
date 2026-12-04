@@ -132,7 +132,7 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
 #define GEN_VDP_BGA_ADDR    0xE000u
 
 static u8 g_vdp_bulk_depth = 0u;
-static volatile u8 g_port_hint_active = 0u; /* 0=off, 1=Dialogue PAL0@line159, 2=PauseMenu PAL1@line175 */
+static volatile u8 g_port_hint_active = 0u; /* 0=off, 1=Dialogue PAL0@line159, 2=PauseMenu PAL1@line175, 3=Dialogue H-INT 1-frame warm-up */
 static u8 g_port_hint_pid = 0u;
 static u16 g_port_pal_out[16];
 static volatile u8 g_port_pend_dirty  = 0u;
@@ -272,25 +272,37 @@ static void gen_apply_fade_level(u8 fade, TransferMethod tm) {
  *                         PAL0[9..15] in HBlank 160 -> 0 CRAM dots, full dedicated 15-color portraits! */
 HINTERRUPT_CALLBACK gen_portrait_hint_cb(void) {
     u8 vc;
-    if (g_port_hint_active != 1u || g_vdp_bulk_depth != 0u) return;
+    u8 mode = g_port_hint_active;
+    if ((mode != 1u && mode != 3u) || g_vdp_bulk_depth != 0u) return;
     vc = GET_VCOUNTER;
     if (vc < 140u || vc >= 210u) return; /* Reject any spurious VBlank / top-of-frame H-INT latch! */
     {
         vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
         vu16 *pdata = (vu16 *)VDP_DATA_PORT;
-        const u16 *src = &g_port_pal_out[1];
-        u16 guard;
         *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
-        *pctrl = VDP_WRITE_CRAM_ADDR(2);
-        *pdata = src[0]; *pdata = src[1]; *pdata = src[2]; *pdata = src[3];
-        *pdata = src[4]; *pdata = src[5]; *pdata = src[6]; *pdata = src[7];
-        guard = 96u;
-        while (guard-- && GET_VDP_STATUS(VDP_HBLANK_FLAG)) {}
-        guard = 192u;
-        while (guard-- && !GET_VDP_STATUS(VDP_HBLANK_FLAG)) {}
-        *pctrl = VDP_WRITE_CRAM_ADDR(18);
-        *pdata = src[8];  *pdata = src[9];  *pdata = src[10]; *pdata = src[11];
-        *pdata = src[12]; *pdata = src[13]; *pdata = src[14];
+        if (mode == 3u) {
+            /* 1-frame warm-up on Explore -> Dialogue entry:
+             * Pulse unused transparent slot PAL3[0] (CRAM[48], never backdrop) during HBlank 159
+             * so hardware H-INT and emulator mid-frame CRAM pipelines lock into per-scanline mode
+             * with zero visible pixel changes and zero 1-frame playfield flash! */
+            *pctrl = VDP_WRITE_CRAM_ADDR(96);
+            *pdata = (u16)(g_cram_out[48] ^ 0x0002u);
+            return;
+        }
+        {
+            const u16 *src = &g_port_pal_out[1];
+            u16 guard;
+            *pctrl = VDP_WRITE_CRAM_ADDR(2);
+            *pdata = src[0]; *pdata = src[1]; *pdata = src[2]; *pdata = src[3];
+            *pdata = src[4]; *pdata = src[5]; *pdata = src[6]; *pdata = src[7];
+            guard = 96u;
+            while (guard-- && GET_VDP_STATUS(VDP_HBLANK_FLAG)) {}
+            guard = 192u;
+            while (guard-- && !GET_VDP_STATUS(VDP_HBLANK_FLAG)) {}
+            *pctrl = VDP_WRITE_CRAM_ADDR(18);
+            *pdata = src[8];  *pdata = src[9];  *pdata = src[10]; *pdata = src[11];
+            *pdata = src[12]; *pdata = src[13]; *pdata = src[14];
+        }
     }
 }
 
@@ -353,76 +365,95 @@ HINTERRUPT_CALLBACK gen_title_curtain_hint_cb(void) {
  * on the EXACT SAME VBlank as DMA_QUEUE portrait tiles & BG_A/WINDOW tilemap uploads! */
 static void gen_vblank_latch_cb(void) {
     if (g_vdp_bulk_depth != 0u) return;
-    if (g_port_pend_dirty) {
-        u8 want_en = g_port_pend_enable;
-        u8 want_pid = g_port_pend_pid;
+    if (g_port_pend_dirty || g_win_vpos_pend != 0u) {
         vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
         vu16 *pdata = (vu16 *)VDP_DATA_PORT;
         SYS_disableInts();
         *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
-        if (want_en != 0u && want_pid >= 1u && want_pid <= ROM_PORTRAIT_COUNT) {
-            if (g_port_hint_active != 0u && g_port_hint_active != want_en) {
+        if (g_win_vpos_pend != 0u) {
+            u8 wp = g_win_vpos_pend;
+            g_win_vpos_pend = 0u;
+            if (wp == 1u) {
+                VDP_setWindowHPos(FALSE, 0);
+                VDP_setWindowOnTop(3);
+            } else if (wp == 2u) {
+                VDP_setWindowHPos(FALSE, 0);
+                VDP_setWindowOnBottom(8);
+            }
+            *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
+        }
+        if (g_port_pend_dirty) {
+            u8 want_en = g_port_pend_enable;
+            u8 want_pid = g_port_pend_pid;
+            if (want_en != 0u && want_pid >= 1u && want_pid <= ROM_PORTRAIT_COUNT) {
+                u8 prev = g_port_hint_active;
+                u8 same_hint_hw = (u8)((prev == want_en ||
+                                        ((prev == 1u || prev == 3u) && (want_en == 1u || want_en == 3u))) ? 1u : 0u);
+                if (prev != 0u && !same_hint_hw) {
+                    VDP_setHInterrupt(FALSE);
+                    if (prev == 2u) {
+                        *pctrl = VDP_WRITE_CRAM_ADDR(34);
+                        for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[16u + i];
+                    } else {
+                        *pctrl = VDP_WRITE_CRAM_ADDR(2);
+                        for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
+                    }
+                    if (prev == 3u) {
+                        *pctrl = VDP_WRITE_CRAM_ADDR(96);
+                        *pdata = g_cram_out[48];
+                    }
+                }
+                for (u16 i = 0u; i < 16u; i++) {
+                    g_port_pal_out[i] = g_port_pal_pend[i];
+                }
+                g_port_hint_pid = want_pid;
+                if (!same_hint_hw) {
+                    if (want_en == 2u) {
+                        VDP_setHIntCounter(175u);
+                        SYS_setHIntCallback(gen_pause_port_hint_cb);
+                    } else {
+                        VDP_setHIntCounter(159u);
+                        SYS_setHIntCallback(gen_portrait_hint_cb);
+                    }
+                    g_port_hint_active = want_en;
+                    VDP_setHInterrupt(TRUE);
+                } else {
+                    g_port_hint_active = want_en;
+                }
+                if (want_en == 2u) {
+                    *pctrl = VDP_WRITE_CRAM_ADDR(34);
+                    for (u16 i = 1u; i < 16u; i++) *pdata = g_port_pal_out[i];
+                } else {
+                    *pctrl = VDP_WRITE_CRAM_ADDR(2);
+                    for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
+                    if (prev == 3u) {
+                        *pctrl = VDP_WRITE_CRAM_ADDR(96);
+                        *pdata = g_cram_out[48];
+                    }
+                }
+            } else if (g_port_hint_active != 0u) {
+                u8 prev = g_port_hint_active;
                 VDP_setHInterrupt(FALSE);
-                if (g_port_hint_active == 2u) {
+                SYS_setHIntCallback(NULL);
+                VDP_setHIntCounter(255u);
+                g_port_hint_active = 0u;
+                g_port_hint_pid = 0u;
+                if (prev == 2u) {
                     *pctrl = VDP_WRITE_CRAM_ADDR(34);
                     for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[16u + i];
                 } else {
                     *pctrl = VDP_WRITE_CRAM_ADDR(2);
                     for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
+                    if (prev == 3u) {
+                        *pctrl = VDP_WRITE_CRAM_ADDR(96);
+                        *pdata = g_cram_out[48];
+                    }
                 }
             }
-            for (u16 i = 0u; i < 16u; i++) {
-                g_port_pal_out[i] = g_port_pal_pend[i];
-            }
-            g_port_hint_pid = want_pid;
-            if (g_port_hint_active != want_en) {
-                if (want_en == 2u) {
-                    VDP_setHIntCounter(175u);
-                    SYS_setHIntCallback(gen_pause_port_hint_cb);
-                } else {
-                    VDP_setHIntCounter(159u);
-                    SYS_setHIntCallback(gen_portrait_hint_cb);
-                }
-                g_port_hint_active = want_en;
-                VDP_setHInterrupt(TRUE);
-            }
-            if (want_en == 2u) {
-                *pctrl = VDP_WRITE_CRAM_ADDR(34);
-                for (u16 i = 1u; i < 16u; i++) *pdata = g_port_pal_out[i];
-            } else {
-                *pctrl = VDP_WRITE_CRAM_ADDR(2);
-                for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
-            }
-        } else if (g_port_hint_active != 0u) {
-            u8 prev = g_port_hint_active;
-            VDP_setHInterrupt(FALSE);
-            SYS_setHIntCallback(NULL);
-            VDP_setHIntCounter(255u);
-            g_port_hint_active = 0u;
-            g_port_hint_pid = 0u;
-            if (prev == 2u) {
-                *pctrl = VDP_WRITE_CRAM_ADDR(34);
-                for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[16u + i];
-            } else {
-                *pctrl = VDP_WRITE_CRAM_ADDR(2);
-                for (u16 i = 1u; i < 16u; i++) *pdata = g_cram_out[i];
-            }
+            g_port_pend_dirty = 0u;
         }
-        g_port_pend_dirty = 0u;
         *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
         SYS_enableInts();
-    }
-    if (g_win_vpos_pend != 0u) {
-        u8 wp = g_win_vpos_pend;
-        g_win_vpos_pend = 0u;
-        if (wp == 1u) {
-            VDP_setWindowHPos(FALSE, 0);
-            VDP_setWindowOnTop(3);
-        } else if (wp == 2u) {
-            VDP_setWindowHPos(FALSE, 0);
-            VDP_setWindowOnBottom(8);
-        }
-        *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
     }
 }
 
@@ -437,6 +468,12 @@ static void gen_vint_main_cb(void) {
             for (u16 i = 0u; i < 15u; i++) {
                 *pdata = src[i];
             }
+        } else if (g_port_hint_active == 3u) {
+            vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
+            vu16 *pdata = (vu16 *)VDP_DATA_PORT;
+            *(vu16 *)VDP_CTRL_PORT = 0x8F02u;
+            *pctrl = VDP_WRITE_CRAM_ADDR(96);
+            *pdata = g_cram_out[48];
         } else if (g_port_hint_active == 2u) {
             vu32 *pctrl = (vu32 *)VDP_CTRL_PORT;
             vu16 *pdata = (vu16 *)VDP_DATA_PORT;
@@ -547,6 +584,9 @@ static void gen_set_portrait_hint(u8 enable, u8 pid) {
             PAL_setColors(17, &g_cram_out[17], 15, CPU);
         } else {
             PAL_setColors(1, &g_cram_out[1], 15, CPU);
+            if (prev == 3u) {
+                PAL_setColors(48, &g_cram_out[48], 1, CPU);
+            }
         }
         VDP_setAutoInc(2);
         SYS_enableInts();
@@ -4248,17 +4288,27 @@ static void draw_genesis_dialogue_staged(u8 force_now) {
     bool show_choices = (d->finished && d->next_text == NULL && d->choice_count > 0);
     u8 pid = d->portrait_id;
     bool has_port = (pid >= 1u && pid <= ROM_PORTRAIT_COUNT);
+    /* When initiating dialogue live from Explore (H-INT transitioning 0 -> active), run a
+     * 1-frame warm-up (mode 3u): DMA portrait tiles invisibly & fire one invisible HBlank
+     * CRAM pulse at scanline 159 so hardware H-INT and emulator mid-frame CRAM pipelines
+     * lock cleanly into per-scanline mode before revealing the PAL0 portrait on frame 1! */
+    u8 port_warmup = (u8)((has_port && g_vdp_bulk_depth == 0u &&
+                           g_port_hint_active != 1u && g_port_hint_active != 3u) ? 1u : 0u);
+    u8 port_reveal = (u8)((has_port && g_vdp_bulk_depth == 0u &&
+                           g_port_hint_active == 3u) ? 1u : 0u);
     u16 tx0 = has_port ? 7u : 2u;
     u16 max_cols = has_port ? 31u : 36u;
     u16 dsig = (u16)((d->visible_chars << 4) ^ ((u16)d->selected_choice << 8) ^
                      d->full_len ^ ((u16)pid << 10) ^
                      (d->finished ? 0x4000u : 0u) ^
                      ((d->next_text != NULL) ? 0x2000u : 0u) ^
-                     ((u16)d->choice_count << 2));
-    u8 urgent = (u8)((force_now || d->full_text != g_last_dlg_ptr ||
+                     ((u16)d->choice_count << 2) ^
+                     (port_warmup ? 0x8000u : 0u));
+    u8 urgent = (u8)((force_now || port_warmup || port_reveal ||
+                      d->full_text != g_last_dlg_ptr ||
                       (has_port && pid != g_last_portrait_id) ||
                       d->finished || g_last_dlg_sig == 0xFFFFu) ? 1u : 0u);
-    if (!force_now && dsig == g_last_dlg_sig && d->full_text == g_last_dlg_ptr) {
+    if (!force_now && !port_reveal && dsig == g_last_dlg_sig && d->full_text == g_last_dlg_ptr) {
         return;
     }
     if (!urgent && (g_hud_tick & 3u) != 0u) {
@@ -4272,7 +4322,7 @@ static void draw_genesis_dialogue_staged(u8 force_now) {
     /* Build complete 8-row WINDOW dialogue box (rows 20..27) in WRAM -> 0 mid-frame VDP flicker! */
     hearth_memset(g_ui_stage, 0, 8u * 64u * sizeof(u16));
     win_stage_fill_box(20u, 0u, 20u, 40u, 8u);
-    if (has_port) {
+    if (has_port && !port_warmup) {
         for (u16 py = 0u; py < 4u; py++) {
             u16 *dst = &g_ui_stage[((u16)(2u + py) << 6) + 2u];
             for (u16 px = 0u; px < 4u; px++) {
@@ -4330,7 +4380,7 @@ static void draw_genesis_dialogue_staged(u8 force_now) {
             gen_queue_rom_tiles_dma((const u32 *)GEN_PORTRAIT_TILES[pid - 1u], VRAM_PORTRAIT_BASE, ROM_PORTRAIT_TILES);
         }
     }
-    gen_stage_portrait_hint(has_port ? 1u : 0u, has_port ? pid : 0u);
+    gen_stage_portrait_hint(has_port ? (port_warmup ? 3u : 1u) : 0u, has_port ? pid : 0u);
 }
 
 static void update_window_ui(const HearthPpuPacket *ppu) {
