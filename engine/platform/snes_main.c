@@ -4185,34 +4185,39 @@ static void snes_exit_mode7_vortex(void) {
  * 6c. SNES HARDWARE MODE 7 TITLE CREST ZOOM-BACK & WHITE FLASH HANDOFF
  * ============================================================================ */
 static void snes_prep_title_m7(u8 tick) {
-    /* Smooth cubic ease-out LUT (0..48 -> 0..256): matches Genesis, SDL2 & Web zoom curve! */
-    static const u8 EASE_LUT[49] = {
-          0u,  16u,  31u,  45u,  59u,  72u,  85u,  97u,
-        108u, 119u, 129u, 139u, 148u, 157u, 165u, 173u,
-        180u, 187u, 193u, 199u, 205u, 210u, 215u, 219u,
-        224u, 227u, 231u, 234u, 237u, 240u, 242u, 244u,
-        246u, 248u, 249u, 250u, 252u, 252u, 253u, 254u,
-        254u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
-        255u
+    /* 13 staggered Magic Knight Rayearth Saturn-style cel-steps (4 frames/step = 15fps):
+     * INV256_LUT = round(256 / scale) from 4.20x close-up -> 0.95x impact recoil -> 1.03x rebound -> 1.00x lock! */
+    static const u16 INV256_LUT[13] = {
+         61u,  72u,  86u, 102u, 122u, 145u, 171u,
+        198u, 225u, 246u, 269u, 249u, 256u
     };
-    u16 ease, k, c, r, g, b;
-    u8 u, w_add;
+    /* Vertical center-glide progress (0..256): dead-center y=112 -> resting crest y=70 on CG_TITLE_ROM_PLATE */
+    static const u16 CYT_LUT[13] = {
+          0u,  20u,  45u,  76u, 110u, 146u, 180u,
+        210u, 234u, 250u, 260u, 254u, 256u
+    };
+    u16 inv, cyt, k, c, r, g, b;
+    s16 scr_cy;
+    u8 step, w_add;
     const u8 *pbytes;
 
-    u = (tick < (u8)HEARTH_TITLE_INTRO_ZOOM_END) ? tick : (u8)HEARTH_TITLE_INTRO_ZOOM_END;
-    ease = (u == (u8)HEARTH_TITLE_INTRO_ZOOM_END) ? 256u : (u16)EASE_LUT[u];
+    step = (tick >= (u8)HEARTH_TITLE_INTRO_ZOOM_END) ? 12u : (u8)(tick >> 2);
+    if (step > 12u) step = 12u;
+    inv = INV256_LUT[step];
+    cyt = CYT_LUT[step];
 
-    /* Zoom from 3.8x close-up on the gilded PROJECT HEARTH crest to exact 256x168 letterbox fit */
-    g_m7_a = (s16)(40 + (s16)((112u * ease) >> 8));
-    g_m7_d = (s16)(42 + (s16)((116u * ease) >> 8));
+    /* Separated 160x88 logo crest lands at exact 110x70px resting size (M7A=372, M7D=316, cy=70) */
+    g_m7_a = (s16)((((u32)372u * (u32)inv) + 128u) >> 8);
+    g_m7_d = (s16)((((u32)316u * (u32)inv) + 128u) >> 8);
     g_m7_b = 0;
     g_m7_c = 0;
-    g_m7_cx = 76;
-    g_m7_cy = (s16)(26 + (s16)((26u * ease) >> 8));
+    g_m7_cx = 80;
+    g_m7_cy = 44;
+    scr_cy = (s16)(112 - (s16)(((s32)42 * (s32)cyt) >> 8));
     g_m7_hofs = (s16)(g_m7_cx - 128);
-    g_m7_vofs = (s16)(g_m7_cy - 112);
+    g_m7_vofs = (s16)(g_m7_cy - scr_cy);
 
-    /* Ramp all 256 BGR555 colors (incl. backdrop 0!) to blinding 0x7FFF white on ticks 58..67 */
+    /* Ramp all 256 BGR555 colors (incl. pure-black backdrop 0!) to blinding 0x7FFF white on ticks 58..67 */
     if (tick >= (u8)HEARTH_TITLE_INTRO_FLASH_START) {
         if (tick >= 67u) {
             w_add = 31u;

@@ -5306,42 +5306,83 @@ static void render_sdl_boot_splash(int frame) {
     }
 }
 
+static void blit_sdl_title_logo(int w, int h, double cx, double cy, double dst_w, double dst_h) {
+    int x0 = (int)(cx - dst_w * 0.5);
+    int y0 = (int)(cy - dst_h * 0.5);
+    int x1 = (int)(cx + dst_w * 0.5);
+    int y1 = (int)(cy + dst_h * 0.5);
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > w) x1 = w;
+    if (y1 > h) y1 = h;
+    double inv_w = (double)CINEMA_SDL_TITLE_LOGO_W / dst_w;
+    double inv_h = (double)CINEMA_SDL_TITLE_LOGO_H / dst_h;
+    double left = cx - dst_w * 0.5;
+    double top  = cy - dst_h * 0.5;
+
+    for (int y = y0; y < y1; y++) {
+        int sy = (int)(((double)y + 0.5 - top) * inv_h);
+        if (sy < 0 || sy >= CINEMA_SDL_TITLE_LOGO_H) continue;
+        const uint16_t *lrgb = &CINEMA_SDL_TITLE_LOGO_RGB[sy * CINEMA_SDL_TITLE_LOGO_W];
+        const uint8_t  *la   = &CINEMA_SDL_TITLE_LOGO_A[sy * CINEMA_SDL_TITLE_LOGO_W];
+        uint32_t *drow = &g_fb[y * FB_MAX_W];
+        for (int x = x0; x < x1; x++) {
+            int sx = (int)(((double)x + 0.5 - left) * inv_w);
+            if (sx < 0 || sx >= CINEMA_SDL_TITLE_LOGO_W) continue;
+            uint8_t a = la[sx];
+            if (a == 0u) continue;
+            uint32_t sc = rgb565_to_argb(lrgb[sx]);
+            if (a >= 250u) {
+                drow[x] = sc;
+            } else {
+                uint32_t dc = drow[x];
+                uint32_t ia = (uint32_t)(255u - a);
+                uint32_t r = ((((sc >> 16) & 0xFFu) * a) + (((dc >> 16) & 0xFFu) * ia)) >> 8;
+                uint32_t g = ((((sc >> 8)  & 0xFFu) * a) + (((dc >> 8)  & 0xFFu) * ia)) >> 8;
+                uint32_t b = ((( sc        & 0xFFu) * a) + (( dc        & 0xFFu) * ia)) >> 8;
+                drow[x] = 0xFF000000u | (r << 16) | (g << 8) | b;
+            }
+        }
+    }
+}
+
 static void render_title_key_art_backdrop(const HearthState *st) {
+    static const double SCALE_STEPS[13] = {
+        4.20, 3.55, 2.98, 2.50, 2.10, 1.77, 1.50,
+        1.29, 1.14, 1.04, 0.95, 1.03, 1.00
+    };
+    static const double CYT_STEPS[13] = {
+        0.000, 0.078, 0.176, 0.297, 0.430, 0.570, 0.703,
+        0.820, 0.914, 0.977, 1.016, 0.992, 1.000
+    };
     int w = (int)g_ppu_w;
     int h = (int)g_ppu_h;
     uint32_t fc = st->frame_count;
     const uint16_t *src = CINEMA_SDL_TITLE_BG;
     bool in_zoom = (st->mode == MODE_TITLE && st->title_intro_tick < HEARTH_TITLE_INTRO_FLASH_PEAK);
+    double base_logo_w = (w >= 300) ? 173.0 : 146.0;
+    double base_logo_h = base_logo_w * ((double)CINEMA_SDL_TITLE_LOGO_H / (double)CINEMA_SDL_TITLE_LOGO_W);
+    double rest_cy = (double)h * 0.249;
 
     if (in_zoom) {
-        /* 60fps Rayearth-style crest zoom-back (3.8x -> 1.0x, cubic ease-out, focus glides from logo crest to center) */
-        double u = (st->title_intro_tick < HEARTH_TITLE_INTRO_ZOOM_END)
-                 ? ((double)st->title_intro_tick / (double)HEARTH_TITLE_INTRO_ZOOM_END)
-                 : 1.0;
-        double inv = 1.0 - u;
-        double ease = 1.0 - (inv * inv * inv);
-        double zoom = 3.8 - 2.8 * ease; /* 3.8x -> 1.0x */
-        double inv_z = 1.0 / zoom;
-        double fcx = (double)CINEMA_SDL_TITLE_W * 0.5;
-        double fcy = 56.0 + 56.0 * ease; /* Glides from gilded PROJECT HEARTH crest to vertical center */
-        double half_w = (double)w * 0.5;
-        double half_h = (double)h * 0.5;
+        /* 12-step staggered Rayearth Saturn fly-in (4 frames/step = 15fps): ONLY the Logo + Flame Shield over black! */
+        uint8_t step = (st->title_intro_tick >= HEARTH_TITLE_INTRO_ZOOM_END)
+                     ? 12u
+                     : (uint8_t)(st->title_intro_tick >> 2);
+        if (step > 12u) step = 12u;
+        double sc = SCALE_STEPS[step];
+        double cyt = CYT_STEPS[step];
+        double cur_cy = ((double)h * 0.5) - (((double)h * 0.5 - rest_cy) * cyt);
 
         for (int y = 0; y < h; y++) {
-            int sy = (int)(fcy + ((double)y - half_h) * inv_z);
-            if (sy < 0) sy = 0;
-            if (sy >= CINEMA_SDL_TITLE_H) sy = CINEMA_SDL_TITLE_H - 1;
-            const uint16_t *srow = &src[sy * CINEMA_SDL_TITLE_W];
             uint32_t *drow = &g_fb[y * FB_MAX_W];
             for (int x = 0; x < w; x++) {
-                int sx = (int)(fcx + ((double)x - half_w) * inv_z);
-                if (sx < 0) sx = 0;
-                if (sx >= CINEMA_SDL_TITLE_W) sx = CINEMA_SDL_TITLE_W - 1;
-                drow[x] = rgb565_to_argb(srow[sx]);
+                drow[x] = 0xFF000000u;
             }
         }
+        blit_sdl_title_logo(w, h, (double)w * 0.5, cur_cy, base_logo_w * sc, base_logo_h * sc);
     } else {
-        /* Aspect-accurate 340x224 key art (zero vertical stretch!) with gentle sinusoidal Ken Burns pan */
+        /* Clean logo-free 340x224 painted dual-world scene with gentle Ken Burns pan + separated floating crest */
         int max_px = CINEMA_SDL_TITLE_W - w;
         if (max_px < 0) max_px = 0;
         int pan_x = (max_px / 2) + ((HEARTH_SIN64[(fc >> 3) & 63u] * (max_px / 2)) >> 7);
@@ -5356,6 +5397,7 @@ static void render_title_key_art_backdrop(const HearthState *st) {
                 drow[x] = rgb565_to_argb(srow[x]);
             }
         }
+        blit_sdl_title_logo(w, h, (double)w * 0.5, rest_cy, base_logo_w, base_logo_h);
     }
 
     /* Keep Stage 0 (Press Start) painted artwork 100% pure & unobstructed; add soft scrim only for Stage 1+ */

@@ -757,14 +757,38 @@ def build_sdl2_header():
                 f.write("        " + ",".join(f"0x{v:04X}" for v in vals[row:row + 16]) + ",\n")
             f.write("    },\n")
         f.write("};\n\n")
-        f.write(f"/* Aspect-accurate full-height {TITLE_SDL_W}x{TITLE_SDL_H} RGB565 Title Key Art (zero vertical stretch!) */\n")
+        f.write(f"/* Aspect-accurate full-height {TITLE_SDL_W}x{TITLE_SDL_H} RGB565 Clean Title Background (logo-free!) */\n")
         f.write(f"#define CINEMA_SDL_TITLE_W {TITLE_SDL_W}\n")
         f.write(f"#define CINEMA_SDL_TITLE_H {TITLE_SDL_H}\n")
         f.write(f"static const uint16_t CINEMA_SDL_TITLE_BG[{TITLE_SDL_W * TITLE_SDL_H}] = {{\n")
-        title_raw = read_rgb(os.path.join(IMG_DIR, "title_key_art.jpg"), TITLE_SDL_W, TITLE_SDL_H, crisp_16bit=False)
+        title_bg_clean_path = os.path.join(IMG_DIR, "title_bg_clean_1796393904117.jpg")
+        title_raw = read_rgb(title_bg_clean_path, TITLE_SDL_W, TITLE_SDL_H, crisp_16bit=False)
         title_vals = [rgb888_to_rgb565(title_raw[i], title_raw[i + 1], title_raw[i + 2]) for i in range(0, len(title_raw), 3)]
         for row in range(0, len(title_vals), 16):
             f.write("    " + ",".join(f"0x{v:04X}" for v in title_vals[row:row + 16]) + ",\n")
+        f.write("};\n\n")
+        # Separated transparent PROJECT HEARTH logo + flame shield for staggered Rayearth fly-in
+        SDL_LOGO_W, SDL_LOGO_H = 192, 104
+        logo_png_path = os.path.join(IMG_DIR, "title_logo_crest.png")
+        logo_rgba = subprocess.check_output([
+            "convert", logo_png_path,
+            "-filter", "Lanczos", "-resize", f"{SDL_LOGO_W}x{SDL_LOGO_H}",
+            "-background", "none", "-gravity", "center", "-extent", f"{SDL_LOGO_W}x{SDL_LOGO_H}",
+            "-depth", "8", "rgba:-",
+        ])
+        assert len(logo_rgba) == SDL_LOGO_W * SDL_LOGO_H * 4
+        logo_rgb565 = [rgb888_to_rgb565(logo_rgba[i], logo_rgba[i + 1], logo_rgba[i + 2]) for i in range(0, len(logo_rgba), 4)]
+        logo_alpha = [logo_rgba[i + 3] for i in range(0, len(logo_rgba), 4)]
+        f.write(f"/* Separated transparent PROJECT HEARTH Logo + Flame Shield ({SDL_LOGO_W}x{SDL_LOGO_H} RGB565 + Alpha) */\n")
+        f.write(f"#define CINEMA_SDL_TITLE_LOGO_W {SDL_LOGO_W}\n")
+        f.write(f"#define CINEMA_SDL_TITLE_LOGO_H {SDL_LOGO_H}\n")
+        f.write(f"static const uint16_t CINEMA_SDL_TITLE_LOGO_RGB[{SDL_LOGO_W * SDL_LOGO_H}] = {{\n")
+        for row in range(0, len(logo_rgb565), 16):
+            f.write("    " + ",".join(f"0x{v:04X}" for v in logo_rgb565[row:row + 16]) + ",\n")
+        f.write("};\n")
+        f.write(f"static const uint8_t CINEMA_SDL_TITLE_LOGO_A[{SDL_LOGO_W * SDL_LOGO_H}] = {{\n")
+        for row in range(0, len(logo_alpha), 24):
+            f.write("    " + ",".join(f"{v}" for v in logo_alpha[row:row + 24]) + ",\n")
         f.write("};\n\n")
         f.write(f"#define CINEMA_SDL_PORTRAIT_COUNT {len(PORTRAITS)}\n")
         f.write(f"#define CINEMA_SDL_PORT_W {PORT_W}\n")
@@ -1668,40 +1692,46 @@ def build_rom_headers():
         gen_portraits.append((idx, name, g_tiles16, g_pal_bgr))
     print(f"  Baked {len(PORTRAITS)} 32x32 dialogue portraits (SNES per-char BGR555 PAL7 + Genesis dual PAL1/PAL2)!")
 
-    # --- Bake SNES Hardware Mode 7 8bpp Title Zoom Plate (152x104 = 19x13 = 247 unique 8bpp tiles, 240 colors!) ---
-    # Matches CG_TITLE_ROM_PLATE's 256x168 active artwork window (y=28..195) pixel-for-pixel at M7A=152, M7D=158!
-    SNES_M7_TW, SNES_M7_TH = 19, 13
-    SNES_M7_W, SNES_M7_H = SNES_M7_TW * 8, SNES_M7_TH * 8  # 152 x 104 (247 tiles, tile 0 = black)
-    m7_raw = subprocess.check_output([
-        "convert", title_img_path,
-        "-filter", "Lanczos", "-resize", f"{SNES_M7_W}x{SNES_M7_H}!",
-        "-modulate", "102,114,100", "-unsharp", "0x0.55+0.50+0.02",
-        "-depth", "8", "rgb:-",
+    # --- Bake SNES Hardware Mode 7 8bpp Separated Logo + Flame Shield Plate (160x88 = 20x11 = 220 tiles, 240 colors!) ---
+    # ONLY the isolated PROJECT HEARTH crest & flame shield flies in over pure black (index 0 = 0x0000),
+    # landing pixel-aligned on CG_TITLE_ROM_PLATE's crest (center 128,70; 110x70px) at peak white!
+    logo_png_path = os.path.join(IMG_DIR, "title_logo_crest.png")
+    SNES_M7_TW, SNES_M7_TH = 20, 11
+    SNES_M7_W, SNES_M7_H = SNES_M7_TW * 8, SNES_M7_TH * 8  # 160 x 88 (220 tiles, tile 0 = pure black)
+    m7_rgba = subprocess.check_output([
+        "convert", logo_png_path,
+        "-filter", "Lanczos", "-resize", f"{SNES_M7_W}x{SNES_M7_H - 2}",
+        "-background", "none", "-gravity", "center", "-extent", f"{SNES_M7_W}x{SNES_M7_H}",
+        "-modulate", "102,112,100",
+        "-depth", "8", "rgba:-",
     ])
+    assert len(m7_rgba) == SNES_M7_W * SNES_M7_H * 4
     m7_counts = {}
     for py in range(SNES_M7_H):
         for px in range(SNES_M7_W):
-            o = (py * SNES_M7_W + px) * 3
-            rgb = snap_rgb(m7_raw[o], m7_raw[o + 1], m7_raw[o + 2], 5)
-            # Emphasize gilded PROJECT HEARTH logo crest so close-up zoom looks razor crisp
-            w = 3 if (34 <= px <= 118 and 4 <= py <= 46) else 1
-            m7_counts[rgb] = m7_counts.get(rgb, 0) + w
+            o = (py * SNES_M7_W + px) * 4
+            if m7_rgba[o + 3] < 128:
+                continue
+            rgb = snap_rgb(m7_rgba[o], m7_rgba[o + 1], m7_rgba[o + 2], 5)
+            m7_counts[rgb] = m7_counts.get(rgb, 0) + 1
     m7_pal = median_cut_palette(m7_counts, 240, 5)
     while len(m7_pal) < 256:
         m7_pal.append((0, 0, 0))
-    m7_pal[0] = (0, 0, 0)
+    m7_pal[0] = (0, 0, 0)  # Index 0 = pure black transparent backdrop (flashes -> 0x7FFF white!)
     m7_pal_bgr = [rgb888_to_bgr555(*c) for c in m7_pal]
-    # Fast RGB555 lookup cache for 8bpp indexing with subtle 2x2 ordered dither
     m7_cache = {}
-    m7_bayer = ((-3, 2), (3, -2))
+    m7_bayer = ((-2, 1), (2, -1))
     m7_idx_img = bytearray(SNES_M7_W * SNES_M7_H)
     for py in range(SNES_M7_H):
         for px in range(SNES_M7_W):
-            o = (py * SNES_M7_W + px) * 3
+            o = (py * SNES_M7_W + px) * 4
+            if m7_rgba[o + 3] < 128:
+                m7_idx_img[py * SNES_M7_W + px] = 0
+                continue
             d = m7_bayer[py & 1][px & 1]
-            r = max(0, min(255, m7_raw[o] + d))
-            g = max(0, min(255, m7_raw[o + 1] + d))
-            b = max(0, min(255, m7_raw[o + 2] + d))
+            r = max(0, min(255, m7_rgba[o] + d))
+            g = max(0, min(255, m7_rgba[o + 1] + d))
+            b = max(0, min(255, m7_rgba[o + 2] + d))
             key = (r >> 3, g >> 3, b >> 3)
             ci = m7_cache.get(key)
             if ci is None:
@@ -1727,268 +1757,87 @@ def build_rom_headers():
                 ro = (ty * 8 + py) * SNES_M7_W + tx * 8
                 t[py * 8:py * 8 + 8] = m7_idx_img[ro:ro + 8]
             snes_m7_tiles.append(bytes(t))
-    print(f"  Baked SNES Mode 7 Title Zoom Plate: {SNES_M7_W}x{SNES_M7_H} ({len(snes_m7_tiles)} 8bpp tiles, 240 BGR555 colors = {len(snes_m7_tiles) * 64 + 512} B)")
+    print(f"  Baked SNES Mode 7 Separated Logo Plate: {SNES_M7_W}x{SNES_M7_H} ({len(snes_m7_tiles)} 8bpp tiles, 240 BGR555 colors = {len(snes_m7_tiles) * 64 + 512} B)")
 
-    # --- Bake Genesis 24-Frame 30fps Double-Buffered Title Zoom Sequence (320x160 = 40x20 tiles, <=160 tiles/frame) ---
-    # Reuses the exact 3 palettes (45 colors) of CG_TITLE_ROM_PLATE so the white-flash handoff is 100% seamless!
-    GEN_ZOOM_FRAMES = 24
-    GEN_ZOOM_TW, GEN_ZOOM_TH = 40, 20
-    GEN_ZOOM_W, GEN_ZOOM_H = GEN_ZOOM_TW * 8, GEN_ZOOM_TH * 8  # 320 x 160 (rows 4..23, y=32..191)
-    GEN_ZOOM_MAX_TILES = 160
-
-    # Pre-load high-res source canvas (640x448 -> exact 2x of 320x224 Stage 0 title art) for razor-sharp zoomed crops!
-    hi_w, hi_h = 640, 448
-    hi_art_h = 336  # 2x of 168
-    hi_top_pad = 56  # 2x of 28
-    hi_raw = subprocess.check_output([
-        "convert", title_img_path,
-        "-filter", "Lanczos", "-resize", f"{hi_w}x{hi_art_h}!",
-        "-modulate", "102,114,100", "-unsharp", "0x0.60+0.50+0.02",
-        "-depth", "8", "rgb:-",
+    # --- Bake Genesis Pier Solar-Style Uncompressed 4bpp Chunky Logo Texture (160x86, 15-color BGR333) ---
+    # Driven at runtime by the Motorola 68000 software affine chunky-pixel renderer (zero tile-merge artifacts!).
+    # Column 0 is forced to 0 (transparent sentinel) so out-of-bounds u_lut entries are branch-free!
+    GEN_LOGO_TEX_W, GEN_LOGO_TEX_H = 160, 86
+    glogo_rgba = subprocess.check_output([
+        "convert", logo_png_path,
+        "-filter", "Lanczos", "-resize", f"{GEN_LOGO_TEX_W - 2}x{GEN_LOGO_TEX_H}",
+        "-background", "none", "-gravity", "center", "-extent", f"{GEN_LOGO_TEX_W}x{GEN_LOGO_TEX_H}",
+        "-modulate", "102,114,100",
+        "-depth", "8", "rgba:-",
     ])
-    # Precompute Genesis 3-palette 3-bit RGB lookup tables (8x8x8 = 512 entries per palette) for instant quantization!
-    gen_lut = []
-    for p in range(3):
-        pal = title_gen_pals_rgb[p]
-        lut = [None] * 512
-        for rk in range(8):
-            r = (rk * 255) // 7
-            for gk in range(8):
-                g = (gk * 255) // 7
-                for bk in range(8):
-                    b = (bk * 255) // 7
-                    best_i = 1
-                    best_d = 1 << 30
-                    for ci in range(1, 16):
-                        pr, pg, pb = pal[ci]
-                        dr = r - pr
-                        dg = g - pg
-                        db = b - pb
-                        d = dr * dr * 3 + dg * dg * 6 + db * db * 2
-                        if d < best_d:
-                            best_d = d
-                            best_i = ci
-                    lut[(rk << 6) | (gk << 3) | bk] = (best_i, best_d)
-        gen_lut.append(lut)
-
-    BAYER4_GEN = (
-        (-16, 4, -12, 8),
-        (12, -8, 16, -4),
-        (-10, 10, -14, 6),
-        (14, -6, 10, -12),
-    )
-
-    def quantize_gen_zoom_frame(frame_rgb):
-        """Quantize a 320x160 frame to the fixed 3-palette Title CRAM with H/V flip dedup & merge <= 160 tiles."""
-        rgb_tiles = extract_rgb_tiles(frame_rgb, GEN_ZOOM_W, GEN_ZOOM_H)
-        unique_tiles = []
-        unique_pals = []
-        unique_weights = []
-        tile_lookup = {}
-        tilemap = []
-        for ty in range(GEN_ZOOM_TH):
-            for tx in range(GEN_ZOOM_TW):
-                ti = ty * GEN_ZOOM_TW + tx
-                t_rgb = rgb_tiles[ti]
-                # Pick best palette among the 3 fixed Title palettes
-                best_p = 0
-                best_err = 1 << 60
-                for p in range(3):
-                    lut = gen_lut[p]
-                    err = 0
-                    for (r, g, b) in t_rgb:
-                        key = ((r * 7 + 127) // 255 << 6) | ((g * 7 + 127) // 255 << 3) | ((b * 7 + 127) // 255)
-                        err += lut[key][1]
-                    if err < best_err:
-                        best_err = err
-                        best_p = p
-                lut = gen_lut[best_p]
-                idx_t = bytearray(64)
-                for py in range(8):
-                    brow = BAYER4_GEN[py & 3]
-                    ro = py * 8
-                    for px in range(8):
-                        r, g, b = t_rgb[ro + px]
-                        dv = brow[px & 3]
-                        rk = max(0, min(255, r + dv))
-                        gk = max(0, min(255, g + dv))
-                        bk = max(0, min(255, b + dv))
-                        key = ((rk * 7 + 127) // 255 << 6) | ((gk * 7 + 127) // 255 << 3) | ((bk * 7 + 127) // 255)
-                        idx_t[ro + px] = lut[key][0]
-                raw_t = bytes(idx_t)
-                found = tile_lookup.get((raw_t, best_p))
-                if found is not None:
-                    tid, hf, vf = found
-                    unique_weights[tid] += 1.0
-                    tilemap.append((tid, best_p, hf, vf))
-                else:
-                    tid = len(unique_tiles)
-                    unique_tiles.append(raw_t)
-                    unique_pals.append(best_p)
-                    # Prioritize logo & center region during merge
-                    w = 5.0 if (8 <= tx <= 31 and 2 <= ty <= 13) else 1.2
-                    unique_weights.append(w)
-                    th_t = flip_tile_h(raw_t)
-                    tv_t = flip_tile_v(raw_t)
-                    thv_t = flip_tile_v(th_t)
-                    tile_lookup[(raw_t, best_p)] = (tid, 0, 0)
-                    tile_lookup.setdefault((th_t, best_p), (tid, 1, 0))
-                    tile_lookup.setdefault((tv_t, best_p), (tid, 0, 1))
-                    tile_lookup.setdefault((thv_t, best_p), (tid, 1, 1))
-                    tilemap.append((tid, best_p, 0, 0))
-
-        # Perceptual merge down to <= GEN_ZOOM_MAX_TILES
-        if len(unique_tiles) > GEN_ZOOM_MAX_TILES:
-            n_orig = len(unique_tiles)
-            rgb_cache = []
-            quad_cache = []
-            for tid in range(n_orig):
-                pal = title_gen_pals_rgb[unique_pals[tid]]
-                t = unique_tiles[tid]
-                pxs = [pal[c] for c in t]
-                rgb_cache.append(pxs)
-                q = []
-                for qy in (0, 4):
-                    for qx in (0, 4):
-                        sr = sg = sb = 0
-                        for py in range(qy, qy + 4):
-                            ro = py * 8 + qx
-                            for px in range(4):
-                                r, g, b = pxs[ro + px]
-                                sr += r; sg += g; sb += b
-                        q.extend((sr >> 4, sg >> 4, sb >> 4))
-                quad_cache.append(tuple(q))
-
-            def pair_err(i, j):
-                pi, pj = rgb_cache[i], rgb_cache[j]
-                best_e = 1 << 60
-                best_f = (0, 0)
-                for vf in (0, 1):
-                    for hf in (0, 1):
-                        e = 0
-                        for y in range(8):
-                            sy = (7 - y) if vf else y
-                            ri = y * 8; rj = sy * 8
-                            for x in range(8):
-                                sx = (7 - x) if hf else x
-                                r1, g1, b1 = pi[ri + x]
-                                r2, g2, b2 = pj[rj + sx]
-                                dr = r1 - r2; dg = g1 - g2; db = b1 - b2
-                                e += dr * dr * 3 + dg * dg * 6 + db * db * 2
-                            if e >= best_e:
-                                break
-                        if e < best_e:
-                            best_e = e
-                            best_f = (hf, vf)
-                return best_e, best_f[0], best_f[1]
-
-            def qdist(qa, qb):
-                best = 1 << 60
-                for perm in ((0, 1, 2, 3), (1, 0, 3, 2), (2, 3, 0, 1), (3, 2, 1, 0)):
-                    s = 0
-                    for k in range(4):
-                        a0 = k * 3; b0 = perm[k] * 3
-                        dr = qa[a0] - qb[b0]; dg = qa[a0 + 1] - qb[b0 + 1]; db = qa[a0 + 2] - qb[b0 + 2]
-                        s += dr * dr * 3 + dg * dg * 6 + db * db * 2
-                    if s < best:
-                        best = s
-                return best
-
-            by_pal = {}
-            for tid, p in enumerate(unique_pals):
-                by_pal.setdefault(p, []).append(tid)
-            heap = []
-            for _p, tids in by_pal.items():
-                m = len(tids)
-                for a in range(m):
-                    ti = tids[a]
-                    qa = quad_cache[ti]
-                    cands = [(qdist(qa, quad_cache[tids[b]]), tids[b]) for b in range(a + 1, m)]
-                    cands.sort()
-                    for _, tj in cands[:14]:
-                        err, hf, vf = pair_err(ti, tj)
-                        wt = min(unique_weights[ti], unique_weights[tj])
-                        heapq.heappush(heap, (err * wt, ti, tj, hf, vf))
-            alive = [True] * n_orig
-            parent = [(i, 0, 0) for i in range(n_orig)]
-            cur_alive = n_orig
-            while cur_alive > GEN_ZOOM_MAX_TILES and heap:
-                _cost, i, j, hf, vf = heapq.heappop(heap)
-                if not alive[i] or not alive[j]:
-                    continue
-                if unique_weights[i] < unique_weights[j]:
-                    i, j = j, i
-                alive[j] = False
-                parent[j] = (i, hf, vf)
-                unique_weights[i] += unique_weights[j]
-                cur_alive -= 1
-
-            def resolve(tid):
-                hf = 0; vf = 0; cur = tid
-                while parent[cur][0] != cur:
-                    nxt, eh, ev = parent[cur]
-                    hf ^= eh; vf ^= ev; cur = nxt
-                return cur, hf, vf
-
-            new_tiles = []
-            remap = {}
-            for tid in range(n_orig):
-                if alive[tid]:
-                    remap[tid] = len(new_tiles)
-                    new_tiles.append(unique_tiles[tid])
-            tilemap = [(remap[r], p, hf ^ rh, vf ^ rv) for (tid, p, hf, vf) in tilemap for (r, rh, rv) in (resolve(tid),)]
-            unique_tiles = new_tiles
-
-        enc_map = []
-        for tid, p, hf, vf in tilemap:
-            pal_slot = GEN_PAL_SLOTS[p]
-            enc_map.append((pal_slot << 13) | (vf << 12) | (hf << 11) | (tid & 0x07FF))
-        return unique_tiles, enc_map
-
-    gen_zoom_baked = []
-    zoom_total_tiles = 0
-    for fi in range(GEN_ZOOM_FRAMES):
-        u = fi / float(GEN_ZOOM_FRAMES - 1)  # 0.0 -> 1.0
-        # Dramatic Rayearth-style exponential/cubic ease-out zoom: 3.8x -> 1.0x!
-        ease = 1.0 - (1.0 - u) ** 2.6
-        scale = 3.8 * (1.0 - ease) + 1.0 * ease
-        # Focus starts dead-center on gilded PROJECT HEARTH lettering (y=84 in 336px hi_art) -> settles to y=168 (center)
-        focus_x = hi_w * 0.50
-        focus_y = 84.0 * (1.0 - ease) + 168.0 * ease
-        # Active Stage 0 aperture is y=32..191 (160px) inside the 224px canvas -> 320px tall in 448px hi-res space
-        half_w = (hi_w * 0.5) / scale
-        half_h = (320.0 * 0.5) / scale
-        if fi == GEN_ZOOM_FRAMES - 1:
-            # Final frame matches Stage 0 aperture (rows 32..191 of full 320x224 title_gen_full_rgb) pixel-for-pixel!
-            frame_rgb = title_gen_full_rgb[32 * GEN_ZOOM_W * 3:(32 + GEN_ZOOM_H) * GEN_ZOOM_W * 3]
-        else:
-            out_buf = bytearray(GEN_ZOOM_W * GEN_ZOOM_H * 3)
-            oi = 0
-            for y in range(GEN_ZOOM_H):
-                sy_f = (focus_y - half_h) + (y + 0.5) * (2.0 * half_h / GEN_ZOOM_H)
-                sy = int(sy_f)
-                if sy < 0:
-                    sy = 0
-                elif sy >= hi_art_h:
-                    sy = hi_art_h - 1
-                row_off = sy * hi_w * 3
-                for x in range(GEN_ZOOM_W):
-                    sx_f = (focus_x - half_w) + (x + 0.5) * (2.0 * half_w / GEN_ZOOM_W)
-                    sx = int(sx_f)
-                    if sx < 0:
-                        sx = 0
-                    elif sx >= hi_w:
-                        sx = hi_w - 1
-                    so = row_off + sx * 3
-                    out_buf[oi] = hi_raw[so]
-                    out_buf[oi + 1] = hi_raw[so + 1]
-                    out_buf[oi + 2] = hi_raw[so + 2]
-                    oi += 3
-            frame_rgb = bytes(out_buf)
-        ztiles, zmap = quantize_gen_zoom_frame(frame_rgb)
-        zoom_total_tiles += len(ztiles)
-        gen_zoom_baked.append((ztiles, zmap))
-    print(f"  Baked Genesis 30fps Title Zoom: {GEN_ZOOM_FRAMES} frames ({GEN_ZOOM_W}x{GEN_ZOOM_H}), {zoom_total_tiles} total tiles ({zoom_total_tiles * 32 + GEN_ZOOM_FRAMES * GEN_ZOOM_TW * GEN_ZOOM_TH * 2} B)")
+    assert len(glogo_rgba) == GEN_LOGO_TEX_W * GEN_LOGO_TEX_H * 4
+    glogo_counts = {}
+    for py in range(GEN_LOGO_TEX_H):
+        for px in range(1, GEN_LOGO_TEX_W):
+            o = (py * GEN_LOGO_TEX_W + px) * 4
+            if glogo_rgba[o + 3] < 128:
+                continue
+            rgb = snap_rgb(glogo_rgba[o], glogo_rgba[o + 1], glogo_rgba[o + 2], 3)
+            glogo_counts[rgb] = glogo_counts.get(rgb, 0) + 1
+    glogo_pal = median_cut_palette(glogo_counts, 15, 3)
+    while len(glogo_pal) < 16:
+        glogo_pal.append((0, 0, 0))
+    glogo_pal[0] = (0, 0, 0)  # Index 0 = pure black transparent backdrop
+    # 3 rounds of k-means refinement for crisp metallic gold + crimson flame + dark ink outline
+    glogo_pts = []
+    for py in range(GEN_LOGO_TEX_H):
+        for px in range(1, GEN_LOGO_TEX_W):
+            o = (py * GEN_LOGO_TEX_W + px) * 4
+            if glogo_rgba[o + 3] >= 128:
+                glogo_pts.append((glogo_rgba[o], glogo_rgba[o + 1], glogo_rgba[o + 2]))
+    for _ in range(3):
+        sums = [[0, 0, 0, 0] for _ in range(16)]
+        for r, g, b in glogo_pts:
+            best_i = 1
+            best_d = 1 << 30
+            for ci in range(1, 16):
+                pr, pg, pb = glogo_pal[ci]
+                d = (r - pr) * (r - pr) * 3 + (g - pg) * (g - pg) * 6 + (b - pb) * (b - pb) * 2
+                if d < best_d:
+                    best_d = d
+                    best_i = ci
+            sums[best_i][0] += r
+            sums[best_i][1] += g
+            sums[best_i][2] += b
+            sums[best_i][3] += 1
+        for ci in range(1, 16):
+            if sums[ci][3] > 0:
+                wt = sums[ci][3]
+                glogo_pal[ci] = snap_rgb(int(round(sums[ci][0] / wt)),
+                                         int(round(sums[ci][1] / wt)),
+                                         int(round(sums[ci][2] / wt)), 3)
+    glogo_pal_bgr = [rgb888_to_bgr333(*c) for c in glogo_pal]
+    glogo_bayer = ((-6, 4), (4, -6))
+    glogo_tex_lo = bytearray(GEN_LOGO_TEX_W * GEN_LOGO_TEX_H)
+    glogo_tex_hi = bytearray(GEN_LOGO_TEX_W * GEN_LOGO_TEX_H)
+    for py in range(GEN_LOGO_TEX_H):
+        for px in range(GEN_LOGO_TEX_W):
+            idx_p = py * GEN_LOGO_TEX_W + px
+            o = idx_p * 4
+            if px == 0 or glogo_rgba[o + 3] < 128:
+                glogo_tex_lo[idx_p] = 0
+                glogo_tex_hi[idx_p] = 0
+                continue
+            d = glogo_bayer[py & 1][px & 1]
+            r = max(0, min(255, glogo_rgba[o] + d))
+            g = max(0, min(255, glogo_rgba[o + 1] + d))
+            b = max(0, min(255, glogo_rgba[o + 2] + d))
+            best_i = 1
+            best_d = 1 << 30
+            for ci in range(1, 16):
+                pr, pg, pb = glogo_pal[ci]
+                dist = (r - pr) * (r - pr) * 3 + (g - pg) * (g - pg) * 6 + (b - pb) * (b - pb) * 2
+                if dist < best_d:
+                    best_d = dist
+                    best_i = ci
+            glogo_tex_lo[idx_p] = best_i
+            glogo_tex_hi[idx_p] = best_i << 4
+    print(f"  Baked Genesis Pier Solar M68K Chunky Logo Texture: {GEN_LOGO_TEX_W}x{GEN_LOGO_TEX_H} ({len(glogo_tex_lo) * 2} B ROM, 15 BGR333 colors)")
 
     # 1. Write C header: SNES externs + tile counts; Genesis 3-palette arrays + pre-encoded map attr words
     with open(OUT_ROM, "w") as f:
@@ -2017,11 +1866,11 @@ def build_rom_headers():
             f.write(f"extern char cg_plate{idx}_tiles, cg_plate{idx}_map, cg_plate{idx}_pal; /* {name} */\n")
         f.write("extern char snes_portrait_tiles; /* 11 x 16 4bpp 32x32 character portraits (5632 B) */\n")
         f.write("extern char snes_portrait_pals;  /* 11 x 16 BGR555 per-character CGRAM PAL7 palettes (352 B) */\n")
-        f.write("#define SNES_TITLE_M7_TW 19u\n")
-        f.write("#define SNES_TITLE_M7_TH 13u\n")
-        f.write("#define SNES_TITLE_M7_TILES 247u\n")
-        f.write("extern char snes_title_m7_tiles; /* 247 x 64B 8bpp Mode 7 Title Zoom plate (15808 B) */\n")
-        f.write("extern char snes_title_m7_pal;   /* 256 x 2B BGR555 Mode 7 Title Zoom palette (512 B) */\n")
+        f.write(f"#define SNES_TITLE_M7_TW {SNES_M7_TW}u\n")
+        f.write(f"#define SNES_TITLE_M7_TH {SNES_M7_TH}u\n")
+        f.write(f"#define SNES_TITLE_M7_TILES {len(snes_m7_tiles)}u\n")
+        f.write("extern char snes_title_m7_tiles; /* 220 x 64B 8bpp Mode 7 Separated Logo + Flame Shield (14080 B) */\n")
+        f.write("extern char snes_title_m7_pal;   /* 256 x 2B BGR555 Mode 7 Separated Logo palette (512 B) */\n")
         f.write("#else\n\n")
         f.write(f"#define CINEMA_ROM_TW {GEN_TW}\n")
         f.write(f"#define CINEMA_ROM_TH {GEN_TH}\n")
@@ -2085,32 +1934,19 @@ def build_rom_headers():
                 f.write("        " + ",".join(f"0x{v:08X}u" for v in u32s) + ",\n")
             f.write("    },\n")
         f.write("};\n\n")
-        f.write("/* 24-Frame 30fps Double-Buffered Title Zoom Sequence (320x160, fixed Title 3-palette 45 colors) */\n")
-        f.write(f"#define GEN_TITLE_ZOOM_FRAMES {GEN_ZOOM_FRAMES}u\n")
-        f.write(f"#define GEN_TITLE_ZOOM_TW {GEN_ZOOM_TW}u\n")
-        f.write(f"#define GEN_TITLE_ZOOM_TH {GEN_ZOOM_TH}u\n")
-        f.write(f"#define GEN_TITLE_ZOOM_MAP_LEN {GEN_ZOOM_TW * GEN_ZOOM_TH}u\n")
-        f.write(f"static const uint16_t GEN_TITLE_ZOOM_TCOUNTS[{GEN_ZOOM_FRAMES}] = {{\n    ")
-        f.write(", ".join(f"{len(zf[0])}u" for zf in gen_zoom_baked))
+        f.write(f"/* Pier Solar-Style M68000 Software Affine Chunky Logo Texture ({GEN_LOGO_TEX_W}x{GEN_LOGO_TEX_H}, 15 BGR333 colors) */\n")
+        f.write(f"#define GEN_LOGO_TEX_W {GEN_LOGO_TEX_W}u\n")
+        f.write(f"#define GEN_LOGO_TEX_H {GEN_LOGO_TEX_H}u\n")
+        f.write("static const uint16_t GEN_LOGO_PAL[16] = {\n    ")
+        f.write(",".join(f"0x{v:04X}u" for v in glogo_pal_bgr))
         f.write("\n};\n")
-        for fi, (ztiles, zmap) in enumerate(gen_zoom_baked):
-            f.write(f"static const uint16_t GEN_TITLE_ZOOM_MAP_{fi}[GEN_TITLE_ZOOM_MAP_LEN] = {{\n")
-            for r in range(0, len(zmap), 16):
-                f.write("    " + ",".join(f"0x{v:04X}u" for v in zmap[r:r + 16]) + ",\n")
-            f.write("};\n")
-            f.write(f"static const uint32_t GEN_TITLE_ZOOM_TILES_{fi}[{len(ztiles) * 8}] = {{\n")
-            for t in ztiles:
-                packed = pack_genesis_tile(t)
-                u32s = struct.unpack(">8I", packed)
-                f.write("    " + ",".join(f"0x{v:08X}u" for v in u32s) + ",\n")
-            f.write("};\n")
-        f.write("static const uint32_t * const GEN_TITLE_ZOOM_TILE_PTRS[GEN_TITLE_ZOOM_FRAMES] = {\n")
-        for fi in range(GEN_ZOOM_FRAMES):
-            f.write(f"    GEN_TITLE_ZOOM_TILES_{fi},\n")
+        f.write(f"static const uint8_t GEN_LOGO_TEX_LO[{GEN_LOGO_TEX_W * GEN_LOGO_TEX_H}] = {{\n")
+        for r in range(0, len(glogo_tex_lo), 32):
+            f.write("    " + ",".join(f"{v}" for v in glogo_tex_lo[r:r + 32]) + ",\n")
         f.write("};\n")
-        f.write("static const uint16_t * const GEN_TITLE_ZOOM_MAP_PTRS[GEN_TITLE_ZOOM_FRAMES] = {\n")
-        for fi in range(GEN_ZOOM_FRAMES):
-            f.write(f"    GEN_TITLE_ZOOM_MAP_{fi},\n")
+        f.write(f"static const uint8_t GEN_LOGO_TEX_HI[{GEN_LOGO_TEX_W * GEN_LOGO_TEX_H}] = {{\n")
+        for r in range(0, len(glogo_tex_hi), 24):
+            f.write("    " + ",".join(f"0x{v:02X}u" for v in glogo_tex_hi[r:r + 24]) + ",\n")
         f.write("};\n")
         f.write("#endif /* HEARTH_TARGET_SNES */\n\n")
         f.write("#endif /* HEARTH_CINEMA_CG_ROM_H */\n")

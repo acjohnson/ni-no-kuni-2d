@@ -19,7 +19,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import titleKeyArt from './assets/images/title_key_art.jpg';
+import titleBgClean from './assets/images/title_bg_clean_1796393904117.jpg';
+import titleLogoCrest from './assets/images/title_logo_crest.png';
 import { BattleHudOverlay } from './components/BattleHudOverlay';
 import { CinemaTheater } from './components/CinemaTheater';
 import { ControlsModal } from './components/ControlsModal';
@@ -758,14 +759,15 @@ export default function App() {
                 </button>
               )}
 
-              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN (Rayearth-Style Crest Zoom + White Flash + Split-World Particles) */}
+              {/* OVERHAULED ILLUSTRATED SPLIT-WORLD TITLE SCREEN (Separated Crest Staggered Rayearth Fly-In + White Flash + Split-World Particles) */}
               {ui?.mode === 'TITLE' && splashStage >= 2 && (() => {
+                const SCALE_STEPS = [4.20, 3.55, 2.98, 2.50, 2.10, 1.77, 1.50, 1.29, 1.14, 1.04, 0.95, 1.03, 1.00];
+                const CYT_STEPS   = [0.000, 0.078, 0.176, 0.297, 0.430, 0.570, 0.703, 0.820, 0.914, 0.977, 1.016, 0.992, 1.000];
                 const itick = ui.titleIntroTick;
                 const inIntroZoom = itick < TITLE_INTRO_FLASH_PEAK;
-                const zoomU = Math.min(1, itick / TITLE_INTRO_ZOOM_END);
-                const zoomEase = 1 - Math.pow(1 - zoomU, 3);
-                const zoomScale = inIntroZoom ? 3.8 - 2.8 * zoomEase : 1;
-                const zoomOriginY = inIntroZoom ? 24 + 26 * zoomEase : 50;
+                const step = itick >= TITLE_INTRO_ZOOM_END ? 12 : Math.min(12, Math.floor(itick / 4));
+                const logoScale = inIntroZoom ? SCALE_STEPS[step] : 1;
+                const logoCyPct = inIntroZoom ? 50 - (50 - 24.87) * CYT_STEPS[step] : 24.87;
                 const flashOpacity =
                   itick < TITLE_INTRO_FLASH_START || itick >= TITLE_INTRO_FLASH_END
                     ? 0
@@ -777,7 +779,7 @@ export default function App() {
                 const chimeRevealed = itick >= TITLE_INTRO_CHIME;
                 return (
                 <div
-                  className="absolute inset-0 overflow-hidden bg-[#06050C] select-none"
+                  className="absolute inset-0 overflow-hidden bg-black select-none"
                   onClick={itick < TITLE_INTRO_DONE ? handlePressStart : undefined}
                 >
                   <div
@@ -785,23 +787,31 @@ export default function App() {
                       titleVisible ? 'opacity-100' : 'opacity-0'
                     }`}
                   >
-                    {/* Painted Split-World Key Art Backdrop: Crest Zoom-Back (ticks 0..67) -> Sinusoidal Ken Burns */}
+                    {/* Clean Logo-Free Painted Dual-World Scene: Hidden during logo fly-in, revealed seamlessly at peak white (tick 68) */}
+                    {!inIntroZoom && (
+                      <img
+                        src={titleBgClean}
+                        alt="Alderbrook autumn valley meeting Evertale's emerald islands"
+                        referrerPolicy="no-referrer"
+                        className={`pixelated absolute inset-0 h-full w-full object-cover object-center ${
+                          itick >= TITLE_INTRO_FLASH_END ? 'title-ken-burns' : ''
+                        }`}
+                      />
+                    )}
+
+                    {/* Separated PROJECT HEARTH Logo + Flame Shield: Staggered 15fps Rayearth Fly-In -> Resting Crest over Hollow Oak */}
                     <img
-                      src={titleKeyArt}
-                      alt="Alderbrook autumn valley meeting Evertale's emerald islands"
+                      src={titleLogoCrest}
+                      alt="Project Hearth"
                       referrerPolicy="no-referrer"
-                      className={`pixelated absolute inset-0 h-full w-full object-cover object-center ${
-                        itick >= TITLE_INTRO_FLASH_END ? 'title-ken-burns' : ''
-                      }`}
-                      style={
-                        inIntroZoom
-                          ? {
-                              transform: `scale(${zoomScale.toFixed(4)})`,
-                              transformOrigin: `50% ${zoomOriginY.toFixed(2)}%`,
-                              willChange: 'transform',
-                            }
-                          : undefined
-                      }
+                      className="pointer-events-none absolute left-1/2 z-[2] w-[43%] max-w-none select-none"
+                      style={{
+                        top: `${logoCyPct.toFixed(2)}%`,
+                        transform: `translate(-50%, -50%) scale(${logoScale.toFixed(3)})`,
+                        transformOrigin: '50% 50%',
+                        transition: 'none',
+                        willChange: 'transform',
+                      }}
                     />
 
                     {/* Soft Breathing Emerald-Gold Glow along the Central Oak Portal Fissure */}
@@ -1000,7 +1010,7 @@ export default function App() {
                 <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A0914]/82 px-4 py-3">
                   {ui.saveMenu.returnMode === 'TITLE' && (
                     <img
-                      src={titleKeyArt}
+                      src={titleBgClean}
                       alt=""
                       className="pixelated title-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
                     />
@@ -1101,7 +1111,7 @@ export default function App() {
               {ui?.mode === 'CREDITS' && (
                 <div className="absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#0A0914]/88 px-5 py-4 text-center">
                   <img
-                    src={titleKeyArt}
+                    src={titleBgClean}
                     alt=""
                     className="pixelated title-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
                   />
