@@ -17,13 +17,14 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Shared 16-color Grandia x Lunar Storybook UI Palette (0 = transparent)
-# Matches warm antique brass, sunlit parchment, mottled sage-moss, ruby/rose heart, azure crystal, oak brown
+# Matches warm antique brass, sunlit parchment, mottled sage-moss, ruby/rose heart, azure crystal, oak brown.
+# Indices 1..4 are tuned to give 4 distinct 9-bit Genesis BGR333 sage-moss shades for the embossed watermark.
 MENU_PALETTE = [
     0x000000,  # 0: Transparent
-    0x1B261C,  # 1: Deep Pine Ink / Outline
-    0x2E4030,  # 2: Mottled Moss Panel Dark
-    0x394F3A,  # 3: Mottled Moss Panel Mid
-    0x496548,  # 4: Sage Tapestry Highlight
+    0x18281A,  # 1: Deep Pine Ink / Outline / Subtle Emboss Groove (Gen 0x0020)
+    0x2C4630,  # 2: Rich Sage-Moss Base (Gen 0x0242)
+    0x3A5E42,  # 3: Soft Raised Sage Logo Fill (Gen 0x0462)
+    0x4E7252,  # 4: Sunlit Sage Emboss Highlight Rim (Gen 0x0464)
     0x6E5332,  # 5: Antique Bronze / Leather Dark
     0xA88248,  # 6: Warm Brass / Oak Mid
     0xDFBD72,  # 7: Sunlit Gold / Brass Rim
@@ -35,6 +36,14 @@ MENU_PALETTE = [
     0x4B8B46,  # 13: Emerald Leaf / Tonic Green
     0x8BD26B,  # 14: Bright Clover / Spark
     0xFFFFFF,  # 15: Pure Specular White
+]
+
+# Dedicated 4-color 2bpp SNES BG2 Embossed Sage-Moss Watermark Palette (15-bit BGR555)
+SNES_WM_PALETTE = [
+    0x2E4532,  # 0: Rich Sage-Moss Tapestry Base (also CGRAM 0 backdrop)
+    0x203324,  # 1: Subtle Carved Emboss Shadow Groove
+    0x38553D,  # 2: Soft Raised Embossed Logo Fill
+    0x4B6F50,  # 3: Crisp Sunlit Emboss Highlight Rim
 ]
 
 CHAR_TO_IDX = {
@@ -324,18 +333,19 @@ ICONS_16X16 = [
     ),
 ]
 
-# 9 x 8x8 Grandia Textured Moss-Tapestry & Antique Brass 3D Bevel Frame Chrome Tiles
+# 9 x 8x8 Grandia Antique Brass 3D Bevel Frame Chrome Tiles (transparent inner edges so
+# the hardware-scrolling diagonal "PROJECT HEARTH" watermark glides smoothly underneath!)
 CHROME_8X8 = [
-    # 0: Mottled Sage-Moss Tapestry Interior Fill
+    # 0: Transparent Interior Fill (lets scrolling diagonal watermark show seamlessly!)
     [
-        "mdmmmdms",
-        "mmmsmmmd",
-        "dmmmdmmm",
-        "mmmdmmsm",
-        "smdmmmmd",
-        "mmmdmmms",
-        "mdmmmsmm",
-        "mmmsmdmm",
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
     ],
     # 1: Top Brass Bevel Border
     [
@@ -345,13 +355,13 @@ CHROME_8X8 = [
         "oooooooo",
         "bbbbbbbb",
         "kkkkkkkk",
-        "mdmmmdms",
-        "mmmsmmmd",
+        "........",
+        "........",
     ],
     # 2: Bottom Brass Bevel Border
     [
-        "mdmmmdms",
-        "mmmsmmmd",
+        "........",
+        "........",
         "kkkkkkkk",
         "pppppppp",
         "gggggggg",
@@ -361,25 +371,25 @@ CHROME_8X8 = [
     ],
     # 3: Left Brass Bevel Border
     [
-        "kpgobkmd",
-        "kpgobkmm",
-        "kpgobkdm",
-        "kpgobkmm",
-        "kpgobksm",
-        "kpgobkmm",
-        "kpgobkmd",
-        "kpgobkmm",
+        "kpgobk..",
+        "kpgobk..",
+        "kpgobk..",
+        "kpgobk..",
+        "kpgobk..",
+        "kpgobk..",
+        "kpgobk..",
+        "kpgobk..",
     ],
     # 4: Right Brass Bevel Border
     [
-        "mdkpgobk",
-        "mmkpgobk",
-        "dmkpgobk",
-        "mmkpgobk",
-        "smkpgobk",
-        "mmkpgobk",
-        "mdkpgobk",
-        "mmkpgobk",
+        "..kpgobk",
+        "..kpgobk",
+        "..kpgobk",
+        "..kpgobk",
+        "..kpgobk",
+        "..kpgobk",
+        "..kpgobk",
+        "..kpgobk",
     ],
     # 5: Top-Left Ornate Brass Corner
     [
@@ -389,8 +399,8 @@ CHROME_8X8 = [
         "kpgooooo",
         "kpgobbbb",
         "kpgobkkk",
-        "kpgobkmd",
-        "kpgobkmm",
+        "kpgobk..",
+        "kpgobk..",
     ],
     # 6: Top-Right Ornate Brass Corner
     [
@@ -400,13 +410,13 @@ CHROME_8X8 = [
         "ooooobgk",
         "bbbbogpk",
         "kkkbogpk",
-        "mdkpgobk",
-        "mmkpgobk",
+        "..kpgobk",
+        "..kpgobk",
     ],
     # 7: Bottom-Left Ornate Brass Corner
     [
-        "kpgobkmd",
-        "kpgobkmm",
+        "kpgobk..",
+        "kpgobk..",
         "kpgobkkk",
         "kpgobppp",
         "kpgooggg",
@@ -416,8 +426,8 @@ CHROME_8X8 = [
     ],
     # 8: Bottom-Right Ornate Brass Corner
     [
-        "mdkpgobk",
-        "mmkpgobk",
+        "..kpgobk",
+        "..kpgobk",
         "kkkbogpk",
         "pppbogpk",
         "ggggogpk",
@@ -456,6 +466,21 @@ def encode_snes_4bpp(tile8):
     return bytes(b)
 
 
+def encode_snes_2bpp(tile8):
+    """Encode 8x8 pixel indices (0..3) into 16 bytes SNES 2bpp planar format (for BG2)."""
+    b = bytearray(16)
+    for y in range(8):
+        p0 = p1 = 0
+        for x in range(8):
+            c = tile8[y][x] & 3
+            bit = 7 - x
+            if c & 1: p0 |= (1 << bit)
+            if c & 2: p1 |= (1 << bit)
+        b[y * 2 + 0] = p0
+        b[y * 2 + 1] = p1
+    return bytes(b)
+
+
 def encode_gen_4bpp(tile8):
     """Encode 8x8 pixel indices into 8 u32 words (big-endian nibble-packed Genesis VDP format)."""
     words = []
@@ -481,25 +506,152 @@ def rgb_to_bgr333(rgb):
     return (b << 9) | (g << 5) | (r << 1)
 
 
+def bake_diagonal_watermark():
+    """
+    Pre-bake a 4x-supersampled (512x256 -> 128x64 half-brick -> 128x128 seamless toroidal)
+    diagonally-tilted embossed "PROJECT HEARTH" + Hearth Crest watermark wallpaper!
+    Returns:
+      - wm_tiles_2bpp: list of unique 8x8 tiles with indices 0..3 (0=base, 1=shadow, 2=fill, 3=highlight)
+      - wm_map_16x8:   128 tile indices (16 cols x 8 rows); rows 8..15 wrap via (col + 8) & 15!
+    """
+    import subprocess
+    import tempfile
+
+    FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+    W, H = 128, 64
+    SCALE = 4
+    SW, SH = W * SCALE, H * SCALE  # 512 x 256
+
+    # Render a single crisp rotated "PROJECT HEARTH" serif crest badge on a 512x256 supersampled canvas,
+    # then composite toroidally across all brick-staggered lattice neighbors (128,0) and (64,64) so
+    # edges wrap with 100.00% mathematical perfection!
+    with tempfile.TemporaryDirectory() as tmpd:
+        stamp_png = os.path.join(tmpd, "stamp.png")
+        torus_raw = os.path.join(tmpd, "torus.gray")
+
+        # 1. Draw the crisp 4x supersampled "PROJECT HEARTH" emblem + filigree rule + diamond stars
+        #    onto a transparent 640x320 canvas and rotate by -18 degrees with Lanczos filtering.
+        cmd_stamp = [
+            "convert", "-size", "640x320", "xc:black",
+            "-fill", "white", "-stroke", "none",
+            "-font", FONT_PATH, "-gravity", "Center",
+            # Small tracked "PROJECT" above
+            "-pointsize", "42", "-kerning", "10",
+            "-annotate", "+0-44", "PROJECT",
+            # Grand bold "HEARTH" centerpiece
+            "-pointsize", "82", "-kerning", "4",
+            "-annotate", "+0+24", "HEARTH",
+            # Subtle storybook crest rule + twin diamonds under HEARTH
+            "-draw", "rectangle 152,226 488,233",
+            "-draw", "polygon 124,229 134,219 144,229 134,239",
+            "-draw", "polygon 496,229 506,219 516,229 506,239",
+            # Subtle twin diamonds flanking PROJECT
+            "-draw", "polygon 160,116 170,106 180,116 170,126",
+            "-draw", "polygon 460,116 470,106 480,116 470,126",
+            "-background", "black", "-filter", "Lanczos",
+            "-distort", "SRT", "-18",
+            "-gravity", "Center", "-crop", "640x320+0+0", "+repage",
+            stamp_png,
+        ]
+        subprocess.run(cmd_stamp, check=True)
+
+        # 2. Composite toroidally on the brick-staggered lattice v1=(512,0), v2=(256,256)
+        #    using Screen/Lighten blend onto a 512x256 grayscale heightmap, then Lanczos downsample to 128x64!
+        cmd_torus = ["convert", "-size", f"{SW}x{SH}", "xc:black"]
+        # Stamp center in 512x256 is (256, 128); stamp image is 640x320 (offset -64, -32)
+        for ky in (-1, 0, 1):
+            for kx in (-1, 0, 1):
+                ox = kx * SW + ky * (SW // 2) + (SW - 640) // 2
+                oy = ky * SH + (SH - 320) // 2
+                geom = f"{ox:+d}{oy:+d}"
+                cmd_torus += [stamp_png, "-geometry", geom, "-compose", "Lighten", "-composite"]
+        cmd_torus += [
+            "-filter", "Lanczos", "-resize", f"{W}x{H}!",
+            "-colorspace", "Gray", "-depth", "8",
+            f"gray:{torus_raw}",
+        ]
+        subprocess.run(cmd_torus, check=True)
+
+        with open(torus_raw, "rb") as rf:
+            gray = rf.read()
+        assert len(gray) == W * H, f"Expected {W * H} gray bytes, got {len(gray)}"
+
+    # Convert grayscale mask (0..255) into a 4-shade embossed 3D relief grid (128x64):
+    #   0 = Base Sage-Moss
+    #   1 = Carved Shadow Groove (1px below-right of raised strokes)
+    #   2 = Soft Raised Logo Body
+    #   3 = Crisp Lit Emboss Highlight Rim (top-left edge of raised strokes)
+    def sample(x, y):
+        # Toroidal brick-staggered wrap: shifting y by +/-64 shifts x by +/-64!
+        wy = y
+        wx = x
+        while wy < 0:
+            wy += H
+            wx -= W // 2
+        while wy >= H:
+            wy -= H
+            wx += W // 2
+        wx %= W
+        return gray[wy * W + wx] / 255.0
+
+    grid = [[0] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            c = sample(x, y)
+            tl = sample(x - 1, y - 1)
+            br = sample(x + 1, y + 1)
+            # Directional emboss bevel from top-left light source
+            bevel = (c - br) * 0.65 + (tl - c) * -0.45
+            if c >= 0.46:
+                if tl < 0.34 or (c - tl) > 0.24:
+                    grid[y][x] = 3  # Crisp top-left highlight bevel
+                elif br < 0.30 and (c - br) > 0.26:
+                    grid[y][x] = 1  # Subtle bottom-right inner bevel shade
+                else:
+                    grid[y][x] = 2  # Raised satin letter fill
+            elif tl >= 0.44:
+                grid[y][x] = 1  # Crisp 1px carved drop-shadow groove below-right
+            elif c >= 0.24 and bevel > 0.08:
+                grid[y][x] = 3  # Soft anti-aliased serif highlight tip
+            elif c >= 0.26:
+                grid[y][x] = 2  # Soft anti-aliased serif shoulder
+            else:
+                grid[y][x] = 0  # Clean sage-moss tapestry base
+
+    # Slice into 16x8 = 128 tiles and deduplicate exact matches (tile 0 is guaranteed solid base 0)
+    solid_zero = tuple([0] * 64)
+    tile_to_id = {solid_zero: 0}
+    wm_tiles = [[[0] * 8 for _ in range(8)]]
+    wm_map = []
+    for ty in range(H // 8):
+        for tx in range(W // 8):
+            sub = [[grid[ty * 8 + py][tx * 8 + px] for px in range(8)] for py in range(8)]
+            key = tuple(v for row in sub for v in row)
+            tid = tile_to_id.get(key)
+            if tid is None:
+                tid = len(wm_tiles)
+                tile_to_id[key] = tid
+                wm_tiles.append(sub)
+            wm_map.append(tid)
+
+    assert len(wm_tiles) <= 128, f"Watermark tile count {len(wm_tiles)} exceeds 128!"
+    return wm_tiles, wm_map, grid
+
+
 def main():
     parsed_icons = [(name, parse_grid(rows, 16, 16)) for name, rows in ICONS_16X16]
     parsed_chrome = [parse_grid(rows, 8, 8) for rows in CHROME_8X8]
 
-    # Build flat 8x8 tile list for SNES BG0 & Genesis WINDOW:
-    # 0..47  = 12 icons x 4 sub-tiles (TL, TR, BL, BR), composited opaquely onto
-    #          the mottled sage-moss fill (CHROME_8X8[0]) so SNES BG1 world terrain
-    #          never bleeds through transparent index 0 behind the icons!
-    # 48..56 = 9 chrome tiles (Fill, Top, Bot, Left, Right, TL, TR, BL, BR)
-    moss_tile = parsed_chrome[0]
+    # Build flat 8x8 tile list for SNES BG0 & Genesis BG_A:
+    # 0..47  = 12 icons x 4 sub-tiles (TL, TR, BL, BR) with TRANSPARENT index 0 exterior
+    #          so the diagonally scrolling "PROJECT HEARTH" wallpaper glides cleanly behind them!
+    # 48..56 = 9 chrome tiles (Transparent Fill, Top, Bot, Left, Right, TL, TR, BL, BR)
     all_tiles = []
     for _, grid in parsed_icons:
         for ty in (0, 8):
             for tx in (0, 8):
                 sub = [
-                    [
-                        grid[ty + y][tx + x] if grid[ty + y][tx + x] != 0 else moss_tile[y][x]
-                        for x in range(8)
-                    ]
+                    [grid[ty + y][tx + x] for x in range(8)]
                     for y in range(8)
                 ]
                 all_tiles.append(sub)
@@ -507,6 +659,20 @@ def main():
         all_tiles.append(ch)
 
     assert len(all_tiles) == 57
+
+    # Bake the seamless 128x128 (brick-staggered 16x8) diagonal "PROJECT HEARTH" embossed watermark!
+    wm_tiles_2bpp, wm_map_16x8, _wm_grid = bake_diagonal_watermark()
+    # Map 2bpp watermark shades (0=base, 1=shadow, 2=fill, 3=highlight) -> Genesis MENU_PALETTE indices:
+    #   0 -> 2 (Rich Sage-Moss Base, 0x0242)
+    #   1 -> 1 (Deep Pine Carved Groove, 0x0020)
+    #   2 -> 2 (Clean Embossed Relief Interior, 0x0242 — zero 9-bit teal cast!)
+    #   3 -> 4 (Sunlit Sage Emboss Highlight Rim, 0x0464)
+    GEN_WM_MAP = (2, 1, 2, 4)
+    wm_tiles_gen = [
+        [[GEN_WM_MAP[px] for px in row] for row in tile]
+        for tile in wm_tiles_2bpp
+    ]
+    wm_count = len(wm_tiles_2bpp)
 
     # 1. Emit engine/platform/menu_art_rom.h (for SDL2 & Genesis)
     rom_h_path = os.path.join(ROOT, "engine", "platform", "menu_art_rom.h")
@@ -516,23 +682,42 @@ def main():
         f.write("#if !defined(SGDK_GCC) && !defined(HEARTH_TARGET_SNES)\n#include <stdint.h>\n#endif\n\n")
         f.write("#define MENU_ART_ICON_COUNT   12u\n")
         f.write("#define MENU_ART_CHROME_BASE  48u\n")
-        f.write("#define MENU_ART_TILE_COUNT   57u\n\n")
+        f.write("#define MENU_ART_TILE_COUNT   57u\n")
+        f.write(f"#define MENU_WM_TILE_COUNT    {wm_count}u\n")
+        f.write(f"#define MENU_WM_SNES_BYTES    {wm_count * 16}u\n")
+        f.write("#define MENU_WM_MAP_W         16u\n")
+        f.write("#define MENU_WM_MAP_H         8u\n\n")
 
+        f.write("#if !defined(HEARTH_TARGET_SNES)\n")
         f.write("static const uint32_t MENU_ART_PAL_RGB[16] = {\n    ")
         f.write(", ".join(f"0x{c:06X}u" for c in MENU_PALETTE))
         f.write("\n};\n\n")
 
         f.write("static const uint16_t MENU_ART_PAL_GEN[16] = {\n    ")
         f.write(", ".join(f"0x{rgb_to_bgr333(c):04X}u" for c in MENU_PALETTE))
-        f.write("\n};\n\n")
+        f.write("\n};\n")
+        f.write("#endif\n\n")
+
+        f.write("/* 16x8 brick-staggered seamless 128x128 diagonal PROJECT HEARTH watermark tilemap */\n")
+        f.write("static const uint8_t MENU_WM_MAP[128] = {\n")
+        for r in range(8):
+            seg = wm_map_16x8[r * 16 : (r + 1) * 16]
+            f.write("    " + ", ".join(f"{v:3d}u" for v in seg) + ("," if r < 7 else "") + "\n")
+        f.write("};\n\n")
 
         f.write("#if defined(SGDK_GCC)\n")
         f.write("static const uint32_t MENU_ART_GEN_TILES[57 * 8] = {\n")
         for idx, tile in enumerate(all_tiles):
             ws = encode_gen_4bpp(tile)
             f.write("    " + ", ".join(f"0x{w:08X}u" for w in ws) + ("," if idx < 56 else "") + "\n")
+        f.write("};\n\n")
+
+        f.write(f"static const uint32_t MENU_WM_GEN_TILES[{wm_count} * 8] = {{\n")
+        for idx, tile in enumerate(wm_tiles_gen):
+            ws = encode_gen_4bpp(tile)
+            f.write("    " + ", ".join(f"0x{w:08X}u" for w in ws) + ("," if idx < wm_count - 1 else "") + "\n")
         f.write("};\n")
-        f.write("#else\n")
+        f.write("#elif !defined(HEARTH_TARGET_SNES)\n")
         f.write("static const uint8_t MENU_ART_ICONS_16X16[12][256] = {\n")
         for idx, (name, grid) in enumerate(parsed_icons):
             flat = [px for row in grid for px in row]
@@ -561,7 +746,16 @@ def main():
         f.write("snes_menu_art_pal:\n")
         pwords = [rgb_to_bgr555(c) for c in MENU_PALETTE]
         f.write("    .dw " + ", ".join(f"${w:04x}" for w in pwords[:8]) + "\n")
-        f.write("    .dw " + ", ".join(f"${w:04x}" for w in pwords[8:]) + "\n")
+        f.write("    .dw " + ", ".join(f"${w:04x}" for w in pwords[8:]) + "\n\n")
+        f.write(f"; {wm_count} deduplicated 2bpp 8x8 tiles for SNES BG2 scrolling diagonal PROJECT HEARTH watermark\n")
+        f.write("snes_menu_wm_tiles:\n")
+        for idx, tile in enumerate(wm_tiles_2bpp):
+            raw = encode_snes_2bpp(tile)
+            f.write("    .db " + ", ".join(f"${b:02x}" for b in raw) + "\n")
+        f.write("snes_menu_wm_tiles_end:\n\n")
+        f.write("snes_menu_wm_pal:\n")
+        wm_pwords = [rgb_to_bgr555(c) for c in SNES_WM_PALETTE]
+        f.write("    .dw " + ", ".join(f"${w:04x}" for w in wm_pwords) + "\n")
         f.write(".ends\n")
 
     # 3. Emit src/host/menuArtData.ts (for Web React Grandia/Lunar Menu)
@@ -579,7 +773,10 @@ def main():
             f.write("],\n")
         f.write("];\n")
 
-    print(f"Baked 57 Grandia x Lunar menu tiles ({57 * 32} bytes) -> {rom_h_path}, {snes_asm_path}, {ts_path}")
+    print(
+        f"Baked 57 menu tiles ({57 * 32}B) + {wm_count} diagonal PROJECT HEARTH watermark tiles "
+        f"(SNES 2bpp {wm_count * 16}B / Genesis 4bpp {wm_count * 32}B) -> {rom_h_path}, {snes_asm_path}, {ts_path}"
+    )
 
 
 if __name__ == "__main__":
