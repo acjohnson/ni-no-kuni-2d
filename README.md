@@ -1,6 +1,6 @@
 # Project Hearth (`v0.6.0`)
 
-A handcrafted 16-bit fantasy JRPG built around a single portable, zero-allocation **ANSI C89/C99** deterministic simulation core (`engine/core/`) that compiles natively to **Super Nintendo (SNES)**, **Sega Genesis / Mega Drive**, **Native Desktop (Linux / macOS / Windows via SDL2)**, and **WebAssembly + React** in the browser.
+A cozy, heartfelt 16-bit fantasy JRPG inspired by the golden era of console RPGs and storybook adventures. Step into the autumn mountain town of **Alderbrook**, cross through a swirling portal into the magical realm of **Evertale**, and journey across two intertwined worlds—playable natively on **Desktop (Linux / macOS / Windows)**, in your **Browser**, and on real **Super Nintendo (SNES)** and **Sega Genesis** hardware.
 
 <p align="center">
   <img src="docs/screenshots/01_title_screen.png" alt="Project Hearth Title Screen" width="640" />
@@ -46,17 +46,13 @@ Captured directly from compiled `v0.6.0` ROMs running on **Snes9x** (`build/snes
 
 ## Highlights & Features
 
-- **Single Portable Core (`10,264` bytes RAM):** Strict ANSI C89 + C99 simulation with zero heap allocation, zero floating-point math (`16.8` fixed-point), and deterministic 16-bit Galois LFSR PRNG—fitting comfortably inside Genesis 64 KB RAM and SNES 128 KB WRAM.
-- **Dual-World Story & Exploration:**
-  - **29 Local Zones** across Alderbrook, Rowan's Cottage, Whispering Woods, Briarmire Swamp, Windmill Hamlet, Whiskerburgh, Sunken Sewers, Sunhill Market, and 8 enterable buildings.
-  - **512×384 Toroidal Evertale Globe** spanning 7 continents with 112 roaming land/sea monsters, progressive travel tiers (Foot, Raft, Ship, Balloon, Airship), and an interactive World Atlas—streamed procedurally from ROM with zero extra map RAM.
-  - **1,024-Step Outdoor Time-of-Day** color grading synchronized across Native PC, Web, SNES BGR555, and Genesis BGR333 palettes.
-- **Tactical 16-Bit Combat & Minigames:**
-  - Turn-based JRPG combat across **12 context-aware battle biomes** with Sea of Stars-inspired **Timed Hits**, **Parry Counters**, **Lock Break** elemental seals, **Spirit Limit Breaks**, boss encounters (Briar Warden, King Muckmaw, Lord Ironfang), and instant Familiar hot-swapping.
-  - **8-Tab Pause Menu** (Party, Items, Equipment, Spellbook, Heart Locket, Bestiary, Quests, System), **3-Slot Persistent Save/Load** with checksum verification, shops, 6 side quests, and timed-reel fishing.
-- **Cinematic Presentation & Hardware Audio:**
-  - Animated Rayearth-inspired crest fly-in title sequence with flash reveal and custom orchestral audio across all four targets.
-  - Hand-painted pixel-art cinema plates, Mode 7 / software-affine portal vortex, and native music & SFX drivers for **SNES SPC700 (BRR / `.it`)**, **Sega Genesis YM2612 6-Ch FM + SN76489 PSG**, **SDL2 PCM Synth**, and **Web Audio**.
+- **A Tale of Two Worlds:** Begin your journey in the quiet autumn valley of **Alderbrook** before following your lantern-bearing companion **Mido** into **Evertale**—a vibrant fantasy realm of sunlit meadows, bustling port towns, whispering forests, haunted swamps, and sun-scorched deserts.
+- **Active Turn-Based Combat & Familiars:** Classic 16-bit battles with a hands-on twist. Land **Timed Hits** for bonus damage, **Parry** incoming strikes, shatter enemy **Elemental Locks** to cancel devastating spells, unleash **Spirit Limit Breaks**, and **hot-swap Familiars** like *Bramblekit* and *Emberfox* on the fly with zero turn penalty.
+- **Epic Bosses & Roaming Monsters:** Face memorable guardians like the **Briar Warden**, **King Muckmaw**, the **Giant Sandworm**, and **Lord Ironfang**, or dodge and engage creatures roaming across land and sea.
+- **Sail, Soar & Explore a Living World:** Chart seven distinct continents on the **Evertale World Atlas** as you unlock new ways to travel—from **Foot** and **Raft** to **Sailing Ship**, **Hot-Air Balloon**, and **Airship**—while watching the world shift organically from golden sunrise to starlit night.
+- **The Heart Locket & Cozy Side Activities:** Mend brokenhearted townsfolk by gathering and sharing **Virtues** with your **Heart Locket**, take on local errands and side quests, gear up at village shops, reel in catches along mountain creeks in the **Fishing** minigame, and fill out your illustrated **Bestiary**.
+- **Storybook Art & Classic 16-Bit Music:** Hand-painted illustrated cutscenes, expressive character portraits, an animated crest title sequence, and a full original soundtrack arranged natively for every platform—including real **SNES SPC700** and **Sega Genesis FM + PSG** sound chips.
+- **Play Anywhere—Even on 1990s Consoles:** Powered by a single portable C core, the exact same adventure runs natively on modern PCs, right in the browser, and as authentic playable ROMs on **Super Nintendo** and **Sega Genesis** hardware (with 3-slot persistent saves).
 
 ---
 
