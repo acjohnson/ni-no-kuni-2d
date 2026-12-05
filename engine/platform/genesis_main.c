@@ -6624,6 +6624,8 @@ static void gen_reset_host_state(void) {
     g_psg_thud_drop = 0u;
     g_psg_vortex_left = 0u;
     g_psg_title_whoosh_left = 0u;
+    g_psg_ui_sfx_kind = 0u;
+    g_psg_ui_sfx_tick = 0u;
     g_psg_last_nf = 255u;
     g_fm_main_busy = 0u;
     g_fm_ens_stage = 0u;
@@ -6844,6 +6846,13 @@ int main(bool hard_reset) {
                     g_gen_local_fade = 0u;
                 } else {
                     did_full_transition = 1u;
+                    /* Play immediate UI feedback SFX (e.g. pressing Start on Title New Game) BEFORE the fade-out! */
+                    for (uint8_t si = 0u; si < ppu->sfx_count; si++) {
+                        uint8_t s = ppu->sfx_queue[si];
+                        if (s == SFX_CONFIRM || s == SFX_CURSOR || s == SFX_CANCEL) {
+                            play_genesis_sfx(s);
+                        }
+                    }
                     /* Guarantee 100% pure-black CRAM BEFORE touching any VRAM, planes, scroll, or SAT!
                      * Portal warps & natural cinema beats are already at fade=15 (0 extra frames);
                      * direct switches (Title/Battle/Atlas/Skip) smoothly fade the old screen to black! */
@@ -7210,7 +7219,11 @@ int main(bool hard_reset) {
         }
 
         for (uint8_t i = 0; i < ppu->sfx_count; i++) {
-            play_genesis_sfx(ppu->sfx_queue[i]);
+            uint8_t s = ppu->sfx_queue[i];
+            if (did_full_transition && (s == SFX_CONFIRM || s == SFX_CURSOR || s == SFX_CANCEL)) {
+                continue;
+            }
+            play_genesis_sfx(s);
         }
         g_psg_bgm_id = ppu->bgm_id;
         if (g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_DONE) {
