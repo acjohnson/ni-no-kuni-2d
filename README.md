@@ -10,7 +10,9 @@ A handcrafted 16-bit fantasy JRPG built around a single portable, zero-allocatio
 
 ## Current Status & Screenshots
 
-All screenshots below are captured directly from the current `v0.6.0` engine renderer (`320×224`, nearest-neighbor `2×` upscale).
+### Native Desktop (`320×224`, SDL2 Software PPU)
+
+All screenshots below are captured directly from the current `v0.6.0` engine (`2×` nearest-neighbor upscale).
 
 | Illustrated Story Cinema | Story Dialogue & Portraits |
 | :---: | :---: |
@@ -26,6 +28,19 @@ All screenshots below are captured directly from the current `v0.6.0` engine ren
 | :---: |
 | ![8-Tab In-Game Menu](docs/screenshots/05_pause_menu.png) |
 | *Party & Familiar portraits, items, Rowan equipment, spellbook, Heart Locket, bestiary, quests, and system options.* |
+
+### Retro Console Builds (SNES & Sega Genesis)
+
+Captured directly from compiled `v0.6.0` ROMs running on **Snes9x** (`build/snes/hearth.sfc`, `256×224` Mode 1 PPU) and **PicoDrive** (`build/genesis/hearth.bin`, `320×224` VDP H40).
+
+| Super Nintendo (`256×224` Mode 1) | Sega Genesis (`320×224` VDP) |
+| :---: | :---: |
+| ![SNES Title Screen](docs/screenshots/snes_title.png) | ![Sega Genesis Title Screen](docs/screenshots/genesis_title.png) |
+| *SNES Title Screen — Split-world key art, animated crest reveal & 4-option menu.* | *Sega Genesis Title Screen — Full 320×224 H40 key art, palette effects & menu.* |
+| ![SNES Desert Boss Battle](docs/screenshots/snes_battle.png) | ![Sega Genesis Desert Boss Battle](docs/screenshots/genesis_battle.png) |
+| *SNES Battle — Desert Titan: Giant Sandworm in Sands of Babana (SPC700 audio).* | *Sega Genesis Battle — Desert Titan: Giant Sandworm (YM2612 FM + PSG audio).* |
+| ![SNES Evertale Exploration](docs/screenshots/snes_evertale.png) | ![Sega Genesis World Atlas](docs/screenshots/genesis_atlas.png) |
+| *SNES Overworld — Streaming Evertale globe exploration in Emerald Heartland.* | *Sega Genesis World Atlas — 7-continent fast-travel map & vessel selector.* |
 
 ---
 
