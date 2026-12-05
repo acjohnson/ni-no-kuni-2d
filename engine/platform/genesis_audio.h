@@ -976,7 +976,8 @@ static u8  g_psg_cnt[4]    = { 0u, 0u, 0u, 0u };
 static u16 g_psg_thud_hz     = 0u;
 static u16 g_psg_thud_drop   = 0u;
 static u8  g_psg_vortex_left = 0u; /* 54-frame (~0.90s) hardware PSG spinning Doppler + wind-whoosh SFX */
-static u8  g_psg_title_whoosh_left = 0u; /* 52-frame (~0.87s) Title Logo zoom wind-whoosh + energy sweep */
+static u8  g_psg_title_whoosh_left = 0u; /* 76-frame (~1.27s) Title Logo zoom wind-whoosh + fanfare */
+static u8  g_psg_last_nf     = 255u; /* Guard PSG_setNoise so 60Hz writes never reset the SN76489 LFSR! */
 static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash/intro SFX-only decay, 2=active 60Hz YM2612 BGM + PSG SFX */
 static volatile u8 g_psg_bgm_id    = 0u;
 
@@ -1331,6 +1332,7 @@ static void play_genesis_sfx(uint8_t sfx) {
             /* Launch 54-frame (~0.90s) spinning Doppler PSG tone + sweeping white-noise wind whoosh */
             SYS_disableInts();
             g_psg_vortex_left = 54u;
+            g_psg_last_nf = PSG_NOISE_FREQ_CLOCK8;
             PSG_setNoise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8);
             PSG_setEnvelope(3, 8u);
             g_psg_env[3] = 8u;
@@ -1345,6 +1347,7 @@ static void play_genesis_sfx(uint8_t sfx) {
             SYS_disableInts();
             g_psg_vortex_left = 0u;
             g_psg_title_whoosh_left = 76u;
+            g_psg_last_nf = PSG_NOISE_FREQ_CLOCK8;
             busTaken = Z80_getAndRequestBus(TRUE);
             gfm_all_keyoff_bus();
             g_fm_track_id = 255u; /* Ensure Title BGM cleanly reloads its ensemble at tick 120 */
@@ -1354,7 +1357,7 @@ static void play_genesis_sfx(uint8_t sfx) {
             gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x80u, 4u);
             gfm_load_patch_bus(4u, GFM_PATCH_HARP,    0x40u, 4u);
             gfm_load_patch_bus(5u, GFM_PATCH_TIMPANI, 0xC0u, 0u);
-            /* Act 1 opening fifths swell (G2 + D3 + G3) */
+            /* Act 1 continuous held fifths swell (G2 + D3 + G3 -> smoothly sweeps up to C3 + G3 + C4!) */
             gfm_note_on_bus(0u, GN_G2, 0, 7u);
             gfm_note_on_bus(1u, GN_D3, 0, 8u);
             gfm_note_on_bus(2u, GN_G3, 0, 8u);
@@ -1441,12 +1444,16 @@ static void psg_decay_all_raw(void) {
                  : (step < 34u) ? 4u
                  : (u8)(4u + ((step - 34u) >> 1));
         if (n_env > PSG_ENVELOPE_MIN) n_env = PSG_ENVELOPE_MIN;
-        PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+        if (nf != g_psg_last_nf) {
+            g_psg_last_nf = nf;
+            PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+        }
         g_psg_env[3] = n_env;
         PSG_setEnvelope(3, n_env);
 
         g_psg_vortex_left--;
         if (g_psg_vortex_left == 0u) {
+            g_psg_last_nf = 255u;
             g_psg_env[2] = PSG_ENVELOPE_MIN;
             g_psg_env[3] = PSG_ENVELOPE_MIN;
             PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
@@ -1456,23 +1463,22 @@ static void psg_decay_all_raw(void) {
         static const u8 ARP_NOTES[7] = { GN_C5, GN_D5, GN_E5, GN_G5, GN_B5, GN_C6, GN_D6 };
         u8 step = (u8)(76u - g_psg_title_whoosh_left); /* 0..75 (frame 40 = exact 0.667s crest impact!) */
 
-        /* 1. YM2612 6-channel stereo orchestral riser -> frame-40 Timpani Slam + C-Major Brass/Bell Fanfare */
-        if (step == 12u || step == 24u || step == 34u || step == 40u || step == 74u ||
-            (step >= 4u && step <= 34u && (u8)((step - 4u) % 5u) == 0u) ||
-            (g_fm_timp_sweep > 0u)) {
+        /* 1. YM2612 6-channel continuous stereo orchestral riser (zero key-off dropouts!)
+         *    -> frame-40 Timpani Slam + 5-Voice C-Major Brass/Bell Fanfare! */
+        if ((step > 0u && step < 40u && ((step & 1u) == 0u || (step >= 4u && step <= 34u && (u8)((step - 4u) % 5u) == 0u))) ||
+            step == 40u || step == 74u || (g_fm_timp_sweep > 0u)) {
             u16 busTaken = Z80_getAndRequestBus(TRUE);
-            if (step == 12u) {
-                gfm_note_on_bus(0u, GN_A2, 0, 5u);
-                gfm_note_on_bus(1u, GN_E3, 0, 6u);
-                gfm_note_on_bus(2u, GN_A3, 0, 6u);
-            } else if (step == 24u) {
-                gfm_note_on_bus(0u, GN_B2, 0, 3u);
-                gfm_note_on_bus(1u, GN_Fs3, 0, 4u);
-                gfm_note_on_bus(2u, GN_B3, 0, 4u);
-            } else if (step == 34u) {
-                gfm_note_on_bus(0u, GN_C3, 0, 2u);
-                gfm_note_on_bus(1u, GN_G3, 0, 3u);
-                gfm_note_on_bus(2u, GN_C4, 0, 3u);
+            if (step > 0u && step < 40u && (step & 1u) == 0u) {
+                /* Continuous pitch-bend & swell on held Brass+Strings fifths (G2->C3, D3->G3, G3->C4) */
+                u16 f_g = (u16)(966u + ((u16)step * 8u));  /* 966 -> 1270 (~G2..C3 in block 2, G3..C4 in block 3) */
+                u16 f_d = (u16)(723u + ((u16)step * 6u));  /* 723 -> 951  (~D3..G3 in block 3) */
+                u8  att = (step < 36u) ? (u8)(7u - (step / 6u)) : 1u;
+                gfm_set_freq_raw_bus(0u, 2u, f_g);
+                gfm_set_freq_raw_bus(1u, 3u, f_d);
+                gfm_set_freq_raw_bus(2u, 3u, f_g);
+                gfm_set_carrier_atten_bus(0u, att);
+                gfm_set_carrier_atten_bus(1u, (u8)(att + 1u));
+                gfm_set_carrier_atten_bus(2u, (u8)(att + 1u));
             }
             if (step >= 4u && step <= 34u && (u8)((step - 4u) % 5u) == 0u) {
                 u8 aidx = (u8)((step - 4u) / 5u);
@@ -1520,7 +1526,7 @@ static void psg_decay_all_raw(void) {
             if (!busTaken) Z80_releaseBus();
         }
 
-        /* 2. SN76489 PSG Seismic Sub-Bass Riser + Sweeping Wind Rush -> Frame-40 Crash Cymbal Burst! */
+        /* 2. SN76489 PSG Seismic Sub-Bass Riser + Smooth Wind Rush (guarded PSG_setNoise -> zero LFSR chop!) */
         if (step < 40u) {
             u16 hz = (u16)(110u + (u16)step * 4u);
             u8 t_env = (step < 12u) ? (u8)(8u - (step >> 2)) : 4u;
@@ -1531,14 +1537,21 @@ static void psg_decay_all_raw(void) {
             PSG_setFrequency(2, hz);
             g_psg_env[2] = t_env;
             PSG_setEnvelope(2, t_env);
-            PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+            if (nf != g_psg_last_nf) {
+                g_psg_last_nf = nf;
+                PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+            }
             g_psg_env[3] = n_env;
             PSG_setEnvelope(3, n_env);
         } else {
             u8 dt = (u8)(step - 40u); /* 0..35 */
+            u8 nf = (dt < 14u) ? PSG_NOISE_FREQ_CLOCK2 : PSG_NOISE_FREQ_CLOCK4;
             u8 c_env = (u8)(1u + (dt >> 1));
             if (c_env > PSG_ENVELOPE_MIN) c_env = PSG_ENVELOPE_MIN;
-            PSG_setNoise(PSG_NOISE_TYPE_WHITE, (dt < 14u) ? PSG_NOISE_FREQ_CLOCK2 : PSG_NOISE_FREQ_CLOCK4);
+            if (nf != g_psg_last_nf) {
+                g_psg_last_nf = nf;
+                PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
+            }
             g_psg_env[3] = c_env;
             PSG_setEnvelope(3, c_env);
             if (dt == 0u) {
@@ -1549,6 +1562,7 @@ static void psg_decay_all_raw(void) {
 
         g_psg_title_whoosh_left--;
         if (g_psg_title_whoosh_left == 0u) {
+            g_psg_last_nf = 255u;
             g_psg_env[2] = PSG_ENVELOPE_MIN;
             g_psg_env[3] = PSG_ENVELOPE_MIN;
             PSG_setEnvelope(2, PSG_ENVELOPE_MIN);

@@ -3203,6 +3203,9 @@ static void gen_clear_title_bgb_rect(u16 x, u16 y, u16 w, u16 h) {
     if (lock) SYS_enableInts();
 }
 
+static u16 g_gen_title_pal2_base[16];
+static u8  g_gen_title_pal2_valid = 0u;
+
 static void upload_genesis_title_pal2(u8 is_menu) {
     static u16 cram2[16];
     for (u16 c = 0u; c < 16u; c++) {
@@ -3223,6 +3226,10 @@ static void upload_genesis_title_pal2(u8 is_menu) {
         cram2[7]  = 0x04CEu; /* Radiant gold bright pulse beat */
         cram2[15] = 0x0CEEu; /* Warm cream soft pulse beat */
     }
+    for (u16 c = 0u; c < 16u; c++) {
+        g_gen_title_pal2_base[c] = cram2[c];
+    }
+    g_gen_title_pal2_valid = 1u;
     gen_set_cram_target(32, cram2, 16, (g_vdp_bulk_depth > 0u) ? CPU : DMA_QUEUE);
 }
 
@@ -3373,45 +3380,34 @@ static void gen_apply_title_white_flash(u8 white_lvl, TransferMethod tm) {
         }
         gen_set_cram_target(PAL_OFF[p], pal_tmp, 16u, tm);
     }
+    /* Also fade PAL2 (Press Start shadow/gold, falling leaves, spirit motes, menu chrome) cleanly from pure white! */
+    if (g_gen_title_pal2_valid) {
+        for (u16 i = 0u; i < 16u; i++) {
+            u16 c = g_gen_title_pal2_base[i];
+            if (white_lvl == 0u) {
+                pal_tmp[i] = c;
+            } else {
+                u16 r = (u16)(((c >> 1) & 7u) + (u16)white_lvl);
+                u16 g = (u16)(((c >> 5) & 7u) + (u16)white_lvl);
+                u16 b = (u16)(((c >> 9) & 7u) + (u16)white_lvl);
+                if (r > 7u) r = 7u;
+                if (g > 7u) g = 7u;
+                if (b > 7u) b = 7u;
+                pal_tmp[i] = (u16)((b << 9) | (g << 5) | (r << 1));
+            }
+        }
+        gen_set_cram_target(32u, pal_tmp, 16u, tm);
+    }
 }
 
-/* Pier Solar-Style Motorola 68000 Software Affine Chunky-Pixel Logo Renderer!
- * Renders ONLY the separated PROJECT HEARTH logo + flame shield from its uncompressed
- * 160x86 4bpp ROM texture (GEN_LOGO_TEX_LO/HI) into a 240x96 (30x12 = 360 tiles)
- * double-buffered VRAM viewport (Page 0 = VRAM_BG_BASE, Page 1 = VRAM_CG_BASE),
- * streaming 3 tile-rows (90 tiles = 2,880 B) cleanly via VBlank DMA_QUEUE across each
- * 4-frame staggered Magic Knight Rayearth step at locked 60.00fps with ZERO mid-frame writes! */
-#define GEN_LOGO_VP_TW 30u
-#define GEN_LOGO_VP_TH 12u
-#define GEN_LOGO_VP_W  240u
-#define GEN_LOGO_VP_H  96u
-#define GEN_LOGO_SLICE_ROWS  3u
-#define GEN_LOGO_SLICE_TILES 90u
-
-static union {
-    u32 w[GEN_LOGO_SLICE_TILES * 8u];
-    u8  b[GEN_LOGO_SLICE_TILES * 32u];
-} g_gen_logo_slice;                                     /* 2,880 B aligned WRAM chunky 4bpp slice buffer */
-static u8  g_gen_logo_ulut[GEN_LOGO_VP_W];              /* Branch-free X texture LUT (0 = blank col) */
-static s16 g_gen_logo_vlut[GEN_LOGO_VP_H];              /* Per-scanline Y texture LUT (-1 = blank) */
-static u8  g_gen_logo_tx0 = 0u;                         /* First active tile column (0..29) for current step */
-static u8  g_gen_logo_tx1 = (u8)(GEN_LOGO_VP_TW - 1u);  /* Last active tile column (0..29) for current step */
-static u8  g_gen_logo_coarse = 1u;                      /* 1 = 2x2 chunky fast-path (Steps 0..7), 0 = 1x1 crisp */
-static u8  g_gen_title_zoom_step = 0u;                  /* Currently displayed staggered step (0..12) */
-static u8  g_gen_zoom_frame = 0u;                       /* Monotonic slice counter (0..47) -> never skips sub 0! */
-
-static const u8 GEN_LOGO_DUP16[16] = {
-    0x00u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u, 0x77u,
-    0x88u, 0x99u, 0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu, 0xFFu
-};
-static const u16 GEN_LOGO_INV256[13] = {
-     61u,  72u,  86u, 102u, 122u, 145u, 171u,
-    198u, 225u, 246u, 269u, 249u, 256u
-};
-static const u16 GEN_LOGO_CYT[13] = {
-      0u,  20u,  45u,  76u, 110u, 146u, 180u,
-    210u, 234u, 250u, 260u, 254u, 256u
-};
+/* Full-Screen 320x224 (40x28) Uncropped Hardware-DMA 13-Step Title Logo Fly-In!
+ * Streams pre-baked deduplicated 4bpp ROM frames (<= 359 unique tiles/step, matching Native PC
+ * SCALE_STEPS & CYT_STEPS, resting pixel-locked on CG_TITLE_ROM_PLATE at 136x73 centered 160,69)
+ * into alternating double-buffered VRAM pages (Page 0 = VRAM_BG_BASE / BG_A rows 0..27,
+ * Page 1 = VRAM_CG_BASE / BG_A rows 32..59). Uses <= 3.77 KB VBlank DMA/frame (<53% NTSC budget)
+ * and <2% M68000 CPU at locked 60.00fps with ZERO cropping and ZERO audio stutter! */
+static u8  g_gen_title_zoom_step = 0u; /* Currently displayed staggered step (0..12) */
+static u8  g_gen_zoom_frame = 0u;      /* Monotonic sub-frame counter (0..47) -> never skips sub 0! */
 
 static void gen_apply_logo_white_flash(u8 white_lvl, TransferMethod tm) {
     static u16 pal_tmp[16];
@@ -3435,123 +3431,10 @@ static void gen_apply_logo_white_flash(u8 white_lvl, TransferMethod tm) {
     gen_set_cram_target(0u, pal_tmp, 16u, tm);
 }
 
-static s16 gen_logo_vscroll_for_step(u8 page, u8 step) {
-    /* Page 0 rows 3..14 sit at plane center y=72; Page 1 rows 35..46 sit at plane center y=328.
-     * Screen center glides from y=112 (step 0) -> y=72 (step 12, pixel-locked to CG_TITLE_ROM_PLATE)! */
-    u16 cyt = GEN_LOGO_CYT[(step <= 12u) ? step : 12u];
-    s16 scr_cy = (s16)(112 - (s16)(((s32)40 * (s32)cyt) >> 8));
-    s16 base_v = page ? 256 : 0;
-    s16 vofs = (s16)(base_v + (72 - scr_cy));
-    return (s16)(vofs & 511);
-}
-
-static void gen_prep_logo_step_luts(u8 step) {
-    /* Resting 1.00x maps 160x86 ROM logo onto exact 138x70px crest size on 320x224 Genesis! */
-    u16 inv = GEN_LOGO_INV256[(step <= 12u) ? step : 12u];
-    s32 du = (s32)((((u32)297u * (u32)inv) + 128u) >> 8);
-    s32 dv = (s32)((((u32)316u * (u32)inv) + 128u) >> 8);
-    s32 u = ((s32)80 << 8) - (s32)120 * du + (du >> 1);
-    s32 v = ((s32)43 << 8) - (s32)48 * dv + (dv >> 1);
-    u8 tx0 = GEN_LOGO_VP_TW;
-    u8 tx1 = 0u;
-    for (u16 x = 0u; x < GEN_LOGO_VP_W; x++) {
-        s16 ui = (s16)(u >> 8);
-        if (ui >= 1 && ui < (s16)GEN_LOGO_TEX_W) {
-            u8 tx = (u8)(x >> 3);
-            g_gen_logo_ulut[x] = (u8)ui;
-            if (tx < tx0) tx0 = tx;
-            if (tx > tx1) tx1 = tx;
-        } else {
-            g_gen_logo_ulut[x] = 0u;
-        }
-        u += du;
-    }
-    if (tx0 >= GEN_LOGO_VP_TW) {
-        tx0 = 0u;
-        tx1 = 0u;
-    }
-    g_gen_logo_tx0 = tx0;
-    g_gen_logo_tx1 = tx1;
-    g_gen_logo_coarse = (step <= 7u) ? 1u : 0u;
-    for (u16 y = 0u; y < GEN_LOGO_VP_H; y++) {
-        s16 vi = (s16)(v >> 8);
-        g_gen_logo_vlut[y] = (vi >= 0 && vi < (s16)GEN_LOGO_TEX_H) ? vi : -1;
-        v += dv;
-    }
-}
-
-static void gen_render_logo_slice(u8 slice_idx) {
-    u8 tx0 = g_gen_logo_tx0;
-    u8 tx1 = g_gen_logo_tx1;
-    u8 coarse = g_gen_logo_coarse;
-
-    /* Fast 32-bit zero clear of the 2,880 B slice buffer (~6,000 M68000 cycles) so blank
-     * scanlines and blank margin columns outside [tx0..tx1] require zero per-pixel work! */
-    {
-        u32 *z = g_gen_logo_slice.w;
-        u16 n = (u16)(GEN_LOGO_SLICE_TILES * 8u);
-        while (n >= 8u) {
-            z[0] = 0u; z[1] = 0u; z[2] = 0u; z[3] = 0u;
-            z[4] = 0u; z[5] = 0u; z[6] = 0u; z[7] = 0u;
-            z += 8;
-            n = (u16)(n - 8u);
-        }
-    }
-
-    for (u8 tr = 0u; tr < GEN_LOGO_SLICE_ROWS; tr++) {
-        u16 base_y = (u16)(((u16)slice_idx * GEN_LOGO_SLICE_ROWS + (u16)tr) << 3);
-        u8 *row_tiles = g_gen_logo_slice.b + (u16)((u16)tr * GEN_LOGO_VP_TW * 32u);
-        if (coarse) {
-            /* Fast Path A (Steps 0..7 magnified 4.20x..1.29x): 2x2 chunky pixels!
-             * Samples 4 texels per tile on even scanlines & duplicates u32 to py+1 (~22% of 1 NTSC frame!) */
-            for (u8 py = 0u; py < 8u; py = (u8)(py + 2u)) {
-                s16 vi = g_gen_logo_vlut[base_y + py];
-                if (vi < 0) continue;
-                {
-                    u16 roff = (u16)((u16)vi * (u16)GEN_LOGO_TEX_W);
-                    const u8 *s_lo = GEN_LOGO_TEX_LO + roff;
-                    const u8 *ul = g_gen_logo_ulut + ((u16)tx0 << 3);
-                    u8 *dst = row_tiles + ((u16)tx0 << 5) + ((u16)py << 2);
-                    for (u8 tx = tx0; tx <= tx1; tx++) {
-                        u8 b0 = GEN_LOGO_DUP16[s_lo[ul[0]]];
-                        u8 b1 = GEN_LOGO_DUP16[s_lo[ul[2]]];
-                        u8 b2 = GEN_LOGO_DUP16[s_lo[ul[4]]];
-                        u8 b3 = GEN_LOGO_DUP16[s_lo[ul[6]]];
-                        dst[0] = b0; dst[1] = b1; dst[2] = b2; dst[3] = b3;
-                        dst[4] = b0; dst[5] = b1; dst[6] = b2; dst[7] = b3;
-                        ul += 8;
-                        dst += 32;
-                    }
-                }
-            }
-        } else {
-            /* Fast Path B (Steps 8..12 settling 1.14x..1.00x): crisp 1x1 native resolution
-             * strictly inside active crest columns [tx0..tx1] (~36% of 1 NTSC frame!) */
-            for (u8 py = 0u; py < 8u; py++) {
-                s16 vi = g_gen_logo_vlut[base_y + py];
-                if (vi < 0) continue;
-                {
-                    u16 roff = (u16)((u16)vi * (u16)GEN_LOGO_TEX_W);
-                    const u8 *s_hi = GEN_LOGO_TEX_HI + roff;
-                    const u8 *s_lo = GEN_LOGO_TEX_LO + roff;
-                    const u8 *ul = g_gen_logo_ulut + ((u16)tx0 << 3);
-                    u8 *dst = row_tiles + ((u16)tx0 << 5) + ((u16)py << 2);
-                    for (u8 tx = tx0; tx <= tx1; tx++) {
-                        dst[0] = (u8)(s_hi[ul[0]] | s_lo[ul[1]]);
-                        dst[1] = (u8)(s_hi[ul[2]] | s_lo[ul[3]]);
-                        dst[2] = (u8)(s_hi[ul[4]] | s_lo[ul[5]]);
-                        dst[3] = (u8)(s_hi[ul[6]] | s_lo[ul[7]]);
-                        ul += 8;
-                        dst += 32;
-                    }
-                }
-            }
-        }
-    }
-}
-
 static void gen_enter_title_zoom(void) {
-    s16 init_vscroll;
+    static const u32 GEN_BLANK_TILE[8] = { 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u };
+    const uint16_t *mp0 = GEN_LOGO_STEP_MAP_PTRS[0];
+    u16 cnt0 = GEN_LOGO_STEP_TILES_CNT[0];
 
     g_gen_title_zoom_active = 1u;
     g_gen_title_zoom_page = 0u;
@@ -3583,67 +3466,78 @@ static void gen_enter_title_zoom(void) {
     VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
     VDP_updateSprites(1, CPU);
 
-    /* Stamp static Page 0 (rows 3..14 -> VRAM_BG_BASE) & Page 1 (rows 35..46 -> VRAM_CG_BASE) ONCE! */
-    {
-        u16 tid = 0u;
-        for (u16 r = 0u; r < GEN_LOGO_VP_TH; r++) {
-            for (u16 c = 0u; c < GEN_LOGO_VP_TW; c++) {
-                VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 0, 0, 0, (u16)(VRAM_BG_BASE + tid)), (u16)(5u + c), (u16)(3u + r));
-                VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 0, 0, 0, (u16)(VRAM_CG_BASE + tid)), (u16)(5u + c), (u16)(35u + r));
-                tid++;
-            }
+    /* Upload dedicated blank transparent Tile 0 for both VRAM pages (16 and 884) */
+    VDP_loadTileData(GEN_BLANK_TILE, VRAM_BG_BASE, 1u, CPU);
+    VDP_loadTileData(GEN_BLANK_TILE, VRAM_CG_BASE, 1u, CPU);
+
+    /* Upload Step 0 (4.20x full-screen 320x224 close-up) into Page 0 while display is blanked */
+    if (cnt0 > 0u) {
+        VDP_loadTileData(GEN_LOGO_STEP_TILE_PTRS[0], (u16)(VRAM_BG_BASE + 1u), cnt0, CPU);
+    }
+    hearth_memset(g_ui_stage, 0, (u32)(28u * 64u * sizeof(u16)));
+    for (u16 ry = 0u; ry < GEN_LOGO_MAP_TH; ry++) {
+        u16 *dst = &g_ui_stage[ry << 6];
+        const uint16_t *src = &mp0[ry * GEN_LOGO_MAP_TW];
+        for (u16 tx = 0u; tx < GEN_LOGO_MAP_TW; tx++) {
+            dst[tx] = (u16)(src[tx] + VRAM_BG_BASE);
         }
     }
-
-    /* Pre-zero Page 1 (VRAM_CG_BASE) while display is blanked so zero boot-splash tiles can ever show! */
-    hearth_memset(g_gen_logo_slice.b, 0, sizeof(g_gen_logo_slice.b));
-    for (u8 s = 0u; s < 4u; s++) {
-        VDP_loadTileData(g_gen_logo_slice.w, (u16)(VRAM_CG_BASE + (u16)s * GEN_LOGO_SLICE_TILES), GEN_LOGO_SLICE_TILES, CPU);
-    }
-
-    /* Software-render Step 0 (4.20x giant close-up) straight into Page 0 while display is blanked */
-    gen_prep_logo_step_luts(0u);
-    for (u8 s = 0u; s < 4u; s++) {
-        gen_render_logo_slice(s);
-        VDP_loadTileData(g_gen_logo_slice.w, (u16)(VRAM_BG_BASE + (u16)s * GEN_LOGO_SLICE_TILES), GEN_LOGO_SLICE_TILES, CPU);
-    }
+    VDP_setTileMapData(GEN_VDP_BGA_ADDR, g_ui_stage, 0u, (u16)(28u * 64u), 2u, CPU);
+    /* Pre-zero cols 40..63 in the 7-row DMA staging slice once for fast streaming below */
+    hearth_memset(g_ui_stage, 0, (u32)(7u * 64u * sizeof(u16)));
 
     g_fade_level = 0u;
     g_gen_local_fade = 0u;
     g_cram_dirty_black = 0u;
     gen_apply_logo_white_flash(0u, CPU);
-    init_vscroll = gen_logo_vscroll_for_step(0u, 0u);
     VDP_setHorizontalScroll(BG_A, 0);
-    VDP_setVerticalScroll(BG_A, init_vscroll);
+    VDP_setVerticalScroll(BG_A, 0);
     VDP_setHorizontalScrollVSync(BG_A, 0);
-    VDP_setVerticalScrollVSync(BG_A, init_vscroll);
+    VDP_setVerticalScrollVSync(BG_A, 0);
     VDP_setHorizontalScrollVSync(BG_B, 0);
     VDP_setVerticalScrollVSync(BG_B, 0);
     gen_vdp_end_bulk();
 }
 
 static void gen_step_title_zoom_frame(u8 tick) {
-    /* Pipeline all 12 staggered steps (48 monotonic slices 0..47) into off-screen VRAM page
-     * (90 tiles = 2.88 KB VBlank DMA/frame -> NEVER skips sub==0, locked 60.00fps!) */
+    /* Stream all 12 staggered steps (48 monotonic sub-frames 0..47) into the off-screen VRAM page:
+     *   - <= 90 unique tiles (<= 2,880 B) + 7 tilemap rows (896 B) = <= 3,776 B VBlank DMA/frame!
+     *   - Sub-frame 3 atomically flips VScroll (0 <-> 256) on the exact VBlank completion finishes! */
     if (g_gen_zoom_frame < 48u) {
         u8 next_step = (u8)((g_gen_zoom_frame >> 2) + 1u);
         u8 sub = (u8)(g_gen_zoom_frame & 3u);
         u8 dst_page = (u8)(next_step & 1u);
         u16 vram_base = dst_page ? VRAM_CG_BASE : VRAM_BG_BASE;
-        if (sub == 0u) {
-            gen_prep_logo_step_luts(next_step);
+        u16 tot = GEN_LOGO_STEP_TILES_CNT[next_step];
+        u16 t0 = (u16)(((u32)tot * (u32)sub) >> 2);
+        u16 t1 = (u16)(((u32)tot * (u32)(sub + 1u)) >> 2);
+        u16 cnt = (u16)(t1 - t0);
+        u16 row0 = (u16)((u16)sub * 7u);
+        const uint16_t *mp = GEN_LOGO_STEP_MAP_PTRS[next_step];
+
+        if (cnt > 0u) {
+            VDP_loadTileData(GEN_LOGO_STEP_TILE_PTRS[next_step] + ((u32)t0 << 3),
+                             (u16)(vram_base + 1u + t0), cnt, DMA_QUEUE);
         }
-        gen_render_logo_slice(sub);
-        VDP_loadTileData(g_gen_logo_slice.w, (u16)(vram_base + (u16)sub * GEN_LOGO_SLICE_TILES), GEN_LOGO_SLICE_TILES, DMA_QUEUE);
+        for (u16 tr = 0u; tr < 7u; tr++) {
+            u16 *dst = &g_ui_stage[tr << 6];
+            const uint16_t *src = &mp[(u16)((row0 + tr) * GEN_LOGO_MAP_TW)];
+            for (u16 tx = 0u; tx < GEN_LOGO_MAP_TW; tx++) {
+                dst[tx] = (u16)(src[tx] + vram_base);
+            }
+        }
+        VDP_setTileMapData(GEN_VDP_BGA_ADDR, g_ui_stage,
+                           (u16)(((u16)(dst_page ? 32u : 0u) + row0) << 6),
+                           (u16)(7u * 64u), 2u, DMA_QUEUE);
+
         if (sub == 3u) {
-            /* All 4 slices queued for VBlank DMA -> atomic page flip & Y-glide latch on this VBlank! */
             g_gen_title_zoom_page = dst_page;
             g_gen_title_zoom_step = next_step;
         }
         g_gen_zoom_frame++;
     }
     VDP_setHorizontalScrollVSync(BG_A, 0);
-    VDP_setVerticalScrollVSync(BG_A, gen_logo_vscroll_for_step(g_gen_title_zoom_page, g_gen_title_zoom_step));
+    VDP_setVerticalScrollVSync(BG_A, g_gen_title_zoom_page ? 256 : 0);
     VDP_setHorizontalScrollVSync(BG_B, 0);
     VDP_setVerticalScrollVSync(BG_B, 0);
 
@@ -6652,6 +6546,20 @@ static void gen_reset_host_state(void) {
     g_cram_dirty_black = 1u;
     g_gen_local_fade = 0u;
     g_gen_cram_white_lock = 0u;
+    g_gen_title_phase = 255u;
+    g_gen_title_glyphs_baked = 0u;
+    g_gen_title_curtain_px = 32u;
+    g_gen_title_reveal_bloom = 0u;
+    g_gen_title_bloom_active = 0u;
+    g_gen_title_bga_vofs = 0;
+    g_gen_title_cur_y = 160;
+    g_gen_title_menu_drawn = 0u;
+    g_gen_title_ps_drawn = 0u;
+    g_gen_title_pal2_valid = 0u;
+    g_title_hint_active = 0u;
+    g_title_hint_px = 0u;
+    g_title_hint_cur = 0u;
+    g_title_hint_stage = 0u;
     g_gen_title_zoom_active = 0u;
     g_gen_title_zoom_page = 0u;
     g_gen_title_zoom_step = 0u;
@@ -6688,6 +6596,9 @@ static void gen_reset_host_state(void) {
     g_psg_cnt[3] = 0u;
     g_psg_thud_hz = 0u;
     g_psg_thud_drop = 0u;
+    g_psg_vortex_left = 0u;
+    g_psg_title_whoosh_left = 0u;
+    g_psg_last_nf = 255u;
     g_fm_track_id = 255u;
     g_fm_step_idx = 0u;
     g_fm_ms3_acc = 0u;
@@ -7162,6 +7073,8 @@ int main(bool hard_reset) {
                     draw_intro_backdrop((u8)CG_TITLE_ROM_PLATE);
                     gen_vdp_begin_bulk();
                     VDP_setBackgroundColor(0);
+                    VDP_setHorizontalScroll(BG_A, 0);
+                    VDP_setVerticalScroll(BG_A, 0);
                     VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
                     VDP_updateSprites(1, CPU);
                     update_window_ui(ppu);

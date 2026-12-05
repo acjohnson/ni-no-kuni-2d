@@ -1759,37 +1759,36 @@ def build_rom_headers():
             snes_m7_tiles.append(bytes(t))
     print(f"  Baked SNES Mode 7 Separated Logo Plate: {SNES_M7_W}x{SNES_M7_H} ({len(snes_m7_tiles)} 8bpp tiles, 240 BGR555 colors = {len(snes_m7_tiles) * 64 + 512} B)")
 
-    # --- Bake Genesis Pier Solar-Style Uncompressed 4bpp Chunky Logo Texture (160x86, 15-color BGR333) ---
-    # Driven at runtime by the Motorola 68000 software affine chunky-pixel renderer (zero tile-merge artifacts!).
-    # Column 0 is forced to 0 (transparent sentinel) so out-of-bounds u_lut entries are branch-free!
-    GEN_LOGO_TEX_W, GEN_LOGO_TEX_H = 160, 86
-    glogo_rgba = subprocess.check_output([
+    # --- Bake Genesis Full-Screen 320x224 (40x28) Uncropped 13-Step Logo Fly-In (<= 359 unique tiles/step!) ---
+    # Matches Native PC (sdl2_main.c) SCALE_STEPS & CYT_STEPS, resting pixel-locked onto Genesis
+    # CG_TITLE_ROM_PLATE's crest (136x73 centered at 160,69). Streamed via pure hardware VDP DMA_QUEUE
+    # into alternating VRAM pages (Page 0 = VRAM_BG_BASE, Page 1 = VRAM_CG_BASE) at <3% M68000 CPU!
+    GEN_LOGO_STEPS = 13
+    GEN_LOGO_MAP_TW, GEN_LOGO_MAP_TH = 40, 28
+    GEN_LOGO_MAX_TILES = 359  # Tile 0 = blank transparent; tiles 1..359 fit cleanly in 360-tile Page 1!
+    GEN_LOGO_SCALE_STEPS = (4.20, 3.55, 2.98, 2.50, 2.10, 1.77, 1.50, 1.29, 1.14, 1.04, 0.95, 1.03, 1.00)
+    GEN_LOGO_CYT_STEPS   = (0.000, 0.078, 0.176, 0.297, 0.430, 0.570, 0.703, 0.820, 0.914, 0.977, 1.016, 0.992, 1.000)
+
+    glogo_pal_rgba = subprocess.check_output([
         "convert", logo_png_path,
-        "-filter", "Lanczos", "-resize", f"{GEN_LOGO_TEX_W - 2}x{GEN_LOGO_TEX_H}",
-        "-background", "none", "-gravity", "center", "-extent", f"{GEN_LOGO_TEX_W}x{GEN_LOGO_TEX_H}",
+        "-filter", "Lanczos", "-resize", "160x86",
+        "-background", "none", "-gravity", "center", "-extent", "160x86",
         "-modulate", "102,114,100",
         "-depth", "8", "rgba:-",
     ])
-    assert len(glogo_rgba) == GEN_LOGO_TEX_W * GEN_LOGO_TEX_H * 4
     glogo_counts = {}
-    for py in range(GEN_LOGO_TEX_H):
-        for px in range(1, GEN_LOGO_TEX_W):
-            o = (py * GEN_LOGO_TEX_W + px) * 4
-            if glogo_rgba[o + 3] < 128:
-                continue
-            rgb = snap_rgb(glogo_rgba[o], glogo_rgba[o + 1], glogo_rgba[o + 2], 3)
-            glogo_counts[rgb] = glogo_counts.get(rgb, 0) + 1
+    glogo_pts = []
+    for i in range(0, len(glogo_pal_rgba), 4):
+        if glogo_pal_rgba[i + 3] < 128:
+            continue
+        r, g, b = glogo_pal_rgba[i], glogo_pal_rgba[i + 1], glogo_pal_rgba[i + 2]
+        rgb = snap_rgb(r, g, b, 3)
+        glogo_counts[rgb] = glogo_counts.get(rgb, 0) + 1
+        glogo_pts.append((r, g, b))
     glogo_pal = median_cut_palette(glogo_counts, 15, 3)
     while len(glogo_pal) < 16:
         glogo_pal.append((0, 0, 0))
     glogo_pal[0] = (0, 0, 0)  # Index 0 = pure black transparent backdrop
-    # 3 rounds of k-means refinement for crisp metallic gold + crimson flame + dark ink outline
-    glogo_pts = []
-    for py in range(GEN_LOGO_TEX_H):
-        for px in range(1, GEN_LOGO_TEX_W):
-            o = (py * GEN_LOGO_TEX_W + px) * 4
-            if glogo_rgba[o + 3] >= 128:
-                glogo_pts.append((glogo_rgba[o], glogo_rgba[o + 1], glogo_rgba[o + 2]))
     for _ in range(3):
         sums = [[0, 0, 0, 0] for _ in range(16)]
         for r, g, b in glogo_pts:
@@ -1813,31 +1812,204 @@ def build_rom_headers():
                                          int(round(sums[ci][2] / wt)), 3)
     glogo_pal_bgr = [rgb888_to_bgr333(*c) for c in glogo_pal]
     glogo_bayer = ((-6, 4), (4, -6))
-    glogo_tex_lo = bytearray(GEN_LOGO_TEX_W * GEN_LOGO_TEX_H)
-    glogo_tex_hi = bytearray(GEN_LOGO_TEX_W * GEN_LOGO_TEX_H)
-    for py in range(GEN_LOGO_TEX_H):
-        for px in range(GEN_LOGO_TEX_W):
-            idx_p = py * GEN_LOGO_TEX_W + px
-            o = idx_p * 4
-            if px == 0 or glogo_rgba[o + 3] < 128:
-                glogo_tex_lo[idx_p] = 0
-                glogo_tex_hi[idx_p] = 0
-                continue
-            d = glogo_bayer[py & 1][px & 1]
-            r = max(0, min(255, glogo_rgba[o] + d))
-            g = max(0, min(255, glogo_rgba[o + 1] + d))
-            b = max(0, min(255, glogo_rgba[o + 2] + d))
+    glogo_lut = {}
+
+    def map_glogo_rgb(r, g, b):
+        key = (r >> 3, g >> 3, b >> 3)
+        ci = glogo_lut.get(key)
+        if ci is None:
             best_i = 1
             best_d = 1 << 30
-            for ci in range(1, 16):
-                pr, pg, pb = glogo_pal[ci]
+            for k in range(1, 16):
+                pr, pg, pb = glogo_pal[k]
                 dist = (r - pr) * (r - pr) * 3 + (g - pg) * (g - pg) * 6 + (b - pb) * (b - pb) * 2
                 if dist < best_d:
                     best_d = dist
-                    best_i = ci
-            glogo_tex_lo[idx_p] = best_i
-            glogo_tex_hi[idx_p] = best_i << 4
-    print(f"  Baked Genesis Pier Solar M68K Chunky Logo Texture: {GEN_LOGO_TEX_W}x{GEN_LOGO_TEX_H} ({len(glogo_tex_lo) * 2} B ROM, 15 BGR333 colors)")
+                    best_i = k
+            ci = best_i
+            glogo_lut[key] = ci
+        return ci
+
+    def bake_gen_logo_step(sc, cyt):
+        dw = max(8, int(round(136.0 * sc)))
+        dh = max(8, int(round(73.0 * sc)))
+        cy = int(round(112.0 - (112.0 - 69.0) * cyt))
+        ox = 160 - (dw // 2)
+        oy = cy - (dh // 2)
+        geom = f"{ox:+d}{oy:+d}"
+        rgba = subprocess.check_output([
+            "convert", "-size", "320x224", "xc:none",
+            "(", logo_png_path, "-filter", "Lanczos", "-resize", f"{dw}x{dh}!", "-modulate", "102,114,100", ")",
+            "-geometry", geom, "-composite", "-depth", "8", "rgba:-",
+        ])
+        idx_img = bytearray(320 * 224)
+        for py in range(224):
+            b_row = glogo_bayer[py & 1]
+            row_o = py * 320
+            for px in range(320):
+                o = (row_o + px) * 4
+                if rgba[o + 3] < 128:
+                    continue
+                d = b_row[px & 1]
+                r = max(0, min(255, rgba[o] + d))
+                g = max(0, min(255, rgba[o + 1] + d))
+                b = max(0, min(255, rgba[o + 2] + d))
+                idx_img[row_o + px] = map_glogo_rgb(r, g, b)
+
+        zero_t = bytes(64)
+        unique_tiles = []
+        unique_counts = []
+        tile_lookup = {}
+        raw_map = []  # list of None (blank) or (tid0, hf, vf)
+        for ty in range(GEN_LOGO_MAP_TH):
+            for tx in range(GEN_LOGO_MAP_TW):
+                t = bytearray(64)
+                for py in range(8):
+                    ro = (ty * 8 + py) * 320 + tx * 8
+                    t[py * 8:py * 8 + 8] = idx_img[ro:ro + 8]
+                tb = bytes(t)
+                if tb == zero_t:
+                    raw_map.append(None)
+                    continue
+                hit = tile_lookup.get(tb)
+                if hit is not None:
+                    tid0, hf, vf = hit
+                    unique_counts[tid0] += 1
+                    raw_map.append((tid0, hf, vf))
+                else:
+                    tid0 = len(unique_tiles)
+                    unique_tiles.append(tb)
+                    unique_counts.append(1)
+                    th = flip_tile_h(tb)
+                    tv = flip_tile_v(tb)
+                    thv = flip_tile_v(th)
+                    tile_lookup[tb] = (tid0, 0, 0)
+                    tile_lookup.setdefault(th, (tid0, 1, 0))
+                    tile_lookup.setdefault(tv, (tid0, 0, 1))
+                    tile_lookup.setdefault(thv, (tid0, 1, 1))
+                    raw_map.append((tid0, 0, 0))
+
+        if len(unique_tiles) > GEN_LOGO_MAX_TILES:
+            n_orig = len(unique_tiles)
+            rgb_cache = [[glogo_pal[c] for c in t] for t in unique_tiles]
+            quad_cache = []
+            for pxs in rgb_cache:
+                q = []
+                for qy in (0, 4):
+                    for qx in (0, 4):
+                        sr = sg = sb = 0
+                        for py in range(qy, qy + 4):
+                            ro = py * 8 + qx
+                            for px in range(4):
+                                r, g, b = pxs[ro + px]
+                                sr += r; sg += g; sb += b
+                        q.extend((sr >> 4, sg >> 4, sb >> 4))
+                quad_cache.append(tuple(q))
+
+            def pair_err(i, j):
+                pi = rgb_cache[i]
+                pj = rgb_cache[j]
+                best_e = 1 << 60
+                best_f = (0, 0)
+                for vf in (0, 1):
+                    for hf in (0, 1):
+                        e = 0
+                        for y in range(8):
+                            sy = (7 - y) if vf else y
+                            ro_i = y * 8
+                            ro_j = sy * 8
+                            for x in range(8):
+                                sx = (7 - x) if hf else x
+                                r1, g1, b1 = pi[ro_i + x]
+                                r2, g2, b2 = pj[ro_j + sx]
+                                dr = r1 - r2; dg = g1 - g2; db = b1 - b2
+                                e += dr * dr * 3 + dg * dg * 6 + db * db * 2
+                            if e >= best_e:
+                                break
+                        if e < best_e:
+                            best_e = e
+                            best_f = (hf, vf)
+                return best_e, best_f[0], best_f[1]
+
+            def qdist(qa, qb):
+                best = 1 << 60
+                for perm in ((0, 1, 2, 3), (1, 0, 3, 2), (2, 3, 0, 1), (3, 2, 1, 0)):
+                    s = 0
+                    for k in range(4):
+                        a0 = k * 3; b0 = perm[k] * 3
+                        dr = qa[a0] - qb[b0]; dg = qa[a0 + 1] - qb[b0 + 1]; db = qa[a0 + 2] - qb[b0 + 2]
+                        s += dr * dr * 3 + dg * dg * 6 + db * db * 2
+                    if s < best:
+                        best = s
+                return best
+
+            heap = []
+            for i in range(n_orig):
+                qi = quad_cache[i]
+                cands = [(qdist(qi, quad_cache[j]), j) for j in range(i + 1, n_orig)]
+                cands.sort()
+                for _qd, j in cands[:20]:
+                    err, hf, vf = pair_err(i, j)
+                    cost = err * min(unique_counts[i], unique_counts[j])
+                    heapq.heappush(heap, (cost, i, j, hf, vf))
+
+            alive = [True] * n_orig
+            redirect = [(k, 0, 0) for k in range(n_orig)]
+            alive_count = n_orig
+
+            def resolve(tid0):
+                hf = vf = 0
+                cur = tid0
+                while redirect[cur][0] != cur:
+                    nxt, dh, dv = redirect[cur]
+                    hf ^= dh; vf ^= dv; cur = nxt
+                return cur, hf, vf
+
+            while alive_count > GEN_LOGO_MAX_TILES and heap:
+                _cost, i, j, hf, vf = heapq.heappop(heap)
+                if not alive[i] or not alive[j]:
+                    continue
+                if unique_counts[i] >= unique_counts[j]:
+                    keep, drop = i, j
+                else:
+                    keep, drop = j, i
+                alive[drop] = False
+                redirect[drop] = (keep, hf, vf)
+                unique_counts[keep] += unique_counts[drop]
+                alive_count -= 1
+
+            old_to_new = {}
+            new_unique = []
+            for k in range(n_orig):
+                if alive[k]:
+                    old_to_new[k] = len(new_unique)
+                    new_unique.append(unique_tiles[k])
+            new_map = []
+            for entry in raw_map:
+                if entry is None:
+                    new_map.append(None)
+                else:
+                    tid0, hf, vf = entry
+                    rtid, dh, dv = resolve(tid0)
+                    new_map.append((old_to_new[rtid], hf ^ dh, vf ^ dv))
+            unique_tiles = new_unique
+            raw_map = new_map
+
+        assert len(unique_tiles) <= GEN_LOGO_MAX_TILES
+        # Encode map words: 0 = blank tile 0; non-zero = (vf<<12) | (hf<<11) | (tid0 + 1)
+        enc_map = [
+            0 if e is None else ((e[2] << 12) | (e[1] << 11) | ((e[0] + 1) & 0x07FF))
+            for e in raw_map
+        ]
+        return unique_tiles, enc_map
+
+    gen_logo_steps = []
+    tot_glogo_tiles = 0
+    for si in range(GEN_LOGO_STEPS):
+        st_tiles, st_map = bake_gen_logo_step(GEN_LOGO_SCALE_STEPS[si], GEN_LOGO_CYT_STEPS[si])
+        gen_logo_steps.append((st_tiles, st_map))
+        tot_glogo_tiles += len(st_tiles)
+    print(f"  Baked Genesis Full-Screen 320x224 13-Step Logo Fly-In: {tot_glogo_tiles} unique tiles ({tot_glogo_tiles * 32 + GEN_LOGO_STEPS * 2240} B ROM, max {max(len(x[0]) for x in gen_logo_steps)}/359 tiles/step)")
 
     # 1. Write C header: SNES externs + tile counts; Genesis 3-palette arrays + pre-encoded map attr words
     with open(OUT_ROM, "w") as f:
@@ -1934,19 +2106,35 @@ def build_rom_headers():
                 f.write("        " + ",".join(f"0x{v:08X}u" for v in u32s) + ",\n")
             f.write("    },\n")
         f.write("};\n\n")
-        f.write(f"/* Pier Solar-Style M68000 Software Affine Chunky Logo Texture ({GEN_LOGO_TEX_W}x{GEN_LOGO_TEX_H}, 15 BGR333 colors) */\n")
-        f.write(f"#define GEN_LOGO_TEX_W {GEN_LOGO_TEX_W}u\n")
-        f.write(f"#define GEN_LOGO_TEX_H {GEN_LOGO_TEX_H}u\n")
+        f.write(f"/* Full-Screen 320x224 (40x28) Uncropped 13-Step Genesis Logo Fly-In (<= {GEN_LOGO_MAX_TILES} unique tiles/step) */\n")
+        f.write(f"#define GEN_LOGO_STEP_COUNT {GEN_LOGO_STEPS}u\n")
+        f.write(f"#define GEN_LOGO_MAP_TW {GEN_LOGO_MAP_TW}u\n")
+        f.write(f"#define GEN_LOGO_MAP_TH {GEN_LOGO_MAP_TH}u\n")
+        f.write(f"#define GEN_LOGO_MAP_LEN {GEN_LOGO_MAP_TW * GEN_LOGO_MAP_TH}u\n")
         f.write("static const uint16_t GEN_LOGO_PAL[16] = {\n    ")
         f.write(",".join(f"0x{v:04X}u" for v in glogo_pal_bgr))
         f.write("\n};\n")
-        f.write(f"static const uint8_t GEN_LOGO_TEX_LO[{GEN_LOGO_TEX_W * GEN_LOGO_TEX_H}] = {{\n")
-        for r in range(0, len(glogo_tex_lo), 32):
-            f.write("    " + ",".join(f"{v}" for v in glogo_tex_lo[r:r + 32]) + ",\n")
+        f.write("static const uint16_t GEN_LOGO_STEP_TILES_CNT[GEN_LOGO_STEP_COUNT] = {\n    ")
+        f.write(", ".join(f"{len(x[0])}u" for x in gen_logo_steps))
+        f.write("\n};\n\n")
+        for si, (st_tiles, st_map) in enumerate(gen_logo_steps):
+            f.write(f"static const uint16_t GEN_LOGO_STEP_MAP_{si}[GEN_LOGO_MAP_LEN] = {{\n")
+            for r in range(0, len(st_map), 16):
+                f.write("    " + ",".join(f"0x{v:04X}u" for v in st_map[r:r + 16]) + ",\n")
+            f.write("};\n")
+            f.write(f"static const uint32_t GEN_LOGO_STEP_TILES_{si}[{len(st_tiles) * 8}] = {{\n")
+            for t in st_tiles:
+                packed = pack_genesis_tile(t)
+                u32s = struct.unpack(">8I", packed)
+                f.write("    " + ",".join(f"0x{v:08X}u" for v in u32s) + ",\n")
+            f.write("};\n\n")
+        f.write("static const uint32_t * const GEN_LOGO_STEP_TILE_PTRS[GEN_LOGO_STEP_COUNT] = {\n")
+        for si in range(GEN_LOGO_STEPS):
+            f.write(f"    GEN_LOGO_STEP_TILES_{si},\n")
         f.write("};\n")
-        f.write(f"static const uint8_t GEN_LOGO_TEX_HI[{GEN_LOGO_TEX_W * GEN_LOGO_TEX_H}] = {{\n")
-        for r in range(0, len(glogo_tex_hi), 24):
-            f.write("    " + ",".join(f"0x{v:02X}u" for v in glogo_tex_hi[r:r + 24]) + ",\n")
+        f.write("static const uint16_t * const GEN_LOGO_STEP_MAP_PTRS[GEN_LOGO_STEP_COUNT] = {\n")
+        for si in range(GEN_LOGO_STEPS):
+            f.write(f"    GEN_LOGO_STEP_MAP_{si},\n")
         f.write("};\n")
         f.write("#endif /* HEARTH_TARGET_SNES */\n\n")
         f.write("#endif /* HEARTH_CINEMA_CG_ROM_H */\n")
