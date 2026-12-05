@@ -7557,8 +7557,8 @@ static void play_snes_sfx(uint8_t sfx) {
             spcEffect(2u, 6u, 0xF8u);
             break;
         case SFX_TITLE_WHOOSH:
-            /* Dedicated 0.80s Rayearth-style airy crest zoom-back whoosh @ 8kHz (slot 10) */
-            spcEffect(2u, 10u, 0xF8u);
+            /* Dedicated 1.44s 12kHz concert-hall 2-Act Heroic Crest Reveal (slot 10, pitch=3 = 12kHz) */
+            spcEffect(3u, 10u, 0xF8u);
             break;
         case SFX_TITLE_CHIME:
             /* Dedicated 0.96s celestial crystalline G4-C5-G5-C6-G6 bell chord @ 8kHz (slot 11) */

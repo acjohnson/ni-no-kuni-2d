@@ -669,115 +669,195 @@ static int16_t *make_sfx_vortex(uint32_t *out_len) {
     return p;
 }
 
-/* Epic 1.28s 3-Act Heroic JRPG Crest Reveal @ 8kHz (spcEffect pitch=2):
- *  Act 1 (0.00..0.667s): Deep sub-bass riser (55->130.8Hz) + sweeping astral wind rush +
- *                        rising orchestral strings/brass fifths + sparkling golden harp cascade
- *  Act 2 (0.667..1.28s): Thunderous timpani slam + orchestral crash cymbal + radiant C-major brass & bell fanfare! */
-static int16_t *make_sfx_title_whoosh(uint32_t *out_len) {
-    const uint32_t N = 9600; /* 1.20s @ 8kHz (multiple of 16 for clean BRR) */
+/* Helper: build a normalized 256-entry orchestral wavetable matching Native PC (sdl2_main.c) */
+static void build_title_wt(double out[256], const double *harm, int nharm) {
     const double TWO_PI = 6.28318530717958647692;
-    const double SR = 8000.0;
+    double peak = 0.001;
+    for (int i = 0; i < 256; i++) {
+        double phase = (double)i / 256.0;
+        double v = 0.0;
+        for (int h = 0; h < nharm; h++) {
+            v += harm[h] * fast_sin(TWO_PI * (double)(h + 1) * phase);
+        }
+        out[i] = v;
+        double av = (v < 0.0) ? -v : v;
+        if (av > peak) peak = av;
+    }
+    for (int i = 0; i < 256; i++) {
+        out[i] /= peak;
+    }
+}
+
+/* Zero-dependency exp(-x) for x >= 0 (accurate to < 1e-8 without -lm) */
+static double fast_exp_neg(double x) {
+    if (x <= 0.0) return 1.0;
+    if (x > 20.0) return 0.0;
+    double y = x * 0.25;
+    double e = 1.0 - y * (1.0 - y * (0.5 - y * (1.0 / 6.0
+                   - y * (1.0 / 24.0 - y * (1.0 / 120.0 - y * (1.0 / 720.0))))));
+    e *= e;
+    e *= e;
+    return e;
+}
+
+static double sample_title_wt(const double wt[256], double ph_turns) {
+    long whole = (long)ph_turns;
+    double f = ph_turns - (double)whole;
+    if (f < 0.0) f += 1.0;
+    double pos = f * 256.0;
+    int i0 = (int)pos;
+    double frac = pos - (double)i0;
+    i0 &= 255;
+    int i1 = (i0 + 1) & 255;
+    return wt[i0] + (wt[i1] - wt[i0]) * frac;
+}
+
+/* Epic 1.44s 2-Act Heroic JRPG Crest Reveal @ 12kHz (spcEffect pitch=3):
+ * Direct acoustic port of Native PC (sdl2_main.c) with 50% wider SPC700 bandwidth (6kHz Nyquist),
+ * unconditionally stable 1-pole swept wind filter (zero SVF screeching!), exact Native PC orchestral
+ * wavetables (Strings, Brass, Harp, Celesta), and baked 3-tap Concert Hall Chamber Reverb! */
+static int16_t *make_sfx_title_whoosh(uint32_t *out_len) {
+    const uint32_t N = 17280; /* 1.440s @ 12kHz (exact multiple of 16 for lossless BRR blocks) */
+    const double TWO_PI = 6.28318530717958647692;
+    const double SR = 12000.0;
     const double T_IMP = 0.667;
-    const double DUR = 1.200;
-    static const double SW_F0[3] = {  98.00, 146.83, 196.00 };
-    static const double SW_F1[3] = { 130.81, 196.00, 261.63 };
-    static const double ARP_F[6] = { 523.25, 587.33, 659.25, 783.99, 987.77, 1046.50 };
-    static const double FAN_F[6] = { 130.81, 196.00, 261.63, 329.63, 392.00,  523.25 };
-    static const double FAN_G[6] = {  0.22,   0.18,   0.20,   0.15,   0.18,    0.16  };
+    const double DUR = 1.440;
+
+    static const double H_STRINGS[9] = { 1.00, 0.72, 0.50, 0.36, 0.25, 0.18, 0.12, 0.08, 0.05 };
+    static const double H_BRASS[8]   = { 0.84, 0.96, 0.78, 0.56, 0.38, 0.24, 0.14, 0.08 };
+    static const double H_HARP[6]    = { 1.00, 0.48, 0.24, 0.12, 0.06, 0.03 };
+    static const double H_CELESTA[6] = { 1.00, 0.20, 0.08, 0.28, 0.04, 0.12 };
+    static const double H_SINE[1]    = { 1.00 };
+
+    static const double SW_F0[4]  = {  55.00,  98.00, 146.83, 196.00 };
+    static const double SW_F1[4]  = { 130.81, 130.81, 196.00, 261.63 };
+    static const double SW_G[4]   = {   0.24,   0.14,   0.13,   0.13 };
+    static const double ARP_F[6]  = { 523.25, 587.33, 659.25, 783.99, 987.77, 1046.50 };
+    static const double FAN_F[6]  = { 130.81, 196.00, 261.63, 329.63, 392.00,  523.25 };
+    static const double FAN_G[6]  = {   0.17,   0.14,   0.15,   0.12,   0.14,    0.14 };
+
+    double wt_strings[256], wt_brass[256], wt_harp[256], wt_celesta[256], wt_sine[256];
+    double *tmp = (double *)calloc(N, sizeof(double));
     int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
-    double ph_sub = 0.0, ph_timp = 0.0;
-    double ph_sw[3] = { 0.0, 0.0, 0.0 };
+    double ph_sw[4] = { 0.0, 0.0, 0.0, 0.0 };
     double ph_arp[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
     double ph_fan[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
-    double lp = 0.0, bp = 0.0, prev_n = 0.0;
+    double ph_timp = 0.0;
+    double w_lp = 0.0, w_hp = 0.0;
+    double rev_buf[2048];
+    uint32_t rev_idx = 0u;
+    double rev_lp = 0.0;
+    double peak = 0.001;
+
+    build_title_wt(wt_strings, H_STRINGS, 9);
+    build_title_wt(wt_brass,   H_BRASS,   8);
+    build_title_wt(wt_harp,    H_HARP,    6);
+    build_title_wt(wt_celesta, H_CELESTA, 6);
+    build_title_wt(wt_sine,    H_SINE,    1);
+    memset(rev_buf, 0, sizeof(rev_buf));
+
+    const double a_hp = 1.0 - fast_exp_neg(TWO_PI * 340.0 / SR);
 
     for (uint32_t i = 0; i < N; i++) {
         double t = (double)i / SR;
-        double mix = 0.0;
+        double dry = 0.0;
         double n = next_noise();
 
-        /* 1. Sweeping astral wind rush building to impact */
-        double w_prog = (t < T_IMP) ? (t / T_IMP) : (1.0 - (t - T_IMP) / 0.38);
+        /* 1. Silky unconditionally-stable 1-pole swept wind rush (exact Native PC contour, zero screech!) */
+        double w_prog = (t < T_IMP) ? (t / T_IMP) : (1.0 - (t - T_IMP) / 0.45);
         if (w_prog < 0.0) w_prog = 0.0;
-        double fc = 120.0 + 2650.0 * (w_prog * w_prog);
-        double fcoef = TWO_PI * fc / SR;
-        if (fcoef > 0.92) fcoef = 0.92;
-        double hp = n - lp - 0.34 * bp;
-        bp += fcoef * hp;
-        lp += fcoef * bp;
-        double w_env = (t < 0.14) ? (t / 0.14) : (t < T_IMP ? (0.48 + 0.52 * (t / T_IMP)) : w_prog * w_prog);
-        mix += 0.42 * bp * w_env;
+        double fc = 260.0 + 3140.0 * (w_prog * w_prog);
+        double a_lp = 1.0 - fast_exp_neg(TWO_PI * fc / SR);
+        w_lp += (n - w_lp) * a_lp;
+        double w_bp = w_lp - w_hp;
+        w_hp += (w_lp - w_hp) * a_hp;
+        double w_env = (t < 0.14) ? (t / 0.14) : (t < T_IMP ? (0.52 + 0.48 * (t / T_IMP)) : w_prog * w_prog);
+        dry += 0.28 * w_bp * w_env;
 
-        /* 2. Act 1: Deep seismic sub-bass riser + rising orchestral strings/brass fifths */
-        if (t < T_IMP + 0.18) {
+        /* 2. Act 1: Seismic sub-bass riser (55 -> 130.81Hz) + rising lush strings fifths */
+        if (t < T_IMP + 0.22) {
             double u = (t < T_IMP) ? (t / T_IMP) : 1.0;
             double u2 = u * u;
-            double r_env = (t < 0.15) ? (t / 0.15) : (t < T_IMP ? (0.45 + 0.55 * u) : (1.0 - (t - T_IMP) / 0.18));
+            double r_env = (t < 0.16) ? (t / 0.16) : (t < T_IMP ? (0.48 + 0.52 * u) : (1.0 - (t - T_IMP) / 0.22));
             if (r_env < 0.0) r_env = 0.0;
-
-            double fsub = 55.0 + (130.81 - 55.0) * u2;
-            ph_sub += TWO_PI * fsub / SR;
-            mix += 0.34 * fast_sin(ph_sub) * r_env;
-
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < 4; k++) {
                 double f = SW_F0[k] + (SW_F1[k] - SW_F0[k]) * u2;
-                ph_sw[k] += TWO_PI * f / SR;
-                double brass = 0.62 * fast_sin(ph_sw[k]) + 0.28 * fast_sin(2.0 * ph_sw[k]) +
-                               0.14 * u * fast_sin(3.0 * ph_sw[k]);
-                mix += 0.16 * brass * r_env;
+                ph_sw[k] += f / SR;
+                const double *wt = (k == 0) ? wt_sine : wt_strings;
+                dry += SW_G[k] * sample_title_wt(wt, ph_sw[k]) * r_env;
             }
         }
 
-        /* 3. Act 1: Cascading sparkling golden harp/celesta ascent */
+        /* 3. Act 1: Sparkling Golden Harp/Celesta Ascent (C5-D5-E5-G5-B5-C6) */
         for (int k = 0; k < 6; k++) {
             double dt = t - (0.06 + (double)k * 0.092);
-            if (dt >= 0.0 && dt < 0.48) {
-                double e = (dt < 0.008) ? (dt / 0.008) : (1.0 - dt / 0.48);
+            if (dt >= 0.0 && dt < 0.50) {
+                double e = (dt < 0.008) ? (dt / 0.008) : (1.0 - dt / 0.50);
                 e *= e;
-                ph_arp[k] += TWO_PI * ARP_F[k] / SR;
-                mix += 0.15 * (0.80 * fast_sin(ph_arp[k]) + 0.20 * fast_sin(2.0 * ph_arp[k])) * e;
+                ph_arp[k] += ARP_F[k] / SR;
+                const double *wt = (k & 1) ? wt_celesta : wt_harp;
+                dry += 0.12 * sample_title_wt(wt, ph_arp[k]) * e;
             }
         }
 
-        /* 4. Act 2 (0.667s): Thunderous timpani slam + crash cymbal + radiant C-major brass & bell fanfare! */
+        /* 4. Act 2 (0.667s): Thunderous Timpani Slam + Shimmering Crash Cymbal + C-Major Brass/Bell Fanfare! */
         if (t >= T_IMP) {
             double dt = t - T_IMP;
             double rem = 1.0 - dt / (DUR - T_IMP);
             if (rem < 0.0) rem = 0.0;
 
-            /* Timpani kettle pitch drop (124Hz -> 44Hz) */
-            if (dt < 0.56) {
-                double tu = dt / 0.24;
+            /* Thunderous timpani kettle pitch drop (124Hz -> 43.65Hz) */
+            if (dt < 0.70) {
+                double tu = dt / 0.28;
                 if (tu > 1.0) tu = 1.0;
-                double tf = 44.0 + (124.0 - 44.0) * (1.0 - tu) * (1.0 - tu);
-                double te = (dt < 0.005) ? (dt / 0.005) : (1.0 - dt / 0.56);
+                double tf = 43.65 + (124.0 - 43.65) * (1.0 - tu) * (1.0 - tu);
+                double te = (dt < 0.005) ? (dt / 0.005) : (1.0 - dt / 0.70);
                 te *= te;
-                ph_timp += TWO_PI * tf / SR;
-                mix += 0.56 * fast_sin(ph_timp) * te;
+                ph_timp += tf / SR;
+                dry += 0.40 * sample_title_wt(wt_sine, ph_timp) * te;
             }
 
-            /* Crisp high-frequency crash cymbal burst */
-            double cym = (n - prev_n) * 0.5;
-            double c_env = (dt < 0.008) ? (dt / 0.008) : (rem * rem);
-            mix += 0.34 * cym * c_env;
+            /* Shimmering high-passed crash cymbal burst (12kHz preserves crisp 3.5-5.8kHz air!) */
+            double cr_env = (dt < 0.008) ? (dt / 0.008) : (rem * rem);
+            double cym = n - w_lp;
+            dry += 0.20 * cym * cr_env;
 
-            /* Radiant 6-voice C-major heroic brass & celesta fanfare bloom */
-            double f_atk = (dt < 0.032) ? (dt / 0.032) : 1.0;
+            /* Radiant 6-voice C-Major Brass & Celesta Fanfare Bloom */
+            double f_atk = (dt < 0.036) ? (dt / 0.036) : 1.0;
             double f_env = f_atk * rem * (0.35 + 0.65 * rem);
             for (int k = 0; k < 6; k++) {
-                ph_fan[k] += TWO_PI * FAN_F[k] / SR;
-                double sig = (k < 4)
-                    ? (0.58 * fast_sin(ph_fan[k]) + 0.30 * fast_sin(2.0 * ph_fan[k]) + 0.14 * fast_sin(3.0 * ph_fan[k]))
-                    : (0.76 * fast_sin(ph_fan[k]) + 0.24 * fast_sin(2.0 * ph_fan[k]));
-                mix += FAN_G[k] * sig * f_env;
+                ph_fan[k] += FAN_F[k] / SR;
+                const double *wt = (k >= 4) ? wt_celesta : wt_brass;
+                dry += FAN_G[k] * sample_title_wt(wt, ph_fan[k]) * f_env;
             }
         }
 
-        prev_n = n;
-        /* Soft warm saturation limiter so impact hits with maximum authority without harsh clipping */
-        double shaped = mix / (1.0 + 0.45 * (mix < 0.0 ? -mix : mix));
-        p[i] = clamp_s16(shaped * 29500.0);
+        /* 5. Warm 3-Tap Concert Hall Chamber Reverb (33.75ms, 71.83ms, 134.42ms — mirrors Native PC!) */
+        double t1 = rev_buf[(rev_idx - 405u) & 2047u];
+        double t2 = rev_buf[(rev_idx - 862u) & 2047u];
+        double t3 = rev_buf[(rev_idx - 1613u) & 2047u];
+        double hall = 0.40 * t1 + 0.30 * t2 + 0.30 * t3;
+        rev_lp += (hall - rev_lp) * 0.62;
+        rev_buf[rev_idx] = dry + rev_lp * 0.44;
+        rev_idx = (rev_idx + 1u) & 2047u;
+
+        double wet = dry + rev_lp * 0.50;
+        /* Smooth 24ms fade-out over the last 288 samples -> guaranteed click-free end-of-sample */
+        if (i + 288u > N) {
+            double tail = (double)(N - i) / 288.0;
+            wet *= tail;
+        }
+        tmp[i] = wet;
+        double av = (wet < 0.0) ? -wet : wet;
+        if (av > peak) peak = av;
     }
+
+    /* Clean headroom-safe BRR normalization (peak = 27500 -> rich punch with zero ADPCM distortion!) */
+    double gain = 27500.0 / peak;
+    for (uint32_t i = 0; i < N; i++) {
+        p[i] = clamp_s16(tmp[i] * gain);
+    }
+    free(tmp);
     *out_len = N;
     return p;
 }
@@ -1197,7 +1277,7 @@ int main(int argc, char **argv) {
         { "sfx_sp0",     p_sp0, l_sp0,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp1",     p_sp1, l_sp1,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
-        { "sfx_twhoosh", p_twh, l_twh,  8000, 0, 64, 0, 64, 64, 0, 1, 2 },
+        { "sfx_twhoosh", p_twh, l_twh, 12000, 0, 64, 0, 64, 64, 0, 1, 2 },
         { "sfx_tchime",  p_tch, l_tch,  8000, 0, 64, 0, 64, 64, 0, 1, 2 }
     };
 

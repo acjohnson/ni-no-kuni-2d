@@ -129,6 +129,7 @@ static void upload_zone_pal0_to_cram(u8 pal_id, u8 terrain_pal3, u16 tod_phase, 
  * while SGDK's _VINT + gen_vint_psg_cb (which never touch VDP control/data ports) keep the
  * 60.00Hz YM2612 + PSG sequencer ticking uninterrupted across every zone/house/cutscene load! */
 #define GEN_VDP_WINDOW_ADDR 0xB000u
+#define GEN_VDP_BGB_ADDR    0xC000u
 #define GEN_VDP_BGA_ADDR    0xE000u
 
 static u8 g_vdp_bulk_depth = 0u;
@@ -834,6 +835,28 @@ static void gen_upload_rom_tiles_dma(const u32 *src, u16 dst_tile, u16 count) {
         src += (u32)chunk * 8u;
         dst_tile = (u16)(dst_tile + chunk);
         count = (u16)(count - chunk);
+    }
+}
+
+/* 128KB-boundary-safe immediate bulk ROM tile DMA for display-blanked transitions
+ * (e.g. peak-white Title handoff while CRAM[0]=0x0EEE -> uploads all 640 tiles in ~5ms = 0 dropped frames!). */
+static void gen_upload_rom_tiles_bulk(const u32 *src, u16 dst_tile, u16 count) {
+    while (count > 0u) {
+        u32 bank_off = (u32)((unsigned long)src & 0x1FFFFUL);
+        u32 rem_bytes = 0x20000u - bank_off;
+        u16 safe_tiles = (u16)(rem_bytes >> 5);
+        if (safe_tiles == 0u) {
+            VDP_loadTileData(src, dst_tile, 1u, CPU);
+            src += 8u;
+            dst_tile++;
+            count--;
+        } else {
+            u16 chunk = (count < safe_tiles) ? count : safe_tiles;
+            VDP_loadTileData(src, dst_tile, chunk, DMA);
+            src += (u32)chunk * 8u;
+            dst_tile = (u16)(dst_tile + chunk);
+            count = (u16)(count - chunk);
+        }
     }
 }
 
@@ -3516,8 +3539,8 @@ static void gen_step_title_zoom_frame(u8 tick) {
         const uint16_t *mp = GEN_LOGO_STEP_MAP_PTRS[next_step];
 
         if (cnt > 0u) {
-            VDP_loadTileData(GEN_LOGO_STEP_TILE_PTRS[next_step] + ((u32)t0 << 3),
-                             (u16)(vram_base + 1u + t0), cnt, DMA_QUEUE);
+            gen_queue_rom_tiles_dma(GEN_LOGO_STEP_TILE_PTRS[next_step] + ((u32)t0 << 3),
+                                    (u16)(vram_base + 1u + t0), cnt);
         }
         for (u16 tr = 0u; tr < 7u; tr++) {
             u16 *dst = &g_ui_stage[tr << 6];
@@ -3663,19 +3686,22 @@ static void draw_genesis_title_cursor(void) {
 
     if (phase == (u8)TITLE_PHASE_PRESS_START) {
         if (g_hearth.title_intro_tick >= (u8)HEARTH_TITLE_INTRO_CHIME && g_gen_title_curtain_px >= 24u) {
+            static u16 g_ps_row_buf[11];
             u8 pulse = (u8)((g_hearth.frame_count >> 4) & 1u);
             u16 base_t = (u16)(VRAM_PORTRAIT_BASE + (pulse ? 7u : 0u));
-            u8 lock = (u8)((g_title_hint_active && g_vdp_bulk_depth == 0u) ? 1u : 0u);
             if (g_gen_title_glyphs_baked != 1u && !g_title_hint_active) {
                 bake_genesis_title_glyphs(1u);
             }
-            if (lock) SYS_disableInts();
             for (u16 i = 0u; i < 11u; i++) {
                 u8 gi = PS_SEQ[i];
-                u16 attr = (gi == 255u) ? (u16)0u : (u16)TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(base_t + gi));
-                VDP_setTileMapXY(BG_B, attr, (u16)(14u + i), 14u);
+                g_ps_row_buf[i] = (gi == 255u) ? (u16)0u : (u16)TILE_ATTR_FULL(PAL2, 1, 0, 0, (u16)(base_t + gi));
             }
-            if (lock) SYS_enableInts();
+            if (g_vdp_bulk_depth > 0u) {
+                VDP_setTileMapData(GEN_VDP_BGB_ADDR, g_ps_row_buf, (u16)(14u * 64u + 14u), 11u, 2u, CPU);
+            } else {
+                /* Atomic 22-byte VBlank DMA_QUEUE -> ZERO SYS_disableInts(), ZERO Title H-Int flicker! */
+                VDP_setTileMapData(GEN_VDP_BGB_ADDR, g_ps_row_buf, (u16)(14u * 64u + 14u), 11u, 2u, DMA_QUEUE);
+            }
             g_gen_title_ps_drawn = 1u;
         }
     } else if (g_gen_title_curtain_px == 0u) {
@@ -6599,6 +6625,8 @@ static void gen_reset_host_state(void) {
     g_psg_vortex_left = 0u;
     g_psg_title_whoosh_left = 0u;
     g_psg_last_nf = 255u;
+    g_fm_main_busy = 0u;
+    g_fm_ens_stage = 0u;
     g_fm_track_id = 255u;
     g_fm_step_idx = 0u;
     g_fm_ms3_acc = 0u;
@@ -7045,9 +7073,15 @@ int main(bool hard_reset) {
                     g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_PEAK) {
                     gen_step_title_zoom_frame(g_hearth.title_intro_tick);
                 } else {
-                    /* Seamless peak-white handoff from double-buffered zoom to 640-tile Title Key Art! */
+                    /* Single-frame peak-white bulk handoff (~7ms while Display OFF shows solid 0x0EEE CRAM[0]!):
+                     * Eliminates the 11-frame blocking DMA hitch, double Display OFF/ON toggle, and mid-frame flicker! */
                     u8 keep_w = (u8)((g_hearth.mode == MODE_TITLE &&
                                       g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_FLASH_END) ? 1u : 0u);
+                    const uint16_t *mp = CINEMA_ROM_MAP_PTRS[CG_TITLE_ROM_PLATE];
+                    const uint32_t *tp = CINEMA_GEN_TILE_PTRS[CG_TITLE_ROM_PLATE];
+                    u16 cnt = CINEMA_ROM_TILE_COUNTS[CG_TITLE_ROM_PLATE];
+                    u16 bank0 = (cnt > VRAM_BG_CAPACITY) ? VRAM_BG_CAPACITY : cnt;
+
                     if (keep_w) {
                         static const u16 WHITE_PAL16[16] = {
                             0x0EEEu,0x0EEEu,0x0EEEu,0x0EEEu,0x0EEEu,0x0EEEu,0x0EEEu,0x0EEEu,
@@ -7070,15 +7104,55 @@ int main(bool hard_reset) {
                     g_gen_title_ps_drawn = 0u;
                     g_gen_title_phase = 255u;
                     g_win_layout = 255u;
-                    draw_intro_backdrop((u8)CG_TITLE_ROM_PLATE);
+                    g_terrain_vram_dirty = 1u;
+                    g_vista_vram_dirty = 1u;
+                    g_atlas_baked = 0u;
+                    g_alder_atlas_baked = 0u;
+                    g_cinema_pals_active = 1u;
+
                     gen_vdp_begin_bulk();
+                    gen_clear_plane(BG_B);
+                    gen_clear_plane(BG_A);
+                    gen_upload_rom_tiles_bulk(tp, VRAM_BG_BASE, bank0);
+                    if (cnt > VRAM_BG_CAPACITY) {
+                        gen_upload_rom_tiles_bulk(tp + (u32)VRAM_BG_CAPACITY * 8u, VRAM_CG_BASE,
+                                                  (u16)(cnt - VRAM_BG_CAPACITY));
+                    }
+                    gen_set_cram_target(0,  CINEMA_ROM_PALS[CG_TITLE_ROM_PLATE][0], 16, CPU);
+                    gen_set_cram_target(16, CINEMA_ROM_PALS[CG_TITLE_ROM_PLATE][1], 16, CPU);
+                    gen_set_cram_target(48, CINEMA_ROM_PALS[CG_TITLE_ROM_PLATE][2], 16, CPU);
+                    hearth_memset(g_ui_stage, 0, sizeof(g_ui_stage));
+                    for (u16 ty = 0u; ty < (u16)TITLE_ROM_TH; ty++) {
+                        u16 *dst = &g_ui_stage[ty << 6];
+                        for (u16 tx = 0u; tx < (u16)TITLE_ROM_TW; tx++) {
+                            u16 w = mp[(u16)(ty * (u16)TITLE_ROM_TW + tx)];
+                            u16 pal_slot = (u16)((w >> 13) & 3u);
+                            u16 vf = (u16)((w >> 12) & 1u);
+                            u16 hf = (u16)((w >> 11) & 1u);
+                            u16 tid = (u16)(w & 0x07FFu);
+                            u16 vram_tid = (tid < VRAM_BG_CAPACITY)
+                                ? (u16)(VRAM_BG_BASE + tid)
+                                : (u16)(VRAM_CG_BASE + (u16)(tid - VRAM_BG_CAPACITY));
+                            dst[tx] = (u16)TILE_ATTR_FULL(pal_slot, 0, vf, hf, vram_tid);
+                        }
+                    }
+                    VDP_setTileMapData(GEN_VDP_BGA_ADDR, g_ui_stage, 0u, (u16)(28u * 64u), 2u, CPU);
+                    VDP_setTileMapData(GEN_VDP_BGA_ADDR, &g_ui_stage[27u << 6], (u16)(28u * 64u), 64u, 2u, CPU);
+                    VDP_setTileMapData(GEN_VDP_BGA_ADDR, &g_ui_stage[27u << 6], (u16)(29u * 64u), 64u, 2u, CPU);
+                    VDP_setTileMapData(GEN_VDP_BGA_ADDR, &g_ui_stage[0u],       (u16)(30u * 64u), 64u, 2u, CPU);
+                    VDP_setTileMapData(GEN_VDP_BGA_ADDR, &g_ui_stage[0u],       (u16)(31u * 64u), 64u, 2u, CPU);
                     VDP_setBackgroundColor(0);
                     VDP_setHorizontalScroll(BG_A, 0);
                     VDP_setVerticalScroll(BG_A, 0);
+                    VDP_setHorizontalScrollVSync(BG_A, 0);
+                    VDP_setVerticalScrollVSync(BG_A, 0);
+                    VDP_setHorizontalScrollVSync(BG_B, 0);
+                    VDP_setVerticalScrollVSync(BG_B, 0);
                     VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0);
                     VDP_updateSprites(1, CPU);
                     update_window_ui(ppu);
                     gen_vdp_end_bulk();
+
                     g_gen_cram_white_lock = 0u;
                     g_gen_title_zoom_active = 0u;
                     g_gen_title_flash_w = keep_w ? 7u : 0u;

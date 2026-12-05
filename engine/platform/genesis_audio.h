@@ -976,8 +976,10 @@ static u8  g_psg_cnt[4]    = { 0u, 0u, 0u, 0u };
 static u16 g_psg_thud_hz     = 0u;
 static u16 g_psg_thud_drop   = 0u;
 static u8  g_psg_vortex_left = 0u; /* 54-frame (~0.90s) hardware PSG spinning Doppler + wind-whoosh SFX */
-static u8  g_psg_title_whoosh_left = 0u; /* 76-frame (~1.27s) Title Logo zoom wind-whoosh + fanfare */
+static u8  g_psg_title_whoosh_left = 0u; /* 88-frame (~1.47s) Title Logo 2-Act Heroic Crest Reveal */
 static u8  g_psg_last_nf     = 255u; /* Guard PSG_setNoise so 60Hz writes never reset the SN76489 LFSR! */
+static volatile u8 g_fm_main_busy  = 0u; /* Main-thread YM2612 guard -> zero SYS_disableInts() blocking H-Int! */
+static u8  g_fm_ens_stage          = 0u; /* Staggered 1-ch/VInt BGM ensemble loader (0=ready, 1..6=loading) */
 static volatile u8 g_psg_vint_mode = 0u; /* 0=off, 1=splash/intro SFX-only decay, 2=active 60Hz YM2612 BGM + PSG SFX */
 static volatile u8 g_psg_bgm_id    = 0u;
 
@@ -1095,6 +1097,8 @@ static void gen_audio_init_fm(void) {
         g_fm_ch_active[ch] = 0u;
     }
     g_fm_track_id       = 255u;
+    g_fm_ens_stage      = 0u;
+    g_fm_main_busy      = 0u;
     g_fm_step_idx       = 0u;
     g_fm_ms3_acc        = 0u;
     g_fm_echo_midi      = GFM_REST;
@@ -1106,7 +1110,7 @@ static void gen_audio_init_fm(void) {
 /* ============================================================================
  * 5. PER-TRACK ORCHESTRAL ENSEMBLE CONFIGURATION (MATCHES PC/WEB REMASTER)
  * ============================================================================ */
-static void gfm_apply_track_ensemble_bus(u8 track_id) {
+static void gfm_config_track_ensemble(u8 track_id) {
     u8 lead_p   = GFM_PATCH_FLUTE;
     u8 arp_p    = GFM_PATCH_HARP;
     u8 pad_p    = GFM_PATCH_STRINGS_PAD;
@@ -1190,20 +1194,19 @@ static void gfm_apply_track_ensemble_bus(u8 track_id) {
     g_fm_chorus_lead = chorus;
     g_fm_bar_len     = bar_len;
     g_fm_pastoral    = pastoral;
+}
 
-    /* Stereo concert-hall staging:
-     *   Ch 0 (Lead)     : Center (L+R) — prominent, singing solo voice
-     *   Ch 1 (Harp/Arp) : Stereo Left  — shimmering arpeggio bed
-     *   Ch 2 (Bass)     : Center (L+R) — solid warm cello/acoustic low end
-     *   Ch 3 (Pad)      : Stereo Right — lush orchestral bow-swell pad
-     *   Ch 4 (Echo/Dbl) : Stereo Right (pastoral hall echo) or Center (action chorus double!)
-     *   Ch 5 (Drums)    : Center (L+R) — tuned timpani / concert snare body */
-    gfm_load_patch_bus(0u, lead_p,               0xC0u, 0u);
-    gfm_load_patch_bus(1u, arp_p,                0x80u, pastoral ? 4u : 5u);
-    gfm_load_patch_bus(2u, GFM_PATCH_CELLO_BASS, 0xC0u, pastoral ? 3u : 1u);
-    gfm_load_patch_bus(3u, pad_p,                0x40u, (pad_p == GFM_PATCH_BRASS) ? 11u : 2u);
-    gfm_load_patch_bus(4u, lead_p,               chorus ? 0xC0u : 0x40u, chorus ? 5u : 13u);
-    gfm_load_patch_bus(5u, GFM_PATCH_TIMPANI,    0xC0u, pastoral ? 5u : 1u);
+/* Load a single YM2612 ensemble channel (~28 writes = ~0.35ms -> safely fits inside NTSC VBlank!) */
+static void gfm_load_ensemble_ch_bus(u8 ch) {
+    switch (ch) {
+        case 0u: gfm_load_patch_bus(0u, g_fm_lead_patch,      0xC0u, 0u); break;
+        case 1u: gfm_load_patch_bus(1u, g_fm_arp_patch,       0x80u, g_fm_pastoral ? 4u : 5u); break;
+        case 2u: gfm_load_patch_bus(2u, GFM_PATCH_CELLO_BASS, 0xC0u, g_fm_pastoral ? 3u : 1u); break;
+        case 3u: gfm_load_patch_bus(3u, g_fm_pad_patch,       0x40u, (g_fm_pad_patch == GFM_PATCH_BRASS) ? 11u : 2u); break;
+        case 4u: gfm_load_patch_bus(4u, g_fm_lead_patch,      g_fm_chorus_lead ? 0xC0u : 0x40u, g_fm_chorus_lead ? 5u : 13u); break;
+        case 5u: gfm_load_patch_bus(5u, GFM_PATCH_TIMPANI,    0xC0u, g_fm_pastoral ? 5u : 1u); break;
+        default: break;
+    }
 }
 
 /* ============================================================================
@@ -1342,43 +1345,54 @@ static void play_genesis_sfx(uint8_t sfx) {
             SYS_enableInts();
             break;
         case SFX_TITLE_WHOOSH: {
-            /* Launch epic 76-frame (~1.27s) 6-channel stereo YM2612 FM + PSG Heroic Crest Reveal! */
+            /* Launch epic 88-frame (~1.47s) 6-channel stereo YM2612 + continuous TONE3-swept wind reveal!
+             * Uses g_fm_main_busy (NEVER SYS_disableInts around YM2612 writes) so H-Int curtains never jitter,
+             * and loads all 6 Act-1/Act-2 patches upfront so frame 40 impact has ZERO VInt patch-load spike! */
             u16 busTaken;
-            SYS_disableInts();
+            g_fm_main_busy = 1u;
             g_psg_vortex_left = 0u;
-            g_psg_title_whoosh_left = 76u;
-            g_psg_last_nf = PSG_NOISE_FREQ_CLOCK8;
+            g_psg_title_whoosh_left = 0u;
+            g_fm_ens_stage = 0u;
             busTaken = Z80_getAndRequestBus(TRUE);
             gfm_all_keyoff_bus();
             g_fm_track_id = 255u; /* Ensure Title BGM cleanly reloads its ensemble at tick 120 */
-            gfm_load_patch_bus(0u, GFM_PATCH_BRASS,   0xC0u, 7u);
-            gfm_load_patch_bus(1u, GFM_PATCH_STRINGS, 0x80u, 8u);
-            gfm_load_patch_bus(2u, GFM_PATCH_STRINGS, 0x40u, 8u);
-            gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x80u, 4u);
-            gfm_load_patch_bus(4u, GFM_PATCH_HARP,    0x40u, 4u);
+            gfm_load_patch_bus(0u, GFM_PATCH_BRASS,   0xC0u, 16u);
+            gfm_load_patch_bus(1u, GFM_PATCH_STRINGS, 0x80u, 18u);
+            gfm_load_patch_bus(2u, GFM_PATCH_STRINGS, 0x40u, 18u);
+            gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x80u, 5u);
+            gfm_load_patch_bus(4u, GFM_PATCH_HARP,    0x40u, 5u);
             gfm_load_patch_bus(5u, GFM_PATCH_TIMPANI, 0xC0u, 0u);
-            /* Act 1 continuous held fifths swell (G2 + D3 + G3 -> smoothly sweeps up to C3 + G3 + C4!) */
-            gfm_note_on_bus(0u, GN_G2, 0, 7u);
-            gfm_note_on_bus(1u, GN_D3, 0, 8u);
-            gfm_note_on_bus(2u, GN_G3, 0, 8u);
+            /* Act 1 held fifths swell (G2 + D3 + G3 detuned -> quadratic glide up to C3 + G3 + C4!) */
+            gfm_note_on_bus(0u, GN_G2, 0, 16u);
+            gfm_note_on_bus(1u, GN_D3, 0, 18u);
+            gfm_note_on_bus(2u, GN_G3, 3, 18u);
             if (!busTaken) Z80_releaseBus();
-            PSG_setNoise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8);
-            PSG_setEnvelope(3, 8u);
-            g_psg_env[3] = 8u;
-            PSG_setFrequency(2, 110u);
-            PSG_setEnvelope(2, 8u);
-            g_psg_env[2] = 8u;
-            SYS_enableInts();
+            /* Mute PSG Ch 2 completely (ZERO buzzing square wave!) and drive PSG Ch 3 white noise
+             * via PSG_NOISE_FREQ_TONE3 for silky 1024-step continuously-swept astral wind rush! */
+            PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
+            g_psg_env[2] = PSG_ENVELOPE_MIN;
+            PSG_setFrequency(2, 220u);
+            PSG_setNoise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_TONE3);
+            g_psg_last_nf = PSG_NOISE_FREQ_TONE3;
+            PSG_setEnvelope(3, 13u);
+            g_psg_env[3] = 13u;
+            g_psg_title_whoosh_left = 88u;
+            g_fm_main_busy = 0u;
             break;
         }
         case SFX_TITLE_CHIME: {
-            /* Lush stereo YM2612 FM Celesta + Harp crystal chord (G4 + C5 + G5 + C6 + D6) + PSG G6 ping! */
+            /* Lush stereo YM2612 FM Celesta + Harp crystal chord (G4 + C5 + G5 + C6) + crisp PSG G6 ping!
+             * Guarded via g_fm_main_busy (NO SYS_disableInts around YM2612!) -> ZERO Title H-Int flicker! */
             u16 busTaken;
-            SYS_disableInts();
+            g_fm_main_busy = 1u;
             g_psg_title_whoosh_left = 0u;
+            g_fm_ens_stage = 0u;
+            PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
+            g_psg_env[3] = PSG_ENVELOPE_MIN;
+            g_psg_last_nf = 255u;
             busTaken = Z80_getAndRequestBus(TRUE);
             gfm_all_keyoff_bus();
-            g_fm_track_id = 255u; /* Ensure BGM_TITLE re-applies its full ensemble cleanly once intro ends */
+            g_fm_track_id = 255u; /* Staggered 1-ch/VInt BGM_TITLE load begins cleanly at tick 120 */
             gfm_load_patch_bus(0u, GFM_PATCH_CELESTA, 0xC0u, 1u);
             gfm_load_patch_bus(1u, GFM_PATCH_CELESTA, 0x80u, 2u);
             gfm_load_patch_bus(2u, GFM_PATCH_HARP,    0x40u, 3u);
@@ -1391,7 +1405,7 @@ static void play_genesis_sfx(uint8_t sfx) {
             gfm_note_on_bus(4u, GN_C6, 0, 3u);
             if (!busTaken) Z80_releaseBus();
             psg_trigger_tone_raw(2u, 1568u, 5u, 6u);
-            SYS_enableInts();
+            g_fm_main_busy = 0u;
             break;
         }
         case SFX_FISH_CATCH:
@@ -1409,13 +1423,14 @@ static void play_genesis_sfx(uint8_t sfx) {
 
 static void gen_audio_pause_bgm(void) {
     u16 busTaken;
-    SYS_disableInts();
+    g_fm_main_busy = 1u;
     g_psg_vint_mode = 1u;
+    g_fm_ens_stage = 0u;
     busTaken = Z80_getAndRequestBus(TRUE);
     gfm_all_keyoff_bus();
     g_fm_track_id = 255u;
     if (!busTaken) Z80_releaseBus();
-    SYS_enableInts();
+    g_fm_main_busy = 0u;
 }
 
 static void psg_decay_all_raw(void) {
@@ -1460,103 +1475,112 @@ static void psg_decay_all_raw(void) {
             PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
         }
     } else if (g_psg_title_whoosh_left > 0u) {
-        static const u8 ARP_NOTES[7] = { GN_C5, GN_D5, GN_E5, GN_G5, GN_B5, GN_C6, GN_D6 };
-        u8 step = (u8)(76u - g_psg_title_whoosh_left); /* 0..75 (frame 40 = exact 0.667s crest impact!) */
+        static const u8 ARP_NOTES[6] = { GN_C5, GN_D5, GN_E5, GN_G5, GN_B5, GN_C6 };
+        static const u8 ARP_STEPS[6] = { 4u, 9u, 15u, 20u, 26u, 31u };
+        u8 step = (u8)(88u - g_psg_title_whoosh_left); /* 0..87 (frame 40 = exact 0.667s crest impact!) */
 
-        /* 1. YM2612 6-channel continuous stereo orchestral riser (zero key-off dropouts!)
-         *    -> frame-40 Timpani Slam + 5-Voice C-Major Brass/Bell Fanfare! */
-        if ((step > 0u && step < 40u && ((step & 1u) == 0u || (step >= 4u && step <= 34u && (u8)((step - 4u) % 5u) == 0u))) ||
-            step == 40u || step == 74u || (g_fm_timp_sweep > 0u)) {
-            u16 busTaken = Z80_getAndRequestBus(TRUE);
-            if (step > 0u && step < 40u && (step & 1u) == 0u) {
-                /* Continuous pitch-bend & swell on held Brass+Strings fifths (G2->C3, D3->G3, G3->C4) */
-                u16 f_g = (u16)(966u + ((u16)step * 8u));  /* 966 -> 1270 (~G2..C3 in block 2, G3..C4 in block 3) */
-                u16 f_d = (u16)(723u + ((u16)step * 6u));  /* 723 -> 951  (~D3..G3 in block 3) */
-                u8  att = (step < 36u) ? (u8)(7u - (step / 6u)) : 1u;
-                gfm_set_freq_raw_bus(0u, 2u, f_g);
-                gfm_set_freq_raw_bus(1u, 3u, f_d);
-                gfm_set_freq_raw_bus(2u, 3u, f_g);
-                gfm_set_carrier_atten_bus(0u, att);
-                gfm_set_carrier_atten_bus(1u, (u8)(att + 1u));
-                gfm_set_carrier_atten_bus(2u, (u8)(att + 1u));
-            }
-            if (step >= 4u && step <= 34u && (u8)((step - 4u) % 5u) == 0u) {
-                u8 aidx = (u8)((step - 4u) / 5u);
-                if (aidx < 7u) {
-                    u8 ch = (aidx & 1u) ? 4u : 3u;
-                    gfm_note_on_bus(ch, ARP_NOTES[aidx], 0, (u8)(4u - (aidx >> 1)));
+        /* 1. YM2612 6-channel stereo orchestral riser -> Timpani Slam + 5-Voice C-Major Fanfare + Hall Echo!
+         *    ZERO gfm_load_patch_bus() inside VInt -> <0.25ms VInt time, 100% smooth 60fps! */
+        if (!g_fm_main_busy) {
+            u8 need_arp = 0u;
+            u8 aidx = 0u;
+            if (step <= 32u) {
+                for (u8 k = 0u; k < 6u; k++) {
+                    if (step == ARP_STEPS[k]) { need_arp = 1u; aidx = k; break; }
                 }
             }
-            if (step == 40u) {
-                /* ACT 2 IMPACT (tick 40 recoil!): Thunderous YM2612 Timpani Slam + 5-Voice Brass/Bell Fanfare! */
-                u8 blk = (u8)((GN_C2 / 12u) - 1u);
-                u16 tgt = GFM_SEMI_FNUM[GN_C2 % 12u];
-                u16 start = (u16)((tgt * 3u) >> 1);
-                if (start > 2047u) start = 2047u;
-                gfm_load_patch_bus(0u, GFM_PATCH_BRASS,   0xC0u, 0u);
-                gfm_load_patch_bus(1u, GFM_PATCH_BRASS,   0x80u, 2u);
-                gfm_load_patch_bus(2u, GFM_PATCH_STRINGS, 0x40u, 2u);
-                gfm_load_patch_bus(3u, GFM_PATCH_CELESTA, 0x80u, 2u);
-                gfm_load_patch_bus(4u, GFM_PATCH_CELESTA, 0x40u, 3u);
-                gfm_note_on_bus(0u, GN_C3, 0, 0u);
-                gfm_note_on_bus(1u, GN_G3, 0, 2u);
-                gfm_note_on_bus(2u, GN_E4, 0, 2u);
-                gfm_note_on_bus(3u, GN_C5, 0, 2u);
-                gfm_note_on_bus(4u, GN_G5, 0, 3u);
-                /* Tuned C2 Timpani Slam with 4-frame kettle pitch drop! */
-                YM2612_writeReg(0u, 0x28u, gfm_key_ch_code(5u));
-                gfm_set_carrier_atten_bus(5u, 0u);
-                gfm_set_freq_raw_bus(5u, blk, start);
-                YM2612_writeReg(0u, 0x28u, (u8)(0xF0u | gfm_key_ch_code(5u)));
-                g_fm_ch_active[5u] = 1u;
-                g_fm_timp_block = blk;
-                g_fm_timp_fnum = start;
-                g_fm_timp_target = tgt;
-                g_fm_timp_sweep = 4u;
-            } else if (g_fm_timp_sweep > 0u) {
-                g_fm_timp_sweep--;
-                g_fm_timp_fnum = (g_fm_timp_sweep == 0u)
-                    ? g_fm_timp_target
-                    : (u16)((g_fm_timp_fnum + g_fm_timp_target) >> 1);
-                gfm_set_freq_raw_bus(5u, g_fm_timp_block, g_fm_timp_fnum);
+            if ((step > 0u && step < 40u) || need_arp || step == 40u || step == 45u || step == 52u ||
+                (step >= 68u && step <= 86u && ((step & 1u) == 0u)) || step == 87u || (g_fm_timp_sweep > 0u)) {
+                u16 busTaken = Z80_getAndRequestBus(TRUE);
+                if (step > 0u && step < 40u) {
+                    /* Quadratic u^2 upward glide matching Native PC (G2->C3, D3->G3, G3->C4) + lush volume swell! */
+                    u32 u2 = ((u32)step * (u32)step); /* 1..1521 (40^2 = 1600) */
+                    u16 f_g = (u16)(965u + (u16)((u2 * 323u) / 1600u)); /* 965 -> 1288 (G2..C3 / G3..C4) */
+                    u16 f_d = (u16)(723u + (u16)((u2 * 242u) / 1600u)); /* 723 -> 965  (D3..G3) */
+                    u8  att0 = (step < 38u) ? (u8)(16u - (u8)(((u16)step * 15u) / 38u)) : 1u;
+                    u8  att1 = (u8)(att0 + 2u);
+                    gfm_set_freq_raw_bus(0u, 2u, f_g);
+                    gfm_set_freq_raw_bus(1u, 3u, f_d);
+                    gfm_set_freq_raw_bus(2u, 3u, (u16)(f_g + 3u)); /* Wide stereo chorus detune */
+                    gfm_set_carrier_atten_bus(0u, att0);
+                    gfm_set_carrier_atten_bus(1u, att1);
+                    gfm_set_carrier_atten_bus(2u, att1);
+                }
+                if (need_arp) {
+                    u8 ch = (aidx & 1u) ? 4u : 3u;
+                    u8 aatt = (u8)(6u - (aidx >> 1));
+                    gfm_note_on_bus(ch, ARP_NOTES[aidx], 0, aatt);
+                }
+                if (step == 40u) {
+                    /* ACT 2 IMPACT (0.667s): Thunderous C2 Timpani Slam + Radiant 5-Voice C-Major Fanfare!
+                     * All 6 patches were pre-loaded at step 0 -> ZERO patch-load stall in VInt! */
+                    u8 blk = (u8)((GN_C2 / 12u) - 1u);
+                    u16 tgt = GFM_SEMI_FNUM[GN_C2 % 12u];
+                    u16 start = (u16)((tgt * 8u) / 5u);
+                    if (start > 2047u) start = 2047u;
+                    gfm_note_on_bus(0u, GN_C3, 0, 0u);
+                    gfm_note_on_bus(1u, GN_G3, 0, 1u);
+                    gfm_note_on_bus(2u, GN_E4, 2, 1u);
+                    gfm_note_on_bus(3u, GN_C5, 0, 1u);
+                    gfm_note_on_bus(4u, GN_G5, 0, 2u);
+                    YM2612_writeReg(0u, 0x28u, gfm_key_ch_code(5u));
+                    gfm_set_carrier_atten_bus(5u, 0u);
+                    gfm_set_freq_raw_bus(5u, blk, start);
+                    YM2612_writeReg(0u, 0x28u, (u8)(0xF0u | gfm_key_ch_code(5u)));
+                    g_fm_ch_active[5u] = 1u;
+                    g_fm_timp_block = blk;
+                    g_fm_timp_fnum = start;
+                    g_fm_timp_target = tgt;
+                    g_fm_timp_sweep = 5u;
+                } else if (g_fm_timp_sweep > 0u) {
+                    g_fm_timp_sweep--;
+                    g_fm_timp_fnum = (g_fm_timp_sweep == 0u)
+                        ? g_fm_timp_target
+                        : (u16)((g_fm_timp_fnum + g_fm_timp_target) >> 1);
+                    gfm_set_freq_raw_bus(5u, g_fm_timp_block, g_fm_timp_fnum);
+                }
+                if (step == 45u) {
+                    /* Concert-hall stereo shimmer echo bloom (+83ms) */
+                    gfm_note_on_bus(4u, GN_C6, 0, 5u);
+                } else if (step == 52u) {
+                    /* Second high celesta echo tail (+200ms) */
+                    gfm_note_on_bus(3u, GN_G5, 0, 7u);
+                }
+                if (step >= 68u && step <= 86u && ((step & 1u) == 0u)) {
+                    /* Smooth natural concert-hall fade-out (never cuts off abruptly!) */
+                    u8 fade_add = (u8)(((step - 66u) >> 1) * 2u);
+                    gfm_set_carrier_atten_bus(0u, fade_add);
+                    gfm_set_carrier_atten_bus(1u, (u8)(1u + fade_add));
+                    gfm_set_carrier_atten_bus(2u, (u8)(1u + fade_add));
+                }
+                if (step == 87u) {
+                    gfm_all_keyoff_bus();
+                }
+                if (!busTaken) Z80_releaseBus();
             }
-            if (step == 74u) {
-                gfm_all_keyoff_bus();
-            }
-            if (!busTaken) Z80_releaseBus();
         }
 
-        /* 2. SN76489 PSG Seismic Sub-Bass Riser + Smooth Wind Rush (guarded PSG_setNoise -> zero LFSR chop!) */
+        /* 2. Silky Continuous 1024-Step TONE3-Swept PSG Wind Rush -> Shimmering Crash Cymbal!
+         *    PSG Ch 2 stays 100% muted (env=15, zero square-wave buzz!) and drives Ch 3 LFSR clock! */
         if (step < 40u) {
-            u16 hz = (u16)(110u + (u16)step * 4u);
-            u8 t_env = (step < 12u) ? (u8)(8u - (step >> 2)) : 4u;
-            u8 nf = (step < 14u) ? PSG_NOISE_FREQ_CLOCK8
-                  : (step < 28u) ? PSG_NOISE_FREQ_CLOCK4
-                  : PSG_NOISE_FREQ_CLOCK2;
-            u8 n_env = (step < 16u) ? (u8)(8u - (step >> 2)) : 3u;
-            PSG_setFrequency(2, hz);
-            g_psg_env[2] = t_env;
-            PSG_setEnvelope(2, t_env);
-            if (nf != g_psg_last_nf) {
-                g_psg_last_nf = nf;
-                PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
-            }
+            u32 u2 = (u32)step * (u32)step;
+            u16 wind_hz = (u16)(220u + (u16)((u2 * 2980u) / 1600u)); /* Smooth 220 Hz -> 3,200 Hz rush */
+            u8 n_env = (u8)(13u - (u8)(((u16)step * 7u) / 39u));     /* Soft swell 13 -> 6 */
+            PSG_setFrequency(2, wind_hz);
             g_psg_env[3] = n_env;
             PSG_setEnvelope(3, n_env);
         } else {
-            u8 dt = (u8)(step - 40u); /* 0..35 */
-            u8 nf = (dt < 14u) ? PSG_NOISE_FREQ_CLOCK2 : PSG_NOISE_FREQ_CLOCK4;
-            u8 c_env = (u8)(1u + (dt >> 1));
-            if (c_env > PSG_ENVELOPE_MIN) c_env = PSG_ENVELOPE_MIN;
-            if (nf != g_psg_last_nf) {
-                g_psg_last_nf = nf;
-                PSG_setNoise(PSG_NOISE_TYPE_WHITE, nf);
-            }
-            g_psg_env[3] = c_env;
-            PSG_setEnvelope(3, c_env);
-            if (dt == 0u) {
-                g_psg_env[2] = PSG_ENVELOPE_MIN;
-                PSG_setEnvelope(2, PSG_ENVELOPE_MIN);
+            u8 dt = (u8)(step - 40u); /* 0..47 */
+            if (dt < 34u) {
+                u16 cym_hz = (u16)(4800u - (u16)dt * 88u); /* 4,800 Hz -> 1,808 Hz airy crash tail */
+                u8 c_env = (u8)(4u + ((u16)dt * 11u) / 33u);
+                if (c_env > PSG_ENVELOPE_MIN) c_env = PSG_ENVELOPE_MIN;
+                PSG_setFrequency(2, cym_hz);
+                g_psg_env[3] = c_env;
+                PSG_setEnvelope(3, c_env);
+            } else if (g_psg_env[3] < PSG_ENVELOPE_MIN) {
+                g_psg_env[3] = PSG_ENVELOPE_MIN;
+                PSG_setEnvelope(3, PSG_ENVELOPE_MIN);
             }
         }
 
@@ -1706,9 +1730,9 @@ static void psg_tick_60hz_vint(u8 bgm_id) {
 
     /* 1. Decay PSG SFX & soft percussion brushes smoothly at 60Hz */
     psg_decay_all_raw();
+    if (g_fm_main_busy) return;
 
-    /* 2. Check if YM2612 needs any register writes this frame (track switch, timpani pitch sweep, or step) */
-    step_ms3 = (u16)(GFM_TRACKS[tid].step_ms * 3u);
+    /* 2. Staggered 1-channel-per-VInt YM2612 ensemble loader (~0.35ms/VInt -> ZERO VBlank DMA overrun!) */
     if (tid != g_fm_track_id) {
         busTaken = Z80_getAndRequestBus(TRUE);
         gfm_all_keyoff_bus();
@@ -1716,13 +1740,28 @@ static void psg_tick_60hz_vint(u8 bgm_id) {
         g_fm_step_idx  = 0u;
         g_fm_ms3_acc   = 0u;
         g_fm_echo_midi = GFM_REST;
-        gfm_apply_track_ensemble_bus(tid);
-        gfm_trigger_step_bus(tid);
+        gfm_config_track_ensemble(tid);
+        gfm_load_ensemble_ch_bus(0u);
+        g_fm_ens_stage = 1u;
+        if (!busTaken) Z80_releaseBus();
+        return;
+    }
+    if (g_fm_ens_stage > 0u) {
+        u8 ch = g_fm_ens_stage;
+        busTaken = Z80_getAndRequestBus(TRUE);
+        gfm_load_ensemble_ch_bus(ch);
+        if (ch >= 5u) {
+            g_fm_ens_stage = 0u;
+            gfm_trigger_step_bus(tid);
+        } else {
+            g_fm_ens_stage = (u8)(ch + 1u);
+        }
         if (!busTaken) Z80_releaseBus();
         return;
     }
 
     /* Fast path: advance sub-frame exact BPM accumulator (+50 = 16.667ms * 3) */
+    step_ms3 = (u16)(GFM_TRACKS[tid].step_ms * 3u);
     g_fm_ms3_acc = (u16)(g_fm_ms3_acc + 50u);
     if (g_fm_ms3_acc >= step_ms3) {
         g_fm_ms3_acc = (u16)(g_fm_ms3_acc - step_ms3);
