@@ -306,12 +306,14 @@ export default function App() {
           }
 
           if (latestPacket && canvasRef.current) {
+            const renderSnap = engine.getUiSnapshot();
             renderer.render(
               canvasRef.current,
               latestPacket,
               engine.map,
               atlas,
-              engine.getUiSnapshot().party
+              renderSnap.party,
+              renderSnap.saveMenu.returnMode === 'TITLE'
             );
           }
 
@@ -1022,11 +1024,16 @@ export default function App() {
 
               {/* 3-SLOT SAVE / LOAD GAME OVERLAY */}
               {ui?.mode === 'SAVE_MENU' && (
-                <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A0914]/82 px-4 py-3">
+                <div
+                  className={`absolute inset-0 z-20 flex items-center justify-center px-4 py-3 ${
+                    ui.saveMenu.returnMode === 'TITLE' ? 'bg-[#0A0914]' : 'bg-[#0A0914]/82'
+                  }`}
+                >
                   {ui.saveMenu.returnMode === 'TITLE' && (
                     <img
                       src={titleBgClean}
                       alt=""
+                      referrerPolicy="no-referrer"
                       className="pixelated title-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
                     />
                   )}
@@ -1124,11 +1131,12 @@ export default function App() {
 
               {/* SCROLLING CREDITS SCREEN */}
               {ui?.mode === 'CREDITS' && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#0A0914]/88 px-5 py-4 text-center">
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#0A0914] px-5 py-4 text-center">
                   <img
                     src={titleBgClean}
                     alt=""
-                    className="pixelated title-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
+                    referrerPolicy="no-referrer"
+                    className="pixelated title-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
                   />
                   <div className="rpg-window relative z-10 flex h-full max-h-[88%] w-full max-w-md flex-col items-center justify-between px-5 py-4">
                     <h2 className="font-pixel-title text-sm text-[#FFF4CC]">

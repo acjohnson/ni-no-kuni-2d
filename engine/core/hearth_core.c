@@ -815,7 +815,7 @@ static void populate_zone_alderbrook(HearthState *st) {
 
     st->fish_spot.active = true;
     st->fish_spot.tx = 22;
-    st->fish_spot.ty = 20;
+    st->fish_spot.ty = 19;
     st->fish_spot.cast_dx = 0;
     st->fish_spot.cast_dy = 2;
 
@@ -940,10 +940,10 @@ static void populate_zone_deep_woods(HearthState *st) {
     st->sign_ty = 14;
 
     st->fish_spot.active = true;
-    st->fish_spot.tx = 20;
-    st->fish_spot.ty = 17;
-    st->fish_spot.cast_dx = 2;
-    st->fish_spot.cast_dy = 0;
+    st->fish_spot.tx = 17;
+    st->fish_spot.ty = 15;
+    st->fish_spot.cast_dx = 0;
+    st->fish_spot.cast_dy = -2;
 
     st->chest.active = true;
     st->chest.tx = 22;
@@ -954,7 +954,7 @@ static void populate_zone_deep_woods(HearthState *st) {
     set_npc(&st->npcs[0], 0, "Ranger Fern",    SPR_NPC_JASPER, 10, 16, DIR_RIGHT, AURA_NONE);
     set_npc(&st->npcs[1], 1, "Woodland Deer",  SPR_FAUNA_DEER, 13, 16, DIR_LEFT,  AURA_NONE);
     set_npc(&st->npcs[2], 2, "Woodland Fawn",  SPR_FAUNA_DEER, 31, 15, DIR_LEFT,  AURA_NONE);
-    set_npc(&st->npcs[3], 3, "Waterfall Frog", SPR_FAUNA_FROG, 16, 16, DIR_RIGHT, AURA_NONE);
+    set_npc(&st->npcs[3], 3, "Waterfall Frog", SPR_FAUNA_FROG, 14, 16, DIR_RIGHT, AURA_NONE);
 
     set_portal_rect(&st->portals[0],  0, 14, 1, 3, ZONE_WHISPERING_WOODS, 41, 15, 0, "Whispering Woods");
     set_portal_rect(&st->portals[1], 43, 19, 1, 3, ZONE_MISTY_SWAMP,       2, 20, 0, "Briarmire Swamp");
@@ -1253,8 +1253,8 @@ static void populate_zone_coral_cove(HearthState *st) {
     st->chest.reward_kind = 1;
 
     st->fish_spot.active = true;
-    st->fish_spot.tx = 30;
-    st->fish_spot.ty = 13;
+    st->fish_spot.tx = 32;
+    st->fish_spot.ty = 14;
     st->fish_spot.cast_dx = 2;
     st->fish_spot.cast_dy = 0;
 
@@ -1405,7 +1405,7 @@ static void populate_zone_hamlet(HearthState *st) {
     st->chest.reward_kind = 0;
 
     st->fish_spot.active = true;
-    st->fish_spot.tx = 17;
+    st->fish_spot.tx = 19;
     st->fish_spot.ty = 18;
     st->fish_spot.cast_dx = 2;
     st->fish_spot.cast_dy = 0;
@@ -1454,7 +1454,7 @@ static void populate_zone_whiskerburgh(HearthState *st) {
 
     st->fish_spot.active = true;
     st->fish_spot.tx = 20;
-    st->fish_spot.ty = 20;
+    st->fish_spot.ty = 21;
     st->fish_spot.cast_dx = 0;
     st->fish_spot.cast_dy = 2;
 
@@ -6054,7 +6054,10 @@ void hearth_start_fishing(HearthState *st) {
     f->species = roll_fish_species(st);
     f->weight_oz = (uint8_t)hearth_prng_range(&st->prng, 10, 48);
 
-    st->hero_dir = (st->fish_spot.cast_dx > 0) ? (uint8_t)DIR_RIGHT : (uint8_t)DIR_DOWN;
+    if (st->fish_spot.cast_dx > 0)      st->hero_dir = (uint8_t)DIR_RIGHT;
+    else if (st->fish_spot.cast_dx < 0) st->hero_dir = (uint8_t)DIR_LEFT;
+    else if (st->fish_spot.cast_dy < 0) st->hero_dir = (uint8_t)DIR_UP;
+    else                                st->hero_dir = (uint8_t)DIR_DOWN;
     st->dialogue.active = false;
     st->mode = MODE_FISHING;
     push_sfx(st, SFX_WATER_SPLASH);
@@ -7019,9 +7022,9 @@ static int find_interactable(const HearthState *st, int16_t *ox, int16_t *oy, co
     }
     if (HS.fish_spot.active) {
         nx = (int16_t)((int16_t)HS.fish_spot.tx * 16 + 8);
-        if (hx > (int16_t)(nx - 22) && hx < (int16_t)(nx + 22)) {
+        if (hx > (int16_t)(nx - 26) && hx < (int16_t)(nx + 26)) {
             ny = (int16_t)((int16_t)HS.fish_spot.ty * 16 + 8);
-            if (near_point_px(hx, hy, nx, ny, 22)) {
+            if (near_point_px(hx, hy, nx, ny, 26)) {
                 *ox = nx; *oy = (int16_t)(ny - 18); *olabel = "Fish Here";
                 return 13;
             }
@@ -8780,7 +8783,7 @@ static uint16_t build_explore_ppu_npcs_and_misc(
         }
     }
 
-    /* 5. Fishing Bobber when active */
+    /* 5. Fishing Bobber when active, or Ambient Sparkling Fish Glint off every Fishing Platform */
     if (HS.mode == MODE_FISHING && HS.fishing.active) {
         if (HS.fishing.phase == FISH_PHASE_BITE_ALERT) ny = 3;
         else ny = (int16_t)((HEARTH_SIN64[(fc16 >> 2) & 63u] * 2) >> 7);
@@ -8788,6 +8791,14 @@ static uint16_t build_explore_ppu_npcs_and_misc(
         sy = (int16_t)(HS.fishing.bobber_y + ny - cy);
         cnt = push_explore_oam(p, cnt, sx, sy, SPR_BOBBER,
             (uint8_t)((fc16 >> 3) & 1u), DIR_DOWN, 0u, AURA_NONE, sy);
+    } else if (HS.fish_spot.active && HS.mode == MODE_EXPLORE && ((fc16 & 63u) < 42u)) {
+        ny = (int16_t)((HEARTH_SIN64[(fc16 >> 1) & 63u] * 2) >> 7);
+        sx = (int16_t)(((int16_t)HS.fish_spot.tx + (int16_t)HS.fish_spot.cast_dx) * 16 + 8 - cx);
+        sy = (int16_t)(((int16_t)HS.fish_spot.ty + (int16_t)HS.fish_spot.cast_dy) * 16 + 8 + ny - cy);
+        if (sx >= -16 && sx <= max_sx && sy >= -16 && sy <= 240) {
+            cnt = push_explore_oam(p, cnt, sx, sy, SPR_EMOTE_SPARK,
+                (uint8_t)((fc16 >> 3) & 1u), DIR_DOWN, 0u, AURA_NONE, (int16_t)(sy - 4));
+        }
     }
 
     return cnt;
@@ -9630,6 +9641,12 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                     spawn_particle(st, 0, sx_p, sy_p, hearth_prng_range(&HS.prng, 38, 72),
                         hearth_prng_range(&HS.prng, -10, 14), 34, 2, 3, 11, true);
                 }
+            }
+            if (HS.fish_spot.active && !HS.is_world_map && ((HS.frame_count & 31u) == 0u)) {
+                int16_t fx = (int16_t)(((int16_t)HS.fish_spot.tx + (int16_t)HS.fish_spot.cast_dx) * 16 + 8);
+                int16_t fy = (int16_t)(((int16_t)HS.fish_spot.ty + (int16_t)HS.fish_spot.cast_dy) * 16 + 8);
+                spawn_particle(st, 3, (int16_t)(fx - 3), fy, -14, -22, 20, 2, 2, 12, false);
+                spawn_particle(st, 3, (int16_t)(fx + 3), fy,  14, -22, 20, 2, 2, 15, false);
             }
 #endif
             step_camera(st);

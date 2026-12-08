@@ -62,7 +62,8 @@ export class SoftwarePpuRenderer {
     packet: PpuFramePacket,
     map: WorldMapData,
     atlas: PixelAtlas,
-    party: PartyMemberState[]
+    party: PartyMemberState[],
+    hideOverworld = false
   ): void {
     if (canvas.width !== packet.width || canvas.height !== packet.height) {
       canvas.width = packet.width;
@@ -79,7 +80,12 @@ export class SoftwarePpuRenderer {
     ctx.clearRect(0, 0, packet.width, packet.height);
     ctx.translate(packet.shakeX, packet.shakeY);
 
-    if (packet.mode === 'INTRO') {
+    if (
+      packet.mode === 'INTRO' ||
+      packet.mode === 'TITLE' ||
+      packet.mode === 'CREDITS' ||
+      (packet.mode === 'SAVE_MENU' && hideOverworld)
+    ) {
       this.renderIntroScene(ctx, packet, atlas);
     } else if (
       packet.mode === 'BATTLE' ||

@@ -709,10 +709,12 @@ static void build_zone_alderbrook(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
         set_bg1(bg1, col, x, 21, T_BRIDGE, COL_WALKABLE);
     }
 
-    /* Alderbrook Creek Fishing Pier at (22, 20) jutting south into the mountain brook */
-    set_bg1(bg1, col, 22, 19, T_AUTUMN_GRASS, COL_WALKABLE);
-    set_bg1(bg1, col, 22, 20, T_BRIDGE,       COL_WALKABLE);
-    set_bg1(bg1, col, 21, 19, T_LANTERN_POST, COL_SOLID);
+    /* Alderbrook Creek Fishing Platform (3x2 cedar deck over widened calm trout basin) */
+    fill_rect(bg1, col, 20, 20, 5, 3, T_WATER, COL_WATER);
+    fill_rect(bg1, col, 21, 18, 3, 1, T_AUTUMN_GRASS, COL_WALKABLE);
+    fill_rect(bg1, col, 21, 19, 3, 2, T_DOCK_PIER, COL_WALKABLE);
+    set_bg1(bg1, col, 20, 18, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 24, 18, T_LANTERN_POST, COL_SOLID);
 
     /* Northeast Rocky Switchback Trail climbing toward Whispering Woods (East edge x=43, y=9..10) */
     fill_rect(bg1, col, 34, 13, 5, 2, T_ROCKY_PATH, COL_WALKABLE);
@@ -959,7 +961,7 @@ void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     static const int8_t trees[][2] = {
         {3, 5}, {3, 10}, {3, 20}, {8, 24},
         {9, 5}, {22, 5}, {28, 4}, {34, 5},
-        {39, 5}, {22, 18}, {35, 24}, {40, 23}
+        {39, 5}, {24, 18}, {35, 24}, {40, 23}
     };
 
     hearth_memset(bg2, O_NONE, (uint16_t)HEARTH_MAP_CELLS);
@@ -978,7 +980,7 @@ void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
 
     /* Winding Creek */
     for (y = 2; y < HEARTH_MAP_H - 2; y++) {
-        curve = (y < 10) ? -1 : ((y > 19) ? 1 : 0);
+        curve = (y < 10) ? -1 : ((y > 20) ? 1 : 0);
         rx = 19 + curve;
         set_bg1(bg1, col, rx - 1, y, T_WATER, COL_WATER);
         set_bg1(bg1, col, rx,     y, T_WATER, COL_WATER);
@@ -1007,10 +1009,12 @@ void hearth_build_sandbox_map(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
         set_bg1(bg1, col, x, 15, T_BRIDGE_RAIL_S, COL_SOLID);
     }
 
-    /* Creekside Fishing Pier at (17, 18) jutting east to the creek! */
-    set_bg1(bg1, col, 16, 18, T_BRIDGE, COL_WALKABLE);
-    set_bg1(bg1, col, 17, 18, T_BRIDGE, COL_WALKABLE);
-    set_bg1(bg1, col, 17, 17, T_LANTERN_POST, COL_SOLID);
+    /* Creekside Fishing Platform jutting east over a widened calm meadow pool */
+    fill_rect(bg1, col, 21, 16, 1, 5, T_WATER, COL_WATER);
+    fill_rect(bg1, col, 16, 17, 2, 2, T_DOCK_PIER, COL_WALKABLE);
+    fill_rect(bg1, col, 18, 17, 2, 3, T_DOCK_PIER, COL_WALKABLE);
+    set_bg1(bg1, col, 17, 16, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 17, 19, T_LANTERN_POST, COL_SOLID);
 
     /* Shallow Pebble Ford */
     for (x = 19; x <= 21; x++) {
@@ -1112,12 +1116,10 @@ static void build_zone_whiskerburgh(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     set_bg1(bg1, col, 27, 8, T_FLOWER_BED, COL_SOLID);
     set_bg1(bg1, col, 31, 8, T_FLOWER_BED, COL_SOLID);
 
-    /* Southern Sparkling Market Canal & Fishing Jetty (20, 20) */
+    /* Southern Sparkling Market Canal & T-Shaped Cedar Fishing Platform (20, 21) */
     fill_rect(bg1, col, 6, 21, 32, 4, T_WATER, COL_WATER);
-    for (x = 19; x <= 21; x++) {
-        set_bg1(bg1, col, x, 19, T_BRIDGE, COL_WALKABLE);
-        set_bg1(bg1, col, x, 20, T_BRIDGE, COL_WALKABLE);
-    }
+    fill_rect(bg1, col, 19, 19, 3, 2, T_DOCK_PIER, COL_WALKABLE);
+    fill_rect(bg1, col, 18, 21, 5, 2, T_DOCK_PIER, COL_WALKABLE);
     set_bg1(bg1, col, 18, 20, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 22, 20, T_LANTERN_POST, COL_SOLID);
 
@@ -1139,13 +1141,13 @@ static void build_zone_sewers(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     /* Main North-South Vault & East-West Conduits */
     fill_rect(bg1, col, 18, 2, 8, 24, T_SHRINE_FLOOR, COL_WALKABLE);
     fill_rect(bg1, col, 6, 10, 32, 8, T_SHRINE_FLOOR, COL_WALKABLE);
-    fill_rect(bg1, col, 6, 18, 10, 6, T_SHRINE_FLOOR, COL_WALKABLE);  /* West Cistern Fishing Chamber */
+    fill_rect(bg1, col, 6, 18, 10, 8, T_SHRINE_FLOOR, COL_WALKABLE);  /* West Cistern Fishing Chamber */
     fill_rect(bg1, col, 30, 18, 9, 6, T_SHRINE_FLOOR, COL_WALKABLE);  /* East Chest Vault */
     fill_rect(bg1, col, 15, 3, 14, 6, T_SHRINE_FLOOR, COL_WALKABLE);  /* King Muckmaw Boss Hall */
 
     /* Glowing Runoff Canals + Stone Bridges */
     fill_rect(bg1, col, 7, 13, 30, 2, T_WATER, COL_WATER);
-    fill_rect(bg1, col, 7, 21, 7, 3, T_WATER, COL_WATER); /* Cistern Fishing Pool */
+    fill_rect(bg1, col, 7, 21, 8, 4, T_WATER, COL_WATER); /* Cistern Fishing Pool */
     for (x = 20; x <= 23; x++) {
         set_bg1(bg1, col, x, 13, T_BRIDGE, COL_WALKABLE);
         set_bg1(bg1, col, x, 14, T_BRIDGE, COL_WALKABLE);
@@ -1158,9 +1160,8 @@ static void build_zone_sewers(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
         set_bg1(bg1, col, x, 13, T_BRIDGE, COL_WALKABLE);
         set_bg1(bg1, col, x, 14, T_BRIDGE, COL_WALKABLE);
     }
-    /* Cistern Fishing Jetty at (10, 20) */
-    set_bg1(bg1, col, 10, 20, T_BRIDGE, COL_WALKABLE);
-    set_bg1(bg1, col, 11, 20, T_BRIDGE, COL_WALKABLE);
+    /* Cistern Cedar Fishing Platform (3x2 deck with water-edge pilings over glowing pool) */
+    fill_rect(bg1, col, 9, 20, 3, 2, T_DOCK_PIER, COL_WALKABLE);
 
     /* Stone Stairways & Flickering Wall Sconces */
     set_bg1(bg1, col, 21, 25, T_STONE_STAIRS, COL_WALKABLE); /* South Exit -> Whiskerburgh */
@@ -1175,7 +1176,8 @@ static void build_zone_sewers(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     set_bg1(bg1, col, 24, 23, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 19, 16, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 24, 16, T_LANTERN_POST, COL_SOLID);
-    set_bg1(bg1, col, 9,  19, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 8,  19, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 12, 19, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 33, 19, T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 17, 6,  T_LANTERN_POST, COL_SOLID);
     set_bg1(bg1, col, 26, 6,  T_LANTERN_POST, COL_SOLID);
@@ -2486,7 +2488,11 @@ static void build_zone_coral_cove(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     set_bg1(bg1, col, 34, 15, T_WORLD_CORAL, COL_WATER);
     set_bg1(bg1, col, 36, 15, T_WORLD_CORAL, COL_WATER);
     set_bg1(bg1, col, 38, 15, T_WORLD_CORAL, COL_WATER);
-    fill_rect(bg1, col, 27, 13, 5,  2, T_DOCK_PIER,     COL_WALKABLE);
+    /* Notch-Free Tropical Lagoon Fishing Platform (sand approach + 3x3 over-water deck) */
+    fill_rect(bg1, col, 28, 13, 3,  2, T_DOCK_PIER,     COL_WALKABLE);
+    fill_rect(bg1, col, 31, 13, 3,  3, T_DOCK_PIER,     COL_WALKABLE);
+    set_bg1(bg1, col, 28, 12, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 28, 15, T_LANTERN_POST, COL_SOLID);
     /* Beachside Cabanas & Palm Grove */
     place_cottage(bg1, bg2, col, 7,  11);
     place_cottage(bg1, bg2, col, 16, 19);
@@ -3194,8 +3200,8 @@ static void build_zone_deep_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     /* Crystal Plunge Pool Basin (x=15..29, y=13..15 + cliff base x=19..25, y=12) */
     fill_rect(bg1, col, 19, 12,  7, 1, T_WATER, COL_WATER);
     fill_rect(bg1, col, 15, 13, 15, 3, T_WATER, COL_WATER);
-    fill_rect(bg1, col, 16, 13,  3, 2, T_RAPIDS, COL_WATER);
-    fill_rect(bg1, col, 26, 13,  3, 2, T_RAPIDS, COL_WATER);
+    fill_rect(bg1, col, 16, 13,  3, 1, T_RAPIDS, COL_WATER);
+    fill_rect(bg1, col, 26, 13,  3, 1, T_RAPIDS, COL_WATER);
     for (y = 16; y < HEARTH_MAP_H - 2; y++) {
         set_bg1(bg1, col, 21, y, ((y & 1) == 0) ? T_RAPIDS : T_WATER, COL_WATER);
         set_bg1(bg1, col, 22, y, ((y & 1) != 0) ? T_RAPIDS : T_WATER, COL_WATER);
@@ -3232,10 +3238,11 @@ static void build_zone_deep_woods(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
         set_bg1(bg1, col, x, 20, T_BRIDGE,        COL_WALKABLE);
         set_bg1(bg1, col, x, 21, T_BRIDGE_RAIL_S, COL_SOLID);
     }
-    /* Trout Fishing Deck jutting into the clear plunge outflow at (20, 17) */
-    set_bg1(bg1, col, 19, 17, T_ROCKY_PATH,   COL_WALKABLE);
-    set_bg1(bg1, col, 20, 17, T_BRIDGE,       COL_WALKABLE);
-    set_bg1(bg1, col, 18, 17, T_LANTERN_POST, COL_SOLID);
+    /* Dedicated Waterfall Plunge Pool Fishing Platform (3x2 cedar deck facing north waterfalls) */
+    fill_rect(bg1, col, 16, 15, 3, 2, T_DOCK_PIER,  COL_WALKABLE);
+    fill_rect(bg1, col, 16, 17, 3, 2, T_ROCKY_PATH, COL_WALKABLE);
+    set_bg1(bg1, col, 15, 16, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 19, 16, T_LANTERN_POST, COL_SOLID);
 
     /* TRAIL 3: Sunken Hollow East Path leading into Briarmire Swamp (x=33..43, y=19..21) */
     fill_rect(bg1, col, 33, 12,  3, 9, T_ROCKY_PATH, COL_WALKABLE);
@@ -3325,10 +3332,10 @@ static void build_zone_misty_swamp(uint8_t *bg1, uint8_t *bg2, uint8_t *col) {
     fill_rect(bg1, col, 14, 21,  2, 3, T_TALL_GRASS, COL_TALL_GRASS);
     fill_rect(bg1, col, 21, 21,  3, 3, T_TALL_GRASS, COL_TALL_GRASS);
     set_bg1(bg1, col, 19, 22, T_SHRINE_RUNE, COL_WALKABLE); /* Glowing Moon-Reed #1 */
-    /* Bog Fishing Pier jutting north into the central lagoon */
-    set_bg1(bg1, col, 18, 18, T_DOCK_PIER,    COL_WALKABLE);
-    set_bg1(bg1, col, 18, 17, T_DOCK_PIER,    COL_WALKABLE);
-    set_bg1(bg1, col, 17, 19, T_LANTERN_POST, COL_SOLID);
+    /* Bog Fishing Platform (3x3 sturdy timber deck anchored into bank & jutting north over lagoon) */
+    fill_rect(bg1, col, 17, 17, 3, 3, T_DOCK_PIER, COL_WALKABLE);
+    set_bg1(bg1, col, 16, 19, T_LANTERN_POST, COL_SOLID);
+    set_bg1(bg1, col, 20, 19, T_LANTERN_POST, COL_SOLID);
 
     /* 4. Southeast Mossy Fen Bank (flush with south & east cliffs) — Moon-Reed #2 */
     fill_rect(bg1, col, 31, 18, 11, 8, T_GRASS_ALT, COL_WALKABLE);
