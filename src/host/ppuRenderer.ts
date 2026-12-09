@@ -1762,9 +1762,21 @@ export class SoftwarePpuRenderer {
       const alpha = Math.min(1, p.life / Math.max(1, p.maxLife * 0.45));
 
       ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(px, py, p.size, p.size);
+      if (p.kind === 'RIPPLE') {
+        const prog = 1 - p.life / Math.max(1, p.maxLife);
+        const rx = 2 + prog * 8;
+        const ry = 1 + prog * 4;
+        ctx.globalAlpha = Math.max(0, Math.min(0.9, (1 - prog) * 1.1));
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(px, py, p.size, p.size);
+      }
       ctx.restore();
     }
   }

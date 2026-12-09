@@ -7202,9 +7202,15 @@ static void render_snes_sprites(const HearthPpuPacket *ppu) {
                 sx = (s16)(FP_PX(pt->fx) + (pt->screen_space ? shx : (s16)(-g_hearth.ppu.cam_x + shx)) - 4);
                 sy = (s16)(FP_PX(pt->fy) + (pt->screen_space ? shy : (s16)(-g_hearth.ppu.cam_y + shy)) - 4);
                 if (sx < -7 || sx >= 256 || sy < min_y || sy >= max_y) continue;
-                etile = ((((u16)g_hearth.frame_count >> 2) + pi) & 1u)
-                      ? (u8)OBJ_TILE_AMBIENT_EMBER : (u8)OBJ_TILE_AMBIENT_MOTE;
-                eattr = (u8)((3u << 1) | 0x30u); /* OBJ PAL3 (warm golden amber), priority 3 */
+                if ((pt->pal_idx == 1u && pt->col_idx == 14u) ||
+                    (pt->pal_idx == 3u && pt->col_idx == 15u)) {
+                    etile = (u8)OBJ_TILE_AMBIENT_SNOW;
+                    eattr = (u8)((1u << 1) | 0x30u); /* OBJ PAL1 (crisp white/aqua water spray), priority 3 */
+                } else {
+                    etile = ((((u16)g_hearth.frame_count >> 2) + pi) & 1u)
+                          ? (u8)OBJ_TILE_AMBIENT_EMBER : (u8)OBJ_TILE_AMBIENT_MOTE;
+                    eattr = (u8)((3u << 1) | 0x30u); /* OBJ PAL3 (warm golden amber), priority 3 */
+                }
                 if ((((u16)g_hearth.frame_count >> 3) + pi) & 1u) eattr |= 0x40u;
                 EMIT_SNES_OAM(sx, sy, etile, eattr, 0u);
                 burst_drawn++;

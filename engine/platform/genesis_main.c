@@ -5488,7 +5488,12 @@ static void render_sprites(const HearthPpuPacket *ppu) {
             if (g_win_layout == 0u && py < 24) continue;
             hf = (u8)(((g_hearth.frame_count >> 2) + pi) & 1u);
             vf = (u8)(((g_hearth.frame_count >> 3) + pi) & 1u);
-            ppal = (((g_hearth.frame_count >> 1) + pi) & 1u) ? PAL3 : PAL1;
+            if ((p->pal_idx == 1u && p->col_idx == 14u) ||
+                (p->pal_idx == 3u && p->col_idx == 15u)) {
+                ppal = PAL3; /* Crisp aqua/silver-blue water splash droplet */
+            } else {
+                ppal = (((g_hearth.frame_count >> 1) + pi) & 1u) ? PAL3 : PAL1;
+            }
             VDP_setSpriteFull(count, px, py, SPRITE_SIZE(1, 1),
                 TILE_ATTR_FULL(ppal, 1, vf, hf, VRAM_BG_MOTE_TILE),
                 (u8)(count + 1u));

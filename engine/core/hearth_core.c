@@ -8783,7 +8783,7 @@ static uint16_t build_explore_ppu_npcs_and_misc(
         }
     }
 
-    /* 5. Fishing Bobber when active, or Ambient Sparkling Fish Glint off every Fishing Platform */
+    /* 5. Fishing Bobber when active */
     if (HS.mode == MODE_FISHING && HS.fishing.active) {
         if (HS.fishing.phase == FISH_PHASE_BITE_ALERT) ny = 3;
         else ny = (int16_t)((HEARTH_SIN64[(fc16 >> 2) & 63u] * 2) >> 7);
@@ -8791,14 +8791,6 @@ static uint16_t build_explore_ppu_npcs_and_misc(
         sy = (int16_t)(HS.fishing.bobber_y + ny - cy);
         cnt = push_explore_oam(p, cnt, sx, sy, SPR_BOBBER,
             (uint8_t)((fc16 >> 3) & 1u), DIR_DOWN, 0u, AURA_NONE, sy);
-    } else if (HS.fish_spot.active && HS.mode == MODE_EXPLORE && ((fc16 & 63u) < 42u)) {
-        ny = (int16_t)((HEARTH_SIN64[(fc16 >> 1) & 63u] * 2) >> 7);
-        sx = (int16_t)(((int16_t)HS.fish_spot.tx + (int16_t)HS.fish_spot.cast_dx) * 16 + 8 - cx);
-        sy = (int16_t)(((int16_t)HS.fish_spot.ty + (int16_t)HS.fish_spot.cast_dy) * 16 + 8 + ny - cy);
-        if (sx >= -16 && sx <= max_sx && sy >= -16 && sy <= 240) {
-            cnt = push_explore_oam(p, cnt, sx, sy, SPR_EMOTE_SPARK,
-                (uint8_t)((fc16 >> 3) & 1u), DIR_DOWN, 0u, AURA_NONE, (int16_t)(sy - 4));
-        }
     }
 
     return cnt;
@@ -9642,13 +9634,27 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                         hearth_prng_range(&HS.prng, -10, 14), 34, 2, 3, 11, true);
                 }
             }
-            if (HS.fish_spot.active && !HS.is_world_map && ((HS.frame_count & 31u) == 0u)) {
-                int16_t fx = (int16_t)(((int16_t)HS.fish_spot.tx + (int16_t)HS.fish_spot.cast_dx) * 16 + 8);
-                int16_t fy = (int16_t)(((int16_t)HS.fish_spot.ty + (int16_t)HS.fish_spot.cast_dy) * 16 + 8);
-                spawn_particle(st, 3, (int16_t)(fx - 3), fy, -14, -22, 20, 2, 2, 12, false);
-                spawn_particle(st, 3, (int16_t)(fx + 3), fy,  14, -22, 20, 2, 2, 15, false);
-            }
 #endif
+            /* Living fishing-spot water ripples & parabolic splash droplets (all 4 platforms!) */
+            if (HS.fish_spot.active && !HS.is_world_map) {
+                uint16_t fphase = (uint16_t)(HS.frame_count & 63u);
+                if (fphase == 0u || fphase == 28u) {
+                    int16_t fx = (int16_t)(((int16_t)HS.fish_spot.tx + (int16_t)HS.fish_spot.cast_dx) * 16 + 8);
+                    int16_t fy = (int16_t)(((int16_t)HS.fish_spot.ty + (int16_t)HS.fish_spot.cast_dy) * 16 + 8);
+                    if (fphase == 0u) {
+                        /* Expanding surface ripple ring + 3 arcing water splash droplets */
+                        spawn_particle(st, 2, fx, fy, 0, 0, 34, 3, 1, 14, false);
+                        spawn_particle(st, 4, (int16_t)(fx - 2), fy, -140, -250, 22, 3, 1, 14, false);
+                        spawn_particle(st, 4, fx,                fy,    0, -300, 24, 3, 1, 14, false);
+                        spawn_particle(st, 4, (int16_t)(fx + 2), fy,  140, -250, 22, 3, 3, 15, false);
+                    } else {
+                        /* Secondary gentle water ripple + twin skimming surface glints */
+                        spawn_particle(st, 2, fx, fy, 0, 0, 30, 3, 3, 15, false);
+                        spawn_particle(st, 3, (int16_t)(fx - 2), fy, -110, 0, 18, 3, 1, 14, false);
+                        spawn_particle(st, 3, (int16_t)(fx + 2), fy,  110, 0, 18, 3, 3, 15, false);
+                    }
+                }
+            }
             step_camera(st);
             break;
         }

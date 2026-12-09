@@ -4229,7 +4229,20 @@ static void render_particles_and_text(const HearthState *st, const HearthPpuPack
         int x = FROM_FP(p->fx) + (p->screen_space ? ppu->shake_x : -ppu->cam_x + ppu->shake_x);
         int y = FROM_FP(p->fy) + (p->screen_space ? ppu->shake_y : -ppu->cam_y + ppu->shake_y);
         uint32_t col = pal_col(p->pal_idx, p->col_idx);
-        fill_rect_px(x, y, p->size, p->size, col);
+        if (p->kind == 2) {
+            int max_l = p->max_life > 0 ? (int)p->max_life : 1;
+            int prog = max_l - (int)p->life;
+            int rx = 2 + (prog * 8) / max_l;
+            int ry = 1 + (prog * 4) / max_l;
+            uint8_t a = (uint8_t)(((int)p->life * 220) / max_l);
+            for (int deg = 0; deg < 64; deg += 2) {
+                int ox = (HEARTH_SIN64[(deg + 16) & 63] * rx) >> 7;
+                int oy = (HEARTH_SIN64[deg & 63] * ry) >> 7;
+                put_px_blend(x + ox, y + oy, col, a);
+            }
+        } else {
+            fill_rect_px(x, y, p->size, p->size, col);
+        }
     }
 
     /* Floating Popups */
