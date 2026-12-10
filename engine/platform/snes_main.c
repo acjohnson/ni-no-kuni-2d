@@ -7484,14 +7484,17 @@ static u16 resolve_snes_bgm_mod(u8 bgm_id) {
     return (u16)MOD_HEARTH_HAMLET;
 }
 
+static u8 g_snes_bgm_duck_frames = 0u;
+
 static void load_snes_music(u16 mod_id) {
     u8 j;
     u8 sfx_n;
     if (mod_id == g_cur_bgm_mod) return;
     g_cur_bgm_mod = mod_id;
+    g_snes_bgm_duck_frames = 0u;
     spcStop();
     spcLoad(mod_id);
-    sfx_n = (mod_id == (u16)MOD_HEARTH_TITLE) ? 12u : 7u;
+    sfx_n = (mod_id == (u16)MOD_HEARTH_TITLE) ? 13u : 8u;
     for (j = 0u; j < sfx_n; j++) {
         spcLoadEffect(j);
     }
@@ -7562,13 +7565,19 @@ static void play_snes_sfx(uint8_t sfx) {
             /* Dedicated 0.80s swirling bandpass wind-whoosh + Doppler LFO vortex SFX @ 8kHz (slot 6) */
             spcEffect(2u, 6u, 0xF8u);
             break;
+        case SFX_SLEEP_JINGLE:
+            /* Dedicated 1.52s dreamy music-box lullaby @ 8kHz (slot 7) with gentle BGM volume ducking */
+            spcSetModuleVolume(36u);
+            g_snes_bgm_duck_frames = 96u;
+            spcEffect(2u, 7u, 0xF8u);
+            break;
         case SFX_TITLE_WHOOSH:
-            /* Dedicated 1.44s 12kHz concert-hall 2-Act Heroic Crest Reveal (slot 10, pitch=3 = 12kHz) */
-            spcEffect(3u, 10u, 0xF8u);
+            /* Dedicated 1.44s 12kHz concert-hall 2-Act Heroic Crest Reveal (slot 11, pitch=3 = 12kHz) */
+            spcEffect(3u, 11u, 0xF8u);
             break;
         case SFX_TITLE_CHIME:
-            /* Dedicated 0.96s celestial crystalline G4-C5-G5-C6-G6 bell chord @ 8kHz (slot 11) */
-            spcEffect(2u, 11u, 0xF8u);
+            /* Dedicated 0.96s celestial crystalline G4-C5-G5-C6-G6 bell chord @ 8kHz (slot 12) */
+            spcEffect(2u, 12u, 0xF8u);
             break;
         default:
             break;
@@ -8138,7 +8147,7 @@ static void snes_run_boot_stage(u8 target_stage) {
             g_cur_bgm_mod = (u16)MOD_HEARTH_TITLE;
             spcStop();
             spcLoad((u16)MOD_HEARTH_TITLE);
-            for (j = 0u; j < 12u; j++) {
+            for (j = 0u; j < 13u; j++) {
                 spcLoadEffect(j);
             }
             spcSetModuleVolume(168u);
@@ -8205,7 +8214,7 @@ static void run_snes_boot_splashes(void) {
         if (sp == 0u) {
             snes_run_boot_stage(1u);
             if (g_spc_booted) {
-                spcEffect(2u, 7u, 0xD8u); /* Super 16-Bit C5-E5-G5-C6 chime (8kHz) */
+                spcEffect(2u, 8u, 0xD8u); /* Super 16-Bit C5-E5-G5-C6 chime (8kHz) */
             }
         }
 
@@ -8213,9 +8222,9 @@ static void run_snes_boot_splashes(void) {
         for (f = 0u; f < 96u; f++) {
             if (f == 6u && g_spc_booted) {
                 if (sp == 1u) {
-                    spcEffect(2u, 8u, 0xD8u); /* Hearthworks A4-C#5-E5 warm chime (8kHz) */
+                    spcEffect(2u, 9u, 0xD8u); /* Hearthworks A4-C#5-E5 warm chime (8kHz) */
                 } else if (sp == 2u) {
-                    spcEffect(2u, 9u, 0xD8u); /* Project Hearth G4-B4-D5-G5 storybook chime (8kHz) */
+                    spcEffect(2u, 10u, 0xD8u); /* Project Hearth G4-B4-D5-G5 storybook chime (8kHz) */
                 }
             }
             if ((f & 7u) == 0u) {
@@ -8786,6 +8795,12 @@ int main(void) {
             }
         } else {
             u8 want_bright = (ppu->fade_level < 15u) ? (u8)(15u - ppu->fade_level) : 0u;
+            if (g_snes_bgm_duck_frames > 0u) {
+                g_snes_bgm_duck_frames--;
+                if (g_snes_bgm_duck_frames == 0u && g_spc_booted) {
+                    spcSetModuleVolume(168u);
+                }
+            }
             if (g_spc_booted && !g_spc_playing &&
                 !(g_hearth.mode == MODE_TITLE && g_hearth.title_intro_tick < (u8)HEARTH_TITLE_INTRO_DONE)) {
                 spcPlay(0u);

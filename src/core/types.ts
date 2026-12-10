@@ -311,6 +311,7 @@ export enum SfxId {
   VORTEX = 32,
   TITLE_WHOOSH = 33,
   TITLE_CHIME = 34,
+  SLEEP_JINGLE = 35,
 }
 
 export const TITLE_INTRO_ZOOM_END = 48;

@@ -895,6 +895,54 @@ static int16_t *make_sfx_title_chime(uint32_t *out_len) {
     return p;
 }
 
+/* Cozy 1.52s JRPG Bed Nap Lullaby @ 8kHz (spcEffect pitch=2):
+ * Dreamy music-box celesta (E5->G5->C6->B5->A5->G5->E5) over warm soft harp harmony (C4->E4->F4->C5)! */
+static int16_t *make_sfx_sleep(uint32_t *out_len) {
+    const uint32_t N = 12160; /* 1.52s @ 8kHz (multiple of 16 for clean BRR) */
+    const double SR = 8000.0;
+    const double TWO_PI = 6.28318530717958647692;
+    static const double MEL_F[7] = { 659.25, 783.99, 1046.50, 987.77, 880.00, 783.99, 659.25 };
+    static const double MEL_T[7] = { 0.00,   0.19,   0.38,    0.59,   0.79,   1.00,   1.20   };
+    static const double MEL_D[7] = { 0.34,   0.34,   0.40,    0.36,   0.36,   0.36,   0.42   };
+    static const double HRM_F[4] = { 261.63, 329.63, 349.23,  523.25 };
+    static const double HRM_T[4] = { 0.00,   0.38,   0.79,    1.20   };
+    static const double HRM_D[4] = { 0.48,   0.48,   0.48,    0.42   };
+    int16_t *p = (int16_t *)calloc(N, sizeof(int16_t));
+    double ph_m[7] = { 0, 0, 0, 0, 0, 0, 0 };
+    double ph_h[4] = { 0, 0, 0, 0 };
+    for (uint32_t i = 0; i < N; i++) {
+        double t = (double)i / SR;
+        double mix = 0.0;
+        for (int k = 0; k < 7; k++) {
+            double dt = t - MEL_T[k];
+            if (dt < 0.0 || dt >= MEL_D[k]) continue;
+            double rem = 1.0 - dt / MEL_D[k];
+            double atk = (dt < 0.006) ? (dt / 0.006) : 1.0;
+            double env = atk * rem * rem;
+            ph_m[k] += TWO_PI * MEL_F[k] / SR;
+            /* Soft celesta music-box timbre: pure fundamental + gentle 2nd/3rd sparkle */
+            double v = 0.76 * fast_sin(ph_m[k]) + 0.18 * fast_sin(2.0 * ph_m[k]) + 0.06 * fast_sin(3.0 * ph_m[k]);
+            mix += 0.56 * v * env;
+        }
+        for (int k = 0; k < 4; k++) {
+            double dt = t - HRM_T[k];
+            if (dt < 0.0 || dt >= HRM_D[k]) continue;
+            double rem = 1.0 - dt / HRM_D[k];
+            double atk = (dt < 0.010) ? (dt / 0.010) : 1.0;
+            double env = atk * rem * rem;
+            ph_h[k] += TWO_PI * HRM_F[k] / SR;
+            double v = 0.84 * fast_sin(ph_h[k]) + 0.16 * fast_sin(2.0 * ph_h[k]);
+            mix += 0.28 * v * env;
+        }
+        if (i + 240u > N) {
+            mix *= (double)(N - i) / 240.0;
+        }
+        p[i] = clamp_s16(mix * 25000.0);
+    }
+    *out_len = N;
+    return p;
+}
+
 /* ============================================================================
  * 4. IDENTICAL 4-TRACK JRPG SCORES SHARED WITH NATIVE SDL2 & WEB STUDIO
  * ============================================================================ */
@@ -1248,11 +1296,11 @@ int main(int argc, char **argv) {
     const char *outdir = (argc > 1) ? argv[1] : ".";
     char path[512];
 
-    /* 1. Synthesize 12 SFX Samples (hearth_sfx.it: 0..6 gameplay + 7..9 splashes + 10..11 title intro!) */
+    /* 1. Synthesize 13 SFX Samples (hearth_sfx.it: 0..7 gameplay incl. sleep lullaby + 8..10 splashes + 11..12 title intro!) */
     static const double SP0_NOTES[4] = { 523.25, 659.25, 783.99, 1046.50 }; /* C5-E5-G5-C6 (Super 16-Bit) */
     static const double SP1_NOTES[3] = { 440.00, 554.37, 659.25 };          /* A4-C#5-E5   (Hearthworks) */
     static const double SP2_NOTES[4] = { 392.00, 493.88, 587.33, 783.99 };  /* G4-B4-D5-G5 (Project Hearth) */
-    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm, l_vtx, l_sp0, l_sp1, l_sp2, l_twh, l_tch;
+    uint32_t l_cur, l_cfm, l_stp, l_hit, l_crt, l_chm, l_vtx, l_slp, l_sp0, l_sp1, l_sp2, l_twh, l_tch;
     int16_t *p_cur = make_sfx_cursor(&l_cur);
     int16_t *p_cfm = make_sfx_confirm(&l_cfm);
     int16_t *p_stp = make_sfx_step(&l_stp);
@@ -1260,13 +1308,14 @@ int main(int argc, char **argv) {
     int16_t *p_crt = make_sfx_crit(&l_crt);
     int16_t *p_chm = make_sfx_chime(&l_chm);
     int16_t *p_vtx = make_sfx_vortex(&l_vtx);                               /* 800ms swirling vortex @ 8kHz */
+    int16_t *p_slp = make_sfx_sleep(&l_slp);                                /* 1.52s bed nap lullaby @ 8kHz */
     int16_t *p_sp0 = make_sfx_splash_arp(SP0_NOTES, 4, 800u, 3840u, &l_sp0); /* 100ms steps, 480ms @ 8kHz */
     int16_t *p_sp1 = make_sfx_splash_arp(SP1_NOTES, 3, 1064u, 3840u, &l_sp1); /* 133ms steps, 480ms @ 8kHz */
     int16_t *p_sp2 = make_sfx_splash_arp(SP2_NOTES, 4, 928u, 4320u, &l_sp2); /* 116ms steps, 540ms @ 8kHz */
     int16_t *p_twh = make_sfx_title_whoosh(&l_twh);                         /* 800ms title zoom whoosh @ 8kHz */
     int16_t *p_tch = make_sfx_title_chime(&l_tch);                          /* 960ms celestial bell chime @ 8kHz */
 
-    ItSampleSpec sfx_specs[12] = {
+    ItSampleSpec sfx_specs[13] = {
         { "sfx_cursor",  p_cur, l_cur, 16000, 0, 56, 0, 64, 64, 0, 1, 2 },
         { "sfx_confirm", p_cfm, l_cfm, 16000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_step",    p_stp, l_stp, 16000, 0, 44, 0, 64, 64, 0, 1, 2 },
@@ -1274,6 +1323,7 @@ int main(int argc, char **argv) {
         { "sfx_crit",    p_crt, l_crt, 16000, 0, 64, 0, 64, 64, 0, 1, 2 },
         { "sfx_chime",   p_chm, l_chm, 16000, 0, 60, 0, 64, 64, 0, 1, 2 },
         { "sfx_vortex",  p_vtx, l_vtx,  8000, 0, 64, 0, 64, 64, 0, 1, 2 },
+        { "sfx_sleep",   p_slp, l_slp,  8000, 0, 64, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp0",     p_sp0, l_sp0,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp1",     p_sp1, l_sp1,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
         { "sfx_sp2",     p_sp2, l_sp2,  8000, 0, 58, 0, 64, 64, 0, 1, 2 },
@@ -1281,10 +1331,10 @@ int main(int argc, char **argv) {
         { "sfx_tchime",  p_tch, l_tch,  8000, 0, 64, 0, 64, 64, 0, 1, 2 }
     };
 
-    /* Minimal dummy 16-row pattern referencing all 12 SFX instruments so smconv keeps them */
+    /* Minimal dummy 16-row pattern referencing all 13 SFX instruments so smconv keeps them */
     Buf sfx_pat;
     buf_init(&sfx_pat);
-    for (uint8_t r = 0; r < 12; r++) {
+    for (uint8_t r = 0; r < 13; r++) {
         buf_u8(&sfx_pat, (uint8_t)(1u | 0x80u));
         buf_u8(&sfx_pat, 0x03u);
         buf_u8(&sfx_pat, 60u);
@@ -1294,10 +1344,9 @@ int main(int argc, char **argv) {
     buf_u8(&sfx_pat, 0x00u);
     buf_u8(&sfx_pat, 0x00u);
     buf_u8(&sfx_pat, 0x00u);
-    buf_u8(&sfx_pat, 0x00u);
 
     snprintf(path, sizeof(path), "%s/hearth_sfx.it", outdir);
-    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 12, sfx_pat.data, (uint16_t)sfx_pat.len, 16);
+    write_it_module(path, "Hearth SFX", 6, 125, 1, sfx_specs, 13, sfx_pat.data, (uint16_t)sfx_pat.len, 16);
     free(sfx_pat.data);
 
     /* 2. Synthesize shared compact Music Waveforms (32-sample single-cycle @ 8372 Hz = C4!) */
@@ -1511,7 +1560,7 @@ int main(int argc, char **argv) {
     write_it_module(path, "Overture Two Worlds", 12, 122, 4, wonder_specs, 6, pat_title.data, (uint16_t)pat_title.len, 96);
     free(pat_title.data);
 
-    free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm); free(p_vtx);
+    free(p_cur); free(p_cfm); free(p_stp); free(p_hit); free(p_crt); free(p_chm); free(p_vtx); free(p_slp);
     free(p_sp0); free(p_sp1); free(p_sp2); free(p_twh); free(p_tch);
     free(w_flute); free(w_harp); free(w_brass); free(w_guitar); free(w_vortex); free(w_bass);
     free(w_kick); free(w_snare); free(w_hat); free(w_whoosh);

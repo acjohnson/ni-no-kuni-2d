@@ -665,7 +665,8 @@ typedef enum {
     SFX_PORTAL          = 31,
     SFX_VORTEX          = 32,
     SFX_TITLE_WHOOSH    = 33,
-    SFX_TITLE_CHIME     = 34
+    SFX_TITLE_CHIME     = 34,
+    SFX_SLEEP_JINGLE    = 35
 } HearthSfxId;
 
 #define HEARTH_MAX_SFX_QUEUE 16

@@ -1970,6 +1970,13 @@ static void synth_play_sfx(uint8_t sfx) {
             g_title_sfx_len = (uint32_t)(SYNTH_SAMPLE_RATE * 145u / 100u);
             memset(g_title_sfx_ph, 0, sizeof(g_title_sfx_ph));
             break;
+        case SFX_SLEEP_JINGLE:
+            /* Cozy 1.55s JRPG bed nap music-box celesta + harp lullaby bathed in concert hall reverb */
+            g_title_sfx_mode = 3u;
+            g_title_sfx_pos = 0u;
+            g_title_sfx_len = (uint32_t)(SYNTH_SAMPLE_RATE * 155u / 100u);
+            memset(g_title_sfx_ph, 0, sizeof(g_title_sfx_ph));
+            break;
         default:
             break;
     }
@@ -2097,6 +2104,34 @@ static int32_t synth_step_title_cinematic(void) {
                 g_title_sfx_ph[5 + k] += (uint32_t)(CH_F[k] * ((k < 3) ? 2.756 : 2.0) * two32_sr);
                 out += (double)title_wt_sample(BGM_INST_CELESTA, g_title_sfx_ph[k]) * (CH_G[k] * env_b);
                 out += (double)title_wt_sample(BGM_INST_SINE, g_title_sfx_ph[5 + k]) * (CH_G[k] * 0.36 * env_p);
+            }
+        }
+    } else if (g_title_sfx_mode == 3u) {
+        /* Cozy JRPG Bed Nap Lullaby: celesta music-box (E5->G5->C6->B5->A5->G5->E5) + soft harp (C4->E4->F4->C5) */
+        static const double MEL_F[7] = { 659.25, 783.99, 1046.50, 987.77, 880.00, 783.99, 659.25 };
+        static const double MEL_T[7] = { 0.00,   0.19,   0.38,    0.59,   0.79,   1.00,   1.20   };
+        static const double MEL_D[7] = { 0.34,   0.34,   0.40,    0.36,   0.36,   0.36,   0.36   };
+        static const double HRM_F[4] = { 261.63, 329.63, 349.23,  523.25 };
+        static const double HRM_T[4] = { 0.00,   0.38,   0.79,    1.20   };
+        static const double HRM_D[4] = { 0.48,   0.48,   0.48,    0.36   };
+        for (int k = 0; k < 7; k++) {
+            double dt = t - MEL_T[k];
+            if (dt >= 0.0 && dt < MEL_D[k]) {
+                double rem = 1.0 - dt / MEL_D[k];
+                double atk = (dt < 0.006) ? (dt / 0.006) : 1.0;
+                double env = atk * rem * rem;
+                g_title_sfx_ph[k] += (uint32_t)(MEL_F[k] * two32_sr);
+                out += (double)title_wt_sample(BGM_INST_CELESTA, g_title_sfx_ph[k]) * (0.34 * env);
+            }
+        }
+        for (int k = 0; k < 4; k++) {
+            double dt = t - HRM_T[k];
+            if (dt >= 0.0 && dt < HRM_D[k]) {
+                double rem = 1.0 - dt / HRM_D[k];
+                double atk = (dt < 0.010) ? (dt / 0.010) : 1.0;
+                double env = atk * rem * rem;
+                g_title_sfx_ph[7 + k] += (uint32_t)(HRM_F[k] * two32_sr);
+                out += (double)title_wt_sample(BGM_INST_HARP, g_title_sfx_ph[7 + k]) * (0.20 * env);
             }
         }
     }
@@ -2235,7 +2270,10 @@ static void SDLCALL synth_audio_callback(void *userdata, Uint8 *stream, int len)
                 if (ch->env_fp < 0) ch->env_fp = 0;
             }
 
-            /* Mix any active Title Intro Cinematic Voice into the same Concert Hall Reverb (zero double-stepping!) */
+            /* Mix any active Title Intro / Bed Nap Lullaby Voice into the same Concert Hall Reverb */
+            if (g_title_sfx_mode == 3u) {
+                bgm_mix = (bgm_mix * 3) >> 4; /* Gently duck room BGM (~18%) while sleep lullaby plays */
+            }
             int32_t ts = (g_title_sfx_mode != 0u) ? synth_step_title_cinematic() : 0;
 
             /* Warm Wooden Concert Hall Chamber Reverb (3 prime taps + lowpass damping) */

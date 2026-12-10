@@ -6344,7 +6344,8 @@ static void confirm_dialogue_choice(HearthState *st) {
         if (st->ch1_step == 5u) {
             hearth_start_story_cg(st, 2u);
         } else {
-            hearth_heal_party(st);
+            st->nap_timer = 131u;
+            st->warp_fade = 0u;
         }
     }
     else if (act == ACT_REPLAY_CG_STATION)    hearth_start_story_cg(st, 5u);
@@ -8414,6 +8415,36 @@ static bool step_zone_warp(HearthState *st) {
     return true;
 }
 
+/* Classic JRPG Bed Nap Sequence: smooth fade-to-black -> sleepy lullaby jingle -> full restore -> fade-in */
+static void step_bed_nap(HearthState *st) {
+    uint8_t i;
+    uint8_t cnt;
+    if (st->nap_timer == 0u) return;
+    st->nap_timer--;
+    if (st->nap_timer >= 116u) {
+        st->warp_fade = (uint8_t)(131u - st->nap_timer); /* 1..15 smooth fade-out */
+        if (st->nap_timer == 116u) {
+            push_sfx(st, SFX_SLEEP_JINGLE);
+        }
+    } else if (st->nap_timer >= 16u) {
+        st->warp_fade = 15u; /* 100 frames (1.67s) peaceful dark screen for lullaby */
+    } else if (st->nap_timer == 15u) {
+        cnt = (st->party_count > 0u && st->party_count <= HEARTH_MAX_PARTY)
+            ? st->party_count : 3u;
+        for (i = 0u; i < cnt; i++) {
+            st->party[i].hp = st->party[i].max_hp;
+            st->party[i].mp = st->party[i].max_mp;
+        }
+        st->warp_fade = 15u;
+    } else if (st->nap_timer > 0u) {
+        st->warp_fade = st->nap_timer; /* 14..1 smooth fade-in */
+    } else {
+        st->warp_fade = 0u;
+        spawn_burst(st, 5, FROM_FP(st->hero_fx), (int16_t)(FROM_FP(st->hero_fy) - 10), 12, 0, 4, false);
+        spawn_ftext(st, FROM_FP(st->hero_fx), (int16_t)(FROM_FP(st->hero_fy) - 24), "Rested! HP/MP Full", 0, 4, true);
+    }
+}
+
 /* ============================================================================
  * CAMERA & PPU FRAME PACKET BUILDER
  * ============================================================================ */
@@ -9322,9 +9353,13 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
         }
     }
 
-    /* Smooth zone transition fade-out / fade-in */
+    /* Smooth zone transition & bed nap fade-out / fade-in */
     if (HS.warp_pending) {
         step_zone_warp(st);
+        build_ppu_packet(st);
+        return &HP;
+    } else if (HS.nap_timer > 0u) {
+        step_bed_nap(st);
         build_ppu_packet(st);
         return &HP;
     } else if (HS.warp_fade > 0) {

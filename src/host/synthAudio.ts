@@ -2641,6 +2641,9 @@ export class RetroSynthAudio {
       case SfxId.TITLE_CHIME:
         this.playTitleChimeSfx();
         break;
+      case SfxId.SLEEP_JINGLE:
+        this.playSleepJingleSfx();
+        break;
     }
   }
 
@@ -2996,6 +2999,78 @@ export class RetroSynthAudio {
       if (this.reverbSend) og.connect(this.reverbSend);
       ov.start(start);
       ov.stop(start + 0.46);
+    }
+  }
+
+  /* Cozy 1.55s JRPG Bed Nap Lullaby:
+   * Dreamy music-box celesta (E5->G5->C6->B5->A5->G5->E5) over warm soft harp (C4->E4->F4->C5)
+   * with smooth BGM ducking during the dark screen! */
+  private playSleepJingleSfx(): void {
+    if (!this.ctx || !this.masterBus || this.muted) return;
+    const ctx = this.ctx;
+    const waves = this.waves;
+    const t0 = ctx.currentTime + 0.01;
+
+    if (this.musicBus) {
+      const mg = this.musicBus.gain;
+      mg.cancelScheduledValues(t0);
+      mg.setValueAtTime(mg.value, t0);
+      mg.linearRampToValueAtTime(0.14, t0 + 0.12);
+      mg.setValueAtTime(0.14, t0 + 1.48);
+      mg.linearRampToValueAtTime(1.0, t0 + 1.85);
+    }
+
+    const melody: readonly { freq: number; at: number; dur: number }[] = [
+      { freq: 659.25,  at: 0.00, dur: 0.36 }, /* E5 */
+      { freq: 783.99,  at: 0.19, dur: 0.36 }, /* G5 */
+      { freq: 1046.50, at: 0.38, dur: 0.42 }, /* C6 */
+      { freq: 987.77,  at: 0.59, dur: 0.38 }, /* B5 */
+      { freq: 880.00,  at: 0.79, dur: 0.38 }, /* A5 */
+      { freq: 783.99,  at: 1.00, dur: 0.38 }, /* G5 */
+      { freq: 659.25,  at: 1.20, dur: 0.46 }, /* E5 */
+    ];
+    for (const n of melody) {
+      const start = t0 + n.at;
+      const osc = ctx.createOscillator();
+      if (waves) osc.setPeriodicWave(waves.celesta);
+      else osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, start);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(0.15, start + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + n.dur);
+
+      osc.connect(g);
+      g.connect(this.masterBus);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(start);
+      osc.stop(start + n.dur + 0.04);
+    }
+
+    const harmony: readonly { freq: number; at: number; dur: number }[] = [
+      { freq: 261.63, at: 0.00, dur: 0.48 }, /* C4 */
+      { freq: 329.63, at: 0.38, dur: 0.48 }, /* E4 */
+      { freq: 349.23, at: 0.79, dur: 0.48 }, /* F4 */
+      { freq: 523.25, at: 1.20, dur: 0.46 }, /* C5 */
+    ];
+    for (const h of harmony) {
+      const start = t0 + h.at;
+      const osc = ctx.createOscillator();
+      if (waves) osc.setPeriodicWave(waves.harp);
+      else osc.type = 'triangle';
+      osc.frequency.setValueAtTime(h.freq, start);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.linearRampToValueAtTime(0.085, start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + h.dur);
+
+      osc.connect(g);
+      g.connect(this.masterBus);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(start);
+      osc.stop(start + h.dur + 0.04);
     }
   }
 

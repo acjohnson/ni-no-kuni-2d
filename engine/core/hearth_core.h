@@ -63,6 +63,7 @@ typedef struct {
     uint8_t      dirty_ty;        /* In-place single-tile edit Y */
     bool         has_dirty_tile;  /* True when map_revision changed only 1 tile in-place */
     uint8_t      warp_fade;       /* 0..15 fade out/in on zone warp */
+    uint8_t      nap_timer;       /* >0 during bed nap fade-out, lullaby jingle & fade-in */
     bool         warp_pending;
     uint8_t      warp_dst_zone;
     uint16_t     warp_dst_tx;
