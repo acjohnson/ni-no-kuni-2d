@@ -977,7 +977,7 @@ static u16 g_psg_thud_hz     = 0u;
 static u16 g_psg_thud_drop   = 0u;
 static u8  g_psg_vortex_left = 0u; /* 54-frame (~0.90s) hardware PSG spinning Doppler + wind-whoosh SFX */
 static u8  g_psg_title_whoosh_left = 0u; /* 88-frame (~1.47s) Title Logo 2-Act Heroic Crest Reveal */
-static u8  g_psg_ui_sfx_kind = 0u; /* 0=none, 1=cursor chirp, 2=confirm 2-note chime, 3=cancel 2-note drop */
+static u8  g_psg_ui_sfx_kind = 0u; /* 0=none, 1=cursor chirp, 2=confirm 2-note chime, 3=cancel drop, 4=4-note chime arp */
 static u8  g_psg_ui_sfx_tick = 0u;
 static u8  g_psg_last_nf     = 255u; /* Guard PSG_setNoise so 60Hz writes never reset the SN76489 LFSR! */
 static volatile u8 g_fm_main_busy  = 0u; /* Main-thread YM2612 guard -> zero SYS_disableInts() blocking H-Int! */
@@ -1217,7 +1217,7 @@ static void gfm_load_ensemble_ch_bus(u8 ch) {
 static void psg_trigger_tone_raw(u8 ch, u16 hz, u8 start_env, u8 decay_frames) {
     if (hz < 110u) return;
     if (ch == 0u) g_psg_thud_drop = 0u;
-    PSG_setEnvelope(ch, PSG_ENVELOPE_MIN);
+    if (ch == 2u) g_psg_ui_sfx_kind = 0u;
     PSG_setFrequency(ch, hz);
     PSG_setEnvelope(ch, start_env);
     g_psg_env[ch]   = start_env;
@@ -1277,7 +1277,6 @@ static void psg_trigger_noise_step(u8 type, u8 freq, u8 start_env, u8 decay_fram
 static void psg_trigger_ui_tone_raw(u8 ch, u16 hz, u8 start_env, u8 decay_frames, u8 env_step) {
     if (hz < 110u) return;
     if (ch == 0u) g_psg_thud_drop = 0u;
-    PSG_setEnvelope(ch, PSG_ENVELOPE_MIN);
     PSG_setFrequency(ch, hz);
     PSG_setEnvelope(ch, start_env);
     g_psg_env[ch]   = start_env;
@@ -1286,7 +1285,7 @@ static void psg_trigger_ui_tone_raw(u8 ch, u16 hz, u8 start_env, u8 decay_frames
     g_psg_cnt[ch]   = 0u;
 }
 
-/* Crisp, unmistakable 2-voice PSG UI SFX matching SNES & Native PC (cuts cleanly over 6-ch YM2612 BGM!) */
+/* Clean, SNES-balanced single-voice PSG UI & Chime SFX on Ch 2 (zero harsh double-square clank!) */
 static void psg_trigger_ui_sfx(u8 kind) {
     SYS_disableInts();
     if (g_psg_title_whoosh_left > 0u) {
@@ -1298,17 +1297,17 @@ static void psg_trigger_ui_sfx(u8 kind) {
     g_psg_ui_sfx_kind = kind;
     g_psg_ui_sfx_tick = 0u;
     if (kind == 1u) {
-        /* SFX_CURSOR: Bright rising JRPG chirp (659Hz -> 784Hz + sparkling octave shimmer) */
-        psg_trigger_ui_tone_raw(2u, 659u,  2u, 1u, 2u);
-        psg_trigger_ui_tone_raw(1u, 1319u, 5u, 1u, 2u);
+        /* SFX_CURSOR: Short gentle rising chirp (~67ms, matches SNES 60ms make_sfx_cursor) */
+        psg_trigger_ui_tone_raw(2u, 587u, 8u, 1u, 2u);
     } else if (kind == 2u) {
-        /* SFX_CONFIRM: Joyful 2-note rising fifth chime (587Hz D5 -> 880Hz A5 + octave bell shimmer) */
-        psg_trigger_ui_tone_raw(2u, 587u,  1u, 3u, 1u);
-        psg_trigger_ui_tone_raw(1u, 1175u, 4u, 3u, 1u);
+        /* SFX_CONFIRM: Soft 2-note rising fifth chime (587Hz D5 -> 880Hz A5, ~133ms matching SNES 140ms) */
+        psg_trigger_ui_tone_raw(2u, 587u, 7u, 1u, 1u);
+    } else if (kind == 3u) {
+        /* SFX_CANCEL: Short soft descending drop (440Hz -> 330Hz, ~100ms) */
+        psg_trigger_ui_tone_raw(2u, 440u, 7u, 1u, 2u);
     } else {
-        /* SFX_CANCEL: Crisp descending 2-note back-out (440Hz -> 330Hz + octave harmonic) */
-        psg_trigger_ui_tone_raw(2u, 440u,  2u, 2u, 1u);
-        psg_trigger_ui_tone_raw(1u, 880u,  5u, 2u, 1u);
+        /* SFX_CHEST_OPEN / HEART_GIVE / HEAL: Warm 4-note rising arpeggio C5->E5->G5->C6 (~283ms, matches SNES 280ms) */
+        psg_trigger_ui_tone_raw(2u, 523u, 6u, 2u, 1u);
     }
     SYS_enableInts();
 }
@@ -1337,19 +1336,25 @@ static void play_genesis_sfx(uint8_t sfx) {
             psg_trigger_ui_sfx(1u);
             break;
         case SFX_CONFIRM:
+        case SFX_ENEMY_ALERT:
             psg_trigger_ui_sfx(2u);
             break;
         case SFX_EMOTE:
-            psg_trigger_tone(2, 880, 3, 2);
+            psg_trigger_tone(2, 880, 6, 2);
             break;
         case SFX_CANCEL:
             psg_trigger_ui_sfx(3u);
             break;
         case SFX_TEXT_HERO:
         case SFX_TEXT_PIP:
-        case SFX_TEXT_ELDER:
-            psg_trigger_tone(2, (sfx == SFX_TEXT_PIP) ? 740 : 420, 10, 1);
+        case SFX_TEXT_ELDER: {
+            /* Dedicated Ch 1 soft speech blips matching SNES pitches (never cut off Ch 2 chest/lantern chimes!) */
+            u16 hz = (sfx == SFX_TEXT_PIP) ? 740u : ((sfx == SFX_TEXT_ELDER) ? 370u : 494u);
+            SYS_disableInts();
+            psg_trigger_ui_tone_raw(1u, hz, 10u, 1u, 2u);
+            SYS_enableInts();
             break;
+        }
         case SFX_HIT_NORMAL:
         case SFX_HURT:
             psg_trigger_noise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8, 5, 2);
@@ -1377,6 +1382,7 @@ static void play_genesis_sfx(uint8_t sfx) {
         case SFX_VORTEX:
             /* Launch 54-frame (~0.90s) spinning Doppler PSG tone + sweeping white-noise wind whoosh */
             SYS_disableInts();
+            g_psg_ui_sfx_kind = 0u;
             g_psg_vortex_left = 54u;
             g_psg_last_nf = PSG_NOISE_FREQ_CLOCK8;
             PSG_setNoise(PSG_NOISE_TYPE_WHITE, PSG_NOISE_FREQ_CLOCK8);
@@ -1457,9 +1463,12 @@ static void play_genesis_sfx(uint8_t sfx) {
         case SFX_HEAL:
         case SFX_HEART_TAKE:
         case SFX_HEART_GIVE:
+        case SFX_SUMMON_ARC:
+        case SFX_SPELL_CAST:
         case SFX_CHEST_OPEN:
         case SFX_VICTORY_FANFARE:
-            psg_trigger_tone(2, 784, 5, 4);
+        case SFX_BATTLE_SWOOP:
+            psg_trigger_ui_sfx(4u);
             break;
         default:
             break;
@@ -1643,23 +1652,33 @@ static void psg_decay_all_raw(void) {
         if (g_psg_ui_sfx_kind > 0u) {
             g_psg_ui_sfx_tick++;
             if (g_psg_ui_sfx_kind == 1u && g_psg_ui_sfx_tick == 1u) {
-                /* Cursor upward snap (659Hz -> 784Hz) */
-                psg_trigger_ui_tone_raw(2u, 784u,  2u, 1u, 2u);
-                psg_trigger_ui_tone_raw(1u, 1568u, 5u, 1u, 2u);
+                /* Cursor upward snap (587Hz -> 740Hz) */
+                psg_trigger_ui_tone_raw(2u, 740u, 7u, 1u, 3u);
                 g_psg_ui_sfx_kind = 0u;
                 ui_retrig = 1u;
-            } else if (g_psg_ui_sfx_kind == 2u && g_psg_ui_sfx_tick == 4u) {
-                /* Confirm joyful fifth bloom (587Hz D5 -> 880Hz A5) */
-                psg_trigger_ui_tone_raw(2u, 880u,  1u, 2u, 1u);
-                psg_trigger_ui_tone_raw(1u, 1760u, 3u, 2u, 1u);
+            } else if (g_psg_ui_sfx_kind == 2u && g_psg_ui_sfx_tick == 3u) {
+                /* Confirm gentle fifth resolve (587Hz D5 -> 880Hz A5, ~133ms total) */
+                psg_trigger_ui_tone_raw(2u, 880u, 6u, 1u, 2u);
                 g_psg_ui_sfx_kind = 0u;
                 ui_retrig = 1u;
-            } else if (g_psg_ui_sfx_kind == 3u && g_psg_ui_sfx_tick == 3u) {
-                /* Cancel downward drop (440Hz -> 330Hz) */
-                psg_trigger_ui_tone_raw(2u, 330u,  2u, 2u, 1u);
-                psg_trigger_ui_tone_raw(1u, 659u,  5u, 2u, 1u);
+            } else if (g_psg_ui_sfx_kind == 3u && g_psg_ui_sfx_tick == 2u) {
+                /* Cancel soft downward drop (440Hz -> 330Hz) */
+                psg_trigger_ui_tone_raw(2u, 330u, 8u, 1u, 2u);
                 g_psg_ui_sfx_kind = 0u;
                 ui_retrig = 1u;
+            } else if (g_psg_ui_sfx_kind == 4u) {
+                /* Warm 4-note rising chime arpeggio (C5 -> E5 -> G5 -> C6, ~283ms total) */
+                if (g_psg_ui_sfx_tick == 4u) {
+                    psg_trigger_ui_tone_raw(2u, 659u, 6u, 2u, 1u);
+                    ui_retrig = 1u;
+                } else if (g_psg_ui_sfx_tick == 8u) {
+                    psg_trigger_ui_tone_raw(2u, 784u, 6u, 2u, 1u);
+                    ui_retrig = 1u;
+                } else if (g_psg_ui_sfx_tick == 12u) {
+                    psg_trigger_ui_tone_raw(2u, 1047u, 6u, 1u, 2u);
+                    g_psg_ui_sfx_kind = 0u;
+                    ui_retrig = 1u;
+                }
             }
         }
         if (g_psg_env[0] < PSG_ENVELOPE_MIN && g_psg_thud_drop > 0u) {
@@ -1670,7 +1689,7 @@ static void psg_decay_all_raw(void) {
         }
         for (u8 ch = 0u; ch < 4u; ch++) {
             if ((g_psg_vortex_left > 0u || g_psg_title_whoosh_left > 0u) && (ch == 2u || ch == 3u)) continue;
-            if (ui_retrig && (ch == 1u || ch == 2u)) continue;
+            if (ui_retrig && ch == 2u) continue;
             if (g_psg_env[ch] < PSG_ENVELOPE_MIN) {
                 g_psg_cnt[ch]++;
                 if (g_psg_cnt[ch] >= g_psg_decay[ch]) {
