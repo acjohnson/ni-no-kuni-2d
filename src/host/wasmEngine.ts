@@ -366,16 +366,33 @@ const FTEXT_STRIDE = 6;
 const FIELD_BOX_STRIDE = 3;
 
 function portraitFromSpeaker(speaker: string): PortraitId {
-  if (!speaker) return 'none';
+  if (!speaker || speaker.includes("'") || speaker.includes('Bed')) return 'none';
   if (speaker.includes('Elder') || speaker.includes('Wren')) return 'elder';
   if (speaker.includes('Clara') || speaker.includes('Grandma')) {
     return speaker.includes('Shadow') ? 'shadow_gran' : 'clara';
   }
-  if (speaker.includes('Guard') || speaker.includes('Bram')) return 'guard';
-  if (speaker.includes('Pippo') || speaker.includes('Brie') || speaker.includes('Barnaby')) return 'mouse';
-  if (speaker.includes('Tusk') || speaker.includes('Porkins') || speaker.includes('Ironfang')) return 'pig';
+  if (speaker.includes('Guard') || speaker === 'Bram') return 'guard';
+  if (
+    speaker.includes('Pippo') ||
+    speaker.includes('Brie') ||
+    speaker.includes('Barnaby') ||
+    speaker.includes('Gouda') ||
+    speaker.includes('Nibbles') ||
+    speaker.includes('Velvet') ||
+    speaker.includes('Whisker')
+  ) {
+    return 'mouse';
+  }
+  if (
+    speaker.includes('Tusk') ||
+    speaker.includes('Porkins') ||
+    speaker.includes('Ironfang') ||
+    speaker.includes('Snout')
+  ) {
+    return 'pig';
+  }
   if (speaker.includes('Shadow')) return 'shadow_gran';
-  if (speaker.includes('Pip')) return 'pip';
+  if (speaker === 'Pip' || speaker.startsWith('Pip ')) return 'pip';
   if (speaker.includes('Rowan')) return 'hero';
   return 'none';
 }

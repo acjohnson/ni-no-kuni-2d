@@ -33,8 +33,8 @@ SDL_PLATES = [
     ("BEDROOM_COMFORT",      "cinema_ed_bedroom_1796166105795.jpg"),
     ("PIP_WINDOW",           "cinema_ed_pip_window_1796166107614.jpg"),
     ("ATTIC_KEEPSAKE",       "cg_attic_keepsake_1795315522510.jpg"),
-    ("PIP_DREAM_RETURN",     "cg_pip_dream_return_gnome_1795450641504.jpg"),
-    ("HOLLOW_OAK_AWAKENS",   "cg_hollow_oak_awakens_gnome_1795450642131.jpg"),
+    ("PIP_DREAM_RETURN",     "cg_pip_dream_gaze_1796933664334.jpg"),
+    ("HOLLOW_OAK_AWAKENS",   "cg_hollow_oak_pip_1796880064575.jpg"),
     ("EVERTALE_WORLD_VISTA", "cg_evertale_world_vista_1795319776319.jpg"),
     ("ALDER_GRAND_STATION",  "cg_alder_grand_station_1795877301364.jpg"),
     ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
@@ -61,8 +61,8 @@ ROM_PLATES = [
     ("BEDROOM_COMFORT",      "cinema_ed_bedroom_1796166105795.jpg"),
     ("PIP_WINDOW",           "cinema_ed_pip_window_1796166107614.jpg"),
     ("ATTIC_KEEPSAKE",       "pixel_cg_attic_1795404216431.jpg"),
-    ("PIP_DREAM_RETURN",     "pixel_cg_pip_dream_sill_1795526954906.jpg"),
-    ("HOLLOW_OAK_AWAKENS",   "pixel_cg_oak_wake_v2_1795404236718.jpg"),
+    ("PIP_DREAM_RETURN",     "cg_pip_dream_gaze_1796933664334.jpg"),
+    ("HOLLOW_OAK_AWAKENS",   "cg_hollow_oak_pip_1796880064575.jpg"),
     ("EVERTALE_WORLD_VISTA", "pixel_cg_world_vista_1795404215399.jpg"),
     ("ALDER_GRAND_STATION",  "cg_alder_grand_station_1795877301364.jpg"),
     ("ALDER_GRAVEYARD",      "cg_alder_graveyard_1795877304785.jpg"),
@@ -761,7 +761,7 @@ def build_sdl2_header():
         f.write(f"#define CINEMA_SDL_TITLE_W {TITLE_SDL_W}\n")
         f.write(f"#define CINEMA_SDL_TITLE_H {TITLE_SDL_H}\n")
         f.write(f"static const uint16_t CINEMA_SDL_TITLE_BG[{TITLE_SDL_W * TITLE_SDL_H}] = {{\n")
-        title_bg_clean_path = os.path.join(IMG_DIR, "title_bg_clean_1796393904117.jpg")
+        title_bg_clean_path = os.path.join(IMG_DIR, "title_bg_pip_v2_1796880093556.jpg")
         title_raw = read_rgb(title_bg_clean_path, TITLE_SDL_W, TITLE_SDL_H, crisp_16bit=False)
         title_vals = [rgb888_to_rgb565(title_raw[i], title_raw[i + 1], title_raw[i + 2]) for i in range(0, len(title_raw), 3)]
         for row in range(0, len(title_vals), 16):

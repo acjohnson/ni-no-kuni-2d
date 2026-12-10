@@ -7,8 +7,8 @@ import cgShadowGrandma from '../assets/images/cinema_ed_shadow_a_1796166100862.j
 import cgBedroomComfort from '../assets/images/cinema_ed_bedroom_1796166105795.jpg';
 import cgPipWindow from '../assets/images/cinema_ed_pip_window_1796166107614.jpg';
 import cgAtticKeepsake from '../assets/images/cg_attic_keepsake_1795315522510.jpg';
-import cgPipDreamReturn from '../assets/images/cg_pip_dream_return_gnome_1795450641504.jpg';
-import cgHollowOakAwakens from '../assets/images/cg_hollow_oak_awakens_gnome_1795450642131.jpg';
+import cgPipDreamReturn from '../assets/images/cg_pip_dream_gaze_1796933664334.jpg';
+import cgHollowOakAwakens from '../assets/images/cg_hollow_oak_pip_1796880064575.jpg';
 import cgEvertaleWorldVista from '../assets/images/cg_evertale_world_vista_1795319776319.jpg';
 import cgAlderGrandStation from '../assets/images/cg_alder_grand_station_1795877301364.jpg';
 import cgAlderGraveyard from '../assets/images/cg_alder_graveyard_1795877304785.jpg';

@@ -1133,7 +1133,55 @@ export class PixelAtlas {
     makeEmote('emote_bang', ['..aa..', '..aa..', '..aa..', '......', '..aa..'], 3);
     makeEmote('emote_heart', ['.a..a.', 'aaaaaa', 'aaaaaa', '.aaaa.', '..aa..'], 3);
     makeEmote('emote_question', ['.ffff.', 'f...ff', '...ff.', '..ff..', '..ff..'], 3);
-    makeEmote('emote_spark', ['..bb..', '.bccb.', 'bbbbbb', '.bccb.', '..bb..'], 3);
+    // Animated 2-frame golden 4-point sparkle star (no speech-bubble box, matching SNES/Genesis)
+    for (let f = 0; f < 2; f++) {
+      const c = makeCanvas(12, 12);
+      const ctx = c.getContext('2d')!;
+      const pat = f === 0
+        ? [
+            '.....1.....',
+            '.....2.....',
+            '....232....',
+            '...23432...',
+            '..2345432..',
+            '12345554321',
+            '..2345432..',
+            '...23432...',
+            '....232....',
+            '.....2.....',
+            '.....1.....',
+          ]
+        : [
+            '...........',
+            '.....2.....',
+            '..1..3..1..',
+            '...23432...',
+            '....454....',
+            '.234555432.',
+            '....454....',
+            '...23432...',
+            '..1..3..1..',
+            '.....2.....',
+            '...........',
+          ];
+      const cols: Record<string, string> = {
+        '1': 'rgba(245, 184, 65, 0.55)',
+        '2': '#D98E2B',
+        '3': '#F7C948',
+        '4': '#FFF2A6',
+        '5': '#FFFFFF',
+      };
+      for (let py = 0; py < pat.length; py++) {
+        for (let px = 0; px < pat[py].length; px++) {
+          const ch = pat[py][px];
+          if (ch !== '.') {
+            ctx.fillStyle = cols[ch];
+            ctx.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+      register('emote_spark', 0, f, c);
+    }
 
     // Heart Orb Projectile
     for (let f = 0; f < 2; f++) {

@@ -2740,15 +2740,30 @@ static void draw_oam_sprite(const HearthOamSprite *o, int ox, int oy, uint32_t f
         }
         case SPR_EMOTE_BANG:
         case SPR_EMOTE_HEART:
-        case SPR_EMOTE_QUESTION:
-        case SPR_EMOTE_SPARK: {
+        case SPR_EMOTE_QUESTION: {
             fill_rect_px(ox - 6, oy - 12, 12, 11, 0xFFFFF8E8u);
             draw_rect_outline(ox - 6, oy - 12, 12, 11, 0xFF1F171Au);
             const char *sym = (o->sprite_id == SPR_EMOTE_BANG) ? "!"
-                            : (o->sprite_id == SPR_EMOTE_HEART) ? "+"
-                            : (o->sprite_id == SPR_EMOTE_QUESTION) ? "?" : "*";
+                            : (o->sprite_id == SPR_EMOTE_HEART) ? "+" : "?";
             uint32_t col = (o->sprite_id == SPR_EMOTE_HEART) ? 0xFFE04E4Eu : 0xFFE8A020u;
             draw_text(ox - 2, oy - 10, sym, col, false);
+            break;
+        }
+        case SPR_EMOTE_SPARK: {
+            int sy_c = oy - 6;
+            int big = (((int)frame >> 3) & 1) == 0;
+            int arm = big ? 4 : 3;
+            fill_ellipse_alpha(ox, sy_c, arm + 1, arm + 1, 0xFFF5B841u, 72);
+            draw_line_px(ox - arm, sy_c, ox + arm, sy_c, 0xFFF7C948u);
+            draw_line_px(ox, sy_c - arm, ox, sy_c + arm, 0xFFF7C948u);
+            if (!big) {
+                put_px(ox - 2, sy_c - 2, 0xFFE8A020u);
+                put_px(ox + 2, sy_c - 2, 0xFFE8A020u);
+                put_px(ox - 2, sy_c + 2, 0xFFE8A020u);
+                put_px(ox + 2, sy_c + 2, 0xFFE8A020u);
+            }
+            fill_rect_px(ox - 1, sy_c - 1, 3, 3, 0xFFFFF2A6u);
+            put_px(ox, sy_c, 0xFFFFFFFFu);
             break;
         }
         case SPR_HEART_ORB: {
@@ -4232,14 +4247,21 @@ static void render_particles_and_text(const HearthState *st, const HearthPpuPack
         if (p->kind == 2) {
             int max_l = p->max_life > 0 ? (int)p->max_life : 1;
             int prog = max_l - (int)p->life;
-            int rx = 2 + (prog * 8) / max_l;
-            int ry = 1 + (prog * 4) / max_l;
-            uint8_t a = (uint8_t)(((int)p->life * 220) / max_l);
+            int rx = 3 + (prog * 11) / max_l;
+            int ry = 1 + (prog * 5) / max_l;
+            int env = (prog < max_l / 3) ? (prog * 3) : ((max_l - prog) * 3) / 2;
+            int ai = (env * 140) / max_l;
+            uint8_t a = (uint8_t)(ai > 140 ? 140 : (ai < 0 ? 0 : ai));
             for (int deg = 0; deg < 64; deg += 2) {
                 int ox = (HEARTH_SIN64[(deg + 16) & 63] * rx) >> 7;
                 int oy = (HEARTH_SIN64[deg & 63] * ry) >> 7;
                 put_px_blend(x + ox, y + oy, col, a);
             }
+        } else if (!p->screen_space && p->kind == 3 && p->vy == 0 &&
+                   ((p->pal_idx == 1 && p->col_idx == 14) || (p->pal_idx == 3 && p->col_idx == 15))) {
+            put_px_blend(x - 1, y, col, 130);
+            put_px_blend(x,     y, col, 165);
+            put_px_blend(x + 1, y, col, 130);
         } else {
             fill_rect_px(x, y, p->size, p->size, col);
         }
@@ -4949,12 +4971,37 @@ static void render_fishing_overlay(const HearthState *st, const HearthPpuPacket 
     const HearthFishingState *f = &st->fishing;
     char buf[64];
 
-    /* Fishing line from Rowan to bobber */
-    int hx = FROM_FP(st->hero_fx) - ppu->cam_x + ppu->shake_x;
-    int hy = FROM_FP(st->hero_fy) - ppu->cam_y - 10 + ppu->shake_y;
+    /* Directional 16-bit fishing rod + rod-tip line to bobber */
+    int rx = FROM_FP(st->hero_fx) - ppu->cam_x + ppu->shake_x;
+    int ry = FROM_FP(st->hero_fy) - ppu->cam_y + ppu->shake_y;
     int bx = f->bobber_x - ppu->cam_x + ppu->shake_x;
-    int by = f->bobber_y - ppu->cam_y + ppu->shake_y;
-    draw_line_px(hx, hy, bx, by, 0xFFE6F0F8u);
+    int by = f->bobber_y - ppu->cam_y - 2 + ppu->shake_y;
+    int hx = rx + 4, hy = ry - 10;
+    int tx = rx + 5, ty = ry - 25;
+    if (st->hero_dir == DIR_DOWN) {
+        hx = rx + 4; hy = ry - 8;
+        tx = rx + 6; ty = ry + 6;
+    } else if (st->hero_dir == DIR_LEFT) {
+        hx = rx - 5;  hy = ry - 9;
+        tx = rx - 19; ty = ry - 17;
+    } else if (st->hero_dir == DIR_RIGHT) {
+        hx = rx + 5;  hy = ry - 9;
+        tx = rx + 19; ty = ry - 17;
+    }
+    if (f->phase == FISH_PHASE_BITE_ALERT || f->phase == FISH_PHASE_REELING) {
+        int tug = (f->phase == FISH_PHASE_REELING)
+            ? (((st->frame_count >> 2) & 1u) ? 2 : 1)
+            : (((st->frame_count >> 1) & 1u) ? 2 : 0);
+        tx += (bx > tx) ? tug : ((bx < tx) ? -tug : 0);
+        ty += (by > ty) ? tug : ((by < ty) ? -tug : 0);
+    }
+    draw_line_px(tx, ty, bx, by, 0xFFE8E2D0u);
+    draw_line_px(hx, hy + 1, tx, ty + 1, 0xFF2A1B12u);
+    draw_line_px(hx, hy - 1, tx, ty - 1, 0xFF2A1B12u);
+    draw_line_px(hx, hy, tx, ty, 0xFFC48446u);
+    draw_line_px((hx + tx) / 2, (hy + ty) / 2, tx, ty, 0xFFE8B674u);
+    fill_rect_px(hx - 1, hy - 1, 3, 3, 0xFF5E381Eu);
+    fill_rect_px(hx + ((st->hero_dir == DIR_LEFT) ? -2 : 1), hy, 2, 2, 0xFFF2C94Cu);
 
     int gh = 54;
     int gy = h - gh - 6;

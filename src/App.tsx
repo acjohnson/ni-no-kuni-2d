@@ -19,7 +19,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import titleBgClean from './assets/images/title_bg_clean_1796393904117.jpg';
+import titleBgClean from './assets/images/title_bg_pip_v2_1796880093556.jpg';
 import titleLogoCrest from './assets/images/title_logo_crest.png';
 import { BattleHudOverlay } from './components/BattleHudOverlay';
 import { CinemaTheater } from './components/CinemaTheater';

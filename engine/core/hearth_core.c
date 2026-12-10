@@ -961,6 +961,8 @@ static void populate_zone_deep_woods(HearthState *st) {
 }
 
 static void populate_zone_misty_swamp(HearthState *st) {
+    static const uint8_t REED_COORDS[3][2] = { { 9u, 8u }, { 19u, 22u }, { 36u, 21u } };
+    uint8_t ri;
     st->terrain_pal_id = ZPAL_SWAMP;
     st->bgm_id = BGM_SEWERS;
     st->zone_is_dark = tod_phase_is_dark(st->tod_phase);
@@ -969,6 +971,14 @@ static void populate_zone_misty_swamp(HearthState *st) {
     st->has_sign = true;
     st->sign_tx = 28;
     st->sign_ty = 11;
+
+    /* Sync harvested Moon-Reed patches so picked reeds no longer glow */
+    for (ri = 0u; ri < 3u; ri++) {
+        if ((st->swamp_herbs_mask & (uint8_t)(1u << ri)) != 0u) {
+            uint16_t ridx = (uint16_t)((uint16_t)REED_COORDS[ri][1] * (uint16_t)HEARTH_MAP_W + (uint16_t)REED_COORDS[ri][0]);
+            st->map_bg1[ridx] = (uint8_t)T_DIRT;
+        }
+    }
 
     st->fish_spot.active = true;
     st->fish_spot.tx = 18;
@@ -1309,7 +1319,7 @@ static void populate_zone_sunhill_market(HearthState *st) {
     st->chest.active = true;
     st->chest.tx = 36;
     st->chest.ty = 10;
-    st->chest.chest_bit = 6;
+    st->chest.chest_bit = 11;
     st->chest.reward_kind = 0;
 
     set_npc(&st->npcs[0], 0, "Tessa the Baker", SPR_NPC_TESSA,     13, 18, DIR_DOWN, AURA_NONE);
@@ -6166,8 +6176,13 @@ static void step_fishing(HearthState *st, uint16_t pad_bits, uint16_t just_press
  * DIALOGUE, INTERACTION & BYTECODE CUTSCENE VM
  * ============================================================================ */
 static uint8_t infer_portrait_id(const HearthState *st, const char *speaker) {
+    const char *p;
     if (speaker == NULL) return (uint8_t)PORTRAIT_NONE;
     if (speaker[0] == '\0') return (uint8_t)PORTRAIT_NONE;
+    /* Possessive prop headers (e.g. "Rowan's Bed", "Grandma Mara's Bed") do not show a speaker portrait */
+    for (p = speaker; *p != '\0'; p++) {
+        if (*p == '\'') return (uint8_t)PORTRAIT_NONE;
+    }
     if ((speaker[0] == 'R' && speaker[1] == 'o' && speaker[2] == 'w') ||
         (speaker[0] == 'L' && speaker[1] == 'i' && speaker[2] == 't')) {
         return (uint8_t)PORTRAIT_ROWAN;
@@ -6176,11 +6191,12 @@ static uint8_t infer_portrait_id(const HearthState *st, const char *speaker) {
         speaker[3] == 'n' && speaker[4] == 'd' && speaker[5] == 'm') {
         return (uint8_t)PORTRAIT_MARA;
     }
-    if (speaker[0] == 'P' && speaker[1] == 'i' && speaker[2] == 'p') {
+    if (speaker[0] == 'P' && speaker[1] == 'i' && speaker[2] == 'p' &&
+        (speaker[3] == '\0' || speaker[3] == ' ')) {
         return (uint8_t)PORTRAIT_PIP;
     }
     if ((speaker[0] == 'B' && speaker[1] == 'a' && speaker[2] == 'k') ||
-        (speaker[0] == 'M' && speaker[1] == 'a' && speaker[2] == 'p')) {
+        (speaker[0] == 'M' && speaker[1] == 'a' && speaker[2] == 'p' && speaker[3] == 'l')) {
         return (uint8_t)PORTRAIT_MAPLE;
     }
     if (speaker[0] == 'J' && speaker[1] == 'a' && speaker[2] == 's') {
@@ -6202,7 +6218,7 @@ static uint8_t infer_portrait_id(const HearthState *st, const char *speaker) {
     }
     if ((speaker[0] == 'E' && speaker[1] == 'l' && speaker[2] == 'd') ||
         (speaker[0] == 'W' && speaker[1] == 'r' && speaker[2] == 'e') ||
-        (speaker[0] == 'C' && speaker[1] == 'a' && speaker[2] == 'r')) {
+        (speaker[0] == 'C' && speaker[1] == 'a' && speaker[2] == 'r' && speaker[3] == 'e')) {
         return (uint8_t)PORTRAIT_ELDER;
     }
     if ((speaker[0] == 'W' && speaker[1] == 'i' && speaker[2] == 't') ||
@@ -6221,7 +6237,8 @@ static uint8_t infer_portrait_id(const HearthState *st, const char *speaker) {
     if (speaker[0] == 'B' && speaker[1] == 'a' && speaker[2] == 'r' &&
         (st->zone_id == ZONE_ALDERBROOK || st->zone_id == ZONE_ROWAN_HOME ||
          st->zone_id == ZONE_ROWAN_UPSTAIRS || st->zone_id == ZONE_ALDER_STATION ||
-         st->zone_id == ZONE_WHISPERING_WOODS || st->zone_id == ZONE_HOLLOW_GLADE)) {
+         st->zone_id == ZONE_ALDER_DEPOT || st->zone_id == ZONE_WHISPERING_WOODS ||
+         st->zone_id == ZONE_HOLLOW_GLADE)) {
         return (uint8_t)PORTRAIT_BARNABY;
     }
     return (uint8_t)PORTRAIT_NONE;
@@ -7937,9 +7954,17 @@ static void interact_ch1_prop(HearthState *st, int hit, int16_t ox, int16_t oy) 
         open_dialogue(st, "Rowan", SFX_TEXT_HERO,
             "Came right off the stem. Let's bring it back to Tariq.", 0, NULL);
     } else if (hit >= 37 && hit <= 39) {
-        uint8_t bit = (uint8_t)(1u << (hit - 37));
+        static const uint8_t REED_COORDS[3][2] = { { 9u, 8u }, { 19u, 22u }, { 36u, 21u } };
+        uint8_t ridx_num = (uint8_t)(hit - 37);
+        uint8_t bit = (uint8_t)(1u << ridx_num);
+        uint16_t cell = (uint16_t)((uint16_t)REED_COORDS[ridx_num][1] * (uint16_t)HEARTH_MAP_W + (uint16_t)REED_COORDS[ridx_num][0]);
         uint8_t cnt = 0u;
         st->swamp_herbs_mask |= bit;
+        st->map_bg1[cell] = (uint8_t)T_DIRT;
+        st->dirty_tx = REED_COORDS[ridx_num][0];
+        st->dirty_ty = REED_COORDS[ridx_num][1];
+        st->has_dirty_tile = true;
+        st->map_revision++;
         if (st->swamp_herbs_mask & 1u) cnt++;
         if (st->swamp_herbs_mask & 2u) cnt++;
         if (st->swamp_herbs_mask & 4u) cnt++;
@@ -8027,10 +8052,30 @@ static void try_interact(HearthState *st) {
         interact_portal(st, hit - 20);
     } else if (hit >= 40 && hit < 40 + HEARTH_GLOBE_LANDMARK_COUNT) {
         interact_globe_landmark(st, hit - 40);
-    } else if (st->zone_id == ZONE_HAMLET) {
-        interact_npc_hamlet(st, hit);
     } else {
-        interact_npc_other_zones(st, hit);
+        if (hit >= 0 && hit < HEARTH_MAX_NPCS && st->npcs[hit].active) {
+            int16_t dx = (int16_t)(FP_PX(st->hero_fx) - FP_PX(st->npcs[hit].fx));
+            int16_t dy = (int16_t)(FP_PX(st->hero_fy) - FP_PX(st->npcs[hit].fy));
+            int16_t adx = (dx < 0) ? (int16_t)(-dx) : dx;
+            int16_t ady = (dy < 0) ? (int16_t)(-dy) : dy;
+            uint8_t npc_face, hero_face;
+            if (adx >= ady) {
+                npc_face  = (dx >= 0) ? (uint8_t)DIR_RIGHT : (uint8_t)DIR_LEFT;
+                hero_face = (dx >= 0) ? (uint8_t)DIR_LEFT  : (uint8_t)DIR_RIGHT;
+            } else {
+                npc_face  = (dy >= 0) ? (uint8_t)DIR_DOWN  : (uint8_t)DIR_UP;
+                hero_face = (dy >= 0) ? (uint8_t)DIR_UP    : (uint8_t)DIR_DOWN;
+            }
+            st->hero_dir = hero_face;
+            if (!(st->zone_id == ZONE_ROWAN_UPSTAIRS && hit == 0 && is_mara_asleep_upstairs(st))) {
+                st->npcs[hit].dir = npc_face;
+            }
+        }
+        if (st->zone_id == ZONE_HAMLET) {
+            interact_npc_hamlet(st, hit);
+        } else {
+            interact_npc_other_zones(st, hit);
+        }
     }
 }
 
@@ -9635,23 +9680,28 @@ const HearthPpuPacket *hearth_step_60hz(HearthState *st, uint16_t pad_bits) {
                 }
             }
 #endif
-            /* Living fishing-spot water ripples & parabolic splash droplets (all 4 platforms!) */
+            /* Subtle, wide fishing-spot water ripples spread across the front of the platform */
             if (HS.fish_spot.active && !HS.is_world_map) {
-                uint16_t fphase = (uint16_t)(HS.frame_count & 63u);
-                if (fphase == 0u || fphase == 28u) {
+                uint16_t fphase = (uint16_t)(HS.frame_count & 127u);
+                if (fphase == 0u || fphase == 58u) {
                     int16_t fx = (int16_t)(((int16_t)HS.fish_spot.tx + (int16_t)HS.fish_spot.cast_dx) * 16 + 8);
                     int16_t fy = (int16_t)(((int16_t)HS.fish_spot.ty + (int16_t)HS.fish_spot.cast_dy) * 16 + 8);
-                    if (fphase == 0u) {
-                        /* Expanding surface ripple ring + 3 arcing water splash droplets */
-                        spawn_particle(st, 2, fx, fy, 0, 0, 34, 3, 1, 14, false);
-                        spawn_particle(st, 4, (int16_t)(fx - 2), fy, -140, -250, 22, 3, 1, 14, false);
-                        spawn_particle(st, 4, fx,                fy,    0, -300, 24, 3, 1, 14, false);
-                        spawn_particle(st, 4, (int16_t)(fx + 2), fy,  140, -250, 22, 3, 3, 15, false);
+                    int16_t spread = (fphase == 0u) ? -10 : 10;
+                    int16_t wobble = (int16_t)(((HS.frame_count >> 7) & 1u) ? 3 : -3);
+                    if (HS.fish_spot.cast_dx != 0) {
+                        fx = (int16_t)(fx + wobble);
+                        fy = (int16_t)(fy + spread);
                     } else {
-                        /* Secondary gentle water ripple + twin skimming surface glints */
-                        spawn_particle(st, 2, fx, fy, 0, 0, 30, 3, 3, 15, false);
-                        spawn_particle(st, 3, (int16_t)(fx - 2), fy, -110, 0, 18, 3, 1, 14, false);
-                        spawn_particle(st, 3, (int16_t)(fx + 2), fy,  110, 0, 18, 3, 3, 15, false);
+                        fx = (int16_t)(fx + spread);
+                        fy = (int16_t)(fy + wobble);
+                    }
+                    if (fphase == 0u) {
+                        /* Slow wide ripple ring + single subtle skimming surface glint (SNES/Genesis visible) */
+                        spawn_particle(st, 2, fx, fy, 0, 0, 56, 3, 1, 14, false);
+                        spawn_particle(st, 3, fx, fy, (int16_t)((wobble > 0) ? 55 : -55), 0, 20, 3, 1, 14, false);
+                    } else {
+                        /* Offset gentle secondary ripple ring on opposite side of the fishing zone */
+                        spawn_particle(st, 2, fx, fy, 0, 0, 52, 3, 3, 15, false);
                     }
                 }
             }

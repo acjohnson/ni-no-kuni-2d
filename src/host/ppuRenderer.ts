@@ -8,6 +8,10 @@
 import {
   BattleBiome,
   BattleEnemyState,
+  DIR_DOWN,
+  DIR_LEFT,
+  DIR_RIGHT,
+  DIR_UP,
   FP_ONE,
   LockKind,
   MAP_H,
@@ -290,24 +294,96 @@ export class SoftwarePpuRenderer {
       this.renderWorldLandmarkBanners(ctx, packet);
     }
 
-    // 4.5. Fishing Rod Line from Rowan to Bobber during MODE_FISHING
+    // 4.5. Directional 16-bit Fishing Rod + Rod-Tip Line to Bobber during MODE_FISHING
     if (packet.mode === 'FISHING' && packet.fishing.active) {
       const rx = Math.round(packet.heroWorldX - camX);
-      const ry = Math.round(packet.heroWorldY - camY - 12);
+      const ry = Math.round(packet.heroWorldY - camY);
       const bx = Math.round(packet.fishing.bobberX - camX);
       const by = Math.round(packet.fishing.bobberY - camY - 2);
+      const heroSpr = packet.sprites.find((s) => s.spriteId === 'hero');
+      let dir = heroSpr?.dir;
+      if (dir === undefined) {
+        const dx = bx - rx;
+        const dy = by - (ry - 10);
+        dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? DIR_RIGHT : DIR_LEFT) : (dy >= 0 ? DIR_DOWN : DIR_UP);
+      }
+
+      let hx = rx + 4;
+      let hy = ry - 10;
+      let tx = rx + 5;
+      let ty = ry - 25;
+      if (dir === DIR_DOWN) {
+        hx = rx + 4;
+        hy = ry - 8;
+        tx = rx + 6;
+        ty = ry + 6;
+      } else if (dir === DIR_LEFT) {
+        hx = rx - 5;
+        hy = ry - 9;
+        tx = rx - 19;
+        ty = ry - 17;
+      } else if (dir === DIR_RIGHT) {
+        hx = rx + 5;
+        hy = ry - 9;
+        tx = rx + 19;
+        ty = ry - 17;
+      }
+
+      // Subtle rod flex during bite alert (phase 2) and reeling (phase 3)
+      const phase = packet.fishing.phase;
+      if (phase === 2 || phase === 3) {
+        const tug = phase === 3 ? (((frameCount >> 2) & 1) ? 2 : 1) : (((frameCount >> 1) & 1) ? 2 : 0);
+        tx += Math.sign(bx - tx) * tug;
+        ty += Math.sign(by - ty) * tug;
+      }
+
       ctx.save();
-      ctx.strokeStyle = '#E8DEC8';
+      // Fishing line anchored cleanly at the rod tip (taut while reeling, gently slack while waiting)
+      const sag = phase === 3 ? 2 : 8;
+      ctx.strokeStyle = 'rgba(232, 226, 208, 0.88)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(rx, ry);
+      ctx.moveTo(tx, ty);
       ctx.quadraticCurveTo(
-        Math.round((rx + bx) * 0.5),
-        Math.min(ry, by) - 10,
+        Math.round((tx + bx) * 0.5),
+        Math.min(ty, by) - sag,
         bx,
         by
       );
       ctx.stroke();
+
+      // Rod shadow/outline
+      ctx.strokeStyle = '#2A1B12';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      // Warm bamboo/cedar shaft
+      ctx.strokeStyle = '#C48446';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      // Lighter tapered tip highlight
+      const mx = Math.round((hx + tx) * 0.5);
+      const my = Math.round((hy + ty) * 0.5);
+      ctx.strokeStyle = '#E8B674';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      // Cork handle & brass reel glint near Rowan's hand
+      ctx.fillStyle = '#5E381E';
+      ctx.fillRect(hx - 1, hy - 1, 3, 3);
+      ctx.fillStyle = '#F2C94C';
+      ctx.fillRect(hx + (dir === DIR_LEFT ? -2 : 1), hy, 2, 2);
       ctx.restore();
     }
 
@@ -1764,14 +1840,19 @@ export class SoftwarePpuRenderer {
       ctx.save();
       if (p.kind === 'RIPPLE') {
         const prog = 1 - p.life / Math.max(1, p.maxLife);
-        const rx = 2 + prog * 8;
-        const ry = 1 + prog * 4;
-        ctx.globalAlpha = Math.max(0, Math.min(0.9, (1 - prog) * 1.1));
+        const rx = 3 + prog * 11;
+        const ry = 1.5 + prog * 4.5;
+        const fade = Math.sin(Math.min(1, prog) * Math.PI);
+        ctx.globalAlpha = Math.max(0, Math.min(0.55, fade * 0.62));
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (!battleOnly && p.kind === 'SPARK_GOLD' && p.vy === 0 && (p.color === '#DDF5FF' || p.color === '#5AD2F4')) {
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(px - 1, py, 3, 1);
       } else {
         ctx.globalAlpha = alpha;
         ctx.fillStyle = p.color;
